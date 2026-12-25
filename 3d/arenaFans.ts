@@ -1,0 +1,283 @@
+import {
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
+  Object3D, SRGBColorSpace, TextureLoader, type Texture, Vector3,
+} from 'three';
+import type { CourtCamera } from '../court';
+import type { MatchState } from '../../sim/types';
+import { createSilhouettes } from './fanSilhouettes';
+import { FanReactions } from './fanReactions';
+import city from './fanAtlas.json';
+import venue from './venueAtlas.json';
+
+const atlas = { ...city, ...venue };
+export type FanSheet = keyof typeof atlas;
+export type Illustration = FanSheet | 'summer-park' | 'uptown' | 'east-river' | 'park-west'
+  | 'alpine' | 'brick-row' | 'block-wall';
+export type Artwork = Map<Illustration, Texture>;
+
+// The scene owns these maps and disposes them on selection change. Avoid
+// fetching unrelated sheets or making a second copy of shared city art.
+const bowl = ['bleachers','rally','press','curbside','block-crowd'] as const;
+// Standalone games use house colours. Live supplies the home uniform instead.
+export const hallColors = { foundry: 0xbb2934, halo: 0x62666b, pavilion: 0x197963 };
+const artByVenue: Record<string, readonly Illustration[]> = {
+  finals: bowl, gametime: bowl, solstice: bowl,
+  foundry: bowl, halo: bowl, pavilion: bowl,
+  retrogym: ['bleachers','rally','park-crowd','press','summer-park'],
+  underground: ['bleachers','rally','block-crowd'],
+  trenchline: ['winter','alpine'],
+  sakura: ['matsuri','festival'],
+  boardwalk: ['park-crowd','block-crowd','bleachers'],
+  rooftop: ['park-crowd','block-crowd','bleachers','rally'],
+  streetcourt: ['park-crowd','block-crowd','curbside','stoop-seats'],
+};
+
+export function loadVenueArt(id: string) {
+  return loadIllustrations(artByVenue[id] ?? []);
+}
+
+export async function loadIllustrations(names: readonly Illustration[]) {
+  const art: Artwork = new Map();
+  const loader = new TextureLoader();
+  const results = await Promise.allSettled(names.map(async name => {
+    const url = new URL('arenas/courtside/' + name + '.webp', document.baseURI);
+    const texture = await loader.loadAsync(url.href);
+    texture.colorSpace = SRGBColorSpace;
+    texture.anisotropy = 2;
+    art.set(name, texture);
+  }));
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed?.status === 'rejected') {
+    for (const map of art.values()) map.dispose();
+    throw failed.reason;
+  }
+  return art;
+}
+
+type Plane = { axis: 'x' | 'z'; offset: number };
+export type Fan = {
+  sheet: FanSheet; index: number; x: number; y: number; z: number;
+  yaw: number; height: number; shade: number; flip: boolean; tint?: number;
+  silhouette?: boolean;
+};
+const planes = new WeakMap<Object3D, Plane>();
+const guests = new WeakMap<Object3D, Fan[]>();
+
+// A section and all of its details leave together as the camera passes
+// outside the wall. Group transforms remain local to the venue artist.
+export function fanBank(root: Object3D, axis: Plane['axis'], offset: number) {
+  const group = new Group();
+  planes.set(group, { axis, offset });
+  root.add(group);
+  return group;
+}
+
+function place(group: Object3D, fan: Fan) {
+  const row = guests.get(group);
+  if (row) row.push(fan);
+  else guests.set(group, [fan]);
+}
+
+export function addFan(group: Object3D, sheet: FanSheet, index: number,
+  x: number, y: number, z: number, yaw: number, height: number, shade = 1, flip = false, tint = 0xffffff) {
+  place(group, {sheet,index,x,y,z,yaw,height,shade,flip,tint});
+}
+
+// Keep groups directly behind a basket subdued without changing their reactions.
+export function addSilhouette(group: Object3D, sheet: FanSheet, index: number,
+  x: number, y: number, z: number, yaw: number, height: number, shade = 1, flip = false, tint = 0xffffff) {
+  place(group, {sheet,index,x,y,z,yaw,height,shade,flip,tint,silhouette:true});
+}
+
+// Keep the illustrated regulars close to play. The bulk of the bowl is
+// made up of the much cheaper, independently posed shadow figures.
+function showPortrait(id: string, f: Fan, index: number) {
+  if (f.silhouette) return false;
+  if (f.sheet === 'press' || f.sheet === 'lounge') return true;
+  if (index === 0 && (id === 'sakura' || id === 'boardwalk' || id === 'streetcourt')) return true;
+  // At hardwood level there is no fascia hiding the seated figures. Paint
+  // both courtside rows, then taper off to the lightweight crowd up high.
+  const chance = Object.hasOwn(hallColors,id) ? (f.y < .1 ? 1 : f.y < .6 ? .64 : f.y < 1.4 ? .37 : .13)
+    : artByVenue[id] === bowl ? (f.y > 4 ? .032 : f.y > 1.4 ? .084 : .26)
+    : id === 'retrogym' || id === 'underground' ? .25
+    : id === 'cage' || id === 'projects' ? Math.abs(f.z) > 10 ? .13 : .37
+    : id === 'rooftop' ? .228 : .32;
+  const raw = Math.sin(f.x * 127.1 + f.y * 19.7 + f.z * 311.7) * 43758.5453;
+  return raw - Math.floor(raw) < chance;
+}
+
+// All four single-tier seating banks share court coordinates. Reuse a face
+// farther along the row, never in the next chair or immediately behind it.
+// This is a one-time choice when the stadium loads, including the corners.
+function separateFaces(f: Fan, placed: Map<FanSheet, Fan[]>) {
+  if (f.sheet === 'press') return;
+  const seats = placed.get(f.sheet) ?? [];
+  const distances = Array<number>(atlas[f.sheet].boxes.length).fill(3.2 ** 2);
+  for (const p of seats) {
+    const distance = (p.x-f.x)**2 + (p.z-f.z)**2 + (p.y-f.y)**2;
+    distances[p.index] = Math.min(distances[p.index],distance);
+  }
+  const start = f.index;
+  for (let i=1; i<distances.length; i++) {
+    const candidate = (start+i) % distances.length;
+    if (distances[candidate] > distances[f.index]) f.index = candidate;
+  }
+  seats.push(f);
+  placed.set(f.sheet,seats);
+}
+
+function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, hall: boolean, home?: Color) {
+  for (const sheet of new Set(fans.map(f => f.sheet))) {
+    const { w, h, boxes, profile, rear } = atlas[sheet];
+    const map = art.get(sheet);
+    if (!map) throw new Error('Missing fan illustration ' + sheet);
+    const tint = new Color();
+    const positions: number[] = [], uv: number[] = [], corners: number[] = [];
+    const profiles: number[] = [], backs: number[] = [];
+    const colors: number[] = [], indices: number[] = [];
+    for (const f of fans) {
+      if (f.sheet !== sheet) continue;
+      const [left, top, right, bottom] = boxes[f.index];
+      const [pl, pt, pr, pb] = profile[f.index], [bl, bt, br, bb] = rear[f.index];
+      tint.setHex(f.tint ?? 0xffffff).multiplyScalar(f.shade);
+      const width = (right - left) * f.height / (bottom - top);
+      // Broadcast looks straight into the restored center rows. Use one
+      // facing for both front samples so asymmetric poses don't double up.
+      const centerSeat = hall && f.z < -8.6 && Math.abs(f.x) < 3.2;
+      const base = positions.length / 3;
+      for (const [i, j] of [[0,0], [1,0], [1,1], [0,1]]) {
+        positions.push(f.x, f.y, f.z);
+        corners.push((i - .5) * width, j * f.height, Math.sin(f.yaw), Math.cos(f.yaw));
+        // A single packed map. Each view has its own silhouette width,
+        // but the height and ground anchor stay fixed through a turn.
+        const frontU = ((centerSeat && f.flip ? 1-i : i) ? right+1 : left-1)/w;
+        uv.push(frontU, 1 - (j ? top-1 : bottom+1)/h);
+        profiles.push((i ? pr+1 : pl-1)/w, 1 - (j ? pt-1 : pb+1)/h, (i ? pl-1 : pr+1)/w,
+          (i-.5) * (pr-pl) * f.height / (pb-pt));
+        backs.push(((f.flip ? 1-i : i) ? br+1 : bl-1)/w, 1 - (j ? bt-1 : bb+1)/h, centerSeat ? frontU : (i ? left-1 : right+1)/w,
+          (i-.5) * (br-bl) * f.height / (bb-bt));
+        colors.push(tint.r, tint.g, tint.b);
+      }
+      indices.push(base, base+1, base+2, base, base+2, base+3);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('corner', new Float32BufferAttribute(corners, 4));
+    geometry.setAttribute('profileCell', new Float32BufferAttribute(profiles, 4));
+    geometry.setAttribute('rearCell', new Float32BufferAttribute(backs, 4));
+    geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere!.radius += 2.5;
+    const material = new MeshBasicMaterial({
+      map, side: DoubleSide, alphaTest: .42, toneMapped: false, vertexColors: true,
+    });
+    const club = home && sheet !== 'press' && sheet !== 'lounge';
+    const movement = sheet === 'lounge' ? .26 : sheet === 'press' ? .18 : 1;
+    material.customProgramCacheKey = () => 'spectator-' + movement + (club ? '-club' : '');
+    material.onBeforeCompile = shader => {
+      shader.uniforms.beat = { value: beat };
+      const views = 'varying vec3 nextView; varying vec2 outfit;\n';
+      shader.vertexShader = views + 'attribute vec4 corner, profileCell, rearCell; uniform vec3 beat;\n'
+        + shader.vertexShader.replace('#include <begin_vertex>', `
+        vec3 eye = (cameraPosition - modelMatrix[3].xyz) * mat3(modelMatrix);
+        vec2 ray = eye.xz - position.xz;
+        // The view plane follows perspective. The person faces a fixed
+        // point on the court, including on the near side of the camera.
+        vec2 dir = dot(ray,ray) > .000001 ? normalize(ray) : corner.zw;
+        vec2 right = vec2(dir.y,-dir.x);
+        float front = dot(corner.zw,dir), side = dot(corner.zw,right);
+        float turn = smoothstep(.665,.86,abs(side));
+        vec2 forward = vec2(side < 0. ? rearCell.z : uv.x,uv.y);
+        vMapUv = front < 0. ? rearCell.xy : forward;
+        nextView = vec3(side < 0. ? profileCell.z : profileCell.x,profileCell.y,turn);
+        float width = mix(front < 0. ? rearCell.w : corner.x,profileCell.w,turn);
+        if (front > 0. && abs(side) < .09) {
+          vMapUv = vec2(rearCell.z,uv.y);
+          nextView = vec3(uv,smoothstep(-.09,.09,side));
+        }
+        float seed = dot(position, vec3(5.32, 8.91, 3.21));
+        float phase = seed + beat.x * (.29 + .08*sin(seed));
+        float lean = .024 * sin(phase) + .053 * beat.y * sin(phase * 1.84);
+        float bounce = (.03 + .026*cos(phase*1.92))*beat.y - .034*beat.z;
+        vec2 local = vec2(width,corner.y) + ${movement.toFixed(2)} * corner.y * vec2(lean, bounce);
+        vec3 transformed = position + vec3(dir.y*local.x,local.y,-dir.x*local.x);
+        outfit = vec2(step(.01,corner.y),step(-.32,sin(seed*5.3)));
+      `);
+      if (club) shader.uniforms.clubTint = { value: home };
+      shader.fragmentShader = views + (club ? 'uniform vec3 clubTint;\n' : '')
+        + shader.fragmentShader.replace('#include <map_fragment>', `
+          vec4 first = texture2D(map,vMapUv);
+          vec4 second = texture2D(map,nextView.xy);
+          float a = first.a * (1. - nextView.z), b = second.a * nextView.z;
+          diffuseColor *= vec4((first.rgb*a + second.rgb*b) / max(.001,a+b),a+b);
+        ` + (club ? `
+          // Club dye on the shirt, preserving skin, faces and shoes.
+          vec3 pigment = diffuseColor.rgb;
+          float jersey = smoothstep(.34,.44,outfit.x) * (1.-smoothstep(.64,.755,outfit.x));
+          float skin = smoothstep(.012,.085,pigment.r-pigment.g)*smoothstep(.008,.06,pigment.g-pigment.b);
+          float luma = dot(pigment, vec3(.32,.52,.16));
+          vec3 dye = clubTint * min(1.,1.9*luma) + vec3(.16*luma*luma);
+          diffuseColor.rgb = mix(pigment, dye, jersey*outfit.y*(1.-skin)*.89);
+        ` : ''));
+    };
+    const mesh = new Mesh(geometry, material);
+    mesh.name = 'Spectators ' + sheet;
+    group.add(mesh);
+  }
+}
+
+export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: number) {
+  const reactions = new FanReactions();
+  const hall = Object.hasOwn(hallColors,id);
+  const shadows = createSilhouettes(id,homeColor,hall);
+  const beat = new Vector3();
+  const kit = homeColor ?? (hall ? hallColors[id as keyof typeof hallColors] : undefined);
+  const home = kit == null ? undefined : new Color(kit);
+  const placed = hall ? new Map<FanSheet, Fan[]>() : undefined;
+  const sections: (Plane & { group: Object3D })[] = [];
+  const banks: Object3D[] = [];
+  root.traverse(group => {
+    const plane = planes.get(group);
+    if (plane) sections.push({ group, ...plane });
+    if (guests.has(group)) banks.push(group);
+  });
+  for (const group of banks) {
+    const drawn: Fan[] = [], silhouettes: Fan[] = [];
+    const center = group.worldToLocal(new Vector3());
+    guests.get(group)!.forEach((f,i) => {
+      // Row normals on the outer corners can run past an end line. Aim
+      // into the middle 11 metres of play, preserving some seat angle.
+      // Calculate once in section space, including rotated balconies.
+      const x = center.x-f.x, z = center.z-f.z;
+      const ahead = Math.atan2(x,z), offset = f.yaw-ahead;
+      const angle = Math.atan2(Math.sin(offset),Math.cos(offset));
+      const limit = Math.asin(Math.min(.52, 5.5/Math.hypot(x,z)));
+      f.yaw = ahead + Math.max(-limit,Math.min(limit,angle*.72));
+      if (group.name !== 'Players tunnel' && showPortrait(id,f,i)) {
+        if (placed) separateFaces(f,placed);
+        drawn.push(f);
+      } else silhouettes.push(f);
+    });
+    shadows.add(group,silhouettes);
+    spectators(group,drawn,art,beat,hall,home);
+    guests.delete(group);
+  }
+  return (cam: CourtCamera, state?: MatchState) => {
+    if (state && reactions.update(state)) {
+      beat.set(reactions.tick, reactions.cheer, reactions.disappointment);
+      shadows.update(reactions);
+    }
+    const eye = cam.lens.position;
+    const action = cam.getCameraMode() === '2k';
+    for (const { group, axis, offset } of sections) {
+      // Leave the open-air sideline intact until the low fence and
+      // branches could cross the court. Baselines and windows cut
+      // away as soon as the camera passes outside their plane.
+      const openSide = action && (id === 'cage' || id === 'projects') && axis === 'z';
+      const limit = openSide ? 12.25 : Math.abs(offset);
+      group.visible = eye[axis] * Math.sign(offset) < limit;
+    }
+  };
+}

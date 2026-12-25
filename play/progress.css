@@ -1,0 +1,95 @@
+:is(#progress,#roster-progress){display:grid;grid-template-columns:auto auto;gap:2px 10px;align-items:baseline;min-width:max-content;padding:4px 0;background:none;border:0;color:white;text-align:left;cursor:pointer;font:900 16px/1.05 "Big Shoulders",sans-serif;text-transform:uppercase}
+:is(#progress,#roster-progress) strong{font:inherit;color:var(--rim-yellow)}
+:is(#progress,#roster-progress) small{font:inherit;font-size:13px}
+:is(#progress,#roster-progress) output{grid-column:1/-1;font:600 11px Tomorrow,sans-serif;color:#c0cfe3;text-transform:none}
+:is(#progress,#roster-progress):after{content:'';grid-column:1/-1;height:5px;margin-top:3px;border-radius:2px;background:
+ linear-gradient(to right,var(--turbo-green) var(--done,0%),transparent var(--done,0%)),
+ linear-gradient(to right,var(--rim-yellow) var(--filmed,0%),transparent var(--filmed,0%)),
+ linear-gradient(to right,transparent var(--started,0%),var(--meter-track) var(--started,0%)),
+ repeating-linear-gradient(-55deg,var(--rim-yellow) 0 3px,#483f21 3px 5px)}
+.tracker{color:#f4f7ff;padding:0;border:1px solid #3a4d6a;border-radius:10px;width:min(630px,95vw);max-height:95dvh;margin:auto;background:var(--scoreboard-navy);box-shadow:0 18px 80px #0008}
+.tracker::backdrop{background:#0308128c;backdrop-filter:blur(3px)}
+.tracker section{display:flex;flex-direction:column;max-height:90dvh}
+.tracker header{padding:21px 24px 14px;border-bottom:1px solid #26344b}
+.tracker h2{font:900 30px/1.05 "Big Shoulders",sans-serif;letter-spacing:.015em;text-transform:uppercase}
+.tracker h2 em{color:var(--rim-yellow)}
+#actions .references{display:flex;gap:20px;margin-top:10px}
+#actions a{color:var(--rim-yellow);font:600 12px/1.6 Tomorrow,sans-serif;text-decoration:none}
+#action-list a{display:inline-block;color:#8fdcff;margin-top:4px;font-size:11px}
+#actions a:is(:focus-visible,:hover){text-decoration:underline}
+.tracker p,.tracker input,.tracker select,.tracker li span{font:400 12px/1.5 Tomorrow,sans-serif;color:#b3c1d8}
+.tracker p{margin:8px 0 0}
+.tracker :is(#action-summary,#character-summary,#issue-summary){color:#fff;font-weight:600}
+.tracker button{border:0;cursor:pointer;color:#fff;background:var(--clock-panel);border-radius:4px;font:600 12px Tomorrow,sans-serif;padding:9px 12px}
+.tracker [aria-label=Close]{float:right;background:none;font-size:24px;line-height:1;padding:1px 6px}
+.tracker .filters{display:flex;gap:10px;margin-top:16px}
+.tracker input,.tracker select{background:#121c30;color:white;border:1px solid #394866;border-radius:5px;padding:8px 11px;color-scheme:dark;min-width:0}
+.tracker input{flex:1}
+:is(#action-list,#character-list,#issue-list){list-style:none;padding:0 24px 18px;overflow:auto;scrollbar-color:#41506a transparent;overscroll-behavior:contain}
+:is(#action-list,#character-list,#issue-list) li{display:grid;align-items:center;grid-template-columns:1fr 78px 90px;gap:12px;padding:14px 0;border-bottom:1px solid #233049}
+:is(#action-list,#character-list,#issue-list) li>div{display:grid;gap:3px}
+:is(#action-list,#character-list,#issue-list) small,:is(#action-list,#character-list,#issue-list) b{font:600 10px/1.45 Tomorrow,sans-serif;color:#99acca;text-transform:uppercase;letter-spacing:.035em}
+:is(#action-list,#character-list,#issue-list) strong{font:900 22px/1.1 "Big Shoulders",sans-serif;letter-spacing:.01em}
+:is(#action-list,#character-list,#issue-list) .sample{text-transform:none;color:#91a9cb;letter-spacing:0}
+:is(#action-list,#character-list,#issue-list) b{text-align:right}
+:is(#action-list,#character-list,#issue-list) .done{color:var(--turbo-green)}
+:is(#action-list,#character-list,#issue-list) .active{color:var(--rim-yellow)}
+:is(#action-list,#character-list,#issue-list) button:disabled{color:#9fb0cc;background:#141e30;cursor:default}
+:is(#action-list,#character-list,#issue-list) button:enabled:hover{background:var(--rim-yellow);color:var(--scoreboard-navy)}
+@media(min-width:961px) and (max-width:1200px){#live-controls #timecode,#live-controls #status{display:none}#live-controls nav>button{min-width:0!important;padding-inline:8px}#live-controls #arena-slot .camera-toggle{font-size:12px!important}}
+@media(max-width:960px),(max-height:500px){#live-controls :is(#progress,#roster-progress){margin-inline:auto}:is(#progress,#roster-progress) output{display:none}}
+@media(max-width:480px){.tracker header{padding:14px}:is(#action-list,#character-list,#issue-list){padding:0 14px 10px}:is(#action-list,#character-list,#issue-list) li{gap:6px;grid-template-columns:1fr 76px}:is(#action-list,#character-list,#issue-list) li>div{grid-row:span 2}:is(#action-list,#character-list,#issue-list) li b{text-align:center;align-self:end}:is(#action-list,#character-list,#issue-list) button{padding:8px 5px;align-self:start}.tracker input,.tracker select{padding:8px}.tracker h2{font-size:26px}}
+
+#trackers{display:flex;align-items:center;gap:18px;line-height:1.1}
+#trackers button{width:max-content;gap:2px 8px}
+#trackers button small{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#trackers button:is(:hover,:focus-visible) output{color:white}
+#character-list li{grid-template-columns:50px 1fr max-content}
+#character-list .figure{width:48px;height:66px;object-fit:contain;object-position:center}
+#action-list button:disabled{font-size:11px}
+#character-list .state{font-size:11px}
+#character-list .checks{display:flex;flex-wrap:wrap;gap:5px 14px}
+#character-list .checks span{font-size:10px;color:#f4f7ff}
+#character-list .checks em{color:#98adca}
+#character-list .checks .keep{color:var(--turbo-green)}
+#character-list .checks .work{color:var(--rim-yellow)}
+#character-list .label{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px}
+#character-list .label a{display:inline-flex;align-items:center;min-height:24px;color:#8fdcff;text-decoration:none;font:600 11px/1.4 Tomorrow,sans-serif}
+#character-list .label a:is(:hover,:focus-visible){color:white;text-decoration:underline}
+#live-controls nav>button{width:auto;min-width:54px;padding-inline:14px}
+#live-controls #arena-slot{width:225px}
+#transport #frame-id{z-index:1}
+@media(min-width:961px) and (min-height:501px){
+ #live-controls{gap:clamp(12px,1.25vw,22px);flex-wrap:nowrap}
+ #live-controls nav{width:auto;flex-wrap:nowrap}
+ #live-controls #status{margin-left:0}
+}
+@media(min-width:961px) and (max-width:1160px){
+ #live-controls h1 img{width:96px}
+ #live-controls #arena-slot{width:190px}
+ #live-controls nav>button{padding-inline:7px;min-width:42px}
+ #trackers{gap:12px}
+}
+@media(max-width:960px),(max-height:500px){
+ #trackers{gap:16px;margin-inline:auto;justify-content:center}
+ #trackers button output{display:block}
+}
+@media(max-width:480px){
+ #character-list li{grid-template-columns:34px 1fr;align-items:start;gap:3px 8px}
+ #character-list li>div{grid-row:auto}
+ #character-list li .figure{width:34px;height:55px}
+ #character-list li b{grid-column:2;text-align:left}
+ #character-list .checks{gap:1px 10px}
+ #character-list .checks span{font-size:10px}
+ #transport #frame-id{bottom:46px}
+ #stage #scorebug{bottom:max(8.5%,calc(64px + max(10px,env(safe-area-inset-bottom))))}
+}
+
+#flags{border:1px solid #374967;cursor:pointer;border-radius:4px;color:white;padding:7px 9px;background:#121c30;white-space:nowrap;font:900 15px "Big Shoulders",sans-serif;text-transform:uppercase}
+#flags span{font-variant-numeric:tabular-nums;margin-inline-start:3px;color:#a4b3cb}
+#flags.found span{color:var(--rim-yellow)}
+#issue-list strong{text-transform:capitalize}
+#issue-list .caption{color:#c4d1e6}
+@media(min-width:961px) and (max-width:1330px){#live-controls #timecode,#live-controls #status{display:none}}
+@media(min-width:961px) and (max-width:1050px){#live-controls{padding-inline:10px;gap:10px}#live-controls h1 img{width:76px}#live-controls #studio{margin-inline:2px}}
+@media(max-width:500px){#stage #scorebug{bottom:max(9.5%,calc(73px + env(safe-area-inset-bottom)))}}

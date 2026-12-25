@@ -1,0 +1,190 @@
+{
+  "val": {
+    "likeness": "Approved design",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The hood stays connected through the turn. Check the free hand on the second crossover and the rigid landing after the block in seed 3 at tick 17208.",
+    "filmed": "FreeStandA#0"
+  },
+  "mina": {
+    "likeness": "Reviewed",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The sleeve and knee pad stay connected through the turn. Both reviewers flagged a stiff landing before the second jump.",
+    "filmed": "FreeLandingB#0"
+  },
+  "dani": {
+    "likeness": "Approved design",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The dribble stays close to her hand. Checking the free cuff beside the thigh.",
+    "filmed": "FreeTurnsB#114"
+  },
+  "camille": {
+    "likeness": "Reviewed",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The plait and tapered hair separate above the shorts. Checking the first stride out of the spin.",
+    "filmed": "FreeSpinC#0"
+  },
+  "amara": {
+    "likeness": "Reviewed",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The braid clears the shot gather. The revised approach clears Val’s shoe in replay. Check the free hand snapping upward at tick 723 after the block pause, the landing and the inbound release in full court view.",
+    "filmed": "CourtSeatJ#129"
+  },
+  "soraia": {
+    "likeness": "Reviewed",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "Both hands drop during a single contest as Soraia jogs, then rise again when she runs. Full sprint still needs review.",
+    "filmed": "FreeSpinC#570"
+  },
+  "freya": {
+    "likeness": "Fitted",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "Both hands close around the pass before possession changes. The far palm is partly hidden.",
+    "filmed": "Models/FreyaJiyeon/PairA#0"
+  },
+  "jiyeon": {
+    "likeness": "Fitted",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "Checking the planted foot and the bounce as Jiyeon steps back into the crossover.",
+    "filmed": "Models/FreyaJiyeon/PairA#130"
+  },
+  "kira": {
+    "likeness": "Fitted",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The free hand now curls loosely through the hesitation. Checking the move at 85% speed.",
+    "filmed": "CourtFloorKiraB#0"
+  },
+  "luana": {
+    "likeness": "Reviewed",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The headband stays clear through the turn. Checking the two-hand set and release in both cameras.",
+    "filmed": "HelixFocusB#0"
+  },
+  "nadege": {
+    "likeness": "Fitted",
+    "kit": "Fitted",
+    "game": "Pending",
+    "note": "Check both plaits, gold cuffs and left sleeve.",
+    "filmed": "RestartFinal#0"
+  },
+  "saran": {
+    "likeness": "Fitted",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The crest clears the jumper. Checking the planted foot and guide hand before release.",
+    "filmed": "Models/SaranRoxy/PairA#0"
+  },
+  "roxy": {
+    "likeness": "Fitted",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "Checking hand contact on the pass and the planted shoe through recovery.",
+    "filmed": "Models/SaranRoxy/PairA#364"
+  },
+  "ruby": {
+    "likeness": "Reviewed",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "Checking the gather and wrist turn as the ball reaches her shooting hand.",
+    "filmed": "Models/RubyJade/RelayA#113"
+  },
+  "jade": {
+    "likeness": "Reviewed",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "Checking the planted shoe during the pass and the recovery step.",
+    "filmed": "Models/RubyJade/RelayA#0"
+  },
+  "tala": {
+    "likeness": "Fitted",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The raised knee clears the defender’s head. Action Cam briefly hides the gap.",
+    "filmed": "PreloadViewB#0"
+  },
+  "defne": {
+    "likeness": "Fitted",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "Her cuff and open fingers stay visible through the pivot. Checking how the shoes meet in traffic.",
+    "filmed": "CourtPostSpaceM#316"
+  },
+  "ish": {
+    "likeness": "Reviewed",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The guide hand follows the ball through release. Checking the planted foot on the turn.",
+    "filmed": "FreeReleaseB#166"
+  },
+  "ari": {
+    "likeness": "In review",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The curl clears the chin. The ball clears the tights on the interrupted turn.",
+    "filmed": "HelixFocusB#201"
+  },
+  "dante": {
+    "likeness": "In review",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The headband sits under the curls. The face and lead knee clear the ball during the turn.",
+    "filmed": "HelixCutsB#39"
+  },
+  "teo": {
+    "likeness": "In review",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "Both knee pads and the right calf design are fitted. Checking the moving collar and sleeve.",
+    "filmed": "RestartFinal#317"
+  },
+  "kai": {
+    "likeness": "In review",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The white lock holds through the turn. Checking the catch and hand clearance on the drive.",
+    "filmed": "Models/KaiKenzo/PassA#165"
+  },
+  "malik": {
+    "likeness": "In review",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "Wider armholes clear the shoulders through the dribble in both cameras. A fine crease remains when reaching.",
+    "filmed": "CourtMalikE#0"
+  },
+  "kenzo": {
+    "likeness": "In review",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The braids clear the collar. Checking when both hands secure the ball after the block.",
+    "filmed": "Models/KaiKenzo/PassA#0"
+  },
+  "bo": {
+    "likeness": "In review",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The hood and cords are fitted. Both cameras show the catch and pass. Full movement review remains open.",
+    "filmed": "Models/BoZane/RelayA#156"
+  },
+  "rio": {
+    "likeness": "In review",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The curls keep their shape above the collar. Checking their outline in motion."
+  },
+  "zane": {
+    "likeness": "In review",
+    "kit": "Fitted",
+    "game": "In review",
+    "note": "The copper sweep, nose tape and right sleeve are fitted. Checking the receiving thumb and the planted shoe sliding after the catch.",
+    "filmed": "Models/BoZane/RelayA#0"
+  }
+}

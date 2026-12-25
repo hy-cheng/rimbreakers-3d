@@ -1,0 +1,82 @@
+import {Matrix4,Quaternion,type Vector3} from 'three';
+import {EWebAction as A,PlayPhase as P,WebActionFlags as F,type MatchState,type PlayerState} from '../../../../src/sim/types';
+import {Joint,armJoint,armLength,clamp,foreLength,smooth,v} from '../../../../src/render/toon/mesh';
+import {grip,reach,type Pose} from '../../../../src/render/toon/rig';
+import type {Side} from '../../../../src/render/toon/roster';
+
+// A return above the head and a lob falling in front of the chest use
+// different approaches. Measure the horizontal lead before the jump
+// peaks. A short toss already overhead keeps the original reach.
+export function createRelayCatch(){
+  let approaching=-1;
+  return function receive(s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,hand:Side,r:number,contact:boolean,init:boolean){
+    if(init||approaching!==p.actionSerial)approaching=-1;
+    if(s.phase!==P.Dunk||s.owner!==p.index||!s.dunkCatch||s.stop||s.blocked||s.rimHit||
+      p.actionFlags&(F.ReleasePassed|F.TwoHanded)){
+      approaching=-1;
+      return;
+    }
+    const lob=p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_F'&&!s.ultimate;
+    // Both the approach and the suspended hold follow the clip clock.
+    const t=60*((s.playElapsed??p.actionAge)-s.dunkCatch);
+    if(lob){
+      if(t<=-20){
+        approaching=Math.hypot(ball.x,ball.z)>armLength+foreLength+r?p.actionSerial:-1;
+        return;
+      }
+      if(approaching!==p.actionSerial||t>=12)return;
+    }else{
+      approaching=-1;
+      if(p.actionId!==A.Dunk_Windmill||s.dunkClip!=='PartnerMonsterDunk'||!s.ultimate||
+        s.caller!==p.index||t<=-24||t>=18)return;
+    }
+    const open=lob?smooth((t+20)/19):smooth((t+24)/12);
+    const meet=lob?open:smooth((t+12)/12);
+    const fold=lob?smooth((t-4)/8):smooth((t-3)/15);
+    const j=armJoint(hand),root=pose[j].at,wrist=pose[j+2];
+    const across=pose[Joint.LArm].at.clone().sub(pose[Joint.RArm].at).setY(0).normalize();
+    const forward=v(-across.z,0,across.x),out=across.clone().multiplyScalar(hand);
+    const normal=out.clone().multiplyScalar(-.59).setY(.81).normalize();
+    const target=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(
+      normal.clone().cross(forward),forward.clone().negate(),normal));
+    const rotation=wrist.rotation.clone().slerp(target,open*(1-fold));
+    const offset=v(0,-3.74,r+1.15).applyQuaternion(rotation);
+    // Leave space for the open fingers until the ball reaches the palm.
+    if(!contact)offset.multiplyScalar(1+(lob?.10:.18*smooth(-t)));
+    // Roll the palm around the sphere on a long cross-body reach. Keep
+    // the leather on its path and leave the arm at its actual length.
+    const line=ball.clone().sub(root),d=line.length(),k=offset.length();
+    const span=armLength+foreLength-.1;
+    if(contact&&d&&line.distanceTo(offset)>span){
+      const angle=Math.acos(clamp((d*d+k*k-span*span)/(2*d*k),-1,1));
+      const turn=new Quaternion().setFromUnitVectors(offset.clone().normalize(),line.normalize());
+      turn.rotateTowards(new Quaternion(),angle);
+      offset.applyQuaternion(turn);
+      rotation.premultiply(turn);
+    }
+    // Offer the open hand below the incoming lob, taking out its
+    // remaining horizontal and vertical travel as it falls.
+    const pocket=ball.clone();
+    if(lob&&!contact){
+      const flat=pocket.clone().setY(0).normalize();
+      pocket.addScaledVector(flat,.20*r*t);
+      pocket.y+=.24*r*t;
+    }
+    const goal=wrist.at.clone();
+    if(!lob){
+      const outside=root.clone().addScaledVector(out,18).addScaledVector(forward,6);
+      outside.y+=13;
+      goal.lerp(outside,open);
+    }
+    goal.lerp(pocket.sub(offset),meet);
+    const upper=pose[j+1].at.clone().sub(root).normalize();
+    // An arm rising from inside can line up with the shoulder axis.
+    // Carry its sleeve forward through the lift to avoid a sudden roll.
+    if(!lob)across.addScaledVector(forward,1.2*hand*open*(1-meet)*(1-smooth(upper.dot(out))));
+    const bend=lob?out.multiplyScalar(.72).addScaledVector(forward,.25).setY(-.94):out.addScaledVector(forward,-.56);
+    const pole=upper.lerp(bend,open*(1-fold));
+    const tip=reach(pose,j,root,goal,pole,armLength,foreLength,across);
+    grip(pose,j,tip,v(0,-1).applyQuaternion(rotation),v(0,0,1).applyQuaternion(rotation),
+      contact?.22:.15-.01*open,.36+.4*open,contact?{center:ball,radius:r}:undefined);
+  };
+}

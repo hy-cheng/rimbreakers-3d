@@ -1,0 +1,18 @@
+export const venues = [
+  ['finals', 'Finals'],
+  ['gametime', 'Gametime Arena'],
+  ['retrogym', 'Retro Gym'],
+  ['boardwalk', 'Boardwalk'],
+  ['solstice', 'Solstice'],
+  ['rooftop', 'Rooftop'],
+  ['underground', 'Underground'],
+  ['sakura', 'Sakura Temple'],
+  ['trenchline', 'Trench Line'],
+  ['streetcourt', 'Street Court'],
+  ['cage', 'The Cage'],
+  ['projects', 'Apartments'],
+  ['penthouse', 'Penthouse Afternoon'],
+  ['foundry', 'The Foundry'],
+  ['halo', 'Halo'],
+  ['pavilion', 'Pavilion'],
+];
