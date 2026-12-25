@@ -239,7 +239,24 @@ export function createNaturalGait(b:Body){
     }
     prior=true;
   }
-  return {free,sample,brake,post};
+  // Roll off the rear tread as the guard turns into a jog, before using
+  // that support point to establish the height of the trunk.
+  const toe=[0,0],rock=[0,0];
+  function roll(i:number,at:Vector3,socket:Vector3,angle:number,heading:number,
+                top:number,speed:number,dt:number,active:boolean){
+    const x=Math.sin(heading),z=Math.cos(heading),dx=socket.x-at.x,dz=socket.z-at.z;
+    const behind=(x*dx+z*dz)/(hipY-ankleY);
+    const length=Math.hypot(dx,dz,top-socket.y-at.y)/(hipY-ankleY);
+    const load=smooth((behind-.166)/.258)*smooth((length-.915)/.079)*smooth((speed-.8)/1.1)*smooth((5.0-speed)/.85);
+    const release=clamp((at.y-soleHeight(angle)-.28)/2.8);
+    rock[i]=active?clamp(.56*load*(1-release),Math.max(0,rock[i]-dt*3),rock[i]+dt*8):0;
+    const target=toe[i]=rock[i]>0?Math.max(angle,rock[i]):angle;
+    if(target<=angle)return;
+    const advance=7.14*(Math.cos(angle)-Math.cos(target))+ankleY*(Math.sin(target)-Math.sin(angle));
+    at.x+=advance*x;at.z+=advance*z;
+    at.y=soleHeight(target)+(at.y-soleHeight(angle))*(1-smooth((target-.19)/.24));
+  }
+  return {free,sample,brake,post,roll,toe};
 }
 
 // The pass owns its clock on the first input. Let the incoming dribbling
@@ -318,13 +335,34 @@ export function createSendSupport(b:Body){
 // to a lateral one. Keep the loaded post, roll over the forefoot and
 // return along the outgoing velocity while the stance takes over.
 export function createSupportExit(b:Body){
-  const rest=0, pivotStep=1, plant=2, flight=3, toeOff=4, settle=5, redirect=6;
-  const feet=sides.map(()=>({point:v(),delta:v(),base:v(),travel:v(),p:0,a:0,low:0,fromYaw:0,fromPitch:0,fromLift:0,mode:rest,count:0,load:-1,t:1}));
+  const rest=0, pivotStep=1, plant=2, flight=3, toeOff=4, settle=5, redirect=6, anchor=7, collect=8;
+  const feet=sides.map(()=>({point:v(),delta:v(),base:v(),travel:v(),p:0,a:0,low:0,fromYaw:0,fromPitch:0,fromLift:0,mode:rest,pushOff:false,rush:0,count:0,load:-1,t:1}));
   const axis=v(),at=v(),dest=v();
-  let live=false,before=-1;
-  return (pose:Pose,origin:Vector3,dt:number,enabled:boolean,action:number,guard:boolean,speed:number,shared=true)=>{
+  let live=false,before=-1,lastSpeed=0;
+  return (pose:Pose,origin:Vector3,dt:number,enabled:boolean,action:number,guard:boolean,speed:number,bearing:number,shared=true)=>{
     if(!enabled||dt<=0||dt>.05){live=false;return;}
     const changed=live&&before!==action;
+    const receive=changed&&before===A.CatchBall&&action===A.Dribble;
+    // Start a backward push from the nearer post. The reaching shoe
+    // gathers before the other one leaves its real contact.
+    if(live&&!changed&&action===A.Dribble&&Math.cos(bearing)<-.72&&speed>.86&&speed<1.85&&
+        feet.every(f=>f.count>3&&f.t>=1)){
+      for(const [i,f] of feet.entries()){
+        axis.set(Math.sin(f.a),0,Math.cos(f.a));
+        const depth=dest.subVectors(f.point,origin).dot(axis),back=feet[1-i];
+        if(depth*b.unit<.38||dest.subVectors(back.point,origin).dot(axis)*b.unit>.12)continue;
+        for(const shoe of feet){
+          shoe.mode=shoe===f?collect:plant;shoe.load=.245;shoe.t=0;
+          shoe.base.copy(shoe.point);shoe.pushOff=false;
+          shoe.fromYaw=shoe.a;shoe.fromPitch=shoe.p;shoe.fromLift=shoe.low;
+        }
+        const travel=f.a+bearing;
+        const draw=depth+(speed*.21+.08)/b.unit;
+        f.travel.copy(f.base).addScaledVector(axis,-draw*.3)
+          .addScaledVector(dest.set(Math.sin(travel),0,Math.cos(travel)),.7*draw/Math.abs(Math.cos(bearing)));
+        break;
+      }
+    }
     for(const side of sides){
       const i=side===1?1:0,j=legJoint(side),sole=pose[j+2],hip=pose[j].at,f=feet[i];
       at.copy(sole.at).add(origin);
@@ -335,47 +373,92 @@ export function createSupportExit(b:Body){
       if(!live||action===A.PassChest||action===A.PassBounce){f.t=1;f.mode=rest;f.count=0;}
       const other=feet[1-i];
       const grounded=f.low<.38;
-      const turn=guard&&speed<.72&&grounded&&low>.35&&low<1.7&&shift>.053;
-      const pop=action!==A.Dribble&&action!==A.PassChest&&action!==A.PassBounce&&shift>.145&&(changed||speed<.4||grounded&&!guard);
-      const carry=action===A.Dribble&&speed>1.26&&speed<2.55&&f.low<.5&&low<.56&&shift>.019&&other.low>.55;
-      const roll=f.count>2&&guard&&speed>1&&speed<4.6&&grounded&&low<.40&&shift>.022&&other.low>1.3;
+      const turn=guard&&(speed<.72||speed<1.28&&other.low<.42&&shift>.078)&&grounded&&low>.35&&low<1.7&&shift>.053;
+      const pop=(action!==A.Dribble||receive)&&action!==A.PassChest&&action!==A.PassBounce&&shift>.145&&
+        (changed||action===A.CatchBall&&speed<1.25&&grounded||action!==A.CatchBall&&(speed<.4||grounded&&!guard||shift>(guard&&!grounded&&speed<4.5?.2:.30)&&shift>1.45*f.delta.length()*b.unit));
+      const carry=action===A.Dribble&&speed>1.26&&speed<2.55&&f.low<.23&&low<.56&&shift>.019&&(other.low>.55||low<.36&&shift>.053);
+      const start=action===A.Dribble&&f.count>2&&speed<2.45&&grounded&&other.low<.50&&shift>.079;
+      // When accelerating off a low shuffle, start the roll before the
+      // planted foot has slid far enough to lose the support count.
+      const driving=speed>1.9&&speed<(f.mode===anchor?3.72:2.68)&&speed-lastSpeed>.061&&f.count>2;
+      const roll=f.count>=2&&guard&&speed>1&&speed<4.6&&grounded&&low<.42&&shift>(driving?.023:.034)&&other.low>.67;
+      const slowing=lastSpeed-speed>.05&&speed>.72&&speed<3.1;
+      const tipping=slowing&&grounded&&f.p>.21&&low>.26&&other.low>.38&&action!==A.Dribble;
+      const tap=guard&&grounded&&(f.count>=2||slowing&&other.low>.36)&&f.p<.12&&shift>.047&&shift<.147&&low>.55&&low<1.1&&(other.low>1.36||slowing&&other.low>.36);
+      // Give the other shoe its full recovery. The first heel can arrive
+      // while a toe-off, a short pivot or the old support is still rolling.
+      const opening=other.mode===anchor&&other.t>=.216&&other.t<1;
+      const unseat=turn||tap||low>.28||f.mode===anchor&&f.t<1;
+      const needsPost=f.p<.45&&(other.mode===pivotStep&&other.t<.19||speed<.96&&unseat&&(other.low>.39||opening));
+      const pin=guard&&speed<1.28&&grounded&&needsPost&&(f.mode!==anchor||f.t>.218);
       const post=shared&&!guard&&speed<1.2&&action===A.Walk&&grounded&&low>.33&&shift<.037&&other.low>.35;
-      if(live&&f.t>=1&&(turn||pop||roll||post||carry)){
-        f.mode=carry?redirect:turn?pivotStep:post?settle:pop?grounded?plant:flight:toeOff;
+      if(live&&(pin||(f.t>=1||f.mode===flight)&&(tipping||tap)||receive&&pop||f.t>=1&&(turn||pop||roll||post||carry||start))){
+        f.mode=pin?anchor:tipping||tap?toeOff:start?flight:carry?redirect:turn?pivotStep:post?settle:pop?grounded&&(speed<1.25||changed&&speed<3.05||other.low<.48)?plant:flight:toeOff;
+        f.pushOff=tipping||tap;f.rush=0;
         f.load=-1;
-        f.t=0;f.base.copy(f.point);f.travel.copy(f.delta);f.fromYaw=f.a;f.fromPitch=f.p;f.fromLift=f.low;
+        f.t=0;f.base.copy(f.point);f.travel.copy(f.delta);f.fromYaw=f.a;f.fromPitch=f.p;f.fromLift=pin?0:f.low;
+      }
+      // A loaded shuffle can become a chase while the opposite sole
+      // is still high. Roll from the actual post before the knee locks.
+      if(f.mode===anchor&&f.t<1&&guard&&grounded&&low<.52&&other.low>.34&&speed>.7&&speed<2.4&&
+         Math.hypot(f.base.x-origin.x-hip.x,f.base.z-origin.z-hip.z)>(hipY-ankleY)*.54){
+        f.mode=toeOff;f.pushOff=true;f.load=-1;f.t=0;
+        f.fromPitch=f.p;f.fromYaw=f.a;f.fromLift=f.low;
+        f.base.copy(f.point);
       }
       const adjust=f.t<1;
       if(adjust){
         f.t+=dt;
         const onBall=f.mode===redirect,rolling=f.mode===toeOff||onBall,stopped=f.mode===pivotStep,stepping=f.mode===plant;
-        const elapsed=f.t;
+        const elapsed=f.t,turnOut=rolling&&(onBall||!f.pushOff&&speed<2.65);
         const extension=Math.hypot(f.base.x-origin.x-hip.x,f.base.z-origin.z-hip.z)/(hipY-ankleY);
-        if(rolling&&f.load<0&&(low>(onBall?.52:.3)||extension>(onBall?.56:.684)||elapsed>.235))f.load=elapsed;
-        const hold=f.mode===settle?.123:stepping?.145:rolling?f.load<0?elapsed:f.load-dt:0;
-        const span=stopped?.236:rolling?.137:stepping?.149:.115;
+        if(rolling&&f.load<0){
+          const slowGuard=!onBall&&guard&&speed<2.65;
+          const planted=other.low<.34;
+          if(f.pushOff){
+            const screening=slowGuard&&(action===A.ScreenOver||action===A.ScreenUnder);
+            if((planted&&elapsed>.042)||extension>(slowGuard?.90:.75)||elapsed>(screening?.325:.225))f.load=elapsed;
+          }else if(extension>(onBall?.56:guard&&!slowGuard?.58:.684)||elapsed>(slowGuard?.36:.235)||
+            (slowGuard?low>1.3&&planted:low>(onBall?.52:.30)))f.load=elapsed;
+        }
+        if(f.mode===anchor&&guard&&speed<1.92&&other.low>.35&&extension<.68&&elapsed<.465)f.load=elapsed;
+        // Keep the loaded post through the screen. The moment the player
+        // accelerates away, let the other shoe land before its next push.
+        if(f.mode===anchor&&guard&&speed>1.7&&speed-lastSpeed>.064)f.rush=Math.min(1,f.rush+2*dt);
+        const hold=f.mode===anchor?mix(Math.max(.242,f.load),.137,f.rush):f.mode===settle?.123:stepping?Math.max(.145,f.load):rolling?f.load<0?elapsed:f.load-dt:0;
+        const span=f.mode===collect?.256:stopped?.236:f.mode===anchor?mix(.216,.114,f.rush):rolling?(guard&&speed>2.65?.113:.137):stepping?f.load>0?.205:.149:.115;
         const age=clamp((elapsed-hold)/span),travel=smooth(age),arc=Math.sin(Math.PI*age);
         const aim=f.fromYaw+wrap(yaw-f.fromYaw)*(rolling?mix(travel,smooth(elapsed/.185),.63):travel);
-        if(stopped){
+        if(f.mode===collect){
+          const close=smooth((age-.72)/.274)*smooth((.28-at.distanceTo(f.travel)*b.unit)/.16);
+          at.lerp(f.travel,1-close).lerp(f.base,1-travel);
+          pitch=pitch*travel+.19*arc;low=3.1*arc+low*smooth((age-.978)/.021);yaw=aim;
+        }else if(stopped){
           const resolved=clamp(dt*24+smooth((age-.68)/.306));
           at.lerp(f.point,1-resolved);
           yaw=f.a+wrap(yaw-f.a)*resolved;
           pitch=mix(f.p,pitch,resolved);
           low=2.1*arc+low*smooth((age-.82)/.17);
         }else{
-          const progress=rolling?smooth(elapsed/.156):0;
-          const a=mix(f.fromPitch,onBall?.32:.965,progress);
+          const progress=rolling?smooth(elapsed/(f.pushOff?.109:.156)):0;
+          const a=mix(f.fromPitch,turnOut?.32:.965,progress);
           dest.copy(f.base);
           if(rolling){
             dest.addScaledVector(axis.set(Math.sin(f.fromYaw),0,Math.cos(f.fromYaw)),
-              7.14*(1-Math.cos(a))+ankleY*Math.sin(a));
-          }else if(!stepping&&f.mode!==settle)dest.addScaledVector(f.travel,(1-Math.exp(-elapsed*22))/(dt*22));
+              7.14*(Math.cos(f.fromPitch)-Math.cos(a))+ankleY*(Math.sin(a)-Math.sin(f.fromPitch)));
+          }else if(!stepping&&f.mode!==settle&&f.mode!==anchor)dest.addScaledVector(f.travel,(1-Math.exp(-elapsed*22))/(dt*22));
           at.lerp(dest,1-travel);
           pitch=mix(a,pitch,travel);
-          low=mix(f.fromLift,low,travel)+(stepping||f.mode===settle?2.35:onBall?0:rolling?1.64:.45)*arc;
-          yaw=aim;
+          low=mix(f.fromLift,low,travel)+(stepping||f.mode===settle||f.mode===anchor?2.35:onBall?0:rolling?1.64:.45)*arc;
+          if(f.mode!==anchor)yaw=aim;
         }
-        if(age>=1)f.t=1;
+        // A new stance can move the intended landing sideways before
+        // the foot gets there. Continue the swing to that landing.
+        const maxStep=dt*(7.4+speed)/b.unit;
+        if(f.mode===anchor&&travel>.5&&at.distanceToSquared(f.point)>maxStep*maxStep){
+          at.sub(f.point).setLength(maxStep).add(f.point);
+          low=Math.max(low,.82);
+        }else if(age>=1)f.t=1;
       }
       // Once the trailing heel starts to unwind the foot keeps the old
       // heading for part of the recovery. The arriving shoe must finish
@@ -386,7 +469,18 @@ export function createSupportExit(b:Body){
       if(skim)low=Math.max(low,.92*smooth((shift-.058)/.022));
       const pivot=planted&&Math.abs(wrap(yaw-f.a))>dt*11;
       if(pivot)yaw=f.a+clamp(wrap(yaw-f.a),-dt*11,dt*11);
-      if(adjust||pivot||skim){
+      // On the first fast step out of a denial lift the heel while
+      // the forefoot is still carrying weight, before the knee folds.
+      const fold=live&&guard&&!adjust&&speed>3&&pitch>.10&&low<2.8?
+        .18*smooth((speed-3)/.79)*smooth((pitch-.10)/.15)*smooth((2.8-low)/1.49)*
+        smooth((at.distanceTo(dest.copy(hip).add(origin))-(hipY-ankleY-1.3))/1.2):0;
+      if(fold){
+        const next=pitch+fold;
+        at.addScaledVector(axis.set(Math.sin(yaw),0,Math.cos(yaw)),
+          7.14*(Math.cos(pitch)-Math.cos(next))+ankleY*(Math.sin(next)-Math.sin(pitch)));
+        pitch=next;
+      }
+      if(adjust||pivot||skim||fold){
         at.sub(origin).y=soleHeight(pitch)+low;
         const rotation=yawPitch(yaw);
         const ankle=reach(pose,j,hip,at,axis.set(0,0,1).applyQuaternion(rotation),
@@ -397,6 +491,6 @@ export function createSupportExit(b:Body){
       f.delta.subVectors(at,f.point);
       f.point.copy(at);f.low=low;f.p=pitch;f.a=yaw;
     }
-    live=true;before=action;
+    live=true;before=action;lastSpeed=speed;
   }
 }

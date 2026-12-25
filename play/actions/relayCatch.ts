@@ -8,29 +8,35 @@ import type {Side} from '../../../../src/render/toon/roster';
 // different approaches. Measure the horizontal lead before the jump
 // peaks. A short toss already overhead keeps the original reach.
 export function createRelayCatch(){
-  let approaching=-1;
+  let approaching=-1,lastTurn=-Infinity;
+  const lastGrip=new Quaternion();
   return function receive(s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,hand:Side,r:number,contact:boolean,init:boolean){
-    if(init||approaching!==p.actionSerial)approaching=-1;
-    if(s.phase!==P.Dunk||s.owner!==p.index||!s.dunkCatch||s.stop||s.blocked||s.rimHit||
+    if(init||approaching!==p.actionSerial){approaching=-1;lastTurn=-Infinity;}
+    const high=p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_E';
+    // When a defender intercepts the lob, the dunk clip freezes.
+    // Ease out only the existing open reach, on the defensive stop clock.
+    const offer=!s.stop?1:high&&s.stop.kind==='catch'&&!contact&&lastTurn>=0
+      &&(s.playElapsed??p.actionAge)<(s.dunkCatch??0)?1-smooth(s.stop.age/.136):0;
+    if(s.phase!==P.Dunk||s.owner!==p.index||!s.dunkCatch||!offer||s.blocked||s.rimHit||
       p.actionFlags&(F.ReleasePassed|F.TwoHanded)){
       approaching=-1;
       return;
     }
-    const lob=p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_F'&&!s.ultimate;
+    const lob=p.actionId===A.Dunk_AlleyOop&&(s.dunkClip==='Dunk_F'||high)&&!s.ultimate;
     // Both the approach and the suspended hold follow the clip clock.
     const t=60*((s.playElapsed??p.actionAge)-s.dunkCatch);
     if(lob){
       if(t<=-20){
-        approaching=Math.hypot(ball.x,ball.z)>armLength+foreLength+r?p.actionSerial:-1;
+        approaching=Math.hypot(ball.x,ball.z)>armLength+foreLength+(high?2:1)*r?p.actionSerial:-1;
         return;
       }
-      if(approaching!==p.actionSerial||t>=12)return;
+      if(approaching!==p.actionSerial||t>=(high?23:12))return;
     }else{
       approaching=-1;
       if(p.actionId!==A.Dunk_Windmill||s.dunkClip!=='PartnerMonsterDunk'||!s.ultimate||
         s.caller!==p.index||t<=-24||t>=18)return;
     }
-    const open=lob?smooth((t+20)/19):smooth((t+24)/12);
+    const open=lob?offer*smooth((t+20)/19):smooth((t+24)/12);
     const meet=lob?open:smooth((t+12)/12);
     const fold=lob?smooth((t-4)/8):smooth((t-3)/15);
     const j=armJoint(hand),root=pose[j].at,wrist=pose[j+2];
@@ -76,6 +82,31 @@ export function createRelayCatch(){
     const bend=lob?out.multiplyScalar(.72).addScaledVector(forward,.25).setY(-.94):out.addScaledVector(forward,-.56);
     const pole=upper.lerp(bend,open*(1-fold));
     const tip=reach(pose,j,root,goal,pole,armLength,foreLength,across);
+    // Follow the incoming high lob around the ball with a relaxed wrist.
+    // Project the forearm onto the tangent plane and roll about the original
+    // socket axis. The fitted hand retains the same contact point.
+    if(high){
+      const axis=offset.normalize();
+      const toward=tip.clone().sub(pose[j+1].at);
+      const travel=toward.addScaledVector(axis,-toward.dot(axis)).normalize();
+      if(travel.lengthSq()>.001){
+        const normal=axis.clone().multiplyScalar(r+1.15).addScaledVector(travel,-3.74).normalize();
+        const fingers=axis.multiplyScalar(3.74).addScaledVector(travel,r+1.15).normalize();
+        const grasp=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(
+          normal.clone().cross(fingers),fingers.negate(),normal));
+        const arrive=offer*smooth((t+20)/12),leave=smooth((t-17)/6);
+        rotation.slerp(grasp,arrive*(1-leave));
+      }
+      const dt=(s.live-lastTurn)*60;
+      if(dt>=0&&dt<3.61&&!init){
+        const before=v(0,-3.74,r+1.15).normalize().applyQuaternion(lastGrip);
+        const after=v(0,-3.74,r+1.15).normalize().applyQuaternion(rotation);
+        const carried=lastGrip.clone().premultiply(new Quaternion().setFromUnitVectors(before,after));
+        const delta=carried.angleTo(rotation);
+        if(delta>.32*dt)rotation.slerp(carried,1-.32*dt/delta);
+      }
+      lastGrip.copy(rotation);lastTurn=s.live;
+    }
     grip(pose,j,tip,v(0,-1).applyQuaternion(rotation),v(0,0,1).applyQuaternion(rotation),
       contact?.22:.15-.01*open,.36+.4*open,contact?{center:ball,radius:r}:undefined);
   };

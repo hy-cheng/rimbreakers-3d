@@ -3,6 +3,7 @@ import {EWebAction as A, PlayPhase as P, WebActionFlags as F, type MatchState, t
 import {Joint,ankleY,armJoint,armLength,clamp,digitIndex,foreLength,hipY,kneeY,legJoint,mix,smooth,v} from '../../../../src/render/toon/mesh';
 import {grip,place,reach,torso,yawPitch,type Pose} from '../../../../src/render/toon/rig';
 import {sides,type Body,type Side} from '../../../../src/render/toon/roster';
+import {inMotion} from '../../../../src/render/2d/anticipation';
 import {soleHeight} from '../../../../src/render/toon/shoes';
 import {gameBallRadius} from '../size';
 import type { Phrase, Phrases } from './score';
@@ -99,19 +100,19 @@ type OpenFrame=NonNullable<OpenActor['frame']>;
 
 // Leave any contested, interrupted or airborne delivery with the existing
 // contact path. Anticipate an approaching defender as well as a teammate.
-function openRoom(s:MatchState,p:PlayerState){
+function openRoom(s:MatchState,p:PlayerState,receiver?:PlayerState){
   if(p.z>.01||p.air||p.down||p.stun||p.reach||s.stop||s.freeze||s.paused||s.oop||s.blocked||s.ultimate||
     p.actionFlags&(F.Airborne|F.Poster|F.Signature|F.Ultimate))return 0;
   let room=2.25;
-  for(const q of s.players)if(q!==p){
+  for(const q of s.players)if(q!==p&&q!==receiver){
     const dx=q.x-p.x,dz=q.y-p.y;
     room=Math.min(room,Math.hypot(dx,dz),Math.hypot(dx+.10*(q.vx-p.vx),dz+.10*(q.vy-p.vy)));
   }
   return smooth((room-2.05)/.2);
 }
 
-function openFloor(s:MatchState,p:PlayerState,f:OpenFrame,b:Body){
-  const room=openRoom(s,p);
+function openFloor(s:MatchState,p:PlayerState,f:OpenFrame,b:Body,receiver?:PlayerState){
+  const room=openRoom(s,p,receiver);
   if(!room||p.actionId===A.PassChest&&(p.actionFlags&F.ReleasePassed))return room;
   let lift=1;
   for(const j of [Joint.RFoot,Joint.LFoot]){
@@ -316,29 +317,103 @@ function receiveInStride(s:MatchState,p:PlayerState,b:Body,f:OpenFrame){
 // A manual send can already be airborne on the first #56 or #57 frame.
 // Track the physically loaded hand on the previous moving dribble. The
 // side label can change on release, especially at the opposite basket.
+type SmallPush={low:boolean; start:number; x:number; z:number; to:number; possession?:number};
 type WalkTouch={
   time:number; serial:number; held:boolean; side:Side; start:Vector3; elbow:Vector3;
-  fingers:Vector3; normal:Vector3; aim?:Vector3;
+  fingers:Vector3; normal:Vector3; aim?:Vector3; small?:SmallPush;
 };
 // Actor instances belong to one performance. A new lineup starts empty.
 const touches=new WeakMap<OpenActor,WalkTouch>();
-function walkingGrip(s:MatchState,p:PlayerState,b:Body,f:OpenFrame,world:Vector3,held:boolean):WalkTouch|undefined{
+function walkingHand(s:MatchState,p:PlayerState,b:Body,f:OpenFrame,world:Vector3,held:boolean):WalkTouch|undefined{
   if(!f.contact||f.guided||p.crossAge||s.phase!==P.Carry||s.owner!==p.index||
-     p.actionFlags&F.ReleasePassed||!openRoom(s,p))return;
-  if(!held&&(p.actionFlags&F.TwoHanded||Math.hypot(p.vx,p.vy)<.32))return;
+     p.actionFlags&F.ReleasePassed)return;
+  const speed=Math.hypot(p.vx,p.vy);
+  if(!held&&(p.actionFlags&F.TwoHanded||speed<.32))return;
+  const low=!held&&world.y<gameBallRadius+.025;
+  let nearby:PlayerState|undefined;
+  if(!openRoom(s,p)){
+    if(held||low)return;
+    // Only a teammate already moving out of the lane may occupy the
+    // close spacing. Check the named receiver on the next step.
+    nearby=s.players.find(q=>{
+      if(q===p||q.team!==p.team)return false;
+      const x=q.x-p.x,z=q.y-p.y,d=Math.hypot(x,z);
+      return d>=1.5&&d<2.05&&x*(q.vx-p.vx)+z*(q.vy-p.vy)>.5*d;
+    });
+    if(!nearby)return;
+  }
+  if(low||nearby){
+    // Replays with an advance pass cue already prepare their own throw.
+    if(speed>1.85||inMotion(s,p.index)?.different?.action===A.PassChest||openFloor(s,p,f,b,nearby)<1)return;
+  }
   const {pose}=f,centre=world.clone().multiplyScalar(1/b.unit).sub(f.origin);
-  // The carry flag stays set through a bounce. Require a near pad and
-  // a separate guide, including on a nominally two-handed short load.
   const palmDistance=(side:Side)=>pose[armJoint(side)+2].at.distanceTo(centre)*b.unit;
   const right=palmDistance(-1),left=palmDistance(1),side:Side=right<left?-1:1;
-  if(Math.min(right,left)>.24||Math.max(right,left)<.34)return;
   const j=armJoint(side),wrist=pose[j+2];
-  let nearest=pose[j+3].at.distanceTo(centre);
-  for(let i=digitIndex(side,0);i<digitIndex(side,4)+3;i++)nearest=Math.min(nearest,pose[i].at.distanceTo(centre));
-  if(nearest*b.unit>gameBallRadius+.025)return;
-  return {time:s.live,serial:p.actionSerial,held,side,start:wrist.at.clone().sub(pose[Joint.Hip].at),
+  if(low){
+    // A carry flag survives the bounce. Capture an empty low hand only
+    // on its own outside lane, well clear of the ball and the guard.
+    const lane=(world.x-p.x)*p.faceY-(world.z-p.y)*p.faceX;
+    if(side*lane<.28||Math.abs(right-left)<.25||Math.min(right,left)<.5||
+       (wrist.at.y-pose[Joint.Hip].at.y)*b.unit>-.035)return;
+  }else{
+    // A short send still needs a fitted pad and a separate guide.
+    if(Math.min(right,left)>.24||Math.max(right,left)<.34)return;
+    let nearest=pose[j+3].at.distanceTo(centre);
+    for(let i=digitIndex(side,0);i<digitIndex(side,4)+3;i++)nearest=Math.min(nearest,pose[i].at.distanceTo(centre));
+    if(nearest*b.unit>gameBallRadius+.025)return;
+  }
+  const small=nearby||low?{low,start:s.live,x:p.faceX,z:p.faceY,to:nearby?.index??-1,possession:s.possessionId}:undefined;
+  return {time:s.live,serial:p.actionSerial,held,side,small,start:wrist.at.clone().sub(pose[low?j:Joint.Hip].at),
     elbow:pose[j+1].at.clone().sub(pose[j].at).normalize(),
     fingers:v(0,-1).applyQuaternion(wrist.rotation),normal:v(0,0,1).applyQuaternion(wrist.rotation)};
+}
+
+function shortRelease(s:MatchState,p:PlayerState,f:OpenFrame,world:Vector3,
+                      touch:WalkTouch,move:SmallPush){
+  const dt=s.live-touch.time,age=s.live-move.start,to=s.players[p.actionPartner];
+  const live=s.phase===P.Pass&&s.owner===p.index;
+  // The named receiver can already own a short feed after five pictures.
+  // Let the empty hand settle through that catch on the continuous clock.
+  const caught=!move.low&&s.phase===P.Carry&&s.owner===move.to;
+  if(dt<=0||dt>.025||age>=.25||!live&&!caught||s.possessionId!==move.possession||
+     !to||to===p||to.team!==p.team||to.down||to.air||to.stun||
+     p.actionId!==A.PassChest||f.contact||f.guided||!(p.actionFlags&F.ReleasePassed)||
+     p.actionFlags&F.ContactActive||openRoom(s,p,move.low?undefined:to)<1)return false;
+  if(!move.low&&(to.index!==move.to||to.actionId!==A.CatchBall||to.actionPartner!==p.index||
+     Math.hypot(to.x-p.x,to.y-p.y)<1.5))return false;
+  if(!touch.aim){
+    if(!live||p.actionSerial===touch.serial||Math.abs(p.actionAge-dt)>.008||
+       Math.abs((s.playElapsed??1)-dt)>.006)return false;
+    if(move.low?world.y>.34||p.pose!=='OB_Pass_Baseball':
+      (s.playDuration??1)>.28||p.pose!=='OB_Pass_Chest')return false;
+    const aim=v(s.ballX-p.x,0,s.ballY-p.y).normalize();
+    if(aim.x*move.x+aim.z*move.z<.75)return false;
+    touch.aim=aim;
+    touch.serial=p.actionSerial;
+    move.to=to.index;
+  }else if(touch.serial!==p.actionSerial||move.to!==to.index)return false;
+  touch.time=s.live;
+  const {start,aim,side}=touch,pose=f.pose,low=move.low;
+  const out=v(aim.z,0,-aim.x).multiplyScalar(side),span=armLength+foreLength;
+  // WalkPush B-D on the close feed. LowPush 1A-C, 2A-C after a floor
+  // bounce. Carry the empty wrist forward, never back down to the ball.
+  const peak=(low?6:5)/60,u=clamp(age/peak),extend=low?mix(u,smooth(u),.35):u*(1.23-.23*u);
+  const weight=smooth((.25-age)/(.25-peak));
+  if(weight<.001)return false;
+  const shoulder=pose[armJoint(side)].at;
+  const finish=shoulder.clone().addScaledVector(aim,span*(low?.48:.74));
+  finish.y-=span*(low?.82:.30);
+  if(!low)finish.addScaledVector(out,.12*span);
+  const target=start.clone().add(low?shoulder:pose[Joint.Hip].at).lerp(finish,extend);
+  // The elbow comes back under the shoulder before the low wrist turns.
+  if(low)target.addScaledVector(out,start.dot(out)*(extend-smooth(age/(4/60))));
+  const pole=touch.elbow.clone().lerp(out.clone().multiplyScalar(.56).setY(-.75).addScaledVector(aim,-.45),extend);
+  const snap=smooth((age-peak+.025)/.075);
+  const fingers=touch.fingers.clone().lerp(aim.clone().addScaledVector(out,low?-.38:.14).setY((low?-.62:-.05)-.64*snap),extend);
+  const normal=touch.normal.clone().lerp(aim.clone().multiplyScalar(-.32).setY(-1),extend);
+  openArm(pose,side,weight,target,fingers,normal,pole);
+  return true;
 }
 
 function pushOut(s:MatchState,p:PlayerState,b:Body,f:OpenFrame,world:Vector3,touch:WalkTouch){
@@ -390,16 +465,20 @@ export function applyDelivery(s:MatchState,actors:OpenActor[],world:Vector3){
     if(touch&&touch.time===s.live&&touch.serial===p.actionSerial)continue;
     if(touch)touches.delete(actor);
     if(p.actionId===A.Dribble){
-      const grip=walkingGrip(s,p,b,frame,world,false);
-      if(grip)touches.set(actor,grip);
+      const hand=walkingHand(s,p,b,frame,world,false);
+      if(hand)touches.set(actor,hand);
     }else if(p.actionId===A.PassChest||p.actionId===A.PassBounce){
       if(p.actionId===A.PassChest)pushChest(s,p,b,frame,world);
       if(!touch)continue;
+      if(touch.small){
+        if(shortRelease(s,p,frame,world,touch,touch.small))touches.set(actor,touch);
+        continue;
+      }
       // One held frame can stop the feet before the pass. Sample its
       // actual grip without changing the held pose or the release clock.
       if(frame.contact&&p.actionId===A.PassChest&&!touch.held&&!touch.aim&&
          s.live>touch.time&&s.live-touch.time<.025&&p.actionAge<.025){
-        const load=walkingGrip(s,p,b,frame,world,true);
+        const load=walkingHand(s,p,b,frame,world,true);
         if(load&&load.side===touch.side)touches.set(actor,load);
       }else if(pushOut(s,p,b,frame,world,touch))touches.set(actor,touch);
     }else if(p.actionId===A.CatchBall)receiveInStride(s,p,b,frame);
