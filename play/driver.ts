@@ -1,9 +1,11 @@
+import { createPressureStep } from './actions/pressureStep';
 import { createSlowCut } from './actions/slowCut';
-import { createNaturalGait, createSendSupport, createSupportExit, createDrivePost } from './actions/naturalGait';
+import { createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
 import { createDriveHandoff } from './actions/driveHandoff';
+import { createPullStep } from './actions/pullStep';
 import { createEarlyJumper } from './actions/earlyJumper';
 import { shammgod } from './actions/shammgod';
 import { postHook } from './actions/postHook';
@@ -964,8 +966,9 @@ function createCarrySwing(b:Body){
     const axis=v(Math.sin(bearing),0,Math.cos(bearing)),left=v(axis.z,0,-axis.x);
     const run=smooth((velocity-1.32)/3.14),fast=smooth((velocity-4.3)/1.9);
     // Use a minimum interval between opposite landings as the step opens.
-    const ticks=mix(23.5,18.5,smooth((velocity-2.61)/2.39));
-    const length=Math.max(52+129*clamp(velocity/7.4),2*velocity*ticks/(60*b.unit));
+    const tempo=smooth((velocity-1.75)/1.75);
+    const ticks=mix(23.5,15.3,tempo);
+    const length=Math.max((52+129*clamp(velocity/7.4))*(1-.085*tempo),2*velocity*ticks/(60*b.unit));
     cycle=was?cycle+Math.min(velocity*dt/(b.unit*length),.036):phase/tau;
     const duty=Math.min(.552,40.5/length);
     const fade=smooth((until-.026)/.228);
@@ -1075,6 +1078,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const sendSupport=createSendSupport(b);
   const supportExit=createSupportExit(b);
   const drivePost=createDrivePost(b),runLine=createRunLine(b);
+  const runLean=createRunLean();
   const freeGait=createFreeGait(b,naturalGait.free,naturalGait.brake);
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
@@ -1094,7 +1098,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const carrySwing=createCarrySwing(b);
   const driveHandoff=createDriveHandoff(b);
   const earlyJumper=createEarlyJumper(b);
+  const pullStep=createPullStep(b,carryPalm);
   const attackStep=createAttackStep(b);
+  const pressureStep=createPressureStep(b);
   const previousSocket=v();
   const crossFit=createCrossover(b),crossStep=createCrossStep(b);
   const quickCatch=createQuickCatch();
@@ -1389,7 +1395,19 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // A lateral cut needs a shorter stance than a forward sprint. Keep
     // the same stride clock and lift the inside foot before the full split.
     const cross=smooth((Math.abs(Math.sin(travelAngle))-.32)/.6);
-    const span=52+pace*129;
+    // Shorter contacts when covering or taking on a defender. Advance
+    // the distance clock continuously across run and dribble changes.
+    const floorAction=!p.air&&!jump&&!p.stun&&!down&&!inStride&&!s.stop&&!s.ultimate&&
+      (a>=A.Walk&&a<=A.Dribble||a>=A.GuardStance&&a<=A.Closeout||a===A.BallProtect);
+    let nearest=2.2;
+    if(floorAction&&speed>.21&&(speed<4.6||p.sprinting)){
+      for(const q of s.players)if(q.team!==p.team)
+        nearest=Math.min(nearest,Math.hypot(q.x-p.x,q.y-p.y));
+    }
+    const crowded=1-smooth((nearest-1.1)/1.1);
+    const cadence=floorAction?Math.max(.087*smooth((speed-1.9)/1.36)*(1-smooth((speed-4.1)/1.9)),
+      .26*crowded*smooth((speed-.21)/1.04)*(1-smooth((speed-2.5)/2.1))):0;
+    const span=(52+pace*129)*(1-cadence);
     const duty=Math.min(.54,(43-16*cross)/span);
     phase=init?(m?.runPhase??0):phase+tau*Math.min(dist,dt*560)/span;
     const stride=Math.cos(phase+(.5-duty)*Math.PI);
@@ -1761,6 +1779,14 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         hipTop=Math.min(hipTop,actual.y-anchor.y+Math.sqrt(Math.max(0,(hipY-ankleY-.14)**2-x*x-z*z)));
       }else hipTop=Math.min(hipTop,f.at.y-anchor.y+Math.sqrt(Math.max(0,(hipY-ankleY-.14)**2-dx*dx-dz*dz)));
     }
+    const check=pressureStep.stand(s,p,dt,!init&&!p.stun&&!down&&!jump&&!p.air&&!p.z&&!inStride&&
+      !fall.active&&!s.stop&&!s.paused&&!s.freeze&&!s.ultimate&&!s.oop&&s.phase===P.Carry&&
+      (!holding||a===A.BallProtect||movingBall)&&!ordinary&&!iversonStep&&!stoppedCross&&!retreat&&!split,
+      hip,feet,naturalGait.toe,speed,base,hand);
+    if(check){
+      hipTop-=check.load;
+      chest.multiply(yawPitch(0,check.lean));
+    }
     hip.y=hipTop;
     const triple=triple150(p,next,both,holding && s.phase===P.Carry && !down && !jump && !p.air && !s.ultimate && !s.oop,init);
     if(triple)hip.y-=triple.drop;
@@ -1876,11 +1902,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       }
       if(bounce && prePass===0){
         local.addScaledVector(forward,push.depth*mix(.4,1,drive));
-        // Keep the lateral bounce at the original height while the knees load.
+        // A guard can redirect or brace a dribbler at any phase.
+        // Keep the live vertical path through the body check, including
+        // the low point of a bounce that started before the reaction.
         const low=smooth(((hesitationLoad28?height+jump:hip.y)+3-local.y)/12);
         const flank=hand*local.dot(lateralAxis);
         if(flank>7)local.addScaledVector(lateralAxis,hand*Math.max(0,19.8-flank)*low);
-        if(a===A.BallProtect)local.y=Math.max(local.y,hip.y-5);
       }
       if(board){
         const tuck=smooth((boardAge-.036)/.174);
@@ -2608,7 +2635,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       !iversonStep&&!stoppedCross&&!retreat&&!split&&!s.stop&&!s.freeze&&!s.paused&&
       (a===A.Dribble&&movingBall||a>=A.Walk&&a<=A.Sprint||a===A.DenyStance||a>=A.GuardStance&&a<=A.Closeout||
         !p.z&&(a===A.Contest||a===A.ScreenUnder||a===A.ScreenOver));
-    naturalGait.sample(frame.pose,origin,phase,duty,speed,travelAngle,dt,init,travelling,guard,runningStep,feet,movingBall);
+    naturalGait.sample(frame.pose,origin,phase,duty,speed,travelAngle,dt,init,travelling,guard,runningStep,feet,movingBall,p.sprinting);
     supportExit(frame.pose,origin,dt,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&(!inStride||a===A.CatchBall||a===A.Dribble)&&!fall.active&&!s.stop&&!s.paused&&!s.freeze&&
       (travelling||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
         a===A.ScreenSet||a===A.CatchBall||a===A.CallForBall||a===A.Idle||a===A.PassChest||a===A.PassBounce),
@@ -2645,6 +2672,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       }
     }
     runLine(frame.pose,travel,speed,lineStep,dt,init);
+    pressureStep.cross(frame.pose,origin,dt,a,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&!fall.active&&
+      !s.stop&&!s.paused&&!s.freeze&&!s.ultimate&&!s.oop&&s.phase===P.Carry&&!iversonStep&&!ordinary);
+    runLean(frame.pose,speed,travel,dt,!!(!init&&travelling&&!guard&&a>=A.Walk&&a<=A.Sprint&&
+      !frame.contact&&!frame.guided&&!holding&&s.owner!==p.index&&p.actionPartner<0),p.sprinting,nearest);
     frame.turn=mix(frame.turn,init?0:clamp(turn,-1,1),ease(16));
     expression.focus=mix(expression.focus,guard||holding||block?.76:.34,ease(12));
     expression.effort=mix(expression.effort,clamp(.62*pace+.39*air+(down?.6:0)),ease(15));
@@ -2674,6 +2705,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       }
     }
     frame.pose=earlyJumper(s,p,frame.pose,frame.contact,dt,init);
+    pullStep(s,p,frame.pose,origin,frame.ball,frame.contact,dt,init,feet);
     shammgod(s,p,frame,r,unit);
     return frame;
   }

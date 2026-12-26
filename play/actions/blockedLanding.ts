@@ -793,5 +793,92 @@ export function createBlockedLanding(){
     shown=pose;
     actor.frame={...f,pose};
   }
-  return {apply,reset(){fold.reset();board.reset();room.reset();spacing.reset();reset();}};
+  const landing=createJumpSettle();
+  return {
+    apply<T extends Frame>(s:MatchState,actors:readonly Actor<T>[],ball:Vector3){
+      apply(s,actors,ball);
+      landing.apply(s,actors);
+    },
+    reset(){fold.reset();board.reset();room.reset();spacing.reset();reset();landing.reset();}
+  };
+}
+
+// A released jumper can carry the actual follow-through through the swat.
+// Its animated shoes descend well after native air has cleared. Receive the
+// lower forefoot first, then let the opposite knee fold into the landing.
+function createJumpSettle(){
+  let slot=-1,last=-Infinity,first=0,high=0,touch=Infinity,rebound=Infinity;
+  let hit=false,shown:Pose|undefined;
+  function reset(){
+    slot=-1;last=-Infinity;touch=rebound=Infinity;hit=false;shown=undefined;
+  }
+  function apply<T extends Frame>(s:MatchState,actors:readonly Actor<T>[]){
+    if(s.live<last||s.live-last>.056)reset();
+    const actor=actors[s.owner],p=s.players[s.owner],f=actor?.frame;
+    if(!p||!f||s.stop||s.ultimate||s.oop||s.rimHit)return reset();
+    if(!s.blocked&&s.phase===P.Shot&&p.actionId===A.Jumper&&p.z>.14&&!f.contact&&!f.guided){
+      const low=sides.map(side=>{
+        const shoe=f.pose[legJoint(side)+2];
+        return (shoe.at.y+f.origin.y-tread(shoe.rotation))*actor.b.unit;
+      });
+      first=low[0]<low[1]?0:1;
+      slot=p.index;last=s.live;high=Math.min(...low);touch=rebound=Infinity;hit=false;shown=undefined;
+      return;
+    }
+    if(slot<0)return;
+    const q=s.players[slot],subject=actors[slot],frame=subject.frame;
+    if(!frame||q.down||q.stun||frame.contact||frame.guided||
+       (q.actionId!==A.Idle&&q.actionId!==A.Block))return reset();
+    if(last===s.live){
+      if(shown)subject.frame={...frame,pose:shown};
+      return;
+    }
+    const {pose,origin}=frame,u=subject.b.unit;
+    const feet=sides.map(side=>pose[legJoint(side)+2]);
+    const height=Math.min(...feet.map(foot=>(foot.at.y+origin.y-tread(foot.rotation))*u));
+    if(!hit){
+      const defender=s.players[s.actor];
+      if(!s.blocked||s.phase!==P.Loose||slot!==p.index||!defender||defender.team===q.team||
+         defender.actionId!==A.Block||high<.22||height<high-.14)return reset();
+      hit=true;
+    }
+    const dt=s.live-last;
+    last=s.live;shown=undefined;
+    if(!Number.isFinite(touch)){
+      if(slot!==p.index||!s.blocked||s.phase!==P.Loose||q.actionId!==A.Idle||q.z||q.air)return reset();
+      if(height>.26)return;
+      if(height<.006)touch=s.live;
+    }
+    const age=s.live-touch;
+    if(age>=.371)return reset();
+    // A second leap owns the next takeoff. Unwind only the extra flexion
+    // during the first three airborne samples. Neither shoe is delayed.
+    if(q.actionId===A.Block)rebound=Math.min(rebound,s.live-dt);
+    const weight=1-smooth((s.live-rebound)/.070);
+    if(!weight)return reset();
+    const descent=1-smooth(height/.26);
+    const sink=clamp(age/.106);
+    const depth=.112*(1-(1-sink)**2.44)*(1-smooth((age-.112)/.256));
+    const load=weight*(.014*descent*(1-smooth(age/.155))+depth);
+    const late=weight*.066*descent*(1-smooth(age/.024));
+    if(!load&&!late)return;
+    const copy=pose.map(j=>({at:j.at.clone(),rotation:j.rotation.clone()}));
+    const shift=v(0,-load/u,0);
+    const lean=new Quaternion().setFromAxisAngle(v(q.faceY,0,-q.faceX).normalize(),load*.52);
+    const base=pose[Joint.Hip].at;
+    for(const joint of copy){
+      joint.at.sub(base).applyQuaternion(lean).add(base).add(shift);
+      joint.rotation.premultiply(lean);
+    }
+    for(const [i,side]of sides.entries()){
+      const j=legJoint(side),foot=copy[j+2],old=feet[i],goal=old.at.clone();
+      if(i!==first)goal.y+=late/u;
+      const ahead=v(0,0,1).applyQuaternion(old.rotation).setY(0).normalize();
+      const across=v(ahead.z,0,-ahead.x);
+      foot.at.copy(reach(copy,j,copy[j].at,goal,ahead,hipY-kneeY,kneeY-ankleY,across));
+      foot.rotation.copy(old.rotation);
+    }
+    shown=copy;subject.frame={...frame,pose:copy};
+  }
+  return {apply,reset};
 }

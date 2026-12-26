@@ -19,7 +19,8 @@ export function createNaturalGait(b:Body){
   const free=[0,0],goal=v(),axis=v(),pad=v(),lead=v(),at=v();
   let prior=false,age=0,push=1,first=0,old=0;
 
-  const previous=v(),pushLine=v(),sole=v();
+  const previous=v(),pushLine=v(),sole=v(),landing=v(),drive=v();
+  let impulse=0;
   function post(side:number,origin:Vector3,dribble:boolean,offBall:boolean){
     const i=side===1?1:0,f=shoes[i];
     if(!prior)return;
@@ -27,7 +28,7 @@ export function createNaturalGait(b:Body){
     if(offBall&&f.tail<.21)return sole.copy(f.last).sub(origin);
   }
   function sample(pose:Pose,origin:Vector3,phase:number,duty:number,speed:number,bearing:number,
-                  dt:number,init:boolean,moving:boolean,guard:boolean,step:Step|undefined,base:Sole[],dribbling:boolean){
+                  dt:number,init:boolean,moving:boolean,guard:boolean,step:Step|undefined,base:Sole[],dribbling:boolean,sprinting:boolean){
     if(!moving||init||dt<=0||dt>.05){
       prior=false;
       return;
@@ -38,10 +39,22 @@ export function createNaturalGait(b:Body){
     if(dribbling&&prior&&old<.4&&speed>=.4&&speed<.85&&shoes.every(f=>f.low<.35)&&Math.cos(bearing)>.7){
       first=((phase/tau+1.25)%1)>.5?0:1;
       push=0;
+      // From two low shoes the lead foot must actually gain ground.
+      // Read the first impulse while the rear post can still carry it.
+      drive.subVectors(origin,previous).setY(0).normalize();
+      impulse=smooth(((speed-old)/dt-4.5)/4)*(sprinting?1:.87);
+      landing.copy(shoes[first].last);
       for(const f of shoes){f.stance.copy(f.last);f.supportYaw=f.yaw;}
     }
     old=speed;
     push+=dt;
+    if(impulse>0&&push<=.086){
+      // Project less than one shoe ahead of the hip at the next strike.
+      const space=clamp(.245+.195*speed,.26,.64)/b.unit;
+      const f=shoes[first].stance;
+      const lead=space-((f.x-origin.x)*drive.x+(f.z-origin.z)*drive.z);
+      landing.copy(f).addScaledVector(drive,Math.max(0,lead));
+    }
     age=prior?age+dt:dt;
     pushLine.subVectors(origin,previous).setY(0).normalize();
     previous.copy(origin);
@@ -209,12 +222,26 @@ export function createNaturalGait(b:Body){
         lift=Math.max(lift*release,1.17*rock);
         pitch=Math.max(pitch,.232*rock);
         goal.lerp(f.post,1-release);
+        // The stride can unlock its pin late in a toe roll. Spread the
+        // remaining travel over the swing, preserving the active heel.
+        if(prior&&!dribbling&&!guard&&speed>2){
+          pad.subVectors(goal,f.last).setY(0);
+          const step=dt*(7.4+speed)/b.unit;
+          if(pad.lengthSq()>step*step)goal.addScaledVector(pad,step/pad.length()-1);
+        }
       }
 
-      if(push<.32&&Math.cos(bearing)>.5){
+      if(push<.47&&Math.cos(bearing)>.5){
         if(i===first){
           const t=clamp(push/.178),arch=Math.sin(Math.PI*t);
-          pitch+=.15*arch;lift+=2.8*arch;
+          const plant=(1-smooth((push-.26)/.20));
+          pad.copy(f.stance).lerp(landing,smooth(t));
+          const advance=pad.sub(goal).dot(drive);
+          if(advance>0){
+            const release=smooth((lift-.05)/3)*smooth((push-.205)/.11);
+            goal.addScaledVector(drive,advance*impulse*mix(1,plant,release));
+          }
+          pitch+=.15*arch;lift+=(2.8+1.9*impulse)*arch;
           angle=f.supportYaw+wrap(angle-f.supportYaw)*smooth(t);
         }else{
           const t=clamp((push-.164)/.154),w=smooth(t);
@@ -430,6 +457,11 @@ export function createSupportExit(b:Body){
         f.fromPitch=f.p;f.fromYaw=f.a;f.fromLift=f.low;
         f.base.copy(f.point);
       }
+      // Turn-and-go. A slow pivot needs the full arc. A chase must put
+      // the first shoe down in time to drive through it. Speed up only
+      // the remaining swing, keeping the prior angle and support.
+      if(f.mode===pivotStep&&f.t<.205&&speed-lastSpeed>.075&&speed>1.05&&
+        action>=A.Walk&&action<=A.Sprint)f.t=Math.min(.215,f.t+dt*.56*smooth((speed-1.05)/.98));
       const postYaw=yaw;
       const adjust=f.t<1;
       if(adjust){
@@ -485,6 +517,13 @@ export function createSupportExit(b:Body){
           // the opposite one is still up. Respect the next actual lift.
           const planted=action===A.DefenderBite&&other.low>.5&&(f.fromLift<.38&&low<1.1||f.fromLift<2.8&&low<.38);
           low=planted?0:mix(f.fromLift,low,catchStep?smooth((age-.60)/.39):travel)+(stepping||f.mode===settle||f.mode===anchor?2.35:onBall?0:rolling?1.64:.45)*arc;
+          // An interrupted drive collects the leading foot over the
+          // stationary shoe. Give the instep room to come back under us.
+          if(f.mode===flight&&action===A.Dribble&&f.fromLift<.5&&speed<1.75&&other.low<.5){
+            const tuck=smooth((f.base.distanceTo(at)*b.unit/Math.max(.08,travel)-.115)/.205);
+            low=Math.max(low,(.44+2.54*tuck)*arc);
+            pitch+=.16*tuck*arc;
+          }
           if(catchStep)low=Math.max(low,.85*smooth((age-.29)/.15)*(1-smooth((age-.76)/.19)));
           if(f.mode!==anchor)yaw=aim;
         }
@@ -637,5 +676,38 @@ export function createDrivePost(b:Body){
       f.point.copy(at);f.low=low;f.pitch=pitch;f.yaw=yaw;
     }
     last=a;prior=speed;open=travel;
+  };
+}
+
+// TempoChase C2-4. Drive the chest over the pushing foot, following the
+// actual run even while the head is still turning to look up the court.
+// Keep the stance, support and defender's shuffle in their own solvers.
+export function createRunLean(){
+  let angle=0,previous=0;
+  const axis=v(),turn=yawPitch(0),gaze=yawPitch(0),offset=v();
+  return (pose:Pose,speed:number,bearing:number,dt:number,open:boolean,turbo:boolean,room:number)=>{
+    const change=(speed-previous)/Math.max(dt,.001);
+    previous=speed;
+    if(!open||dt<=0||dt>.05){angle=0;return;}
+    if(!angle&&(!turbo||change<2.5))return;
+    const hip=pose[Joint.Hip].at,head=pose[Joint.Head].at;
+    const x=Math.sin(bearing),z=Math.cos(bearing);
+    offset.subVectors(head,hip);
+    const pitch=Math.atan2(x*offset.x+z*offset.z,offset.y);
+    const face=axis.set(0,0,1).applyQuaternion(pose[Joint.Chest].rotation);
+    const reach=smooth((x*face.x+z*face.z+.53)/.97);
+    const effort=turbo?smooth((change-1.4)/8)*smooth((speed-.62)/1.68)*smooth((room-1.1)/.55):0;
+    const goal=effort*reach*clamp(.565-pitch,0,.297);
+    angle=mix(angle,goal,1-Math.exp(-(goal>angle?25:15)*dt));
+    if(angle<.001){angle=0;return;}
+    axis.set(z,0,-x);
+    turn.setFromAxisAngle(axis,angle);
+    gaze.setFromAxisAngle(axis,.36*angle);
+    for(let j=Joint.Spine;j<pose.length;++j){
+      if(j>=Joint.RThigh&&j<=Joint.RFoot||j>=Joint.LThigh&&j<=Joint.LFoot)continue;
+      const joint=pose[j];
+      joint.at.sub(hip).applyQuaternion(turn).add(hip);
+      joint.rotation.premultiply(j===Joint.Head?gaze:turn);
+    }
   };
 }

@@ -105,7 +105,12 @@ function screen(b:Body){
     if(leaving&&transfer===Infinity){
       const first=legJoint(swing)+2;
       const planted=height(raw,first)<.25;
-      if(release>=.118&&planted||speed>=2.01||release>=.234){
+      const otherFoot=legJoint(swing===1?-1:1)+2;
+      // Take the first heel contact when the other shoe is already
+      // clearly into swing. Waiting a full beat can miss this plant.
+      const clearing=speed>1.2&&height(raw,otherFoot)*b.unit>.065;
+      const ready=release>=(clearing?.095:.118);
+      if(ready&&planted||speed>=2.01||release>=.234){
         transfer=now;
         // A walk away can turn through the first landing. That planted
         // foot takes the weight until the other shoe is under the body.
@@ -195,7 +200,7 @@ function screen(b:Body){
     // reaching low, give the walk one more short step. Blending back
     // to a translating planted sole would drag it along the floor.
     const shifted=now-transfer;
-    if(leaving&&pivot&&replant===Infinity&&shifted>.035&&shifted<.112){
+    if(leaving&&pivot&&speed<1.9&&replant===Infinity&&shifted>.035&&shifted<.112){
       const planted=legJoint(swing)+2,free=legJoint(swing===1?-1:1)+2;
       const shift=raw[planted].at.clone().add(origin).distanceTo(support)*b.unit;
       if(shift>.014&&height(raw,planted)<.23&&height(raw,free)>.5&&height(raw,free)<2.6){
@@ -228,7 +233,16 @@ function screen(b:Body){
           const hold=1-smooth((now-transfer-.116)/.083);
           const onCourt=support.clone().sub(origin);
           onCourt.y=soleHeight(-Math.asin(clamp(forward(rotation).y,-1,1)));
+          const length=Math.hypot(onCourt.x-at.x,onCourt.z-at.z)*b.unit;
           at.lerp(onCourt,hold);
+          const off=smooth((speed-1.72)/.6)*smooth((length-.07)/.13);
+          if(off){
+            const step=4*hold*(1-hold)*off;
+            const facing=heading(rotation),tilt=-Math.asin(clamp(forward(rotation).y,-1,1));
+            const tip=tilt+.42*step;
+            rotation.copy(yawPitch(facing,tip));
+            at.y+=soleHeight(tip)-soleHeight(tilt)+2.3*step;
+          }
         }
       }else if(side===move&&started!==Infinity){
         const pitch=.12*weight;
@@ -254,7 +268,12 @@ function screen(b:Body){
           recovering=side;toeOff=now-dt;
         }
         const across=lowSwing&&recovering===side&&now-toeOff<.15;
-        const travel=(across?(height(out,j+2)<.25?3.1:5.57):setting?7.45:8.4)*dt;
+        // On a fast roll the free heel can pass the post at over twice
+        // hip speed. Keep up with that swing while the screen releases,
+        // or all the lost ground appears in the first unassisted pose.
+        const clearance=Math.max(height(out,j+2),height(raw,j+2))*b.unit;
+        const swingSpeed=8.4+4.2*smooth((speed-2.5)/1.97)*smooth((clearance-.008)/.047);
+        const travel=(across?(height(out,j+2)<.25?3.1:5.57):setting?7.45:swingSpeed)*dt;
         if(distance>travel){
           const h=at.y;
           at.lerp(prior,1-travel/distance);
