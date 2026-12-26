@@ -9,6 +9,7 @@ import { fingerPads } from '../../toon/grip';
 import { gameBallRadius } from '../size';
 import { rimHeight, rimRadius } from '../../3d/rimPull';
 import { rimTake } from './rimHands';
+import { breakaway } from './powerVariants';
 import type { Frame } from '../performance';
 import { type Actor, type Shoe, type Guide, step, horizontal, wrap, world, local, fresh, shoes, legs, reachPocket, offerGuide } from './dunkPose';
 import type { Gather } from './runningPlant';
@@ -343,7 +344,7 @@ export function createRimTravel(){
   function reset(){origin=undefined;}
   function apply(s:MatchState,actors:Actor[],ball:Vector3){
     const carrier=s.players[s.owner];
-    const flying=s.phase===P.Dunk&&!s.ultimate&&!s.oop&&!s.stop&&!s.rimHit&&!s.blocked;
+    const flying=s.phase===P.Dunk&&(!s.ultimate||breakaway(s,carrier))&&!s.oop&&!s.stop&&!s.rimHit&&!s.blocked;
     if(s.phase===P.Dunk&&carrier&&s.dunkClip==='PivotSpinDunk'&&!s.blocked&&!s.stop&&!s.rimHit){
       origin={slot:carrier.index,action:carrier.actionId,dunks:carrier.dunks,from:v(),rim:v(),start:0,turn:true};
       return;
@@ -389,7 +390,7 @@ export function createRimTravel(){
       }
       return;
     }
-    if(flying&&carrier?.actionId===A.Dunk_Windmill&&s.dunkClip==='Power_Breakaway_Swing'){
+    if(flying&&carrier&&breakaway(s,carrier)){
       const {b,frame:f}=actors[s.owner];
       if(f){
         const take=s.dunkTakeoff??0;

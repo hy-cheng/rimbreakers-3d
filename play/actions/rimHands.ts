@@ -5,7 +5,7 @@ import {sides,type Body,type Side} from '../../../../src/render/toon/roster';
 import {PlayPhase as P,WebActionFlags as F,type MatchState,type PlayerState} from '../../../../src/sim/types';
 import {defaultRimHold,rimHeight,rimPoint,rimPull} from '../../../../src/render/3d/rimPull';
 import {gameAthlete} from '../size';
-import {powerVariant} from './powerVariants';
+import {breakaway,powerVariant} from './powerVariants';
 import {rimgrazerMotion,rimgrazerVariant} from './rimgrazer';
 
 // The blind return approaches from behind the receiving shoulder.
@@ -17,9 +17,10 @@ export function blindCatch(s:MatchState,p:PlayerState,u=gameAthlete(p.id).unit){
 // Both the goal and the performer evaluate this on the first dunk sample.
 // Speed and lane enter the draw and can change on the way to the basket.
 export function rimTake(s:MatchState,p:PlayerState){
-  if(s.phase!==P.Dunk||s.owner!==p.index||s.stop||s.blocked||s.ultimate||s.oop||s.sky||
+  if(s.phase!==P.Dunk||s.owner!==p.index||s.stop||s.blocked||s.oop||s.sky||
     s.dunkCatch||(s.caller!==-1&&(s.relayReceiver??-1)>=0)||
-    p.actionFlags&(F.Signature|F.Ultimate|F.ReleasePassed))return;
+    p.actionFlags&(F.Signature|F.ReleasePassed))return;
+  if((s.ultimate||p.actionFlags&F.Ultimate)&&!breakaway(s,p))return;
   return rimgrazerVariant(s,p)??powerVariant(s,p);
 }
 

@@ -3,6 +3,7 @@ import { EWebAction as A, PlayPhase as P, type MatchState } from '../../../sim/t
 import { ankleY, clamp, hipY, kneeY, legJoint, mix, v } from '../../toon/mesh';
 import { sides } from '../../toon/roster';
 import { soleHeight } from '../../toon/shoes';
+import { breakaway } from './powerVariants';
 import { type Actor, type Shoe, step, wrap, world, fresh, shoes, legs } from './dunkPose';
 
 // The ordinary running gather and its contact with the floor.
@@ -15,7 +16,8 @@ export function createRunningSupport(){
   function reset(){last=entry=standing=release=undefined;}
   function apply(s:MatchState,actors:Actor[]){
     const p=s.players[s.owner],actor=actors[s.owner],f=actor?.frame;
-    if(!p||!actor||!f||s.stop||s.blocked||s.rimHit||s.ultimate||s.oop||p.stun||p.down)return reset();
+    const swing=s.ultimate&&s.phase===P.Dunk&&breakaway(s,p);
+    if(!p||!actor||!f||s.stop||s.blocked||s.rimHit||(s.ultimate&&!swing)||s.oop||p.stun||p.down)return reset();
     const {b}=actor,action=p.actionId;
     const paid=action===A.Dunk_OneHand&&s.dunkClip==='Dunk_Long';
     const post=s.phase===P.Dunk&&(paid||action===A.Dunk_Tomahawk&&s.dunkClip==='Dunk_Tomahawk');
@@ -47,10 +49,95 @@ export function createRunningSupport(){
       }
       return;
     }
-    if(!post&&!gather&&action!==A.Dribble&&action!==A.Layup_L&&action!==A.Layup_R)return reset();
+    const pickup=action===A.UltimateTell&&p.ultName==='Breakaway Swing';
+    if(!pickup&&!swing&&!post&&!gather&&action!==A.Dribble&&action!==A.Layup_L&&action!==A.Layup_R)return reset();
     const toRim=v((p.team?-1:1)*(s.courtLen/2-s.rimInset)-p.x,0,-p.y);
-    if(toRim.lengthSq()>16||(!post&&p.z>.001))return reset();
+    if(toRim.lengthSq()>16||(!swing&&!post&&p.z>.001))return reset();
     const axis=v(p.vx,0,p.vy),speed=axis.length();
+
+    // A direct pickup can enter on the last loaded shoe. Keep the
+    // toe through the turn as the other knee comes under the new line.
+    if(pickup){
+      const age=s.playElapsed??p.actionAge,span=s.playDuration??p.actionSpan;
+      if(previous?.action===A.Dribble&&age<.04&&previous.axis.length()>2.45)
+        entry=previous;
+      if(!entry||entry.slot!==p.index||entry.action!==A.Dribble)return reset();
+      const hip=world(f.pose[0].at,f,b),feet=shoes(b,f);
+      const load=entry.feet[0].lift<=entry.feet[1].lift?0:1;
+      const dir=entry.axis.clone().normalize(),size=b.height/2;
+      const t=clamp(age/Math.min(.15,span));
+      for(const [i,foot]of feet.entries()){
+        const old=entry.feet[i];
+        const seat=i===load;
+        const u=seat?step(.19,1.09,t):1-Math.pow(1-t,2);
+        const angle=step(.03,.97,t);
+        const roll=seat?step(.05,.53,t)*(1-step(.56,.98,t)):0;
+        const at=old.at.clone().lerp(foot.at,u);
+        at.addScaledVector(dir,.09*size*roll);
+        foot.yaw=old.yaw+wrap(foot.yaw-old.yaw)*angle;
+        foot.pitch=mix(old.pitch,foot.pitch,u)+roll*.56;
+        at.y=soleHeight(foot.pitch)*b.unit+mix(old.lift,foot.lift,seat?u:step(.48,1,t))
+          +size*(seat?.033*roll:.058*Math.sin(Math.PI*t));
+        foot.at.copy(at);
+      }
+      f.pose=fresh(f.pose);
+      legs(b,f,feet);
+      last={slot:p.index,action,axis,hip,feet};
+      if(t>=1)entry=undefined;
+      return;
+    }
+
+    // The power swing already owns the gather. Keep the support that
+    // arrived with the dribble, then put the other shoe under the last
+    // long step. Only the ground stride changes, the circle stays live.
+    if(swing){
+      const age=s.playElapsed??p.actionAge,take=s.dunkTakeoff??0,air=age-take;
+      if(previous?.action!==action)
+        entry=previous?.action===A.Dribble&&age<.04&&speed>2.4?{...previous,axis}:undefined;
+      if(!entry||entry.slot!==p.index||air>=.109)return reset();
+      const dir=entry.axis.clone().normalize(),across=v(dir.z,0,-dir.x);
+      const yaw=Math.atan2(dir.x,dir.z),size=b.height/2,feet=shoes(b,f);
+      const hip=world(f.pose[0].at,f,b);
+      const [one,two]=entry.feet;
+      const load=one.lift<=two.lift?0:1;
+      const reach=entry.axis.length()*(take+1/60);
+      const seat=take*.694,blend=1-step(.001,.109,air);
+      const along=hip.clone().sub(entry.hip).dot(dir);
+      for(const [i,foot]of feet.entries()){
+        const old=entry.feet[i],side=sides[i];
+        let at=old.at.clone(),pitch=old.pitch;
+        if(i===load){
+          const trailing=along-old.at.clone().sub(entry.hip).dot(dir);
+          const heel=step(.21*size,.51*size,trailing);
+          const u=step(.34*size,.87*size,trailing);
+          const through=step(.05,.255,age);
+          const back=hip.clone().addScaledVector(dir,mix(-.36,.072,through)*size)
+            .addScaledVector(across,side*.163*size);
+          at.addScaledVector(dir,.088*size*heel).lerp(back,u);
+          pitch=mix(mix(old.pitch,.73,heel),.34,through);
+          at.y=soleHeight(pitch)*b.unit+old.lift*(1-step(-.016,.064,age))+
+            u*size*mix(.078,.269,through);
+        }else{
+          const t=clamp((age+1/60)/(seat+1/60));
+          const next=entry.hip.clone().addScaledVector(dir,reach-.14*size)
+            .addScaledVector(across,side*.136*size);
+          const lift=step(-.047,.036,air);
+          const swingHeight=Math.sin(Math.PI*t);
+          at.lerp(next,t*(1+t*(1-t)*.58)).addScaledVector(dir,.090*size*lift);
+          pitch=mix(old.pitch,.02,t)+.19*swingHeight+.72*lift;
+          at.y=soleHeight(pitch)*b.unit+old.lift*(1-t)+size*.101*swingHeight;
+        }
+        if(air>0)at.y+=p.z;
+        const turn=old.yaw+wrap(yaw-old.yaw)*step(-.014,.14,age);
+        foot.at.lerp(at,blend);
+        foot.pitch=mix(foot.pitch,pitch,blend);
+        foot.yaw+=wrap(turn-foot.yaw)*blend;
+      }
+      f.pose=fresh(f.pose);
+      legs(b,f,feet);
+      last={slot:p.index,action,axis,hip,feet};
+      return;
+    }
     const age=post?s.playElapsed??p.actionAge:p.actionAge;
     if(!previous||previous.action!==action){
       release=undefined;

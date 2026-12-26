@@ -7,6 +7,7 @@ import { soleHeight } from '../../toon/shoes';
 import { gameBallRadius } from '../size';
 import { rimHeight, rimRadius } from '../../3d/rimPull';
 import type { Frame } from '../performance';
+import { breakaway } from './powerVariants';
 import { type Actor, step, world, local, fresh, shoes, legs } from './dunkPose';
 
 // Preserve the loaded arm through the power gather, a swat or a pass out of the jump.
@@ -60,7 +61,7 @@ export function createPowerGather(){
   function reset(){lift=undefined;}
   function apply(s:MatchState,actors:Actor[],ball:Vector3){
     const p=s.players[s.owner],a=p?.actionId;
-    if(s.stop||s.rimHit||s.ultimate||s.oop||s.sky)return reset();
+    if(s.stop||s.rimHit||(s.ultimate&&!breakaway(s,p))||s.oop||s.sky)return reset();
     if(s.phase===P.Loose&&s.blocked&&lift){
       const actor=actors[lift.slot],f=actor?.frame,player=s.players[lift.slot];
       if(!f||f.contact||player.down||player.stun)return reset();

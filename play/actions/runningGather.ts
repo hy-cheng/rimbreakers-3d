@@ -1,6 +1,6 @@
 import { Quaternion, type Vector3 } from 'three';
 import { EWebAction as A, PlayPhase as P, type MatchState } from '../../../sim/types';
-import { Joint, ankleY, armJoint, armLength, foreLength, clamp, hipY, legJoint, mix, smooth, v } from '../../toon/mesh';
+import { Joint, ankleY, armJoint, armLength, foreLength, clamp, digitIndex, hipY, legJoint, mix, smooth, v } from '../../toon/mesh';
 import { grip, reach, yawPitch } from '../../toon/rig';
 import { sides, type Body, type Side } from '../../toon/roster';
 import { soleHeight } from '../../toon/shoes';
@@ -108,6 +108,23 @@ function gather(plan:Gather,b:Body,f:Frame,ball:Vector3,elapsed:number,air:numbe
   }
   if(plan.launch&&elapsed<.097&&air===0)
     offerGuide(start.guide,f,axis,elapsed);
+  if(plan.rollThrough&&f.contact&&air===0){
+    // Show the high fake in front of the face. Keep the palms in their
+    // existing cup as the shoulders press forward over the first shoe.
+    const depth=ball.clone().sub(world(f.pose[Joint.Head].at,f,b)).dot(axis);
+    const press=clamp(.34*size-depth,0,.118*size)*step(.026,.23,t)*(1-step(.45,.68,t))*blend;
+    if(press<=0)return;
+    ball.addScaledVector(axis,press);
+    for(const side of sides){
+      const j=armJoint(side),pose=f.pose,root=pose[j].at,wrist=pose[j+2].at;
+      const pole=pose[j+1].at.clone().sub(root);
+      const goal=wrist.clone().addScaledVector(axis,press/b.unit);
+      const delta=reach(pose,j,root,goal,pole,armLength,foreLength,lateral).sub(wrist);
+      wrist.add(delta);
+      pose[j+3].at.add(delta);
+      for(let k=digitIndex(side,0);k<digitIndex(side,4)+3;k++)pose[k].at.add(delta);
+    }
+  }
 }
 
 
@@ -242,7 +259,9 @@ export function createRunningGather(){
     const {b,frame:f}=actor,elapsed=s.playElapsed??p.actionAge;
     if(s.phase===P.Carry&&p.actionId===A.Dribble&&elapsed===0&&!s.ultimate){
       plan=exit=undefined;
-      run=approach(s,p,b,f,ball,run?.slot===p.index?run:undefined);
+      // The Swing goes straight into the power stride. Slowing the last
+      // dribble for a stationary tell would snap the body forward on #45.
+      run=p.ultName==='Breakaway Swing'?undefined:approach(s,p,b,f,ball,run?.slot===p.index?run:undefined);
       return;
     }
     const tell=s.phase===P.Tell&&p.actionId===A.UltimateTell;

@@ -184,12 +184,18 @@ export function plant(start:Stride,s:MatchState,p:PlayerState,b:Body){
     const progress=(1-Math.exp(-bend*u))/(1-Math.exp(-bend));
     return mix(progress,u,driving ? .2 : .46);
   }
-  const receive=quick?clamp(.595+front*.17,.56,.70):driving&&launch?clamp((front+.60*size)/distance*.78,.258,.42):driving?clamp((follow-.43*size)/distance*.6,.31,.46):.43;
-  const liftOff=driving&&launch?receive-.014:driving?receive-.055:receive+.025;
+  let receive=quick?clamp(.595+front*.17,.56,.70):driving&&launch?clamp((front+.60*size)/distance*.78,.258,.42):driving?clamp((follow-.43*size)/distance*.6,.31,.46):.43;
+  // A two-step running fake needs the hips to approach the second
+  // plant before the crossing shoe comes down. Roll off the first
+  // toe through that transfer rather than pulling the torso to it.
+  const rollThrough=special&&!quick&&driving;
+  if(rollThrough)receive=clamp((follow-.41*size)/distance*.86,.40,.51);
+  const liftOff=rollThrough?clamp((front+.61*size)/distance*.90,.23,receive-.04):
+    driving&&launch?receive-.014:driving?receive-.055:receive+.025;
   const stepIn=launch?clamp(receive+.41,.69,.78):clamp(receive+.31,.62,.84);
   const ticks=Math.ceil(duration*60-.0001);
   const fraction=(age:number)=>age>=duration-.0001?1:clamp((age*60+1)/(ticks+1));
-  return {start,duration,quick,special,mark,post,launch,cover,previous:v(p.x,0,p.y),axis,lateral,yaw,size,lead,other,land,first,second,last,collect,advance,receive,liftOff,stepIn,fraction};
+  return {start,duration,quick,special,rollThrough,mark,post,launch,cover,previous:v(p.x,0,p.y),axis,lateral,yaw,size,lead,other,land,first,second,last,collect,advance,receive,liftOff,stepIn,fraction};
 }
 export type Gather=ReturnType<typeof plant>;
 
@@ -221,6 +227,11 @@ export function gatherShoe(plan:Gather,i:number,t:number,b:Body,air:number,live:
   }
   // Rock over the forefoot as the hips rise. Keep the planted toe under
   // the knee rather than translating a flat sole across the floor.
+  if(plan.rollThrough&&i===lead){
+    const roll=.48*step(liftOff-.16,liftOff-.025,t)*(1-step(liftOff,liftOff+.147,t));
+    pitch+=roll;
+    at.addScaledVector(plan.axis,.12*size*roll);
+  }
   const free=(plan.launch||plan.special&&plan.quick)&&i!==plan.post;
   const drive=free?step(plan.quick?plan.receive-.225:plan.stepIn-.01,1.07,t):0;
   if(plan.quick&&free){

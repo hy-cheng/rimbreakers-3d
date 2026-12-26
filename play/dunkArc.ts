@@ -6,6 +6,7 @@ import {gameBallRadius} from './size';
 import type {Pose} from '../../../src/render/toon/rig';
 import {athlete} from '../../../src/render/toon/roster';
 import windmill from './actions/windmill';
+import {breakaway} from './actions/powerVariants';
 import {readKeys} from './actions/curves';
 
 // A is the long windmill track, dispatched as a one-hand finish. Its
@@ -24,13 +25,14 @@ function finish(s:MatchState,p:PlayerState){
   // A previous receiver can survive into an unrelated possession. The
   // ordinary split has no caller, including after a teammate's relay.
   const relay=(s.relayReceiver??-1)>=0&&s.caller!==-1;
-  if(s.phase!==P.Dunk||s.owner!==p.index||s.stop||s.blocked||s.sky||s.oop||s.ultimate||
+  if(s.phase!==P.Dunk||s.owner!==p.index||s.stop||s.blocked||s.sky||s.oop||
     relay||(s.dunkCatch??0)>0||
-    p.actionFlags&(F.ReleasePassed|F.TwoHanded|F.Signature|F.Ultimate))return;
+    p.actionFlags&(F.ReleasePassed|F.TwoHanded|F.Signature))return;
+  if(breakaway(s,p))return windmill[45];
+  if(s.ultimate||p.actionFlags&F.Ultimate)return;
   if(p.actionId===A.Dunk_Tomahawk&&
     (s.dunkClip==='Dunk_Tomahawk'||s.dunkClip==='Power_Split_Tomahawk'))return windmill[44];
-  if((p.actionId===A.Dunk_Windmill&&s.dunkClip==='Power_Breakaway_Swing')||
-    (p.actionId===A.Dunk_OneHand&&s.dunkClip==='Dunk_A'))return windmill[45];
+  if(p.actionId===A.Dunk_OneHand&&s.dunkClip==='Dunk_A')return windmill[45];
 }
 
 // Keep the rising ball above the outside shoulder when a live challenge

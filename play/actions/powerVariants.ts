@@ -1,4 +1,10 @@
-import type {MatchState,PlayerState} from '../../../../src/sim/types';
+import {EWebAction as A,type MatchState,type PlayerState} from '../../../../src/sim/types';
+
+// The Ultimate uses the power draw's circle, single grip and landing.
+// A self-lob also uses #45, so require the actual clip.
+export function breakaway(s:Pick<MatchState,'dunkClip'>,p?:Pick<PlayerState,'actionId'>){
+  return p?.actionId===A.Dunk_Windmill&&s.dunkClip==='Power_Breakaway_Swing';
+}
 
 // Evaluate once at the start of the action. The throw and the pose both
 // keep that choice after scoring clears the playback sidecar.
