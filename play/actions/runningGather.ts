@@ -1,201 +1,22 @@
-import {Quaternion, type Vector3} from 'three';
-import {EWebAction as A, PlayPhase as P, type MatchState, type PlayerState} from '../../../sim/types';
-import {ankleY, armJoint, armLength, foreLength, clamp, digitIndex, fingerPath, hipY, kneeY, legJoint, mix, smooth, v} from '../../toon/mesh';
-import {grip, reach, yawPitch, type Pose} from '../../toon/rig';
-import {sides, type Body, type Side} from '../../toon/roster';
-import {soleHeight} from '../../toon/shoes';
-import {fingerPads} from '../../toon/grip';
-import {gameBallRadius} from '../size';
-import type {Frame} from '../performance';
+import { Quaternion, type Vector3 } from 'three';
+import { EWebAction as A, PlayPhase as P, type MatchState } from '../../../sim/types';
+import { Joint, ankleY, armJoint, armLength, foreLength, clamp, hipY, legJoint, mix, smooth, v } from '../../toon/mesh';
+import { grip, reach, yawPitch } from '../../toon/rig';
+import { sides, type Body, type Side } from '../../toon/roster';
+import { soleHeight } from '../../toon/shoes';
+import { gameBallRadius } from '../size';
+import type { Frame } from '../performance';
+import { type Actor, type Shoe, step, horizontal, wrap, world, local, fresh, shoes, legs, reachPocket, offerGuide } from './dunkPose';
+import { type Stride, approach, plant, type Gather, gatherShoe, runningFinish } from './runningPlant';
+import { createCutStep } from './cutStep';
+import { createSetGather } from './setGather';
+import { createRunningSupport } from './runningSupport';
+import { createDunkFlight, createRimTravel, createLossStep } from './dunkFlight';
+import { createAlleySteps } from './alleySteps';
+import { createShowFinish } from './spinFinish';
+import { createPowerGather, createPowerOutlet } from './powerGather';
 
-type Actor={b:Body;frame?:Frame};
-type Shoe={at:Vector3; yaw:number; pitch:number; lift:number};
-type Stride={slot:number; hip:Vector3; shoes:Shoe[]; speed:number; axis:Vector3; centre:Vector3};
-const gatherRadius=2.8; // Match.cpp · DunkGatherM
-const step=(start:number,end:number,time:number)=>smooth((time-start)/(end-start));
-const horizontal=(a:Vector3,b:Vector3)=>Math.hypot(a.x-b.x,a.z-b.z);
-const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
-const world=(p:Vector3,f:Frame,b:Body)=>p.clone().add(f.origin).multiplyScalar(b.unit);
-const local=(p:Vector3,f:Frame,b:Body)=>p.clone().divideScalar(b.unit).sub(f.origin);
-const fresh=(pose:Pose)=>pose.map(j=>({at:j.at.clone(),rotation:j.rotation.clone()}));
-
-function shoes(b:Body,f:Frame){
-  return sides.map(side=>{
-    const foot=f.pose[legJoint(side)+2],at=world(foot.at,f,b);
-    const toe=v(0,0,1).applyQuaternion(foot.rotation);
-    const pitch=-Math.asin(clamp(toe.y,-1,1));
-    return {at,pitch,yaw:Math.atan2(toe.x,toe.z),lift:Math.max(0,at.y-soleHeight(pitch)*b.unit)};
-  });
-}
-
-// Keep the loaded leg over its actual shoe. A stretched free leg bends in
-// the direction of travel, even when the attacking end changes.
-function legs(b:Body,f:Frame,feet:Shoe[]){
-  for(const [i,side] of sides.entries()){
-    const j=legJoint(side),foot=feet[i],pose=f.pose;
-    const lat=v(Math.cos(foot.yaw),0,-Math.sin(foot.yaw));
-    const pole=v(-lat.z,0,lat.x);
-    const target=local(foot.at,f,b);
-    const end=reach(pose,j,pose[j].at,target,pole,hipY-kneeY,kneeY-ankleY,lat);
-    pose[j+2].at.copy(end);
-    pose[j+2].rotation.copy(yawPitch(foot.yaw,foot.pitch));
-  }
-}
-
-// Settle into the last dribble over the approach, keeping any supporting
-// tread still. The held ball and the striker move in one coordinate frame.
-function approach(s:MatchState,p:PlayerState,b:Body,f:Frame,ball:Vector3,prev?:Stride):Stride{
-  const axis=v(p.faceX,0,p.faceY).normalize(),centre=v(p.x,0,p.y);
-  const speed=Math.hypot(p.vx,p.vy);
-  const dist=Math.hypot((p.team?-1:1)*(s.courtLen/2-s.rimInset)-p.x,p.y);
-  const span=clamp(.30*speed,1,2.2);
-  const near=clamp(1-(dist-gatherRadius)/span);
-  const lag=near*near*span*.25;
-  if(lag>0){
-    const delta=axis.clone().multiplyScalar(-lag),feet=shoes(b,f);
-    f.pose=fresh(f.pose);
-    for(const j of f.pose)j.at.addScaledVector(delta,1/b.unit);
-    ball.add(delta);
-    for(const [i,foot] of feet.entries()){
-      const old=prev?.shoes[i];
-      foot.at.add(delta);
-      if(!old||old.lift>.14||foot.lift>.14)continue;
-      // The approaching hips slow down, but a shoe already on the floor
-      // must keep its world position. Leave it free to advance on toe-off.
-      const rising=foot.lift>old.lift;
-      const support=1-step(rising ? .05 : .013,rising ? .14 : .073,Math.max(foot.lift,old.lift));
-      const travel=foot.at.clone().sub(old.at);
-      const roll=(pitch:number)=>(7.36*Math.cos(pitch)-ankleY*Math.sin(pitch))*b.unit;
-      const forward=travel.dot(axis)+roll(foot.pitch)-roll(old.pitch);
-      if(forward<0)foot.at.addScaledVector(axis,-forward*support);
-      if(forward<.01) {
-        const sideways=v(axis.z,0,-axis.x);
-        foot.at.addScaledVector(sideways,-travel.dot(sideways)*support);
-      }
-    }
-    legs(b,f,feet);
-  }
-  return {slot:p.index,hip:world(f.pose[0].at,f,b),shoes:shoes(b,f),speed,axis,centre};
-}
-
-function plant(start:Stride,s:MatchState,p:PlayerState,b:Body){
-  const {axis,hip,shoes:feet}=start;
-  const lateral=v(axis.z,0,-axis.x),yaw=Math.atan2(axis.x,axis.z);
-  const duration=s.playDuration??p.actionSpan;
-  const size=b.height/2;
-  // Manual drives retain momentum into a short braking interval. A drive
-  // against pressure may already be at rest at the gather. Use only the
-  // velocity still present at the change of action.
-  const rolling=Math.max(0,p.vx*axis.x+p.vy*axis.z);
-  const mark=v(p.x,0,p.y).addScaledVector(axis,Math.min(duration,.38)*.5*rolling);
-  const distance=clamp(mark.clone().sub(hip).dot(axis),.04,2.35);
-  const along=(i:number)=>feet[i].at.clone().sub(hip).dot(axis);
-  const lead=along(0)-feet[0].lift>along(1)-feet[1].lift?0:1;
-  const other=1-lead,driving=distance>1.02*size;
-  const land=feet[lead].lift<.008?0:clamp(.052+feet[lead].lift*.22,.052,.112);
-  const front=along(lead)+(land?clamp(.16*start.speed*land*2,.07,.22):0);
-  const first=feet[lead].at.clone().addScaledVector(axis,front-along(lead));
-  const follow=driving?Math.max(distance-.42*size,Math.min(distance-.18*size,front+.89*size)):
-    (front>distance-.18*size?distance-.22*size:distance+.085*size);
-  const toe=distance+.075*size;
-  const wide=(side:Side)=>side*(b.hip*b.unit+.054*size);
-  const point=(side:Side,along:number)=>mark.clone().addScaledVector(axis,along-distance).addScaledVector(lateral,wide(side));
-  const second=point(sides[other],follow);
-  const last=point(sides[lead],driving?toe:distance-.19*size);
-  const collect=driving||distance-front>.40*size;
-  const bend=clamp(start.speed*duration/distance*0.88,1.4,6.2);
-  function advance(u:number){
-    const progress=(1-Math.exp(-bend*u))/(1-Math.exp(-bend));
-    return mix(progress,u,driving ? .2 : .46);
-  }
-  const receive=driving?clamp((follow-.43*size)/distance*.6,.31,.46):.43;
-  const liftOff=driving?receive-.055:receive+.025;
-  const stepIn=clamp(receive+.31,.62,.84);
-  const fraction=(age:number)=>clamp((age+1/60)/(duration+1/60));
-  return {start,duration,mark,previous:v(p.x,0,p.y),axis,lateral,yaw,size,lead,other,land,first,second,last,collect,advance,receive,liftOff,stepIn,fraction};
-}
-type Gather=ReturnType<typeof plant>;
-
-function gatherShoe(plan:Gather,i:number,t:number,b:Body,air:number,live:Shoe):Shoe{
-  const {start,lead,first,second,last,land,collect,receive,liftOff,stepIn,yaw,size}=plan;
-  const side=sides[i],old=start.shoes[i];
-  const at=old.at.clone(),endYaw=yaw+side*.105;
-  let lift=old.lift,pitch=old.pitch,turn=old.yaw;
-  if(i===lead){
-    const plant=land?step(0,land/plan.duration,t):1;
-    at.lerp(first,plant);
-    lift*=1-plant;
-    pitch*=1-plant;
-    if(land)turn+=wrap(endYaw-turn)*plant;
-    if(collect){
-      const u=clamp((t-liftOff)/(stepIn-liftOff));
-      at.lerp(last,smooth(u));
-      turn+=wrap(endYaw-turn)*smooth(u);
-      lift+=Math.sin(Math.PI*u)*.125*size;
-      pitch+=Math.sin(Math.PI*u)*(.62-.63*u);
-    }
-  }else{
-    const u=clamp(t/receive),arc=Math.sin(Math.PI*u);
-    at.lerp(second,smooth(u));
-    turn+=wrap(endYaw-turn)*smooth(u);
-    lift=lift*(1-smooth(u))+.15*size*arc;
-    pitch=mix(old.pitch,0,smooth(u))+arc*(.62-.7*u);
-  }
-  // Rock over the forefoot as the hips rise. Keep the planted toe under
-  // the knee rather than translating a flat sole across the floor.
-  const push=step(.86,1,t)*(i===lead ? .18 : .34)*clamp((plan.duration-.24)/.3);
-  pitch+=push;
-  at.addScaledVector(plan.axis,.12*size*push);
-  at.y=soleHeight(pitch)*b.unit+lift;
-  if(air>0){
-    const blend=step(0,.132,air);
-    at.lerp(live.at,blend);
-    pitch=mix(pitch,live.pitch,blend);
-    turn+=wrap(live.yaw-turn)*blend;
-    at.y=Math.max(at.y,soleHeight(pitch)*b.unit+live.lift);
-  }
-  return {at,yaw:turn,pitch,lift};
-}
-
-
-// The cue can put the ball further out than two short arms can lift.
-// Settle it on the actual finger pads while both hands are carrying it.
-const tips=sides.map(side=>fingerPads.map((pads,i)=>{
-  const chain=fingerPath(side,i);
-  return chain[pads.length].sub(chain[pads.length-1]);
-}));
-function reachPocket(b:Body,f:Frame,ball:Vector3){
-  const point=local(ball,f,b),delta=v(),near=v(),pad=v();
-  const radius=gameBallRadius/b.unit;
-  let best=Infinity;
-  for(const [index,side] of sides.entries()){
-    for(const [digit,widths] of fingerPads.entries()){
-      const first=digitIndex(side,digit);
-      for(let i=0;i<widths.length;i++){
-        const j=f.pose[first+i];
-        if(i+1<widths.length)delta.subVectors(f.pose[first+i+1].at,j.at);
-        else delta.copy(tips[index][digit]).applyQuaternion(j.rotation);
-        const t=clamp(near.subVectors(point,j.at).dot(delta)/Math.max(.0001,delta.lengthSq()));
-        near.copy(j.at).addScaledVector(delta,t);
-        const d=point.distanceTo(near)-widths[i];
-        if(d<best){
-          best=d;
-          pad.copy(near).sub(point).setLength(d).add(point);
-        }
-      }
-    }
-  }
-  if(best>radius+.05){
-    // Retract along the lift rather than pulling to a particular hand.
-    const axis=delta.copy(point).sub(f.pose[2].at).normalize();
-    const depth=near.subVectors(point,pad).dot(axis);
-    const h2=radius*radius-(best*best-depth*depth);
-    if(h2>0&&depth>0)point.addScaledVector(axis,Math.sqrt(h2)-depth);
-    else point.sub(pad).setLength(radius).add(pad);
-    ball.copy(point.add(f.origin).multiplyScalar(b.unit));
-  }
-}
-
+// Preserve one history per player across the run, gather, throw and lift.
 // A raised two-hand gather can extend beyond the reach of the shoulders.
 // Keep the lift between the two hands even as the nearest pad changes.
 function raisedPocket(b:Body,f:Frame,ball:Vector3){
@@ -237,14 +58,27 @@ function gather(plan:Gather,b:Body,f:Frame,ball:Vector3,elapsed:number,air:numbe
   const hip=start.hip.clone().lerp(plan.mark,run);
   // The game advances the next phase from the jump mark. Spend a small
   // part of the last stride on that first rise, before the flight takes over.
-  hip.addScaledVector(axis,-.061*size*step(.64,1,t)*Math.max(0,1-air/.104));
+  if(!plan.launch||plan.launch==='lob')hip.addScaledVector(axis,-.061*size*step(.64,1,t)*Math.max(0,1-air/.104));
   const set=step(0,.20,t),dip=step(.33,.76,t)*(1-step(.76,1.04,t));
   const pre=Math.sin(Math.PI*clamp(t/.42));
   const low=mix(start.hip.y,b.height*.49,set)-size*(.068*pre+.112*dip);
   hip.y=mix(low,b.height*.523,step(.77,1.055,t));
   hip.addScaledVector(axis,size*(.017*pre-.031*dip));
-  const pitch=(.079*pre+.145*dip)*blend;
-  const turn=new Quaternion().setFromAxisAngle(lateral,pitch);
+  if(plan.launch) {
+    // Stay over the last support, then open the leg with an accelerating
+    // drive. A flat ease-out here leaves a standing pose before launch.
+    const quick=1-step(.25,.57,plan.duration);
+    const length=.19+.28*quick;
+    const press=clamp(1-(1-t)/length);
+    hip.y=mix(mix(start.hip.y,b.height*.49,set)-size*(.055*pre+.13*step(.34-.19*quick,.76-.21*quick,t)),
+      b.height*.533,press*press);
+    hip.addScaledVector(axis,.031*size*dip);
+  }
+  const pitch=(.079*pre+(plan.launch?.224:.145)*dip)*blend;
+  const protect=plan.cover*step(.015,.37,t)*(1-step(.03,.13,air))*blend;
+  const rotate=yawPitch(protect*.54);
+  const turn=new Quaternion().setFromAxisAngle(lateral,pitch).premultiply(rotate);
+  const line=axis.clone().applyQuaternion(rotate);
   hip.lerp(base,1-blend);
   if(air>0)hip.y+=Math.max(0,base.y-.510*b.height)*blend;
 
@@ -253,7 +87,7 @@ function gather(plan:Gather,b:Body,f:Frame,ball:Vector3,elapsed:number,air:numbe
   for(const [i,side] of sides.entries()){
     const leg=world(f.pose[legJoint(side)].at,f,b).sub(base).applyQuaternion(turn);
     const width=horizontal(hip.clone().add(leg),feet[i].at);
-    const length=(hipY-ankleY-.035)*b.unit;
+    const length=(hipY-ankleY-.035)*b.unit*(plan.special?.982:1);
     const top=feet[i].at.y-leg.y+Math.sqrt(Math.max(.28*size*size,length*length-width*width));
     hip.y=Math.min(hip.y,top);
   }
@@ -266,6 +100,14 @@ function gather(plan:Gather,b:Body,f:Frame,ball:Vector3,elapsed:number,air:numbe
   if(f.contact||f.guided||air===0)ball.sub(base).applyQuaternion(turn).add(hip);
   if(f.contact)reachPocket(b,f,ball);
   legs(b,f,feet);
+  if(plan.launch&&f.contact)
+    liftPocket(b,f,ball,line,t,air,blend,plan.launch==='lob',Math.abs(protect));
+  else if(plan.launch==='lob'&&protect&&air===0){
+    const path=hip.clone().addScaledVector(line,.203*b.height).setY(ball.y);
+    ball.lerp(path,Math.abs(protect));
+  }
+  if(plan.launch&&elapsed<.097&&air===0)
+    offerGuide(start.guide,f,axis,elapsed);
 }
 
 
@@ -275,6 +117,7 @@ type Contest={
   slot:number; from:number; hand:Side; ball:Vector3; hip:Vector3; shoes:Shoe[];
   lane:Vector3; won:number; first:number
 };
+
 function counterReach(actor:Actor,side:Side,ball:Vector3,across:Vector3,open:number,air:number){
   const {b,frame:f}=actor;
   if(!f||open<=0)return;
@@ -296,6 +139,7 @@ function counterReach(actor:Actor,side:Side,ball:Vector3,across:Vector3,open:num
     grip(pose,j,wrist,v(0,-1).applyQuaternion(hand),v(0,0,1).applyQuaternion(hand),.16,.72,seat);
   }
 }
+
 function counterOffer(old:Contest|undefined,s:MatchState,actors:Actor[],player:Actor,f:Frame,ball:Vector3){
   const challenger=s.players[s.actor],defender=actors[s.actor],other=defender?.frame;
   if(!other||challenger.actionId!==A.Swipe||challenger.actionPartner!==s.owner||
@@ -313,6 +157,7 @@ function counterOffer(old:Contest|undefined,s:MatchState,actors:Actor[],player:A
   const first=feet[0].at.clone().sub(feet[1].at).dot(lane)>0?0:1;
   return {slot:s.actor,from:s.owner,hand,ball:ball.clone(),hip,shoes:feet,lane,first,won:Infinity};
 }
+
 function followSwipe(c:Contest,s:MatchState,actors:Actor[],ball:Vector3){
   const winner=actors[c.slot],loser=actors[c.from],f=loser?.frame;
   if(s.owner!==c.slot||s.phase!==P.Carry||s.stop||!winner.frame?.contact||!f||f.contact||f.guided)return false;
@@ -354,14 +199,35 @@ function followSwipe(c:Contest,s:MatchState,actors:Actor[],ball:Vector3){
 // arc out of the last held socket, then meet the authored feed again well
 // before the live catch. Never turn an interruption into a held ball.
 export function createRunningGather(){
+  const flight=createDunkFlight(),support=createRunningSupport(),rimTravel=createRimTravel();
+  const loss=createLossStep(),alley=createAlleySteps(),show=createShowFinish(),protect=createPowerGather();
+  const outlet=createPowerOutlet(),brake=createSetGather(),cut=createCutStep();
   let contest:Contest|undefined;
   let run:Stride|undefined,plan:Gather|undefined;
   let last=-Infinity,exit:Vector3|undefined,retreat=Infinity;
   function reset(){
     run=plan=exit=undefined;
     last=-Infinity;retreat=Infinity;contest=undefined;
+    flight.reset();support.reset();rimTravel.reset();loss.reset();alley.reset();
+    show.reset();protect.reset();outlet.reset();brake.reset();cut.reset();
   }
   function apply(s:MatchState,actors:Actor[],ball:Vector3){
+    const dt=s.live-last;
+    if(!dt)return;
+    const incoming=dt<0||dt>.1?undefined:run;
+    advance(s,actors,ball);
+    flight.apply(s,actors,ball,plan);
+    support.apply(s,actors);
+    brake.apply(s,actors);
+    cut.apply(s,actors,ball,incoming);
+    rimTravel.apply(s,actors,ball);
+    protect.apply(s,actors,ball);
+    outlet.apply(s,actors,ball);
+    loss.apply(s,actors);
+    alley.apply(s,actors);
+    show.apply(s,actors,ball);
+  }
+  function advance(s:MatchState,actors:Actor[],ball:Vector3){
     const dt=s.live-last,p=s.players[s.owner],actor=actors[s.owner];
     // The driver returns its already posed frame on a same-tick redraw.
     // The following swat pass restores the cached world ball as well.
@@ -380,7 +246,13 @@ export function createRunningGather(){
       return;
     }
     const tell=s.phase===P.Tell&&p.actionId===A.UltimateTell;
-    if(run&&run.slot===p.index&&tell&&elapsed<.06&&run.speed>1.5){
+    // The live tell may shorten on the first moving beat. Keep the
+    // approaching support and rebuild the plant from its remaining travel.
+    if(tell&&plan&&plan.start.slot===p.index&&elapsed<.06&&
+       Math.abs((s.playDuration??p.actionSpan)-plan.duration)>.001){
+      plan=plant(plan.start,s,p,b);
+    }
+    if(run&&run.slot===p.index&&tell&&elapsed<.06&&(run.speed>1.5||runningFinish(p))){
       plan=plant(run,s,p,b);
       retreat=Infinity;
     }
@@ -411,4 +283,42 @@ export function createRunningGather(){
     if(air>=.132&&(!exit||air>=.74))plan=exit=undefined;
   }
   return {apply,reset};
+}
+
+// Carry the two-hand lift through the change of clips. The elbow moves
+// with the shoulder, leaving room in front of the face for the ball.
+function liftPocket(b:Body,f:Frame,ball:Vector3,axis:Vector3,t:number,air:number,blend:number,lob:boolean,cover:number){
+  const weight=step(.045,.36,t)*(lob?1-(1-cover)*step(.72,.967,t):1-step(.045,.132,air));
+  if(!weight||!blend)return;
+  const lateral=v(axis.z,0,-axis.x);
+  const power=step(.69,1.10,t);
+  const target=world(f.pose[0].at,f,b).addScaledVector(axis,b.height*(.24-.025*power));
+  target.y+=b.height*(.224+.11*power+air*.72);
+  if(lob){
+    const height=ball.y;
+    target.lerp(ball,1-cover);
+    target.y=height;
+  }
+  // Keep the advancing gather outside the face while the shoulders
+  // pitch ahead of the hips. Unfold the elbows under it into the lift.
+  const diff=target.clone().sub(world(f.pose[Joint.Head].at,f,b));
+  const clear=gameBallRadius+.10*b.height+.012;
+  const depth=diff.dot(axis);
+  const span=Math.max(0,clear*clear-diff.lengthSq()+depth*depth);
+  if(span>0)target.addScaledVector(axis,Math.max(0,Math.sqrt(span)-depth));
+  ball.lerp(target,weight);
+  const center=local(ball,f,b),radius=gameBallRadius/b.unit;
+  for(const side of sides){
+    const j=armJoint(side),root=f.pose[j].at,old=f.pose[j+2].rotation.clone();
+    const above=.22+power*.35;
+    const fingers=axis.clone().setY(above).normalize();
+    const normal=lateral.clone().multiplyScalar(-side);
+    const goal=local(target,f,b).addScaledVector(normal,-radius-.67).addScaledVector(fingers,-4.8);
+    const pole=f.pose[j+1].at.clone().sub(root).normalize();
+    pole.lerp(lateral.clone().multiplyScalar(side*.5).setY(-.88).addScaledVector(axis,-.29),weight);
+    const to=f.pose[j+2].at.clone().lerp(goal,weight);
+    const wrist=reach(f.pose,j,root,to,pole,armLength,foreLength,lateral);
+    grip(f.pose,j,wrist,v(0,-1).applyQuaternion(old).lerp(fingers,weight),
+      v(0,0,1).applyQuaternion(old).lerp(normal,weight),.18,.65,{center,radius});
+  }
 }

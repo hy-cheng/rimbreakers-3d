@@ -6,10 +6,11 @@ import type {Side} from '../../../../src/render/toon/roster';
 
 // A return above the head and a lob falling in front of the chest use
 // different approaches. Measure the horizontal lead before the jump
-// peaks. A short toss already overhead keeps the original reach.
+// peaks. Fold the elbow beside the head on the shorter offers.
 export function createRelayCatch(){
-  let approaching=-1,lastTurn=-Infinity;
-  const lastGrip=new Quaternion();
+  let approaching=-1,lastTurn=-Infinity,compact=false;
+  const lastGrip=new Quaternion(),lastOffer=v();
+  let lastBeat=Infinity;
   return function receive(s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,hand:Side,r:number,contact:boolean,init:boolean){
     if(init||approaching!==p.actionSerial){approaching=-1;lastTurn=-Infinity;}
     const high=p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_E';
@@ -22,12 +23,15 @@ export function createRelayCatch(){
       approaching=-1;
       return;
     }
-    const lob=p.actionId===A.Dunk_AlleyOop&&(s.dunkClip==='Dunk_F'||high)&&!s.ultimate;
+    const lob=p.actionId===A.Dunk_AlleyOop&&(s.dunkClip==='Dunk_C'||s.dunkClip==='Dunk_F'||high)&&!s.ultimate;
     // Both the approach and the suspended hold follow the clip clock.
     const t=60*((s.playElapsed??p.actionAge)-s.dunkCatch);
     if(lob){
       if(t<=-20){
-        approaching=Math.hypot(ball.x,ball.z)>armLength+foreLength+(high?2:1)*r?p.actionSerial:-1;
+        lastBeat=t;lastOffer.copy(ball);
+        const lead=Math.hypot(ball.x,ball.z);
+        compact=s.dunkClip==='Dunk_C'||!high&&lead<=armLength+foreLength+r;
+        approaching=!high||lead>armLength+foreLength+2*r?p.actionSerial:-1;
         return;
       }
       if(approaching!==p.actionSerial||t>=(high?23:12))return;
@@ -62,10 +66,24 @@ export function createRelayCatch(){
     }
     // Offer the open hand below the incoming lob, taking out its
     // remaining horizontal and vertical travel as it falls.
-    const pocket=ball.clone();
+    const pocket=ball.clone(),turn=v();
     if(lob&&!contact){
-      const flat=pocket.clone().setY(0).normalize();
-      pocket.addScaledVector(flat,.20*r*t);
+      if(compact&&lastBeat<t&&lastBeat>t-5){
+        // Aim ahead of the descending pass during the turn. The sweep
+        // is estimated only from the observed ball relative to the chest.
+        const sweep=ball.clone().sub(lastOffer).setY(0);
+        pocket.addScaledVector(sweep,.78*Math.min(6,-t/(t-lastBeat)));
+        // A pass crossing the body needs an open lane around the
+        // temple. Carry the elbow in front before folding inward.
+        const cross=smooth((-sweep.dot(out)/((t-lastBeat)*r)-.015)/.075);
+        const arc=smooth((t+20)/12)*(1-smooth((t+7)/6.9));
+        turn.set(-sweep.z,0,sweep.x).normalize();
+        turn.multiplyScalar(Math.sign(turn.dot(forward))*cross*arc);
+      }else{
+        const flat=pocket.clone().setY(0).normalize();
+        pocket.addScaledVector(flat,.20*r*t);
+      }
+      lastOffer.copy(ball);lastBeat=t;
       pocket.y+=.24*r*t;
     }
     const goal=wrist.at.clone();
@@ -75,11 +93,17 @@ export function createRelayCatch(){
       goal.lerp(outside,open);
     }
     goal.lerp(pocket.sub(offset),meet);
+    if(turn.lengthSq()>0){
+      const relative=goal.clone().sub(pose[Joint.Head].at);
+      const near=1-smooth((Math.abs(relative.y)/r-.85)/.7);
+      goal.addScaledVector(turn,near*clamp(1.76*r-relative.dot(turn),0,2.45*r));
+    }
     const upper=pose[j+1].at.clone().sub(root).normalize();
     // An arm rising from inside can line up with the shoulder axis.
     // Carry its sleeve forward through the lift to avoid a sudden roll.
     if(!lob)across.addScaledVector(forward,1.2*hand*open*(1-meet)*(1-smooth(upper.dot(out))));
-    const bend=lob?out.multiplyScalar(.72).addScaledVector(forward,.25).setY(-.94):out.addScaledVector(forward,-.56);
+    const bend=lob&&compact?out.multiplyScalar(.51).addScaledVector(forward,1.12).setY(-.44):
+      lob?out.multiplyScalar(.72).addScaledVector(forward,.25).setY(-.94):out.addScaledVector(forward,-.56);
     const pole=upper.lerp(bend,open*(1-fold));
     const tip=reach(pose,j,root,goal,pole,armLength,foreLength,across);
     // Follow the incoming high lob around the ball with a relaxed wrist.

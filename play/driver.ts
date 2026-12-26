@@ -1280,7 +1280,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       receive=s.live;
       wing=!intoPlay&&!inStride;
     }
-    const catchWeight=holding?1-smooth((s.live-receive-.07)/.19):meet;
+    // A running dunk approach starts the dribble on the actual ownership
+    // change. A full-length catch fold would hold through its first low.
+    const driveIn=holding&&a===A.Dribble&&s.caller===p.index&&s.phase===P.Carry&&
+      !prePass&&!s.ultimate&&!s.oop&&!s.blocked&&!p.crossAge&&!jump&&!down;
+    const catchWeight=holding?1-smooth(driveIn?(s.live-receive-.022)/.093:(s.live-receive-.07)/.19):meet;
     const previousContact=!init && frame.contact;
     // Continue the reach for a short tip in stride. Only the hand follows
     // the broken pass. The game owns the ball until contact actually returns.
@@ -1963,7 +1967,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       // At a running receipt the dribble clock can pass its first low
       // while the guide is still holding the catch. Roll the ball over
       // the rising knee to the working side before releasing it.
-      if(heldDrive&&both&&ageIn<.17&&speed>2.4&&bounceSpeed<-3&&pushHeight<.44*b.height)cradled=true;
+      if(heldDrive&&!driveIn&&both&&ageIn<.17&&speed>2.4&&bounceSpeed<-3&&pushHeight<.44*b.height)cradled=true;
       if(cradled){
         const turn=smooth((ageIn-.098)/.13);
         const drop=smooth((ageIn-.107)/.106);
@@ -1981,6 +1985,16 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           tuck.addScaledVector(across,hand*4.25*turn*open);
         }
         local.lerp(tuck,fold);
+      }
+      // The socket limit protects the hands at a gather. It can shave off
+      // the entire floor beat when a live exchange is also moving sideways.
+      // Let the driven ball descend independently of that lateral limit.
+      const runningLow=p.sprinting&&(ageIn<.4||Math.abs(lane)*unit<.34)&&
+        s.phase===P.Carry&&(a===A.Dribble||transfer)&&
+        !prePass&&!earlyGrip&&!p.crossAge&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked&&!jump&&!down;
+      if((driveIn||runningLow)&&bounce){
+        const floor=1-smooth((pushHeight-.35)/.52);
+        local.y=mix(local.y,Math.max(radius,pushHeight)/unit,floor);
       }
       screenedCatch=fitBall(pose,local,hand,meet===0||intoPlay,s,p);
       // Keep the low shield within reach as the back turns across the lane.

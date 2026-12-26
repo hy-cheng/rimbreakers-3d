@@ -803,7 +803,7 @@ export function createBlockedLanding(){
   };
 }
 
-// A released jumper can carry the actual follow-through through the swat.
+// A released jumper or airborne dunker can preserve the follow-through at a swat.
 // Its animated shoes descend well after native air has cleared. Receive the
 // lower forefoot first, then let the opposite knee fold into the landing.
 function createJumpSettle(){
@@ -816,7 +816,9 @@ function createJumpSettle(){
     if(s.live<last||s.live-last>.056)reset();
     const actor=actors[s.owner],p=s.players[s.owner],f=actor?.frame;
     if(!p||!f||s.stop||s.ultimate||s.oop||s.rimHit)return reset();
-    if(!s.blocked&&s.phase===P.Shot&&p.actionId===A.Jumper&&p.z>.14&&!f.contact&&!f.guided){
+    const jumper=s.phase===P.Shot&&p.actionId===A.Jumper&&!f.contact&&!f.guided;
+    const dunk=s.phase===P.Dunk&&p.actionId===A.Dunk_Tomahawk;
+    if(!s.blocked&&p.z>.14&&(jumper||dunk)){
       const low=sides.map(side=>{
         const shoe=f.pose[legJoint(side)+2];
         return (shoe.at.y+f.origin.y-tread(shoe.rotation))*actor.b.unit;

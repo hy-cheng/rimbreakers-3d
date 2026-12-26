@@ -1,0 +1,153 @@
+import type { Vector3 } from 'three';
+import { EWebAction as A, PlayPhase as P, type MatchState, type PlayerState } from '../../../sim/types';
+import { ankleY, clamp, hipY, legJoint, mix, smooth, v } from '../../toon/mesh';
+import { sides } from '../../toon/roster';
+import { soleHeight } from '../../toon/shoes';
+import { type Actor, type Shoe, step, horizontal, wrap, world, fresh, shoes, legs } from './dunkPose';
+
+// Load and launch the receiving runner from the last real cut or stationary stance.
+type RunIn={at:number;action:number;centre:Vector3;hip:Vector3;feet:Shoe[];motion:Vector3};
+
+function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live:number){
+  const axis=v(player.x,0,player.y).sub(old.centre),span=axis.length();
+  if(elapsed<=0||span<.045||elapsed>.074||live-old.at>.068)return;
+  const length=span*take/elapsed;
+  // A short roll already has its own matching one-two plant.
+  const roll=length<1.35||length<2&&old.action===A.ScreenRoll;
+  axis.normalize();
+  const facing=old.feet[0].yaw+wrap(old.feet[1].yaw-old.feet[0].yaw)*.5;
+  let heading=Math.atan2(axis.x,axis.z);
+  // A receiver already facing the passer can cross the lane backward.
+  // Keep both toes and both knee poles on the existing body side.
+  if(Math.abs(wrap(heading-facing))>1.95)heading+=Math.PI;
+  const yaw=facing+clamp(wrap(heading-facing),-.88,.88);
+  const lateral=v(Math.cos(yaw),0,-Math.sin(yaw));
+  const delta=clamp(span-old.motion.dot(axis),0,span);
+  const count=clamp(Math.round(length/1.57),1,4);
+  const anchor=old.feet[0].lift<=old.feet[1].lift?0:1;
+  const stride=length/count;
+  const point=(n:number)=>n*stride-.097;
+  const width=Math.min(.39,.32*stride);
+  const start=(n:number)=>point(n)-width;
+  const end=(n:number)=>point(n)+width;
+  return {old,slot:player.index,axis,lateral,yaw,roll,delta,anchor,count,length,stride,start,end,point};
+}
+
+// Before an alley catch the receiver can start from a cut or from rest.
+// Derive the remaining run and support from the observed pass speed and
+// launch marker. No forecast of the catch or block is involved.
+export function createAlleySteps(){
+  const waiting=new Map<number,RunIn>();
+  let run:ReturnType<typeof alleySteps>;
+  let launch:{feet:Shoe[];hip:Vector3;last:number}|undefined;
+  function reset(){waiting.clear();run=launch=undefined;}
+  function apply(s:MatchState,actors:Actor[]){
+    const player=s.players[s.owner];
+    if(s.phase!==P.Dunk||!player||player.actionId!==A.Dunk_AlleyOop||s.blocked||s.stop||s.ultimate){
+      run=launch=undefined;
+      if(s.phase!==P.Carry||s.stop||s.ultimate){waiting.clear();return;}
+      for(const p of s.players){
+        if(p.team!==s.team||p.index===s.owner||p.down||p.stun||
+          Math.hypot((p.team?-1:1)*(s.courtLen/2-s.rimInset)-p.x,p.y)>8)continue;
+        const {b,frame:f}=actors[p.index];
+        if(!f)continue;
+        const centre=v(p.x,0,p.y),old=waiting.get(p.index);
+        const motion=old&&s.live-old.at<.07?centre.clone().sub(old.centre):v();
+        waiting.set(p.index,{at:s.live,action:p.actionId,centre,hip:world(f.pose[0].at,f,b),feet:shoes(b,f),motion});
+      }
+      return;
+    }
+    const age=s.playElapsed??player.actionAge,take=s.dunkTakeoff??0;
+    const off=age-take,old=waiting.get(player.index);
+    if(!run&&old&&take>.15)run=alleySteps(old,player,age,take,s.live);
+    waiting.clear();
+    const {frame:f,b}=actors[player.index];
+    if(!f||!run||run.slot!==player.index||off>.62||player.stun||player.down)return;
+    const {axis,lateral,count,anchor,point,start,end,length,stride,yaw}=run;
+    const size=b.height/2;
+    const tick=(s.live-run.old.at)*60;
+    const delay=.83*run.delta*tick*Math.exp(-tick/4.1)*(1-step(.52,.97,age/take));
+    const distance=clamp(age/take)*length-delay;
+    const liveHip=world(f.pose[0].at,f,b);
+    const hip=liveHip.clone(),feet=shoes(b,f);
+    if(off>0){
+      // The airborne clock speeds up just after the spring. Carry the
+      // actual post and heel through that transition in real time.
+      if(!launch)return;
+      const age=s.live-launch.last,turn=step(.003,.17,age);
+      if(turn>=1)return;
+      f.pose=fresh(f.pose);
+      for(const [i,foot]of feet.entries()){
+        const old=launch.feet[i];
+        const post=old.lift<.10;
+        const push=post?Math.sin(Math.PI*turn):0;
+        const boot=old.at.clone().sub(launch.hip).add(hip)
+          .addScaledVector(axis,-.192*size*push);
+        boot.y-=push*.048*size;
+        foot.at.lerp(boot,1-turn);
+        foot.pitch=mix(old.pitch,foot.pitch,turn)+.285*push;
+        foot.yaw+=wrap(old.yaw-foot.yaw)*(1-turn);
+      }
+      legs(b,f,feet);
+      return;
+    }
+    if(run.roll){launch={feet,hip,last:s.live};return;}
+    const origin=run.old.centre;
+    const enter=step(0,Math.min(.62,length*.31),distance);
+    const pulse=.5+.5*Math.cos((distance+.097)*Math.PI*2/stride);
+    const load=step(length-.64,length-.23,distance)*(1-step(length-.20,length+.05,distance));
+    if(!f.contact){
+      const lead=run.old.hip.clone().sub(origin).setY(0).multiplyScalar(1-enter);
+      const height=mix(run.old.hip.y,b.height*(.532-.046*pulse-.028*load),enter);
+      const route=origin.clone().addScaledVector(axis,distance).add(lead).setY(height);
+      hip.copy(route);
+    }
+    f.pose=fresh(f.pose);
+    for(const [i,foot]of feet.entries()){
+      const side=sides[i],entry=run.old.feet[i];
+      const width=side*(b.hip*b.unit+.022*size);
+      const plant=(n:number)=>origin.clone().addScaledVector(axis,point(n)).addScaledVector(lateral,width);
+      let prev=i===anchor?0:-1;
+      while(prev+2<=count&&distance>=start(prev+2))prev+=2;
+      const next=prev+2;
+      const from=prev<=0?entry.at:plant(prev);
+      const finish=next>count;
+      const goal=finish?origin.clone().addScaledVector(axis,length+.234*size).addScaledVector(lateral,width):plant(next);
+      const lift=prev<0?0:prev===0?clamp(from.clone().sub(origin).dot(axis)+.36,.11,.66):end(prev);
+      const receive=finish?length:start(next);
+      const swing=clamp((distance-lift)/Math.max(.14,receive-lift));
+      const arc=Math.sin(Math.PI*swing);
+      const travel=smooth(swing);
+      const high=finish?.294*size:0;
+      const at=from.clone().lerp(goal,travel).addScaledVector(axis,-.088*size*arc);
+      let pitch=(prev<=0?entry.pitch:0)*(1-travel)+arc*(.87-.82*swing);
+      let toe=prev<=0?entry.yaw:yaw+side*.091;
+      toe+=wrap(yaw+side*.091-toe)*travel;
+      const early=prev<0?entry.lift*(1-travel):prev===0?entry.lift*(1-step(0,.254,distance)):0;
+      const toeLift=Math.max(early,.235*size*arc)+high*travel;
+      if(prev===count){
+        const push=step(-.064,.053,off);
+        pitch+=.61*push;
+        at.addScaledVector(axis,.087*size*push);
+      }
+      at.y=soleHeight(pitch)*b.unit+toeLift;
+      foot.at.copy(at);
+      foot.pitch=pitch;
+      foot.yaw=toe;
+      if(!f.contact){
+        const rise=world(f.pose[legJoint(side)].at,f,b).sub(liveHip);
+        const span=horizontal(hip.clone().add(rise),at);
+        const length=(hipY-ankleY)*b.unit;
+        const flex=.29+.26*step(-.057,0,off);
+        const reach=length*Math.cos(flex*.5);
+        const top=at.y-rise.y+Math.sqrt(Math.max(.37*size*size,reach*reach-span*span));
+        hip.y=Math.min(hip.y,top);
+      }
+    }
+    const shift=hip.clone().sub(liveHip).multiplyScalar(1/b.unit);
+    for(const h of f.pose)h.at.add(shift);
+    legs(b,f,feet);
+    launch={feet:shoes(b,f),hip,last:s.live};
+  }
+  return {apply,reset};
+}

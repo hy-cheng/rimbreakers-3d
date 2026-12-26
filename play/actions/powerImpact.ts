@@ -1,5 +1,5 @@
 import type {Vector3} from 'three';
-import {PlayPhase as P, WebActionFlags as F,type MatchState,type PlayerState} from '../../../../src/sim/types';
+import {EWebAction as A,PlayPhase as P, WebActionFlags as F,type MatchState,type PlayerState} from '../../../../src/sim/types';
 import {Joint,armLength,foreLength,armJoint,legJoint,mix,smooth,v} from '../../../../src/render/toon/mesh';
 import {grip,reach,yawPitch,type Pose} from '../../../../src/render/toon/rig';
 import {sides,type Body,type Side} from '../../../../src/render/toon/roster';
@@ -15,6 +15,7 @@ export function createPowerImpact(b:Body){
   let variant:ReturnType<typeof rimTake>;
   let graze:ReturnType<typeof rimgrazerMotion>;
   let feed:ReturnFeed|undefined;
+  let overHead=1;
   let socket:Vector3|undefined,radius=0,swingWeight=0,protectedLift=0;
   let extra=0,rim=0,hold=0,land=0,poster=false,pair=false;
   let score=0,dunks=0,last=-Infinity,scored=-Infinity;
@@ -30,6 +31,7 @@ export function createPowerImpact(b:Body){
     const owner=s.phase===P.Dunk&&s.owner===p.index&&!s.stop&&!s.blocked&&!s.rimHit;
     if(owner&&!(p.actionFlags&F.ReleasePassed)){
       if(!action||scored!==-Infinity||serial!==p.actionSerial||action!==p.actionId){
+        overHead=1;
         variant=rimTake(s,p);
         graze=rimgrazerMotion(variant);
         hold=rimHold(s,p);
@@ -75,10 +77,12 @@ export function createPowerImpact(b:Body){
     // Keep all authored launches, including the feed and pivot. A fresh
     // landing track may supply zero height or jump back up to its apex.
     if(!variant){
-      // Poster pressure starts the generic rise before Pivot's plant.
-      // Keep both shoes loaded through takeoff, then follow the authored lift.
-      if(!released&&action===64&&poster&&s.dunkClip==='PivotSpinDunk'&&
-        (s.playElapsed??p.actionAge)<=(s.dunkTakeoff??0)+1e-5)return 0;
+      // Keep the low hops on the spin. The generic launch starts two
+      // samples before the final planted turn ends, even without a poster.
+      if(!released&&action===64&&s.dunkClip==='PivotSpinDunk'){
+        const remaining=(s.dunkTakeoff??0)-(s.playElapsed??p.actionAge);
+        if(remaining>=-1e-5&&(poster||remaining<=.021))return 0;
+      }
       if(!released)return jump;
       if(beat>=land&&(serial!==p.actionSerial||p.z<=0))return jump;
       return (3.05-103*unit+.1524)*(1-fall*fall)/unit;
@@ -88,19 +92,49 @@ export function createPowerImpact(b:Body){
     // crests earlier than the other finishes. Keep the same touchdown.
     const riseWeight=span>0?ramp(-60*span,action===45?-24:-10):0;
     extra=.1524*(released?1-fall*fall:riseWeight);
-    if(action===45&&!released){
-      // Bridge only the loss of lift on scoring.
-      swingLift=jump*unit;
-      return jump;
-    }
-    const height=action===45?swingLift:3.05-103*unit;
+    const height=3.05-103*unit;
     if(!released){
       if(span<=0)return jump;
-      const rise=smooth(((s.playElapsed??p.actionAge)-plant)/span*1.18);
-      const lifted=(height+.09*(1-ramp(-8,0)))*rise/unit;
-      return action===44?mix(lifted,jump,guardedRise(s,p)):lifted;
+      const age=(s.playElapsed??p.actionAge)-plant;
+      // The waist crests on the selected take's marker. The arm can keep
+      // winding through the late punch while the torso is already falling.
+      const crest=Math.max(.01,Math.min(span-.01,(s.dunkApex??plant+span*.6)-plant));
+      const up=Math.max(0,Math.min(1,age/crest));
+      const drop=Math.max(0,(age-crest)/(span-crest));
+      const hawk=action===A.Dunk_Tomahawk,swing=action===A.Dunk_Windmill;
+      const high=hawk?.173+Math.min(.073,span*.095):swing?.411:action===43?.19:.242;
+      // A one-foot spring starts faster than a two-foot scoop. Interpolate
+      // the first derivative through to zero at the top of the same rise.
+      const spring=swing?1.68:action===43?1.14:1.31;
+      const rise=hawk?up*(2-up):up*(spring+up*(3-2*spring+up*(spring-2)));
+      const arc=((height+.1524+high)*rise-high*drop*drop-extra)/unit;
+      if(swing){
+        // Keep the real windmill's wrist sweep and release height.
+        swingLift=mix(arc*unit,jump*unit,smooth((drop-.4)/.6));
+        return swingLift/unit;
+      }
+      return mix(arc,jump,protectedLift*(1-smooth(up/.62)));
     }
-    return height*(1-fall*fall)/unit;
+    return (action===45?swingLift:height)*(1-fall*fall)/unit;
+  }
+
+  // A ball passing over the temple should round the head on the
+  // throwing side. Otherwise the late reach solve pushes the whole body
+  // one way and then the other as the ball crosses the face.
+  function carryLane(pose:Pose,center:Vector3,paired:boolean){
+    const amount=ramp(-50,-44)*(1-ramp(-24,-15));
+    if(!amount)return;
+    const out=(paired?v(0,0,1):v(carrier,0,0))
+      .applyQuaternion(pose[Joint.Chest].rotation).setY(0).normalize();
+    const delta=center.clone().sub(pose[Joint.Head].at).multiplyScalar(b.unit);
+    const depth=delta.dot(out);
+    // A real-time hand can still be below the crown while the target
+    // is already over it. Hold the outside line until the hand clears.
+    if(!paired&&delta.y>0)delta.y=Math.min(delta.y,Math.max(0,overHead));
+    const span=delta.addScaledVector(out,-depth).length();
+    const gap=.391-.45*span*span/.391-depth;
+    if(gap>0)center.addScaledVector(out,amount*Math.min(.36,gap)*
+      (1-smooth((span-.29)/.15))*smooth((depth+.26)/.22)/b.unit);
   }
 
   function whip(s:MatchState,p:PlayerState,pose:Pose,local:Vector3,hand:Side,r:number){
@@ -129,6 +163,7 @@ export function createPowerImpact(b:Body){
       target.x*=hand;
       target.applyQuaternion(chest.rotation).add(chest.at);
       local.lerp(target,ramp(-49,-40)*(1-ramp(-10,-1))*(1-guardedRise(s,p)));
+      if(s.dunkClip==='Dunk_Tomahawk')carryLane(pose,local,false);
       return;
     }
     if(action===45){
@@ -152,6 +187,7 @@ export function createPowerImpact(b:Body){
       const path=v(hand*out,mix(-5,high,up),mix(23,depth,up))
         .applyQuaternion(chest.rotation).add(chest.at);
       local.lerp(path,ramp(-45,-34)*(1-ramp(wide?-13:-9,-1))*(1-guardedRise(s,p)));
+      if(s.dunkClip==='Dunk_Tomahawk')carryLane(pose,local,false);
       return;
     }
     // Keep the ball outside the throwing ear until the final rotation.
@@ -203,6 +239,7 @@ export function createPowerImpact(b:Body){
       // A two-hand track can also be a contested tomahawk. Let both
       // hands keep the raised gather before resuming the authored finish.
       socket.lerp(middle.lerp(v(rim/b.unit,3.09/b.unit,0).sub(origin),strike),weight*(1-protectedLift));
+      if(action===44)carryLane(pose,socket,true);
       for(const side of sides){
         const j=armJoint(side),root=pose[j].at;
         const aim=socket.clone().addScaledVector(lateral,side*(radius+1.15));
@@ -283,6 +320,7 @@ export function createPowerImpact(b:Body){
   function finish(pose:Pose,origin:Vector3,hand:Side,contact:boolean){
     if(!action)return;
     const released=scored!==-Infinity;
+    if(contact&&socket&&action===44)overHead=(socket.y-pose[Joint.Head].at.y)*b.unit;
     if(variant)power(pose,origin,contact);
     else if(released&&beat<land)origin.y=0; // the common landing now includes the reverse
     // Prepare for the blind pass, preserving the simulation's first grip.

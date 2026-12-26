@@ -37,7 +37,8 @@ function finish(s:MatchState,p:PlayerState){
 // closes the lane. Both makes and misses can draw this protected gather.
 // Only a witnessed loose ball can trigger an actual strike.
 export function guardedRise(s:MatchState,p:PlayerState){
-  if(p.actionId!==A.Dunk_Tomahawk||s.stop||s.ultimate||s.dunkClip!=='Dunk_Tomahawk')return 0;
+  if(p.actionId!==A.Dunk_Tomahawk||s.stop||s.ultimate||
+    (s.dunkClip!=='Dunk_Tomahawk'&&s.dunkClip!=='Power_Split_Tomahawk'))return 0;
   const t=p.actionPhase;
   const rise=smooth((t-.006)/.105)*(1-smooth((t-.212)/.136));
   if(!rise)return 0;
@@ -51,7 +52,11 @@ export function guardedRise(s:MatchState,p:PlayerState){
     const plant=s.dunkTakeoff??0;
     const atPlant=(s.playElapsed??p.actionAge)-d.actionAge<=plant+1/60;
     const contest=d.actionPartner===p.index&&(d.actionId===A.Block||d.actionId===A.Contest&&atPlant);
-    pressure=Math.max(pressure,smooth(((contest?2.5:1.85)-gap)/.66));
+    // The powered split carries low under the arm until the defender
+    // actually steps in. A distant closeout leaves the cross-body swing.
+    if(s.dunkClip==='Power_Split_Tomahawk'){
+      if(contest)pressure=Math.max(pressure,smooth(((d.actionId===A.Block?2.5:1.76)-gap)/.52));
+    }else pressure=Math.max(pressure,smooth(((contest?2.5:1.85)-gap)/.66));
   }
   return rise*pressure;
 }

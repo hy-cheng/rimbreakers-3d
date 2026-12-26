@@ -366,12 +366,81 @@ export function createSupportExit(b:Body){
   const leg=hipY-ankleY;
   const feet=sides.map(()=>({point:v(),delta:v(),base:v(),travel:v(),p:0,a:0,low:0,fromYaw:0,fromPitch:0,fromLift:0,mode:rest,pushOff:false,drive:false,boardPush:false,rush:0,span:.137,rollTime:.109,count:0,load:-1,t:1}));
   const axis=v(),at=v(),dest=v();
+  // A hard shoulder can carry a defender backwards while the intended
+  // velocity is close to zero. Alternate short braking steps on measured
+  // floor travel. A planted guard without displacement keeps the normal pins.
+  const previous=v(),motion=v(),widthAxis=v(),takeoff=v();
+  let free=-1,time=0,landing=false,finish=false,pickup=0,heading=0;
   let live=false,before=-1,lastSpeed=0;
   return (pose:Pose,origin:Vector3,dt:number,enabled:boolean,action:number,guard:boolean,speed:number,bearing:number,shared=true,rebound=false)=>{
     if(!enabled||dt<=0||dt>.05){live=false;return;}
+    motion.subVectors(origin,previous).setY(0).multiplyScalar(1/dt);
+    previous.copy(origin);
+    const displaced=motion.length()*b.unit;
+    const defending=guard&&(action===A.DenyStance||action===A.GuardStance||action===A.Closeout||
+      action===A.Idle||action===A.Walk);
+    if(!live||!defending)free=-1;
+    if(free<0&&live&&defending&&speed<2&&displaced>4.45&&displaced<9){
+      widthAxis.subVectors(pose[Joint.LThigh].at,pose[Joint.RThigh].at).setY(0).normalize();
+      const retreat=motion.x*widthAxis.z-motion.z*widthAxis.x;
+      if(retreat*b.unit>3.1){
+        free=dest.subVectors(feet[0].point,feet[1].point).dot(motion)<0?0:1;
+        landing=finish=false;time=0;
+      }
+    }
+    if(free>=0){
+      if(time===0){
+        const foot=feet[free];
+        takeoff.copy(foot.point);pickup=foot.low;heading=foot.a;
+      }
+      time+=dt;
+      if(displaced<2.21)landing=true;
+      const u=clamp(time/(finish?.137:.099)),arc=Math.sin(Math.PI*u);
+      widthAxis.subVectors(pose[Joint.LThigh].at,pose[Joint.RThigh].at).setY(0).normalize();
+      for(const [i,side] of sides.entries()){
+        const foot=feet[i],j=legJoint(side),hip=pose[j].at,shoe=pose[j+2];
+        axis.set(0,0,1).applyQuaternion(shoe.rotation);
+        const yaw=Math.atan2(axis.x,axis.z);
+        let low=0,pitch=0,turn=foot.a;
+        at.copy(foot.point);
+        if(free===i){
+          const reachTime=(1-u)*.099+.039;
+          const settle=finish?1:1-smooth((displaced-1.17)/2.52);
+          at.copy(hip).add(origin).addScaledVector(widthAxis,side*.114/b.unit)
+            .addScaledVector(motion,reachTime);
+          dest.copy(shoe.at).add(origin);
+          at.lerp(dest,settle).lerp(takeoff,1-smooth(u));
+          pitch=.34*arc;
+          low=pickup*(1-u)+4.45*arc*arc;
+          turn=heading+wrap(yaw-heading)*smooth(u);
+        }else if(finish){
+          dest.copy(shoe.at).add(origin);
+          at.lerp(dest,smooth(u));
+          turn+=wrap(yaw-turn)*.35;
+        }
+        at.sub(origin).y=soleHeight(pitch)+low;
+        const rot=yawPitch(turn);
+        const ankle=reach(pose,j,hip,at,axis.set(0,0,1).applyQuaternion(rot),
+          hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(rot));
+        place(pose,j+2,ankle,yawPitch(turn,pitch));
+        at.copy(ankle).add(origin);
+        foot.delta.subVectors(at,foot.point);
+        foot.point.copy(at);foot.low=low;foot.p=pitch;foot.a=turn;
+        foot.count=0;foot.mode=rest;foot.t=1;
+      }
+      if(u>=1){
+        free=finish?-1:1-free;
+        finish=landing;time=0;
+      }
+      before=action;lastSpeed=speed;
+      return;
+    }
     const changed=live&&before!==action;
     const offBalance=action===A.DefenderBite||action===A.StealWhiff;
     const receive=changed&&before===A.CatchBall&&action===A.Dribble;
+    // A running catch with two loaded soles already has a toe-off in
+    // createDrivePost. Keeping a second plant here pins both legs behind it.
+    if(receive&&speed>4&&speed-lastSpeed>2.4&&feet.every(f=>f.low*b.unit<.012))live=false;
     // Start a backward push from the nearer post. The reaching shoe
     // gathers before the other one leaves its real contact.
     if(live&&!changed&&action===A.Dribble&&Math.cos(bearing)<-.72&&speed>.86&&speed<1.85&&
@@ -638,13 +707,17 @@ export function createSupportExit(b:Body){
 // stride sees it. Push over the last visible toe, then recover into the
 // incoming step without resetting the stride clock or the receiving arm.
 export function createDrivePost(b:Body){
-  const feet=sides.map(()=>({point:v(),start:v(),delta:v(),low:0,yaw:0,pitch:0,from:0,angle:0,swing:false,burst:false,age:1}));
-  const axis=v(),at=v(),tmp=v();
+  const feet=sides.map(()=>({point:v(),start:v(),delta:v(),low:0,yaw:0,pitch:0,from:0,angle:0,swing:false,burst:false,release:0,age:1}));
+  const axis=v(),at=v(),tmp=v(),previous=v(),travelAxis=v();
   const toe=(angle:number)=>7.14*Math.cos(angle)-ankleY*Math.sin(angle);
   let last=-1,prior=0,open=false;
   return (pose:Pose,origin:Vector3,dt:number,eligible:boolean,a:number,speed:number,travel:boolean)=>{
     if(!eligible||dt<=0||dt>.05){last=-1;return;}
     const launch=a===A.Dribble&&last===A.CatchBall&&speed>4&&speed>prior+2.4;
+    const push=launch&&feet.every(f=>f.low*b.unit<.012);
+    if(push)travelAxis.subVectors(origin,previous).setY(0).normalize();
+    const leadFoot=push&&tmp.subVectors(feet[0].point,feet[1].point).dot(travelAxis)>0?0:1;
+    previous.copy(origin);
     const resume=a===A.Dribble&&last===a&&travel&&!open&&speed>3.5;
     const lob=a===A.Dunk_AlleyOop&&last>=A.Jog&&last<=A.Sprint&&speed>3;
     for(let i=0;i<2;i++){
@@ -654,7 +727,10 @@ export function createDrivePost(b:Body){
       const yaw=Math.atan2(axis.x,axis.z),pitch=-Math.asin(clamp(axis.y,-1,1));
       const low=ankle.at.y-soleHeight(pitch);
       if(last!==a)f.age=1;
-      if(launch||resume||lob){
+      if(push){
+        f.release=i===leadFoot?1:-1;
+        f.age=0;f.from=f.pitch;f.angle=f.yaw;f.start.copy(f.point);
+      }else if(launch||resume||lob){
         axis.set(Math.sin(f.yaw),0,Math.cos(f.yaw));
         const shift=tmp.subVectors(at,f.point).setY(0);
         const planted=f.low*b.unit<.012&&low*b.unit<.035;
@@ -662,13 +738,30 @@ export function createDrivePost(b:Body){
         // Keep that leg moving independently of the loaded toe.
         const swing=launch&&!planted&&f.low*b.unit>.018&&shift.length()*b.unit>.25;
         if(swing||planted&&(launch||lob&&shift.length()*b.unit>.082||resume&&shift.dot(axis)*b.unit<-.064)){
+          f.release=0;
           f.age=0;f.from=f.pitch;f.angle=f.yaw;f.swing=swing;f.burst=launch&&!swing;
           if(swing)f.start.copy(f.point).add(f.delta).sub(at).setY(0);
           else f.start.copy(f.point).addScaledVector(axis,toe(f.pitch));
         }
       }
       f.age+=dt;
-      if(f.age<.16){
+      if(f.release&&f.age<.16){
+        const lead=f.release>0;
+        const up=lead?smooth((f.age-.032)/.116):smooth(f.age/.112);
+        const spin=lead?smooth((f.age-.022)/.124):smooth(f.age/.113);
+        const y=f.angle+wrap(yaw-f.angle)*spin;
+        const roll=smooth(f.age/(lead?.092:.065))*(1-up);
+        const p=mix(f.from,pitch,up)+(lead?.47:.77)*roll;
+        const from=tmp.copy(f.start).addScaledVector(axis.set(Math.sin(f.angle),0,Math.cos(f.angle)),toe(f.from)-toe(p));
+        at.lerp(from,1-up);
+        const lift=lead?low*up+3.25*Math.sin(Math.PI*up):low*smooth(f.age/.070);
+        at.sub(origin).y=soleHeight(p)+lift;
+        const rot=yawPitch(y);
+        const foot=reach(pose,j,pose[j].at,at,axis.set(0,0,1).applyQuaternion(rot),
+          hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(rot));
+        place(pose,j+2,foot,yawPitch(y,p));
+        at.copy(foot).add(origin);
+      }else if(f.age<.16){
         const rise=f.age,relay=a===A.Dunk_AlleyOop;
         const roll=f.burst?smooth(rise/.063):smooth((rise-.01)/.078);
         const release=f.swing?.015:relay?.049:.062;
