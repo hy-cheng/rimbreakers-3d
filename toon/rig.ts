@@ -83,6 +83,7 @@ export function makeModel(b:Body,kit:Uniform,paint:Paint,fit:Fitting) {
 export function assembleModel(assembled:ReturnType<typeof athleteKit>,head:ReturnType<typeof createHead>,
   headPaint:ReturnType<Paint['portrait']>,paint:Paint) {
   const {root:group,joints:bones,skin:body,slots,garments}=assembled;
+  paint.fitHair(headPaint,head.root);
   bones[slots[Joint.Head]].add(head.root);
   const pieces:Mesh[]=[];
   head.root.traverse(o=>{if(o instanceof Mesh)pieces.push(o);});

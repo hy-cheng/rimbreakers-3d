@@ -1,4 +1,5 @@
 import { gouache } from './looks';
+import { hairDepth } from './hairDepth';
 import { bakeFaceLight } from './faceLight';
 import { BackSide, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, Vector2, type Texture } from 'three';
 
@@ -90,6 +91,12 @@ const fragmentShader = /* glsl */`
     varying float vForward;
     varying float vSide;
     uniform sampler2D faceMask;
+    uniform sampler2D fringeDepth;
+    float covered(vec3 point) {
+      vec2 coord=(point.xy+vec2(6.,2.))/vec2(12.,8.);
+      float depth=10.*texture2D(fringeDepth,coord).r;
+      return smoothstep(.015,.32,depth-point.z);
+    }
   #endif
   varying vec3 vPaint;
   varying vec3 vNormal;
@@ -167,8 +174,15 @@ const fragmentShader = /* glsl */`
       float deep = (1. - cut(key,-.28,.035)) * (1.-face*.92);
       float satin = cut(key,.76,.017+.025*skin);
       #ifndef PRINT
-        // Model the cheek and nose as the head turns. A fixed shadow
-        // from another player's bangs would stain uncovered foreheads.
+        // Cast a short, softened edge from this model's hair and visor.
+        // Sample the lit side of the lock as the head turns under the key.
+        float fringe=0.;
+        if(face>0. && vLocal.y> -2. && vLocal.y<5.) {
+          vec3 ray=vec3(vSunLocal.x*.5,.77+.23*vSunLocal.y,vSunLocal.z*.5);
+          float shadeWeight=covered(vLocal+.31*ray)*.37 + covered(vLocal+.55*ray)*.41
+            + covered(vLocal+.83*ray)*.22;
+          fringe=face*smoothstep(-2.,-.95,vLocal.y)*smoothstep(.07,.97,shadeWeight);
+        }
         vec2 uv = vec2(.5 + vLocal.x/10.4, (vLocal.y+7.75)/11.5);
         float ambient = texture2D(faceMask,uv).g;
         float azimuth = abs(atan(vSunLocal.x,vSunLocal.z))/PI;
@@ -245,6 +259,9 @@ const fragmentShader = /* glsl */`
         base.gb*=vec2(1.)-.217*lock*(1.-.45*lit);
       #endif
     ${gouache}
+      #ifndef PRINT
+        base*=1.-fringe*vec3(.32,.51,.48)*(.76+.24*lit);
+      #endif
       gl_FragColor = vec4(mix(base,paper,protectedInk),1.);
     #endif
     #include <colorspace_fragment>
@@ -258,9 +275,14 @@ export function createPaint() {
   function portrait() {
     const material = new ShaderMaterial({...base,lights:true,side:DoubleSide,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
-        faceMask:{value:mask}}});
+        faceMask:{value:mask},fringeDepth:{value:null}}});
     Object.assign(material.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1]});
     return material;
+  }
+  function fitHair(material:ShaderMaterial,root:Parameters<typeof hairDepth>[0]){
+    const texture=hairDepth(root);
+    material.uniforms.fringeDepth.value=texture;
+    material.addEventListener('dispose',()=>texture.dispose());
   }
   function cloth(label:string,texture?:Texture,arms?:Texture,offset?:Vector2) {
     const body=!!arms&&!!offset;
@@ -286,5 +308,5 @@ export function createPaint() {
   }
   const bodyInk=new ShaderMaterial({...base,side:BackSide,defines:{PRINT:1,CONTOUR:1},uniforms:{pixel:{value:pixel}}});
   const dispose=()=>{fill.dispose();ink.dispose();bodyInk.dispose();mask.dispose();};
-  return {fill,portrait,cloth,ink,bodyInk,resize,dispose};
+  return {fill,portrait,fitHair,cloth,ink,bodyInk,resize,dispose};
 }
