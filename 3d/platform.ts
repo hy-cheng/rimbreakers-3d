@@ -452,8 +452,85 @@ function clock(parent:Object3D,p:Paint) {
   panel(parent,c,16.05,3.65,-4.54,1.02,1.02,'enamel clock');
 }
 
+// In the line's local frame X crosses the tracks and Z runs towards the hall.
+// The far landing turns over the express to meet the ticket hall at roof level.
+function concourse(p:Paint) {
+  const cream=0xffe2b7, shade=0x103a39, steel=0x407972;
+  p.box(28.1,deck-.7,0,9.4,1.4,52,0x756966);
+  p.box(28.1,deck-.04,0,9.4,.08,52,0xcdb798);
+  p.box(23.71,deck+.01,0,.43,.03,52,gold);
+
+  // Set the second canopy back from the stairs. Expose the bracketed
+  // underside and clerestory between its eaves and the roof of the train.
+  for(let i=-5;i<=5;i++){
+    const z=i*4.6;
+    p.box(29.6,6.58,z,4.95,.23,4.6,shade);
+    p.box(29.6,6.75,z,5.07,.11,4.6,cream);
+    p.box(29.6,6.91,z,5.18,.21,4.6,steel);
+    for(let j=0;j<5;j++)p.box(29.6,7.04,z-2.3+j*.92,5.18,.06,.064,shade);
+    p.box(27.56,6.33,z,.22,.27,4.6,green);
+    p.post(27.56,z,deck,6.43,.15,green);
+    p.post(27.56,z,5.12,5.29,.21,steel);
+    p.box(29.6,6.35,z,4.88,.26,.21,green);
+    for(const s of [-1,1]){
+      p.rod([27.56,5.22,z],[27.56,6.27,z+s*1.37],.097,green);
+      p.rod([27.56,5.65,z],[27.56,6.27,z+s*.62],.052,steel);
+    }
+  }
+
+  const landing=7.7, start=9, width=2.2;
+  p.box(25.3,landing-.27,14,width,.54,10,green);
+  p.box(25.3,landing-.06,14,width+.08,.13,10,cream);
+  p.box(21.28,landing-.27,20.1,10.24,.54,width,green);
+  p.box(21.28,landing-.06,20.1,10.24,.13,width+.08,cream);
+  for(const z of [9.3,14.5,19.9]){
+    for(const x of [24.48,26.12]){
+      p.box(x,4.26,z,.28,5.88,.31,green);
+      p.box(x,6.38,z,.37,.14,.4,steel);
+      for(const s of [-1,1])p.rod([x,6.38,z],[x,7.23,z+s*.85],.092,green);
+    }
+  }
+  const steps=36, rise=(landing-deck)/steps, run=.3;
+  for(let j=1;j<=steps;j++){
+    const z=start-(j-.5)*run, y=landing-(j-1)*rise;
+    p.box(25.3,y-.2,z,width,.4,run,shade);
+    p.box(25.3,y-.04,z,width,.08,run,cream);
+  }
+  for(const x of [24.2,26.4]){
+    const endZ=start-steps*run;
+    p.rod([x,landing-.27,start],[x,deck-.27,endZ],.22,green,.22,4);
+    const stop=x===24.2?19:21.2;
+    for(const h of [.53,1.08]){
+      p.rod([x,landing+h,start],[x,deck+h,endZ],.053,green);
+      p.rod([x,landing+h,start],[x,landing+h,stop],.053,green);
+    }
+    for(let j=0;j<=steps;j+=2){
+      const y=landing-j*rise;
+      p.post(x,start-j*run,y-.26,y+1.08,.043,green);
+    }
+    for(let j=1;j<=16;j++)p.post(x,start+(stop-start)*j/16,landing-.14,landing+1.09,.05,green);
+  }
+  for(const z of [19,21.2]){
+    const x=z===19?24.2:26.4;
+    for(const h of [.53,1.08])p.rod([16.16,landing+h,z],[x,landing+h,z],.053,green);
+    for(let j=0;j<15;j++)p.post(16.16+(x-16.16)*j/15,z,landing,landing+1.08,.05,green);
+  }
+
+  // Hooded signal heads on the far platform, clear of the carriage roof.
+  for(const z of [-15,-7]){
+    p.post(23.74,z,deck,7.49,.092,iron);
+    p.box(23.74,7.32,z,.46,1.53,.64,iron);
+    for(let j=0;j<3;j++){
+      const y=7.78-j*.46;
+      p.box(23.43,y+.19,z,.35,.055,.49,iron);
+      p.rod([23.51,y,z],[23.45,y,z],.158,j===0?0xff4739:0x10192a,0,12);
+    }
+  }
+}
+
 function station(parent:Object3D,art:Artwork) {
   const p=new Paint();
+  concourse(p);
   const cars=new Object3D(),body=new Paint();
   cars.position.x=-1.42;
   parent.add(cars);
@@ -548,24 +625,34 @@ function station(parent:Object3D,art:Artwork) {
 }
 
 
-// A long painted park beyond the dimensional trees, continuous around corners.
-function neighbourhood(root:Object3D,map:Texture) {
+function skyline(map:Texture,station:boolean) {
   const material=new MeshBasicMaterial({map,toneMapped:false});
   // Carry the skyline into an unbroken blue sky above the four walls.
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkSky={value:new Color(0xacddff)};
-    shader.fragmentShader='uniform vec3 parkSky;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    // The shed crest reaches the top edge. Only feather the park's skyline.
+    shader.uniforms.shedSky={value:station?1:0};
+    shader.fragmentShader='uniform vec3 parkSky; uniform float shedSky;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 uvPark = vec2(vMapUv.x,vMapUv.y*1.5);
       vec3 paint = texture2D(map,vec2(uvPark.x,min(uvPark.y,.998))).rgb;
-      vec3 blue = mix(vec3(.002,.23,.91),parkSky,smoothstep(1.,1.46,uvPark.y));
-      diffuseColor.rgb *= mix(paint,blue,smoothstep(.945,1.002,uvPark.y));
+      vec3 horizon = mix(vec3(.002,.23,.91),vec3(.0024,.242,.973),shedSky);
+      vec3 blue = mix(horizon,parkSky,smoothstep(1.,1.46,uvPark.y));
+      float crest = 1.-smoothstep(.029,.048,abs(uvPark.x-.5));
+      float fade = mix(.945,mix(.958,.999,crest),shedSky);
+      diffuseColor.rgb *= mix(paint,blue,smoothstep(fade,1.002,uvPark.y));
     `);
   };
+  return material;
+}
+
+function neighbourhood(root:Object3D,art:Artwork) {
+  const park=skyline(art.get('platform-backdrop')!,false);
+  const shed=skyline(art.get('platform-concourse')!,true);
   for(let i=0;i<4;i++){
-    const street=new Mesh(new PlaneGeometry(52,26.01),material);
+    const street=new Mesh(new PlaneGeometry(52,26.01),i===0?shed:park);
     street.rotation.y=i*Math.PI/2;
     street.position.set(-26*Math.sin(street.rotation.y),12.955,-26*Math.cos(street.rotation.y));
-    street.name='Platform · park and residential district';
+    street.name=i===0?'Platform · glazed train shed':'Platform · park and residential district';
     root.add(street);
   }
 }
@@ -747,7 +834,7 @@ export function buildVenue(root:Object3D,art:Artwork):void {
     foliagePaint.mount(border,'Platform · hydrangeas and summer canopy',map);
   }
   mountGround(root,ground);
-  neighbourhood(root,art.get('platform-backdrop')!);
+  neighbourhood(root,art);
 }
 
 function parkPaths(c:Paper,rand:Rand) {
