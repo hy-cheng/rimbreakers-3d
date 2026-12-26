@@ -27,6 +27,7 @@ import { loadVenueArt, mountFans, type Artwork } from './arenaFans';
 
 import { createArenaInk, paintArena } from './arenaToon';
 import { venues } from './venues.mjs';
+import { isPreviewCourt, previewCourts } from './previewCourts';
 export { venues };
 
 const standard = {
@@ -48,6 +49,19 @@ const lighting: Record<string, typeof standard> = {
   },
   cage: { ...standard, sky: 0xacddff, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
   projects: { ...standard, sky: 0xa2d4ff, ambient: 0xd8e6ff, key: 0xffdfb8, intensity: 2.2, power: 26 },
+  platform: { ...standard, sky: 0xacddff, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
+  nightstore: {
+    sky: 0x120e2c, ambient: 0x9ba9e6, key: 0xe5eeff, intensity: 1.65,
+    fill: 0xbea7ff, overhead: 0xfff2ed, power: 98,
+  },
+  dockyard: {
+    sky: 0xfd9782, ambient: 0xe7d0ef, key: 0xffc290, intensity: 2.1,
+    fill: 0x969ee1, overhead: 0xffd3b0, power: 42,
+  },
+  waterfront: {
+    sky: 0xe193bb, ambient: 0xc5d3ff, key: 0xffd4ce, intensity: 1.95,
+    fill: 0x8fbfff, overhead: 0xd5faff, power: 62,
+  },
   penthouse: { ...standard, sky: 0x192538, ambient: 0xdaebff, key: 0xffefdc, intensity: 1.8, power: 50 },
   boardwalk: { ...standard, key: 0xffc282 },
   rooftop: {
@@ -494,6 +508,11 @@ function selector() {
   for (const [id, name] of venues) select.add(new Option(name, id));
   const scheduled = document.getElementById('arena-slot')?.dataset.venue;
   if (scheduled && venues.some(([id]) => id === scheduled)) select.value = scheduled;
+  const requested = new URLSearchParams(location.search).get('arena');
+  if (requested && isPreviewCourt(requested)) {
+    select.add(new Option(previewCourts[requested], requested));
+    select.value = requested;
+  }
   select.addEventListener('keydown', event => event.stopPropagation());
   const views = document.createElement('div');
   views.id = 'camera-mode';
@@ -667,20 +686,22 @@ class ArenaScene {
     select.title = 'Change arena';
     if (!id) return;
     try {
-      const url = new URL('arenas/' + id + '.glb', document.baseURI);
+      // Cage exports only the shared floor, regulation lines and baskets.
+      const shell = isPreviewCourt(id) ? 'cage' : id;
+      const url = new URL('arenas/' + shell + '.glb', document.baseURI);
       const { scene } = await this.loader.loadAsync(url.href);
       // Keep scenery and illustrated crowd downloads out of the common
       // bundle. An arena swap can supersede either phase of the load.
       let mountRoom: (() => ReturnType<typeof mountCity>) | undefined;
       let venueArt: Artwork | undefined;
-      if (request === this.request && (id === 'cage' || id === 'projects' || id === 'penthouse')) {
+      if (request === this.request && (id === 'cage' || id === 'projects' || id === 'penthouse' || isPreviewCourt(id))) {
         try {
           const { loadCityArt, mountCity } = await import('./cityArenas');
-          const art = await loadCityArt(id);
+          const { art, buildVenue } = await loadCityArt(id);
           if (request !== this.request) {
             for (const map of art.values()) map.dispose();
           } else mountRoom = () => {
-            const update = mountCity(scene, id, art);
+            const update = mountCity(scene, id, art, buildVenue);
             // The Apartments mural can start behind the camera. Upload it
             // with the room so the first possession turn only draws it.
             const mural = art.get('block-wall');

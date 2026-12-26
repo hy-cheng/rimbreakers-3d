@@ -3,10 +3,21 @@ import {
   PlaneGeometry, SRGBColorSpace,
 } from 'three';
 import type { CityVenue } from './courtside';
+import type { PreviewCourt } from './previewCourts';
+
+type Floor = CityVenue | PreviewCourt;
+const outdoorPaint = {
+  cage: ['#4b6989', '#395344', '#334d3e'],
+  projects: ['#626570', '#af5445', '#c9ad92'],
+  platform: ['#486e98', '#426043', '#254e42'],
+  dockyard: ['#495f83', '#495c50', '#36413e'],
+  waterfront: ['#099dac', '#086374', '#102b49'],
+};
 
 type Brush = CanvasRenderingContext2D;
 type Random = () => number;
-const span = 29.2, depth = 18.1;
+const courtSize = [29.2, 18.1] as const;
+const lotSize = [64, 48] as const;
 
 function pool(c: Brush, x: number, z: number, w: number, h: number, color: string) {
   c.save();
@@ -20,11 +31,12 @@ function pool(c: Brush, x: number, z: number, w: number, h: number, color: strin
   c.restore();
 }
 
-function asphalt(c: Brush, roll: Random, cage: boolean) {
-  c.fillStyle = cage ? '#4b6989' : '#626570';
+function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
+  const [surface, key] = outdoorPaint[id];
+  c.fillStyle = surface;
   c.fillRect(-15,-10,30,20);
   for (const side of [-1,1]) {
-    c.fillStyle = cage ? '#395344' : '#af5445';
+    c.fillStyle = key;
     c.fillRect(7 * side, -1.97, 5 * side, 3.94);
   }
   for (let i = 0; i < 210; ++i) {
@@ -35,7 +47,7 @@ function asphalt(c: Brush, roll: Random, cage: boolean) {
   // Keep the area between them quiet even at oblique viewing angles.
   for (let i = 0; i < 420; ++i) {
     const x = roll()*28-14, z = roll()*18-9;
-    const rough = i % 5 === 0 || (!cage && Math.abs(x) > 7 && Math.abs(z) < 2);
+    const rough = i % 5 === 0 || ((id === 'projects' || id === 'dockyard') && Math.abs(x) > 7 && Math.abs(z) < 2);
     const radius = rough ? .65 : .36;
     c.fillStyle = rough ? '#efd4b675' : '#dadee533';
     for (let j = 0; j < (rough ? 35 : 11); ++j) {
@@ -90,27 +102,77 @@ function boards(c: Brush, roll: Random) {
   }
 }
 
-function paint(id: CityVenue) {
+// One concrete texture runs through the parking bays, lanes and runoff.
+function concrete(c: Brush, roll: Random) {
+  c.fillStyle = '#41445a';
+  c.fillRect(-32, -24, 64, 48);
+  for (const s of [-1, 1]) {
+    pool(c, 16*s,0,12,17,'#9392bb64');
+    pool(c, 0,s*10,22,7,'#78759252');
+  }
+  pool(c, 1,-11,10,3,'#ffac6260');
+  for (let i = 0; i < 380; i++) {
+    let x = roll()*58-29, z = roll()*40-20;
+    pool(c,x,z,roll()*3+.2,roll()*1.5+.3,i%2 ? '#e2d2c111' : '#15102d17');
+    c.beginPath();
+    c.moveTo(x,z);
+    for (let j = 0; j < 6; j++) {
+      x += roll()*.35;
+      z += roll()*.61-.3;
+      c.lineTo(x,z);
+    }
+    c.strokeStyle = '#16102255';
+    c.lineWidth = .024;
+    c.stroke();
+  }
+  for (let i = 0; i < 185000; i++) {
+    c.fillStyle = i%2 ? '#a5a0c41a' : '#14112332';
+    c.fillRect(roll()*64-32,roll()*48-24,.03+roll()*.04,.03);
+  }
+}
+
+function paint(id: Floor, span: number, depth: number) {
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
-  canvas.height = 1270;
+  canvas.height = id === 'nightstore' ? 1536 : 1270;
   const c = canvas.getContext('2d')!;
   c.translate(canvas.width/2, canvas.height/2);
   c.scale(canvas.width/span, canvas.height/depth);
   let seed = id === 'projects' ? 32711 : 15937;
   const roll = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296;
-  if (id === 'penthouse') boards(c, roll);
-  else asphalt(c, roll, id === 'cage');
+  if (id === 'nightstore') concrete(c, roll);
+  else if (id === 'penthouse') boards(c, roll);
+  else asphalt(c, roll, id);
 
   for (const s of [-1,1]) {
     pool(c, 13*s, 0,1.14,1.07,'#11203690');
     if (id === 'penthouse') continue;
+    if (id === 'nightstore') {
+      // Four banks along the shop side, with warm light from the windows.
+      for (const x of [6, 16]) {
+        pool(c, x*s,-9.4,5,5,'#ffdfc844');
+        pool(c, x*s*.81,-2.6,4.7,9.6,'#d1d7ff50');
+        pool(c, x*s*.92,-5.7,2.2,6.1,'#fff4df35');
+      }
+      pool(c, 1 + 2.6*s,-8.3,4.5,6.3,'#ffb57755');
+      pool(c, 1 + 2.6*s,-8.9,2.1,3.2,'#ffdcb279');
+      continue;
+    }
+    if (id === 'dockyard') {
+      pool(c, 0,8.9*s,19,3,'#18173770');
+      pool(c, 13*s,-5,6,12,'#ff965421');
+      continue;
+    }
     if (id === 'projects') for (let j=0; j<24; ++j) {
       pool(c, 23.6*(j/23-.5), 8.8*s, .66,.49,'#131a29ce');
     }
     // Shade beneath the trees, especially at the corners.
     for (const sign of [-1,1]) {
-      const x = s*(10.5 + roll()*2), z = sign*(8.3 + roll()*.5);
+      if (id === 'waterfront') {
+        pool(c, s*9, sign*8,4.5,5.9,'#c0eaff35');
+        if (sign === 1) continue;
+      }
+      const x = s*(id === 'waterfront' ? 9 : 10.5 + roll()*2), z = sign*(8.3 + roll()*.5);
       pool(c, x,z,5,4, '#17233948');
       for (let i=0; i<52; ++i) {
         const u = x + roll()*6-3, v = z + roll()*5-2.5;
@@ -168,8 +230,9 @@ const reflection = `
 
 // The in-bounds surface and lane overlay share a world-space map so
 // width changes in replays never stretch the grain or wear marks.
-export function detailCityFloor(root: Object3D, id: CityVenue) {
-  const map = paint(id);
+export function detailCityFloor(root: Object3D, id: Floor) {
+  const [span,depth] = id === 'nightstore' ? lotSize : courtSize;
+  const map = paint(id,span,depth);
   const apron = new Mesh(new PlaneGeometry(span,depth).rotateX(-Math.PI/2),
     new MeshStandardMaterial({ map, toneMapped: false }));
   apron.name = 'Courtside apron';
@@ -177,10 +240,10 @@ export function detailCityFloor(root: Object3D, id: CityVenue) {
   apron.receiveShadow = true;
   root.add(apron);
   const polished = id === 'penthouse';
-  const trim = new Color(id === 'projects' ? '#c9ad92' : id === 'cage' ? '#334d3e' : '#1c293e');
-  const border = `
+  const trim = id === 'nightstore' ? null : new Color(polished ? '#1c293e' : outdoorPaint[id][2]);
+  const border = trim ? `
     vec3 apr = vec3(${trim.toArray().map(x=>x.toFixed(5)).join(',')});
-    outgoingLight = apr * (.35 + 5. * diffuseColor.r);`;
+    outgoingLight = apr * (.35 + 5. * diffuseColor.r);` : '';
   const customize = (m: MeshStandardMaterial, edge: string) => {
     m.toneMapped = false;
     m.customProgramCacheKey = () => id + edge;
@@ -189,7 +252,7 @@ export function detailCityFloor(root: Object3D, id: CityVenue) {
       shader.vertexShader = v + shader.vertexShader.replace('#include <uv_vertex>', `
         #include <uv_vertex>
         ground = position.xz;
-        vMapUv = vec2(.5+ground.x/29.2,.5-ground.y/18.1);
+        vMapUv = vec2(.5+ground.x/${span.toFixed(1)},.5-ground.y/${depth.toFixed(1)});
       `);
       shader.fragmentShader = v + shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', `
         #include <shadowmap_pars_fragment>
@@ -213,7 +276,7 @@ export function detailCityFloor(root: Object3D, id: CityVenue) {
     } else if (m.name === 'RT_Acrylic' || m.name === 'RT_Pool') {
       m.map = map;
       m.color.setHex(0xffffff);
-      customize(m, m.name === 'RT_Pool' ? 'if(abs(ground.y)>2. || abs(ground.x)>12.) {' + border + '}' : '');
+      customize(m, border && m.name === 'RT_Pool' ? 'if(abs(ground.y)>2. || abs(ground.x)>12.) {' + border + '}' : '');
     }
   });
 }

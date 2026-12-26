@@ -1,5 +1,6 @@
 import type { Object3D } from 'three';
-import { loadIllustrations } from './arenaFans';
+import { loadIllustrations, mountFans } from './arenaFans';
+import { isPreviewCourt, type PreviewCourt } from './previewCourts';
 import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
 import { detailCage } from './cage';
@@ -10,11 +11,28 @@ import { detailPenthouse } from './penthouse';
 import { detailCityFloor } from './cityFloor';
 import { mountCourtside, type Artwork, type CityVenue, type Illustration } from './courtside';
 
-export async function loadCityArt(id: CityVenue) {
+const builders = {
+  platform: () => import('./platform'),
+  nightstore: () => import('./nightstore'),
+  waterfront: () => import('./waterfront'),
+  dockyard: () => import('./dockyard'),
+};
+
+export async function loadCityArt(id: CityVenue | PreviewCourt) {
+  if (isPreviewCourt(id)) {
+    const sheets: Illustration[] = ['park-crowd', 'block-crowd'];
+    if (id === 'dockyard') sheets.push('dockyard-backdrop', 'dockyard-steel', 'dockyard-terminal');
+    if (id === 'nightstore') sheets.push('nightstore-backdrop', 'nightstore-stock', 'nightstore-street');
+    if (id === 'waterfront') sheets.push('waterfront-backdrop', 'waterfront-terminal', 'waterfront-shops');
+    if (id === 'platform') sheets.push('platform-backdrop', 'platform-express', 'platform-station',
+      'platform-concourse', 'summer-park');
+    const { buildVenue } = await builders[id]();
+    return { art: await loadIllustrations(sheets), buildVenue };
+  }
   const names: Illustration[] = id === 'penthouse' ? ['uptown', 'lounge', 'east-river', 'park-west']
     : id === 'cage' ? ['brick-row','park-crowd','block-crowd','stoop-seats']
     : ['block-wall','park-crowd','block-crowd','stoop-seats','curbside'];
-  return loadIllustrations(names);
+  return { art: await loadIllustrations(names), buildVenue: undefined };
 }
 
 function skyline(root: Object3D, id: CityVenue, art: Artwork) {
@@ -28,8 +46,14 @@ function skyline(root: Object3D, id: CityVenue, art: Artwork) {
   }
 }
 
-export function mountCity(root: Object3D, id: CityVenue, art: Artwork) {
+export function mountCity(root: Object3D, id: CityVenue | PreviewCourt, art: Artwork,
+  build?: (root: Object3D, art: Artwork) => void) {
   detailCityFloor(root, id);
+  if (isPreviewCourt(id)) {
+    if (!build) throw new Error('Missing venue builder for ' + id);
+    build(root, art);
+    return mountFans(root, id, art);
+  }
   skyline(root, id, art);
   let update: ((cam: CourtCamera, time: number) => void) | undefined;
   if (id === 'cage') detailCage(root);
