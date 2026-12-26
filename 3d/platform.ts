@@ -1,9 +1,9 @@
 import {
-  BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, Mesh,
+  BufferGeometry, CanvasTexture, type Texture, Color, DoubleSide, Float32BufferAttribute, Mesh,
   MeshBasicMaterial, Object3D, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3,
 } from 'three';
 import { courtsideSection } from './courtside';
-import { addFan } from './arenaFans';
+import { addFan, type Artwork } from './arenaFans';
 
 const end = 14.6, side = 9, rail = 2.86;
 const gold = 0xfdd102;
@@ -116,12 +116,11 @@ class Paint {
     this.uv.push(0,0,1,0,1,1,0,1);
   }
 
-  front(a:Point,b:Point,c:Point,d:Point) {
-    this.quad(a,b,c,d,0xffffff);
-    this.uv.push(0,0,1,0,1,1,0,1);
+  strip(v:number) {
+    this.uv.push(0,v+.004,1,v+.004,1,v+.496,0,v+.496);
   }
 
-  mount(root: Object3D, name: string, map?: CanvasTexture) {
+  mount(root: Object3D, name: string, map?: Texture) {
     if (!this.xyz.length) return;
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.xyz,3));
@@ -172,7 +171,8 @@ function chainLink() {
   return wire;
 }
 
-function fence(parent:Object3D, wire:ShaderMaterial, across:boolean, sign:number) {
+function fence(parent:Object3D, wire:ShaderMaterial, across:boolean, sign:number, railHeight=rail) {
+  const rail=railHeight;
   const half = across ? side : end, offset = sign*(across ? end : side);
   const bays = across ? 5 : 10;
   const point = (u:number,y:number):Point => across ? [offset,y,u] : [u,y,offset];
@@ -432,62 +432,13 @@ function panel(parent:Object3D,c:Paper,x:number,y:number,z:number,w:number,h:num
   parent.add(mesh);
 }
 
-function carriage(c:Paper,rand:Rand) {
-  const rect=(x:number,y:number,w:number,h:number,r:number,color:string)=>{
-    c.fillStyle=color;
-    c.beginPath();
-    c.roundRect(x,y,w,h,r);
-    c.fill();
-  };
-  const body=c.createLinearGradient(0,0,0,320);
-  for(const [y,tint] of [[0,'#81869d'],[.15,'#faffff'],[.6,'#b5c0cc'],[.85,'#f2e9df'],[1,'#788497']] as const)
-    body.addColorStop(y,tint);
-  c.fillStyle=body;
-  c.fillRect(0,0,2048,320);
-  rect(0,28,2048,10,0,'#e46334');
-  rect(0,41,2048,6,0,'#4f3895');
-  rect(0,222,2048,29,0,'#ff8d22');
-  rect(0,258,2048,39,0,'#613998');
-  rect(0,303,2048,9,0,'#384057');
-  const glass=(x:number,y:number,w:number,h:number)=>{
-    rect(x-4,y-4,w+8,h+8,15,'#fff6e9');
-    rect(x,y,w,h,12,'#132533');
-    rect(x+6,y+7,w-12,h-14,8,'#35525b');
-    rect(x+6,y+11,w-12,7,2,'#aca975');
-    rect(x+6,y+21,w-12,6,0,'#162d35');
-    for(let u=x+27;u<x+w-12;u+=39){
-      if(rand()<.24) continue;
-      const v=y+h-47-rand()*21;
-      rect(u-11,v,22,28,10,'#192534');
-      rect(u-6,v+10,15,17,6,rand()<.45?'#a16e56':'#cf9571');
-      rect(u-16,v+26,32,y+h-v-32,8,rand()<.4?'#253a47':'#1b2c39');
-    }
-    c.fillStyle='#bce8fa38';
-    c.beginPath();
-    c.moveTo(x+8,y+h-9);c.lineTo(x+w*.57,y+6);c.lineTo(x+w*.86,y+6);c.lineTo(x+w*.36,y+h-9);c.fill();
-  };
-  for(let i=0;i<4;i++){
-    const x=i*488+10;
-    for(let j=0;j<3;j++) glass(x+14+100*j,68,94,133);
-    rect(x+320,45,161,270,11,'#222034');
-    for(let j=0;j<2;j++){
-      const u=x+325+76*j;
-      rect(u,51,73,258,7,'#fc8b22');
-      glass(u+7,66,59,146);
-      rect(u+7,239,59,5,1,'#b04d1a');
-    }
-  }
-  rect(1960,47,88,245,17,'#ff8a1c');
-  glass(1968,60,77,146);
-  rect(1991,247,36,31,14,'#fffce1');
-}
-
-function train(parent:Object3D,p:Paint) {
-  const rand=randomSequence(735);
-  for(const z of [-16.38,1.8]){
-    const c=canvas(2048,320);
-    carriage(c,rand);
-    panel(parent,c,21.48,deck+1.46,z,17.98,2.82,'express · brushed aluminium and glass');
+function train(parent:Object3D,p:Paint,map:Texture) {
+  const sides=new Paint();
+  for(const [i,z] of [-9.09,9.09].entries()){
+    const v=i*.5;
+    const a=z-8.99,b=z+8.99,y=deck+.05;
+    sides.quad([21.48,y,a],[21.48,y,b],[21.48,y+2.82,b],[21.48,y+2.82,a],0xffffff);
+    sides.strip(v);
     p.box(23,deck+1.46,z,3,2.82,18,0xb1becd);
     p.box(23,deck-.19,z,2.61,.47,17.7,iron);
     p.box(23,deck+2.91,z,2.91,.15,17.92,0xe3e9f9);
@@ -505,6 +456,7 @@ function train(parent:Object3D,p:Paint) {
       }
     }
   }
+  sides.mount(parent,'Platform · glazed express',map);
 }
 
 function clock(parent:Object3D,p:Paint) {
@@ -521,24 +473,28 @@ function clock(parent:Object3D,p:Paint) {
   c.rotate(-.96);c.fillRect(-9,-99,18,115);
   c.rotate(1.85);c.fillRect(-6,-133,12,155);
   c.beginPath();c.arc(0,0,16,0,tau);c.fill();
-  p.rod([16.06,4.09,-1.34],[16.36,4.09,-1.34],.5,iron,.5,36);
-  p.post(16.2,-1.34,4.51,5.12,.053);
-  panel(parent,c,16.05,4.09,-1.34,1.02,1.02,'enamel clock');
+  p.rod([16.06,3.65,-4.54],[16.36,3.65,-4.54],.5,iron,.5,36);
+  p.post(16.2,-4.54,4.11,5.12,.053);
+  panel(parent,c,16.05,3.65,-4.54,1.02,1.02,'enamel clock');
 }
 
-function station(parent:Object3D) {
+function station(parent:Object3D,art:Artwork) {
   const p=new Paint();
-  train(parent,p);
+  const cars=new Object3D(),body=new Paint();
+  cars.position.x=-1.42;
+  parent.add(cars);
+  train(cars,body,art.get('platform-express')!);
+  body.mount(cars,'Platform · carriages');
   p.box(21,.4,0,5.4,.8,48,0x253443);
-  p.box(19.1,deck-.27,0,4.48,.52,48,0x9e968b);
-  p.box(19.1,deck-.04,0,4.54,.08,48,0xe1cdb1);
+  p.box(18.39,deck-.27,0,3.06,.52,48,0x9e968b);
+  p.box(18.39,deck-.04,0,3.12,.08,48,0xe1cdb1);
   p.box(17.07,deck+.013,0,.5,.048,48,gold);
-  p.box(21,deck+.013,0,.45,.048,48,gold);
+  p.box(19.6,deck+.013,0,.45,.048,48,gold);
   p.box(16.84,deck-.08,0,.08,.13,48,gold);
   for(let i=-60;i<=60;i++){
     const z=i*.39;
     p.box(17.08,deck+.04,z,.46,.012,.028,0x9d6631);
-    if(i%3===0)p.box(19.12,deck+.004,z,3.61,.01,.019,0x75665f);
+    if(i%3===0)p.box(18.4,deck+.004,z,2.11,.01,.019,0x75665f);
     if(i%8!==0)continue;
     p.box(17.49,.48,z,1.08,.98,.7,0x91897f);
     p.box(17.49,.73,z,1.28,.45,1.15,0x706d6c);
@@ -546,12 +502,12 @@ function station(parent:Object3D) {
   }
   for(let i=-3;i<=3;i++){
     const z=i*5.6;
-    p.box(18.57,5.17,z,4.75,.2,5.6,0x573f35);
-    p.box(18.57,5.32,z,4.9,.14,5.6,0xffe2b7);
-    p.box(18.57,5.46,z,4.86,.18,5.6,0x91a0bb);
+    p.box(17.37,5.17,z,2.35,.2,5.6,0x573f35);
+    p.box(17.37,5.32,z,2.5,.14,5.6,0xffe2b7);
+    p.box(17.37,5.46,z,2.46,.18,5.6,0x91a0bb);
     p.box(16.12,5.42,z,.08,.09,5.6,iron);
-    for(let j=-3;j<=3;j++)p.box(18.57,5.57,z+j*.8,4.86,.055,.046,0x405067);
-    for(const x of [16.98,20.35]){
+    for(let j=-3;j<=3;j++)p.box(17.37,5.57,z+j*.8,2.46,.055,.046,0x405067);
+    for(const x of [16.98,18.42]){
       p.box(x,5.03,z,.17,.23,5.6,green);
       p.box(x,4.87,z,.28,.07,5.6,iron);
     }
@@ -567,7 +523,7 @@ function station(parent:Object3D) {
     const z=i*5.6-2.8;
     p.post(16.98,z,deck,5.08,.151,green,.12);
     for(const y of [deck,deck+.22,3.82,4.84])p.post(16.98,z,y,y+.13,.207,green);
-    p.box(18.86,4.95,z,4.76,.23,.18,green);
+    p.box(17.37,4.95,z,2.42,.23,.18,green);
     for(const s of [-1,1]){
       let prev:Point=[16.98,3.93,z];
       for(let j=1;j<=8;j++){
@@ -580,61 +536,95 @@ function station(parent:Object3D) {
     }
   }
   clock(parent,p);
-  p.box(16.2,5.08,-1.34,.37,.18,.18,green);
-  // Stair landing and railings at the outbound end.
-  for(let i=0;i<17;i++){
-    const z=11.3+i*.31,y=deck+i*.176;
-    p.box(19,y,z,2,.17,.32,0xb1a996);
-    for(const x of [18,20])p.post(x,z,y,y+1,.035,green);
+  p.box(16.2,5.08,-4.54,.37,.18,.18,green);
+  // Covered walk into the short-end hall.
+  p.box(18.34,deck-.14,15.87,3.2,.27,8.4,0xd6bc94);
+  for(const z of [13.1,14.22,15.13,16.7]){
+    p.post(18.84,z,deck,5.01,.094,green);
+    p.box(18.84,5,z,2.38,.18,.17,green);
   }
-  for(const x of [18,20])for(const y of [deck-.16,deck+1])
-    p.rod([x,y,11.3],[x,y+2.82,16.26],y<deck?.15:.069,green);
-  for(const [i,z] of [-13,-11.6,-10.7,-9.35,-7.51,-6.6,-5.8,-4.37,-3.61,-1.94,-1.15,1.32,2.01,3.7,4.58,5.52,6.78,7.5,9.21,10.36,11.2].entries()){
-    const x=18.23+(i*7%5)*.39;
-    addFan(parent,i%2?'park-crowd':'block-crowd',(i*3+1)%10,x,deck,z,-Math.PI/2,1.69+i%4*.054,.93,i%3===0);
-    p.box(x+.25,deck+.016,z,.93,.012,.38,0x92887b);
+  // Stagger pairs and families between the columns. Each portrait occurs once.
+  const passengers=[
+    [-13.1,18.4,14],[-12.26,18.08,2],[-10.23,17.56,1],
+    [-7.38,18.84,6],[-6.57,18.72,15],[-5.84,18.42,3],
+    [-3.48,17.7,18],[-1.21,18.04,9],[-.39,18.1,10],
+    [1.88,18.8,13],[3.81,17.57,5],[4.59,17.74,17],[5.44,18.06,0],
+    [7.37,18.93,12],[9.86,17.97,7],[10.81,18.34,16],[12.82,17.62,8],
+  ];
+  for(const [z,x,id] of passengers){
+    addFan(parent,id>=10?'park-crowd':'block-crowd',id%10,x,deck,z,-Math.PI/2,1.69+id%4*.054,.93,id%3===0);
+    p.post(x+.09,z,deck+.008,deck+.014,.34,0x92887b,0);
   }
   p.mount(parent,'Platform · riveted arcade, elevated line and express');
 }
 
 
-// A second layer of walk-ups beyond the trees keeps the park enclosed on turns.
-function neighbourhood(root:Object3D,rand:Rand) {
-  const fronts=[0,1,2,3].map(index=>({paint:new Paint(),map:shopWindows(index)}));
+// A long painted park beyond the dimensional trees, continuous around corners.
+function neighbourhood(root:Object3D,map:Texture) {
+  const material=new MeshBasicMaterial({map,toneMapped:false});
+  // Carry the skyline into an unbroken blue sky above the four walls.
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.parkSky={value:new Color(0xacddff)};
+    shader.fragmentShader='uniform vec3 parkSky;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec2 uvPark = vec2(vMapUv.x,vMapUv.y*1.5);
+      vec3 paint = texture2D(map,vec2(uvPark.x,min(uvPark.y,.998))).rgb;
+      vec3 blue = mix(vec3(.002,.23,.91),parkSky,smoothstep(1.,1.46,uvPark.y));
+      diffuseColor.rgb *= mix(paint,blue,smoothstep(.945,1.002,uvPark.y));
+    `);
+  };
   for(let i=0;i<4;i++){
-    const block=new Object3D();
-    block.rotation.y=i*Math.PI/2;
-    root.add(block);
-    const p=new Paint();
-    for(let j=-3;j<=3;j++){
-      const x=31+rand()*7,z=j*11.5,h=9+Math.floor(rand()*4)*2.7;
-      p.box(x+4,h/2,z,8,h,11,[0xd28c6b,0xc37b5c,0xe3ab7c,0xc68871][(i+j+4)%4]);
-      p.box(x+4,h-.18,z,8.36,.35,11.24,0x744f4c);
-      p.box(x+4,h+.04,z,8.51,.14,11.38,0xffd7aa);
-      p.box(x+3,h+.69,z+2,2,1.34,2,0x876661);
-      p.box(x+3,h+1.37,z+2,2.16,.12,2.2,0x4e5159);
-      const index=(i+j+4)%4;
-      shopfront(p,x,z,index);
-      // Batch repeated shop windows across all four streets.
-      const a=(y:number,u:number):Point=>new Vector3(x-.05,y,z+u)
-        .applyEuler(block.rotation).toArray();
-      fronts[index].paint.front(a(0,-5.45),a(0,5.45),a(3.62,5.45),a(3.62,-5.45));
-      for(let y=h-1.77;y>4.2;y-=2.7)for(let k=-2;k<=2;k++){
-        const u=z+k*2.16;
-        const pane=(d:number,v:number,w:number,r:number,tint:number)=>p.quad(
-          [x-d,v-r,u-w],[x-d,v+r,u-w],[x-d,v+r,u+w],[x-d,v-r,u+w],tint);
-        pane(.05,y,.58,.82,0x58454b);
-        pane(.13,y,.475,.715,rand()<.32?0x7991a0:0x42546a);
-        pane(.18,y+.23,.5,.039,0xd2ae95);
-        pane(.17,y-.84,.68,.07,0xf2caab);
-      }
-    }
-    p.mount(block,'Platform · walk-ups');
+    const street=new Mesh(new PlaneGeometry(52,26.01),material);
+    street.rotation.y=i*Math.PI/2;
+    street.position.set(-26*Math.sin(street.rotation.y),12.955,-26*Math.cos(street.rotation.y));
+    street.name='Platform · park and residential district';
+    root.add(street);
   }
-  for(const {paint,map} of fronts)paint.mount(root,'Platform · shop windows',map);
 }
 
-export function buildVenue(root:Object3D):void {
+function stationHouse(parent:Object3D,map:Texture) {
+  const p=new Paint();
+  const wall=new Mesh(new PlaneGeometry(19.5,6.5),new MeshBasicMaterial({map,toneMapped:false}));
+  wall.rotation.y=-Math.PI/2;
+  wall.position.set(18.18,3.35,.37);
+  wall.name='Platform · Central Station ticket hall';
+  parent.add(wall);
+  p.box(21.4,3.26,.37,6.4,6.54,19.5,0xa95439);
+  p.box(21.4,6.62,.37,6.86,.27,19.98,green);
+  p.box(21.4,6.81,.37,6.92,.12,19.99,0xdad5b7);
+  p.box(17.46,.04,.37,1.47,.13,19.63,0xc8bba8);
+  p.box(16.25,.016,.37,1.08,.046,19.78,0xab9784);
+  for(const z of [-8.93,-2.15,9.65]){
+    p.box(17.91,3.25,z,.48,6.5,.41,0xeac49a);
+    for(const y of [.32,4.32,5.86])p.box(17.91,y,z,.66,.32,.62,0xf5d1a3);
+  }
+  // Canopies project above the lettering so the game camera sees the entire name.
+  for(const [z,w] of [[-5.56,6.9],[8.34,3.2]]){
+    p.box(17.09,4.21,z,2.32,.18,w,green);
+    p.box(15.92,4.19,z,.12,.08,w,0xffe6bc);
+    for(let j=0;j<=12;j++)p.box(17.09,4.33,z+w*(j/12-.5),2.31,.09,.058,0x558277);
+    for(const s of [-1,1]){
+      const u=z+s*(w/2-.14);
+      p.post(16.13,u,0,4.18,.087,green);
+      p.post(16.13,u,0,.45,.148,green);
+      p.rod([16.13,3.51,u],[17.05,4.18,u],.063,green);
+    }
+  }
+  for(let j=0;j<3;j++){
+    const z=.59+2.03*j;
+    p.box(18.02,1.02,z,.49,.094,1.78,0xd9b794);
+    p.box(17.75,1.02,z,.04,.07,1.78,green);
+  }
+  for(let j=0;j<5;j++){
+    const x=18.64+j*1.28;
+    p.box(x,3.27,10.17,1.17,6.5,.19,0xcd8158);
+    p.box(x,3.15,10.29,.95,4.78,.13,green);
+    p.box(x,3.15,10.38,.78,4.55,.08,0x497281);
+    for(let k=0;k<6;k++)p.box(x,1.09+k*.81,10.46,.91,.08,.11,green);
+  }
+  p.mount(parent,'Platform · portico, returns and ticket counters');
+}
+
+export function buildVenue(root:Object3D,art:Artwork):void {
   const rand=randomSequence(9328), map=summerLeaves(rand), barkMap=planeBark(rand);
   const wire=chainLink();
   const ground=canvas(2016,2016);
@@ -655,17 +645,18 @@ export function buildVenue(root:Object3D):void {
   const grove=randomSequence(814);
   for(const s of [-1,1]){
     const baseline=courtsideSection(root,'x',s*end);
-    fence(baseline,wire,true,s);
+    fence(baseline,wire,true,s,s===1?2.24:rail);
     const beyond=courtsideSection(root,'x',s*16.4);
     const back=new Paint(), bed=new Paint(), trunks=new Paint();
-    if(s===1)station(beyond);
+    if(s===1)stationHouse(beyond,art.get('platform-station')!);
     for(let i=-7;i<=7;i++){
-      const x=s===1?15.88:-18.45;
+      if(s===1 && (i<0 || i>4))continue;
+      const x=s===1?15.38:-18.45;
       planting(back,bed,x,i*1.46,1,rand);
       softShadow(ground,x,i*1.46,1.65,1.74,'#10283bbc');
     }
     if(s===-1){
-      for(const z of [-8.8,-3.5,3.3,8.9]){
+      for(const z of [-6.47,5.33,9.82]){
         tree(back,trunks,bed,-20-rand()*2,z,4.15+rand()*1.46,rand);
         lamp(back,-16.7,z,3.24);
       }
@@ -675,11 +666,12 @@ export function buildVenue(root:Object3D):void {
         for(let i=0;i<3;i++)addFan(beyond,'stoop-seats',(i+z+10)%10,-16.16,0,z+(i-1)*.73,Math.PI/2,1.39,.96);
       }
     } else {
-      for(let i=-5;i<=5;i++) tree(back,trunks,bed,27+rand(),i*4.6,4+rand()*2,rand);
+      tree(back,trunks,bed,17.21,11.96,4.61,rand);
+      flowers(back,bed,15.62,6.25,rand);
     }
     if(s===-1)for(let j=-12;j<=12;j++){
       const z=j*1.78;
-      if(j===0)continue;
+      if(Math.abs(j)<4 || j>6)continue;
       foliage(bed,-23.6,.94,z,2.11,.83+grove()*.48,grove);
       foliage(bed,-25,2.28+grove(),z,2.46,.73+grove()*.42,grove);
       softShadow(ground,-22,z,4.7,2.83,'#142136a6');
@@ -688,7 +680,16 @@ export function buildVenue(root:Object3D):void {
     trunks.mount(beyond,'Platform · end grove',barkMap);
     bed.mount(beyond,'Platform · trackside planting',map);
     const border=courtsideSection(root,'z',s*side);
-    fence(border,wire,false,s);
+    fence(border,wire,false,s,s===-1?1.68:rail);
+    if(s===-1){
+      const line=courtsideSection(root,'z',-9.28);
+      // Local +X points away from the platform edge. Run the full line
+      // parallel to world X so the default Broadcast camera faces the cars.
+      line.rotation.y=Math.PI/2;
+      line.position.set(0,-.83,6.76);
+      station(line,art);
+      continue;
+    }
     const p=new Paint(), foliagePaint=new Paint(), bark=new Paint();
     for(const x of [-11.7,-4.5,4.5,11.7]){
       const benchGroup=new Object3D();
@@ -714,10 +715,11 @@ export function buildVenue(root:Object3D):void {
     }
     for(const x of [-8,0,8])flowers(p,foliagePaint,x,s*10.67,rand);
     for(let j=-9;j<=9;j++){
+      if(Math.abs(j)<2)continue;
       planting(p,foliagePaint,j*1.87,s*12.42,1.18,rand);
       softShadow(ground,j*1.87,s*12.42,2.53,1.68,'#193642c0');
     }
-    for(const x of [-15,-8,-1,7,14]){
+    for(const x of [-15,-8,7,14]){
       tree(p,bark,foliagePaint,x+rand(),s*(12.68+rand()),4.42+rand(),rand);
       tree(p,bark,foliagePaint,x+2,s*(18.86+rand()),3.7+rand()*1.89,rand);
       for(let i=0;i<24;i++){
@@ -726,7 +728,7 @@ export function buildVenue(root:Object3D):void {
       }
     }
     for(let j=-12;j<=12;j++){
-      if(j===0)continue;
+      if(Math.abs(j)<4)continue;
       const x=j*1.76;
       foliage(foliagePaint,x,.77,s*17,1.29+grove()*.83,.8+grove()*.39,grove);
       foliage(foliagePaint,x,1.52+grove(),s*20.51,2.54,.7+grove()*.61,grove);
@@ -737,53 +739,7 @@ export function buildVenue(root:Object3D):void {
     foliagePaint.mount(border,'Platform · hydrangeas and summer canopy',map);
   }
   mountGround(root,ground);
-  neighbourhood(root,rand);
-}
-
-// Model the projecting awnings and cornice separately from the shaded glazing.
-function shopWindows(index:number) {
-  const c=canvas(768,256);
-  const rect=(u:number,v:number,w:number,h:number,tint:string)=>{
-    c.fillStyle=tint;
-    c.fillRect(u,v,w,h);
-  };
-  const tint=['#216254','#984935','#2d526e','#763445'][index];
-  rect(0,0,768,256,'#493d42');
-  rect(0,4,768,66,tint);
-  rect(0,1,768,4,'#e7c397');
-  rect(0,58,768,3,'#ffd9ae');
-  c.font='bold 44px Georgia';
-  c.fillStyle='#fff4cf';
-  c.textAlign='center';
-  c.fillText(['PARK FLORIST','BAKERY','STATION BOOKS','CORNER DELI'][index],384,48);
-  for(let j=0;j<7;j++){
-    const u=12+j*107;
-    rect(u,75,100,j===3?181:151,'#e2b18a');
-    rect(u+5,80,90,j===3?176:142,'#172d38');
-    rect(u+9,87,82,111,'#384854');
-    rect(u+14,90,72,5,'#fff3bd');
-    for(let k=0;k<5;k++){
-      if(j===3)break;
-      const h=16+((j*3+k*7)%9)*3;
-      rect(u+10+k*16,198-h,14,h,['#938875','#bd694e','#66857b','#bf9c71'][(k+index)%4]);
-    }
-    c.fillStyle='#add5dd38';
-    c.beginPath();c.moveTo(u+9,177);c.lineTo(u+62,86);c.lineTo(u+90,86);c.lineTo(u+22,199);c.fill();
-    rect(u+5,117,90,5,'#192e39');
-    if(j===3)rect(u+76,157,7,33,'#e3bf89');
-  }
-  return texture(c);
-}
-
-function shopfront(p:Paint,x:number,z:number,index:number) {
-  p.box(x-.24,3.62,z,.67,.26,11.09,0xf3c494);
-  p.box(x-.62,2.65,z,1.26,.13,10.52,0x483642);
-  for(let j=0;j<22;j++){
-    const u=z+(j-10.5)*.48;
-    p.quad([x-.1,2.94,u-.24],[x-.1,2.94,u+.24],[x-1.3,2.63,u+.24],[x-1.3,2.63,u-.24],
-      j%2?0xffe3bb:[green,0xb74930,0x354d6f,0x8d374e][index]);
-  }
-  for(const s of [-1,1])p.box(x-.12,1.8,z+s*5.31,.43,3.6,.32,0xce9e7b);
+  neighbourhood(root,art.get('platform-backdrop')!);
 }
 
 function parkPaths(c:Paper,rand:Rand) {
