@@ -6,7 +6,7 @@ import { addFan, type Artwork } from './arenaFans';
 
 type Point = [number, number, number];
 type Roll = () => number;
-const iron = 0x192038, white = 0xffffff, gold = 0xfdd102, tau = Math.PI * 2;
+const iron = 0x192038, white = 0xffffff, tau = Math.PI * 2;
 
 function paper(w:number,h:number) {
   const canvas = document.createElement('canvas');
@@ -127,6 +127,7 @@ function skyline(root:Object3D,art:Artwork,clouds:HTMLCanvasElement) {
   }
   paint(city,0,48,13,.844,false);
   paint(station,121,39,9.25,.777,true);
+  freightPier(c);
   c.globalCompositeOperation='destination-in';
   const upper=c.createLinearGradient(0,3,0,10);
   upper.addColorStop(0,'transparent');
@@ -138,8 +139,18 @@ function skyline(root:Object3D,art:Artwork,clouds:HTMLCanvasElement) {
     strip.quad([x,-4.25,z],[endX,-4.25,endZ],[endX,15.75,endZ],[x,15.75,z],
       white,1,[a/160,0,b/160,1]);
   }
-  span(0,56,24,-24,24,32);
-  span(56,104,24,32,-24,32);
+  // Round the distant headland beyond the quay. A right-angled return
+  // makes the horizon climb to a sharp point on angled views of the port.
+  span(0,42,24,-24,24,18);
+  let x=24,z=18;
+  for(let i=1;i<=28;i++){
+    const t=i*Math.PI/56;
+    const xx=10+14*Math.cos(t),zz=18+14*Math.sin(t);
+    span(41+i,42+i,x,z,xx,zz);
+    x=xx;
+    z=zz;
+  }
+  span(70,104,10,32,-24,32);
   span(104,160,-24,32,-24,-24);
   const horizon=strip.mount(root,'Waterfront · continuous ferry, bay and glass spire panorama',texture(c));
   horizon.material.transparent=true;
@@ -147,8 +158,75 @@ function skyline(root:Object3D,art:Artwork,clouds:HTMLCanvasElement) {
   horizon.renderOrder=-1;
 }
 
+// In panorama coordinates the promenade ends at u=36.5. Carry the city
+// quay beyond that point, narrowing to the waterline as the pier recedes.
+function freightPier(c:CanvasRenderingContext2D) {
+  c.save();
+  c.translate(34,16);
+  const line=(color:string,w:number,...pts:number[])=>{
+    c.strokeStyle=color;
+    c.lineWidth=w;
+    c.beginPath();
+    c.moveTo(pts[0],pts[1]);
+    for(let i=2;i<pts.length;i+=2) c.lineTo(pts[i],pts[i+1]);
+    c.stroke();
+  };
+  const rect=(color:string,x:number,y:number,w:number,h:number)=>{
+    c.fillStyle=color;
+    c.fillRect(x,y,w,h);
+  };
+  function gantry(x:number,y:number,k:number,steel:string,light:string){
+    c.save();
+    c.translate(x,y);
+    c.scale(k,k);
+    // Two splayed portal legs, cantilevered boom and cable stays.
+    for(const a of [-.41,.41]){
+      line(steel,.115,a*1.7,0,a,-1.51,a,-2.46);
+      line(light,.036,a*1.7+.05,0,a+.05,-1.5,a+.05,-2.46);
+      line(steel,.047,a*1.7,0,-a,-1.26);
+    }
+    line(steel,.09,-.41,-2.44,0,-3.13,.41,-2.44);
+    for(const i of [-1.16,1.26,2.4]) line(steel,.037,0,-3.12,i,-1.58);
+    rect(steel,-1.2,-1.65,3.65,.18);
+    rect(light,-1.2,-1.68,3.65,.05);
+    rect(steel,-1.12,-1.86,.55,.27);
+    rect(steel,.84,-1.48,.27,.2);
+    rect('#ffe4c5',.92,-1.45,.15,.07);
+    rect('#ff847f',-.05,-3.23,.1,.1);
+    for(const i of [1.71,1.98]) line(steel,.035,i,-1.47,i,-.81);
+    rect(steel,1.64,-.86,.42,.09);
+    c.restore();
+  }
+  const colors=['#995873','#564b7c','#385583','#b8676a','#53629b'];
+  // Steps in the apron keep the land physically connected to the quay.
+  for(let i=4;i>=0;i--){
+    const u=i*3.68,y=.36-i*.093,k=1-i*.124;
+    const steel=['#362f57','#433964','#514574','#695386','#875c8f'][i];
+    rect(steel,u,y-.18,3.77,.21+.15*k);
+    rect('#efa59a',u,y-.19,3.77,.04);
+    for(let j=0;j<9;j++){
+      const x=u+j*.425;
+      rect('#26294c',x,y-.13,.07,.22*k);
+      if(j%3===1) rect('#ffe0bb',x,y-.09,.095,.054);
+      const rows=1+(i*7+j*5+j*j)%3;
+      for(let row=0;row<rows;row++){
+        const top=y-.18-(row+1)*.156*k;
+        rect(colors[(j+row+i)%5],x,top,.416,.155*k);
+        rect(steel,x,top,.095,.155*k);
+        rect('#f2b39c',x,top,.407,.022*k);
+      }
+    }
+    if(i!==1) gantry(u+1.21,y-.18,k,steel,'#e29094');
+    if(i===2) gantry(u+3.05,y-.18,.68,steel,'#df929c');
+    const mast=u+2.44;
+    line(steel,.043,mast,y-.18,mast,y-.18-1.09*k);
+    rect('#ffdeba',mast-.12,y-.18-1.09*k,.24,.064);
+  }
+  c.restore();
+}
+
 function harbour(root:Object3D,roll:Roll) {
-  const boats=new District(), water=new Facades();
+  const water=new Facades();
   const c=paper(2048,1024);
   const gradient=c.createLinearGradient(0,0,0,1024);
   gradient.addColorStop(0,'#3654a1');
@@ -191,34 +269,12 @@ function harbour(root:Object3D,roll:Roll) {
     mist.addColorStop(1,'#3654a100');
     c.fillStyle=mist;
     c.fillRect(edge,0,-s*260,1024);
-    const x=s*40,z=39;
-    boats.block(x,-.74,z,5.2,.75,1.27,0x24274a);
-    boats.block(x,-.87,z,5.25,.17,1.32,0xb34858);
-    boats.block(x,-.365,z,5.24,.068,1.34,0x99b4e7);
-    for(const k of [-1,1]){
-      const a=x+k*2.57;
-      boats.quad([a,-1,z-.63],[a+k*.68,-.27,z-.63],[a,-.27,z-.63],[a,-1,z-.63],iron);
-      boats.block(x+k*1.87,.045,z,.7,.79,1.1,0x9892b4);
-      boats.block(x+k*1.87,.34,z,.89,.17,1.19,0xffefdf);
-      boats.pipe([x+k*1.87,.43,z],[x+k*1.87,1.08,z],.037,iron);
-      boats.block(x+k*1.87,1.08,z,.09,.08,.09,0xffafa4);
-    }
-    for(let i=-2;i<=2;i++){
-      boats.block(x+i*.54,-.175,z,.5,.42,1.14,i%2?0x544571:0x72465c);
-      boats.block(x+i*.54,-.03,z-.6,.135,.075,.05,i%2?gold:0xfff6ee);
-    }
-    // Broken bands converge at the hull and spread toward the viewer.
-    for(let j=0;j<1050;j++){
-      const t=roll(),u=x*.55*(1-.19*t)+(roll()-.5)*(1.6+t*2);
-      c.fillStyle=['#ffcc977a','#fff5e5ad','#ff95bb8e'][j%3];
-      c.fillRect((u+24)*2048/48,(32-z*.55+5*t)*1024/19.5,roll()*10,.4+roll()*.7);
-    }
   }
+  // Preserve the original planting and paving stream after removing the
+  // two hull reflections (1,050 strokes with four random samples each).
+  for(let i=0;i<8400;i++) roll();
   water.quad([-24,-1.32,12.5],[24,-1.32,12.5],[24,-1.32,32],[-24,-1.32,32],white,1,[0,0,1,1]);
-  water.mount(root,'Waterfront · harbour and reflected running lights',texture(c));
-  const ships=boats.mount(root,'Waterfront · coastal freighters');
-  ships.scale.setScalar(.55);
-  ships.position.y=-1.32+.98*.55;
+  water.mount(root,'Waterfront · harbour',texture(c));
 }
 
 function promenade(root:Object3D,roll:Roll) {
