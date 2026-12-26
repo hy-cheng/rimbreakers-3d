@@ -1,4 +1,4 @@
-﻿import {
+import {
   BackSide, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, Object3D,
   PlaneGeometry, RepeatWrapping, SphereGeometry, SRGBColorSpace,
 } from 'three';
@@ -48,7 +48,7 @@ function seascape(root:Object3D, random:Random) {
     }
   });
   const dome=new Mesh(new SphereGeometry(162,96,48),new MeshBasicMaterial({map:sky,side:BackSide}));
-  dome.rotation.y=Math.PI;
+  dome.rotation.y=Math.PI-.09;
   root.add(dome);
   const sea=sheet(2048,2048,c=>{
     const g=c.createLinearGradient(0,0,0,2048);
@@ -56,7 +56,7 @@ function seascape(root:Object3D, random:Random) {
     c.fillStyle=g; c.fillRect(0,0,2048,2048);
     for(let i=0;i<37000;i++){
       const x=random()*2048,y=random()*2048;
-      const sparkle=Math.abs(x-1055)<random()**2*(48+y*.1) && y<950;
+      const sparkle=Math.abs(x-1055)<random()**2*(63+y*.065) && y<1000;
       c.fillStyle=sparkle?(i%2?'#fff8cb':'#ffb159'):['#ed879976','#342f6166','#fbbe9e85','#46376a99'][i%4];
       c.fillRect(x,y,2+random()*32,1+random()*3);
     }
@@ -101,9 +101,19 @@ function freight(s:Scenery,x:number,y:number,z:number,color:number,door=false) {
       for(let i=0;i<4;i++)s.put(u+sign*.09,body,z-.42-i*.54,.052,2.29,.047,steel);
     }
   }
+  if(door)for(const a of [-1,1]){
+    const u=x+a*(w/2+.049);
+    for(let j=0;j<23;j++){
+      const b=back+.17+j*.26;
+      s.put(u,body,b,.016,2.32,.021,ink);
+      s.put(u,body,b+.06,.018,2.29,.018,0xffae75);
+    }
+    for(const v of [y+.077,y+2.5])s.put(u,v,z-d/2,.06,.08,d,ink);
+  }
   if(!door)for(let i=0;i<23;i++){
     const a=x-2.85+i*.258;
     s.put(a,body,z+.026,.127,2.34,.093,color);
+    s.put(a-.061,body,z+.076,.029,2.31,.009,0x3f2536);
     s.put(a+.06,body,z+.075,.014,2.29,.008,0xffaf79);
     s.put(a,y+2.57,z-1.21,.132,.048,2.32,color);
     const h=s.random()**4*.55;
@@ -120,14 +130,54 @@ function freight(s:Scenery,x:number,y:number,z:number,color:number,door=false) {
   s.put(label,y+1.36,z+.13,.17,.039,.01,ink);
 }
 
-function tier(group:Group,s:Scenery,x:number,z:number,colors:number[],seats:number,door=false){
-  colors.forEach((c,i)=>freight(s,x,i*2.58,z,c,door));
+
+// Salt stains, broken stencil paint and shadow under the roof binding.
+// Draw once per pigment and reuse the map across all visible long walls.
+function patina(random:Random) {
+  return [red,blue,orange].map((_,i)=>{
+    const map=sheet(768,320,c=>{
+      const edge=c.createLinearGradient(0,0,0,320);
+      edge.addColorStop(0,'#2a122bcc'); edge.addColorStop(.08,'#311b3633');
+      edge.addColorStop(.44,'#29133200'); edge.addColorStop(1,'#21152c88');
+      c.fillStyle=edge; c.fillRect(0,0,768,320);
+      c.save(); c.translate(118,75); c.fillStyle='#fff1d8bb';
+      for(let j=0;j<3;j++){
+        c.beginPath();
+        c.moveTo(0,18*j); c.lineTo(57,18*j); c.lineTo(42,18*j+12); c.lineTo(0,18*j+12); c.fill();
+      }
+      c.font='900 58px Arial'; c.fillText(['PORT 06','NORTH','PACIFIC'][i],68,47);
+      c.restore();
+      for(let j=0;j<2250;j++){
+        const x=random()*768,y=random()**3*320;
+        c.fillStyle=j%2?'#42142855':'#ffd3a933';
+        c.fillRect(x,j%3?y:320-y,.7+random()*3,random()**6*21+1);
+      }
+      for(let j=0;j<23;j++){
+        const x=14+j*33.1;
+        c.fillStyle='#26132f50'; c.fillRect(x,0,5,320);
+        c.fillStyle='#ffd0a653'; c.fillRect(x+16,0,2,308);
+      }
+    });
+    return new MeshBasicMaterial({map,transparent:true,depthWrite:false});
+  });
+}
+function tier(random:Random, paint:MeshBasicMaterial[],group:Group,s:Scenery,x:number,z:number,colors:number[],seats:number,door=false){
+  colors.forEach((c,i)=>{
+    freight(s,x,i*2.58,z,c,door);
+    if(!door){
+      const wall=new Mesh(new PlaneGeometry(5.79,2.29),paint[[red,blue,orange].indexOf(c)]);
+      wall.position.set(x,i*2.58+1.29,z+.08);
+      group.add(wall);
+    }
+  });
   const top=colors.length*2.58;
+  const start=Math.floor(random()*10);
+  const shift=(random()-.5)*(door?.37:1.65);
   for(let i=0;i<seats;i++){
-    const u=x+(i-(seats-1)/2)*.81;
+    const u=x+shift+(i-(seats-1)/2)*(door?.77:.9)+(random()-.5)*.12;
     s.put(u,top+.023,z-.17,.63,.035,.43,ink);
-    addFan(group,i%2?'stoop-seats':'curbside',Math.floor(s.random()*10),
-      u,top-.49,z+.126,0,1.39+s.random()*.08,.98,i%3===0,0xffe4d9);
+    addFan(group,(start+i)%2?'stoop-seats':'curbside',(start+i*3)%10,
+      u,top-.5,z+.144+random()*.067,0,1.36+random()*.13,.98,i%3===0,0xffe4d9);
   }
 }
 
@@ -187,11 +237,30 @@ function gantry(s:Scenery) {
 
 // A stepped superstructure, raked bow, pilot house, radar and antennae.
 function vessel(s:Scenery,x:number,z:number,tug:boolean){
-  const k=tug?.38:1;
+  const k=tug?.31:.84;
   const box=(u:number,v:number,w:number,h:number,d:number,c:number,offset=0)=>
     s.put(x+k*u,-1.13+k*v,z+k*offset,w*k,h*k,d*k,c);
   for(let i=0;i<6;i++)box(-i*.26,.32+i*.61,29+i*.79,.65,7+i*.18,i===0?red:ink);
-  box(-1.52,3.65,33,.16,8.12,light);
+  box(-1.52,3.65,33,.16,8.12,orange);
+  box(-1.52,3.83,32.91,.22,7.94,steel);
+  box(-1.52,1.06,30,.22,7.44,red);
+  for(const sign of [-1,1]){
+    box(-1.53,4.74,32.65,.106,.115,ink,sign*3.94);
+    for(let j=0;j<20;j++){
+      box(-17.5+j*1.67,4.24,.085,1,.102,ink,sign*3.94);
+      if(tug&&j%2===1){
+        box(-17.5+j*1.67,2.51,1.34,1.74,.53,ink,sign*4.05);
+        box(-17.5+j*1.67,2.53,.66,.83,.58,steel,sign*4.08);
+      }
+    }
+  }
+  if(tug){
+    for(const j of [3,7,11]){
+      box(j,4.37,3.77,1,4.5,rust);
+      box(j,4.89,3.72,.16,4.44,orange);
+    }
+    box(-13,4.6,1.6,1.33,4,ink);
+  }
   const bridge=tug?-4:8;
   if(!tug)for(let i=0;i<5;i++)for(let j=0;j<(i===1?2:3);j++){
     box(-15+i*4.37,4.38+j*1.44,4.3,1.36,6.9,[red,blue,orange,rust][(i*3+j)%4]);
@@ -200,6 +269,10 @@ function vessel(s:Scenery,x:number,z:number,tug:boolean){
   box(bridge,6.39,5,5.57,5.4,0xffceb1);
   box(bridge,9.6,6.3,1.71,6.55,light);
   box(bridge,10.53,6.67,.2,6.82,ink);
+  box(bridge,8.76,6.61,.26,6.81,rust);
+  box(bridge,6.22,5.45,.13,5.85,ink);
+  box(bridge,5.02,1.3,2.23,5.63,red);
+  for(let j=0;j<4;j++)box(bridge+3.44,8.24+j*.5,.75,.087,5.57,ink);
   for(let i=-3;i<=3;i++){
     box(bridge+i*.83,9.75,.65,.89,6.64,ink);
     if(i%2===0)box(bridge+i*.61,7.51,.43,.53,5.5,ink);
@@ -216,7 +289,7 @@ function vessel(s:Scenery,x:number,z:number,tug:boolean){
 function port(s:Scenery) {
   gantry(s);
   vessel(s,28,-59,false);
-  vessel(s,9,-33,true);
+  vessel(s,5.5,-34,true);
   for(const sign of [-1,1]){
     s.put(sign*11.6+3,.009,-21, .18,.046,5.8,steel);
     s.put(sign*46,0,-65,54,1.7,8,steel);
@@ -274,7 +347,7 @@ function perimeter(group:Group,s:Scenery,half:number,random:Random) {
     const n=Math.floor(half*2/(row?.81:.68));
     for(let i=0;i<n;i++){
       const x=(2*(i+.5)/n-1)*(half-.26)+(random()-.5)*.15;
-      const id=(i*3+row*7)%10;
+      const id=(i*3+row*7+Math.floor(random()*4))%10;
       const cheering=(i+row)%3!==0;
       const h=(cheering&&[0,4,6,8].includes(id)?2.01:1.69)+random()*.18;
       addFan(group,cheering?'block-crowd':'park-crowd',id,x,0,-.43-row*.62-random()*.15,
@@ -289,12 +362,73 @@ export function buildVenue(root:Object3D):void {
   let seed=4309;
   const random=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
   seascape(root,random);
+  const paint=patina(random);
   const dock=new Group();
   root.add(dock);
   const ground=yard(dock);
-  ground.put(0,-.63,-1,48,1.22,46,0x796373);
-  for(let x=-22;x<=22;x+=4)ground.put(x,-.019,-1,.031,.005,46,ink);
-  for(let z=-23;z<22;z+=4)ground.put(0,-.019,z,48,.005,.031,ink);
+  // A narrow inlet between the spectator apron and the transfer quay
+  // exposes the water in Broadcast without moving the playing boundary.
+  const concrete=sheet(2048,2048,c=>{
+    c.fillStyle='#65576a'; c.fillRect(0,0,2048,2048);
+    for(let i=0;i<12;i++)for(let j=0;j<12;j++){
+      const a=i*171,b=j*171;
+      c.fillStyle=['#77616b','#746070','#6c5b69','#725f6a'][Math.floor(random()*4)];
+      c.fillRect(a,b,169,169);
+      c.strokeStyle='#483949'; c.lineWidth=1.6;
+      c.beginPath(); c.moveTo(a,b+79);
+      for(let n=1;n<=8;n++)c.lineTo(a+n*7,b+79+random()*11+n*3);
+      c.stroke();
+    }
+    for(let i=0;i<68000;i++){
+      c.fillStyle=i%2?'#2b203433':'#f9b59c33';
+      c.fillRect(random()*2048,random()*2048,1+random()**5*16,1+random()*3);
+    }
+    for(const b of [555,1430]){
+      c.fillStyle='#302437'; c.fillRect(0,b,2048,34);
+      for(let i=0;i<52;i++){
+        c.fillStyle='#fdd102'; c.beginPath();
+        const x=i*41;
+        c.moveTo(x,b+3); c.lineTo(x+19,b+3); c.lineTo(x+5,b+31); c.lineTo(x-14,b+31); c.fill();
+      }
+      c.fillStyle='#e7baa6'; c.fillRect(0,b-11,2048,3);
+      for(let i=0;i<10;i++){
+        c.fillStyle='#35293a'; c.fillRect(90+i*205,b+51,75,20);
+        for(let j=0;j<13;j++){
+          c.fillStyle='#786779'; c.fillRect(93+i*205+j*5.4,b+52,2,18);
+        }
+      }
+    }
+    for(let i=0;i<16000;i++){
+      c.fillStyle='#4b384c55';
+      c.fillRect(random()*2048,random()*2048,2+random()*6,1+random()*3);
+    }
+  });
+  const paving=new MeshBasicMaterial({map:concrete});
+  const slab=(l:number,r:number,a:number,b:number)=>{
+    const plane=new PlaneGeometry(r-l,b-a);
+    const uv=plane.attributes.uv;
+    for(let j=0;j<4;j++)uv.setXY(j,(l+24+uv.getX(j)*(r-l))/48,(22-b+uv.getY(j)*(b-a))/48);
+    const mesh=new Mesh(plane,paving);
+    mesh.rotation.x=-Math.PI/2; mesh.position.set((l+r)/2,-.016,(b+a)/2);
+    dock.add(mesh);
+    ground.put((l+r)/2,-.63,(a+b)/2,r-l,1.22,b-a,0x44384d);
+  };
+  slab(-24,24,-12,22); slab(-24,24,-24,-18);
+  slab(-24,.56,-18,-12); slab(8.4,24,-18,-12);
+  for(const z of [-12,-18]){
+    ground.put(4.48,.034,z,7.97,.122,.2,ink);
+    for(let j=0;j<16;j++){
+      ground.put(.75+j*.49,.101,z,.27,.023,.212,gold);
+      if(j%4===0){
+        ground.put(.75+j*.49,.18,z,.26,.37,.27,ink,'round');
+        ground.put(.75+j*.49,.38,z,.41,.086,.41,steel,'round');
+      }
+    }
+  }
+  for(const x of [.55,8.43]){
+    ground.put(x,.045,-15,.24,.14,6,ink);
+    for(let j=0;j<7;j++)ground.put(x,.124,-12.46-j*.84,.25,.028,.46,orange);
+  }
   ground.finish();
 
   const berth=fanBank(root,'z',-18);
@@ -311,31 +445,32 @@ export function buildVenue(root:Object3D):void {
       perimeter(group,s,end?9.05:14.6,random);
       if(end){
         for(const k of [-1,1]){
-          tier(group,s,k*6.15,-2.64,k===sign?[blue,orange,red]:[red,blue],4);
-          tier(group,s,k*7.45,-5.13,[red,blue,orange,blue],0);
-          tier(group,s,k*4.29,-5.17,[blue,red,orange],2,true);
+          tier(random,paint,group,s,k*6.15,-2.64,k===sign?[blue,orange,red]:sign>0?[red,blue]:[blue,red],k===sign?4:3);
+          tier(random,paint,group,s,k*7.45,-5.13,[red,blue,orange,blue],0);
+          tier(random,paint,group,s,k*4.29,-5.17,[blue,red,orange],2,true);
           lights(s,k*8.34,-2.14);
         }
-        tier(group,s,-1.51,-3.42,[sign===1?orange:blue],3,true);
+        if(sign===1)tier(random,paint,group,s,-1.67,-3.42,[orange],2,true);
+        else tier(random,paint,group,s,1.89,-4.35,[blue],1,true);
         const tug=new Group();
         tug.position.set(0,0,-21);
         tug.rotation.y=sign*.27;
         group.add(tug);
         const boat=yard(tug);
-        vessel(boat,0,0,true);
-        vessel(boat,sign*12,-32,false);
+        vessel(boat,sign===1?7:-9,0,true);
+        vessel(boat,sign*22,-36,false);
         boat.finish();
       }else{
-        tier(group,s,-11.35,-2.58,[blue,orange],4);
-        tier(group,s,-11.37,-5.1,[orange,red,blue],0);
-        tier(group,s,-7,-2.61,[red,blue],2,true);
-        tier(group,s,-2.66,-2.63,[red],4);
-        tier(group,s,12.91,-2.62,[orange,blue],2,true);
-        tier(group,s,9.79,-5.44,[red],3,true);
+        tier(random,paint,group,s,-11.35,-2.58,[blue,orange],4);
+        tier(random,paint,group,s,-11.37,-5.1,[orange,red,blue],0);
+        tier(random,paint,group,s,-7,-2.61,[red,blue],2,true);
+        tier(random,paint,group,s,-2.66,-2.63,[red],3);
+        tier(random,paint,group,s,12.91,-2.62,[orange,blue],2,true);
+        tier(random,paint,group,s,9.79,-4.17,[red],2,true);
         if(sign>0){
-          tier(group,s,5.42,-2.57,[blue,red],5);
-          tier(group,s,1.53,-5.21,[orange,blue,red],0);
-          tier(group,s,-4.65,-5.21,[blue,red],0);
+          tier(random,paint,group,s,5.42,-2.57,[blue,red],5);
+          tier(random,paint,group,s,1.53,-5.21,[orange,blue,red],0);
+          tier(random,paint,group,s,-4.65,-5.21,[blue,red],0);
         }
         for(const k of [-1,1])lights(s,k*13.43,-1.93);
       }
