@@ -1,6 +1,9 @@
 import {CanvasTexture, SRGBColorSpace} from 'three';
 import type {OpponentId} from './lineup';
+import {sleeves,twill} from './suit';
+import {backDrape,blockIn,drapery} from './creases';
 import {patterns} from './fitting';
+import {outfit} from './outfits';
 
 type Ctx=CanvasRenderingContext2D;
 type Ink=string|CanvasGradient;
@@ -8,10 +11,14 @@ type Stamp=(c:Ctx)=>void;
 
 // Neutral-pose projections follow the skin weights all the way into the cuffs.
 export const maps={
-  vest:[12,58,84],belt:[12,58,64],shorts:[12,34,63],tights:[12,12,52],calf:[7,14,81],
+  vest:[12,46,84],belt:[12,46,64],shorts:[12,31,63],tights:[12,3,52],calf:[28,14,81],
   arm:[7,14,81],shoe:[6,-1,12],sock:[5,2,17],cuff:[4,50,55],
 } as const;
 export type Panel=keyof typeof maps;
+export function boundHem(id:OpponentId){
+  if(id==='kahuna')return 38.83;
+  if(id==='specs'||id==='blackout'||id==='streamer'||id.startsWith('unc-'))return outfit(id).outfit.trunksHem;
+}
 function fill(c:Ctx,ink:Ink,d:string){
   c.fillStyle=ink;c.fill(new Path2D(d));
 }
@@ -57,41 +64,70 @@ function tattoos(c:Ctx) {
   fill(c,ink,'M-5 75 Q-1 79 1 71 Q-1 74 -5 75 M-3 61 Q0 59 5 59 Q3 60 2 62 L2 60.4 Q-1 62 -3 61 M-4 27 Q0 26 3 20 Q1 23 -4 24 M-3 53 Q0 51 3 54 L2 52 Q-1 49 -3 53');
   line(c,ink,.37,'M-5 76 Q0 84 5 76 M-4 24 Q0 23 5 16 M-4 52 Q0 49 4 53');
 }
-function hibiscus(c:Ctx){
-  c.save();c.translate(1.75,4.4);c.scale(1.73,1.73);
-  for(let j=0;j<5;j++){
-    c.rotate(2*Math.PI/5);
-    fill(c,'#FFF2DB','M0 0 Q-.94 .39 -.61 1 C-.5 1.45 .38 1.34 .5 1 Q.82 .47 0 0');
-    line(c,'#D63230',.076,'M0 -.04 L.06 .87 M0 0 L-.35 .54');
+// The ribbed edge is printed in one continuous stroke across the
+// shoulder, so the edge of a triangle never dictates the trim.
+function binding(c:Ctx,id:OpponentId,key:Panel,back:boolean){
+  const p=patterns[id],retro=id.startsWith('unc-');
+  if(key==='vest'&&(retro||id==='specs'||id==='kahuna')){
+    const neck=back?'M-3.74 82 Q-3.34 79.5 0 79.49 Q3.34 79.5 3.74 82':
+      id==='specs'?'M-4 81.12 L0 74.57 L4 81.12':
+      'M-3.56 82 C-2.91 78 -1.73 75.51 0 75.51 C1.73 75.51 2.91 78 3.56 82';
+    line(c,p.edge,id==='specs'?3.02:2.46,neck);
+    line(c,id==='specs'?p.accent:p.shirt,id==='specs'?1.14:.55,neck);
+    if(id!=='specs')repeat(c,ctx=>{
+      const arm=id==='unc-brace'||id==='unc-afro'?
+        'M6.64 82.02 C7.86 79.16 7.86 77.28 7.32 75.04 Q7.04 73.08 10.72 71.74':
+        'M4.78 81.82 C7.91 78.38 4.07 74.13 10.7 69.43';
+      line(ctx,p.edge,2.03,arm);
+      line(ctx,p.shirt,.46,arm);
+    });
   }
-  line(c,'#AA2021',.1,'M0 0 Q.43 .21 .67 1.53');
-  c.restore();
+  const y=boundHem(id);
+  if(key==='shorts'&&y!==undefined){
+    const width=id==='blackout'?.58:id==='streamer'?.82:id==='kahuna'?1.22:1.09;
+    const trim=id==='unc-towel'||id==='streamer'||id==='specs'?p.accent:p.edge;
+    c.fillStyle=trim;c.fillRect(-12,y-2,24,2+width);
+    if(retro){
+      c.fillStyle=p.shorts;c.fillRect(-12,y+.016,24,.13);
+    }
+  }
 }
-
 export function prints(id:OpponentId) {
   const page=new Map<string,CanvasTexture>(),p=patterns[id],white='#FAFAFF';
-  const draw=(key:Panel,make:Stamp)=>{
+  const draw=(key:Panel,make:(c:Ctx,back:boolean)=>void)=>{
     const [hw,bottom,top]=maps[key],paper=document.createElement('canvas');
-    paper.width=hw<10?128:384;
-    paper.height=key==='arm'||key==='calf'?768:key==='cuff'||key==='belt'?96:key==='shoe'||key==='sock'?192:384;
-    const c=paper.getContext('2d')!,sx=paper.width/(hw*2),sy=paper.height/(top-bottom);
-    c.setTransform(sx,0,0,-sy,paper.width/2,sy*top);
-    c.lineCap='round';c.lineJoin='round';make(c);
+    const split=key==='calf'||key==='vest'||key==='shorts'||key==='belt'||key==='tights'&&id==='landlord';
+    const width=hw<10?160:key==='calf'?512:384;
+    paper.width=split?width*2:width;
+    paper.height=key==='arm'||key==='calf'?768:key==='cuff'?96:key==='belt'?192:key==='shoe'||key==='sock'?192:384;
+    const c=paper.getContext('2d')!,sx=width/(hw*2),sy=paper.height/(top-bottom);
+    c.lineCap='round';c.lineJoin='round';
+    for(let j=0;j<(split?2:1);j++){
+      c.save();
+      c.setTransform(sx,0,0,-sy,width*(j+.5),sy*top);
+      c.beginPath();c.rect(-hw,bottom,2*hw,top-bottom);c.clip();
+      if(!(j&&id==='kahuna'&&key!=='calf'))make(c,j!==0);
+      if(id==='kahuna'&&key==='vest')fill(c,p.edge,'M-12 60 L-12 63.15 Q-6 62 0 62.9 Q5 61 12 63.15 L12 59 Z');
+      if(j)backDrape(id,key,c);else drapery(id,key,c);
+      binding(c,id,key,j!==0);
+      c.restore();
+    }
     const tex=new CanvasTexture(paper);
     tex.name=id+' / '+key;tex.colorSpace=SRGBColorSpace;tex.anisotropy=4;
     page.set(key,tex);
   };
-  if(id==='kahuna'){
+  if(id==='landlord'){
+    draw('arm',sleeves);draw('tights',twill);
+  }else if(id==='kahuna'){
     draw('vest',c=>{
-      breaker(c,-1.03,62.3,1.07);breaker(c,-3.82,62.2,.56);
-      fill(c,p.edge,'M-12 60 L-12 63 Q-6 62 0 62.9 Q5 61 12 64 L12 59 Z');
+      breaker(c,-.64,62.65,1.01);breaker(c,-3.52,62.7,.48);
     });
     draw('shorts',c=>{
       breaker(c,-6.32,39.2,.57);breaker(c,5.22,38.95,.43);
       line(c,p.edge,1.13,'M-8.4 62 L-8.8 44 M8.36 62 L8.7 40.4');
       fill(c,p.edge,'M4.75 46 a.44 .44 0 1 0 .02 .02 M5.96 47.2 a.64 .64 0 1 0 .02 .02');
     });
-    draw('calf',tattoos);draw('arm',tattoos);draw('shoe',hibiscus);
+
   } else if(id==='mimic'){
     draw('vest',c=>{
       const g=foil(c);
@@ -108,7 +144,6 @@ export function prints(id:OpponentId) {
       fill(c,g,'M1 30 L9 41 L9 44 L1 36 Z M1 12 L7.4 21 L8.1 27 L1 18 Z');
     }));
     draw('cuff',c=>{c.fillStyle=foil(c);c.fillRect(-4,51.2,8,2.62);});
-    draw('shoe',c=>fill(c,foil(c),'M-5 3 L4 6.1 L4 8 L-4 4 Z M-2 1 L6 2 L6 3 L-2 1.8 Z'));
   } else if(id==='streamer'){
     const blue=p.accent,pink=p.edge;
     draw('vest',c=>{
@@ -132,25 +167,65 @@ export function prints(id:OpponentId) {
     draw('tights',c=>trace(c,'M6 49 L6.7 36 L5.24 32 L6.34 25 L7.42 23 L7.13 15'));
     draw('cuff',c=>line(c,p.edge,.32,'M0 50 L0 55'));
   } else if(id==='ren'||id==='rin'){
-    draw('vest',c=>repeat(c,c=>{
-      fill(c,p.edge,'M7.2 81 C6.25 76 6.8 75 6.3 72 C5.9 69.1 4.1 68.4 5.7 61 L7.4 61 Q6.22 66.72 7.9 70 Q9.2 73 7.2 81');
-    }));
-    draw('shorts',c=>repeat(c,c=>{
-      fill(c,p.edge,'M4.79 62 C4.81 58 6.6 55 6.53 46 L8.72 46 L7 56 L8.21 50 L6.12 62 Z');
-    }));
-    draw('belt',c=>repeat(c,c=>fill(c,p.edge,'M5.69 64 L5.69 58 L7.36 58 L7.38 64 Z')));
+    const inset:Stamp=c=>repeat(c,c=>{
+      fill(c,p.edge,'M5.89 82 Q4.76 75 4.73 73.25 C4.93 70.4 3.75 69.2 4.36 64.05 C5.1 57.78 7.83 56.06 7.09 44 L9.11 44 Q8.1 46 8.46 51.8 L7.79 56.29 L8.68 53.64 C8.17 57.33 5.82 60.84 5.62 64.48 C5.5 69.16 6.9 71.59 6.11 75.28 Z');
+      line(c,'#111F5659',.108,'M4.75 74 C4.93 70.4 3.75 69.2 4.36 64.05 C5.1 57.78 7.83 56.06 7.09 44');
+    });
+    for(const key of ['vest','shorts','belt'] as const)draw(key,inset);
   } else if(id==='specs'||id.startsWith('unc-')){
     const trim=id==='unc-towel'?'#A73427':p.edge;
+    if(id==='specs'){
+      draw('arm',c=>{
+        fill(c,p.shirt,'M-7 84 L7 84 L7 73.62 Q1 75.77 -2 74.09 L-7 72.88 Z M-7 58 L7 58 L7 63.32 Q1 62.38 -7 63.54 Z');
+        fill(c,'#68172F6F','M-4 73 L-1 64 L-1.37 69 L.31 64 L-4 65 Z M-.13 64 L3.6 68 Q1.75 65 5.33 64.12 L2.1 64.37 Z');
+        fill(c,'#FFAA7E80','M-2.26 72.9 L.86 73.31 L2.09 68.46 L.73 70.42 L.1 66.71 Z');
+        line(c,'#FF8577',.14,'M-6 63.93 Q1 62.77 7 63.7');
+      });
+    }
     draw('vest',c=>repeat(c,c=>{
-      fill(c,p.edge,'M7 59 L11 59 L12 73 L8.9 74 L6.12 68 Z');
-      line(c,p.edge,.48,'M7.41 74 L6.12 68 L6.63 64');
+      if(id==='specs'){
+        fill(c,p.edge,'M6.1 48.66 L12 46 L12 74 L8.9 74 Q8.14 62.38 6.1 48.66');
+        fill(c,'#951E3860','M8.73 71 L7.9 54 L10.19 57.41 Z');
+      }else{
+        fill(c,p.edge,'M7 59 L11 59 L12 73 L8.9 74 L6.12 68 Z');
+        line(c,p.edge,.48,'M7.41 74 L6.12 68 L6.63 64');
+      }
     }));
     draw('shorts',c=>repeat(c,c=>{
       fill(c,trim,'M5.37 62 Q6.8 55 7.31 39 L12 39 L12 62 Z');
       if(id==='specs')line(c,p.accent,.55,'M5.37 62 Q6.8 55 7.31 39');
       if(id!=='specs')line(c,p.shorts,.86,'M9 60 L9.64 39');
     }));
+    draw('belt',c=>{
+      if(id==='specs')repeat(c,ctx=>fill(ctx,p.edge,'M6.1 48.66 L12 46 L12 74 L8.9 74 Q8.14 62.38 6.1 48.66'));
+    });
     if(id!=='specs')draw('cuff',c=>{c.fillStyle='#A73427';c.fillRect(-4,52,8,1.13);});
   }
+  if(id!=='landlord')draw('calf',(c,back)=>{
+    blockIn(c,id,back);
+    if(id==='streamer'||id==='blackout'){
+      // Bind to the right biceps on both sides of the fold. A rigid
+      // tube drifted off this tapered arm as the elbow bent.
+      const pink=id==='streamer';
+      c.fillStyle=pink?p.edge:'#292538';
+      c.fillRect(.12,66.49,13.76,3.17);
+      c.fillStyle=pink?'#FFF3F6':'#746579';
+      c.fillRect(.12,pink?67.55:69.18,13.76,pink?.94:.17);
+      c.fillStyle=pink?'#A61F65':'#171524';
+      c.fillRect(.12,66.49,13.76,.21);
+    }
+    if(id!=='kahuna')return;
+    // Right cap and left forearm/calf form three independent bands.
+    for(const [tile,lo,hi] of [[1,14,41],[2,62.5,81],[3,49,62.5]]){
+      c.save();c.translate((tile-1.5)*14,0);
+      c.beginPath();c.rect(-6.85,lo,13.7,hi-lo);c.clip();
+      c.scale((tile===2?-1:1)*(tile===1?.91:.74),1);
+      if(back){
+        if(tile===2)line(c,'#43312E',.93,'M-5.3 73 Q1.21 68 -.74 72 Q-1.23 73.94 .83 73.48 M-4.1 75.5 Q2.9 79.36 4 73');
+        if(tile===3)line(c,'#43312E',1.02,'M-3.5 59 Q.31 54 5.1 56.6 M-4.84 60.26 Q-1.06 56.71 1 58.54');
+      }
+      tattoos(c);c.restore();
+    }
+  });
   return page;
 }

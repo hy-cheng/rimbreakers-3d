@@ -11,7 +11,7 @@ const retro:Gear={
   outsole:'#803727',midsole:cream,
 };
 const relay:Gear={
-  sock:[white,white,white],sleeveBase:50.2,sleeveTop:68.93,
+  sock:[white,white,white],sleeveBase:50.2,sleeveTop:69.35,trunksHem:44.65,
   shoe:[blue,white,orange,white],midsole:white,outsole:'#172C79',
 };
 const outfits: Record<OpponentId,Gear> = {
@@ -41,7 +41,7 @@ const outfits: Record<OpponentId,Gear> = {
   },
   ren:{...relay,sleeveColor:orange},rin:{...relay,sleeveColor:'#00C9ED'},
   specs:{
-    sock:[cream,cream,cream],cuff:[blue,navy],sleeveBase:66.34,sleeveColor:coral,trunksHem:38.73,
+    sock:[cream,cream,cream],cuff:[blue,navy],sleeveBase:62.82,sleeveColor:coral,trunksHem:34.58,
     shoe:[navy,blue,coral,cream],midsole:cream,outsole:navy,
   },
 };
