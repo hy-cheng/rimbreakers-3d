@@ -10,7 +10,7 @@ import type {Side} from '../../../../src/render/toon/roster';
 export function createRelayCatch(){
   let approaching=-1,lastTurn=-Infinity,compact=false;
   const lastGrip=new Quaternion(),lastOffer=v();
-  let lastBeat=Infinity;
+  let lastBeat=Infinity,turnAt=Infinity;
   return function receive(s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,hand:Side,r:number,contact:boolean,init:boolean){
     if(init||approaching!==p.actionSerial){approaching=-1;lastTurn=-Infinity;}
     const high=p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_E';
@@ -23,26 +23,49 @@ export function createRelayCatch(){
       approaching=-1;
       return;
     }
-    const lob=p.actionId===A.Dunk_AlleyOop&&(s.dunkClip==='Dunk_C'||s.dunkClip==='Dunk_F'||high)&&!s.ultimate;
+    const running=p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_A';
+    const lob=p.actionId===A.Dunk_AlleyOop&&(running||s.dunkClip==='Dunk_C'||s.dunkClip==='Dunk_F'||high)&&!s.ultimate;
     // Both the approach and the suspended hold follow the clip clock.
     const t=60*((s.playElapsed??p.actionAge)-s.dunkCatch);
     if(lob){
       if(t<=-20){
-        lastBeat=t;lastOffer.copy(ball);
+        turnAt=Infinity;lastBeat=t;lastOffer.copy(ball);
         const lead=Math.hypot(ball.x,ball.z);
-        compact=s.dunkClip==='Dunk_C'||!high&&lead<=armLength+foreLength+r;
+        compact=running||s.dunkClip==='Dunk_C'||!high&&lead<=armLength+foreLength+r;
         approaching=!high||lead>armLength+foreLength+2*r?p.actionSerial:-1;
         return;
       }
-      if(approaching!==p.actionSerial||t>=(high?23:12))return;
+      if(approaching!==p.actionSerial||t>=(high?23:running?18:12))return;
     }else{
       approaching=-1;
       if(p.actionId!==A.Dunk_Windmill||s.dunkClip!=='PartnerMonsterDunk'||!s.ultimate||
         s.caller!==p.index||t<=-24||t>=18)return;
     }
-    const open=lob?offer*smooth((t+20)/19):smooth((t+24)/12);
+    if(running){
+      const lane=pose[Joint.LArm].at.clone().sub(pose[Joint.RArm].at).setY(0).normalize();
+      if(!Number.isFinite(turnAt)){
+        // Follow the incoming flight across the chest. A same-side
+        // delivery already lands in the authored pocket.
+        const dt=t-lastBeat;
+        if(t<-5&&dt>0&&dt<4){
+          const speed=ball.clone().sub(lastOffer).dot(lane)*-hand/dt;
+          const width=ball.clone().sub(pose[armJoint(hand)].at).dot(lane)*-hand;
+          if(width-t*speed>2.6*r&&speed>.09*r)turnAt=t-dt;
+        }
+        if(!Number.isFinite(turnAt)){lastBeat=t;lastOffer.copy(ball);return;}
+      }
+      const turn=smooth((t-turnAt)/(-2-turnAt))*(1-smooth((t-4)/14));
+      const yaw=new Quaternion().setFromAxisAngle(v(0,1),-hand*1.12*turn);
+      const pivot=pose[Joint.Spine].at;
+      for(const [k,part] of pose.entries()){
+        if(k===Joint.Hip||k>=Joint.RThigh&&k<=Joint.RFoot||k>=Joint.LThigh&&k<=Joint.LFoot)continue;
+        if(k!==Joint.Spine)part.at.sub(pivot).applyQuaternion(yaw).add(pivot);
+        part.rotation.premultiply(yaw);
+      }
+    }
+    const open=lob?offer*smooth(running?(t-turnAt)/(-1-turnAt):(t+20)/19):smooth((t+24)/12);
     const meet=lob?open:smooth((t+12)/12);
-    const fold=lob?smooth((t-4)/8):smooth((t-3)/15);
+    const fold=lob?smooth((t-4)/(running?14:8)):smooth((t-3)/15);
     const j=armJoint(hand),root=pose[j].at,wrist=pose[j+2];
     const across=pose[Joint.LArm].at.clone().sub(pose[Joint.RArm].at).setY(0).normalize();
     const forward=v(-across.z,0,across.x),out=across.clone().multiplyScalar(hand);

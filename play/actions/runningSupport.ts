@@ -240,7 +240,10 @@ export function createRunningSupport(){
           const change=paid&&entry.feet.some(h=>h.lift<.055&&h.at.clone().sub(entry!.hip).dot(axis)<-.13)
             &&entry.feet.some(h=>h.lift>.09&&h.at.clone().sub(entry!.hip).dot(axis)>.055);
           const duration=s.dunkTakeoff??0;
-          const exchange=!paid&&duration>.14
+          // A fast gather can cover the same distance in eight ticks.
+          // Keep the decision on the incoming pace through the airborne turn.
+          const long=duration>.14||(duration>=.125&&entry.axis.length()*duration>.78*size);
+          const exchange=!paid&&long
             &&entry.feet.some(h=>h.lift<.012&&h.at.clone().sub(entry!.hip).dot(axis)<-.13)
             &&entry.feet.some(h=>h.lift>.10&&h.at.clone().sub(entry!.hip).dot(axis)>.05);
           if(change||exchange)planted=old.lift>.09;

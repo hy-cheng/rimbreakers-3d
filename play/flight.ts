@@ -1,4 +1,5 @@
 import {openingGrip} from './actions/openingGrip';
+import {createRollingTake} from './actions/rollingTake';
 import {createInboundPickup} from './actions/inboundPickup';
 import {createBounceLane} from './cutBounce';
 import {createSlamBall} from './slamBall';
@@ -14,7 +15,7 @@ import {smooth,clamp,Joint} from '../../../src/render/toon/mesh';
 // gameplay proxy. Shed the difference at the start of the flight. No delay
 // on blocks or rebounds, no re-timing the catch or the collision at the rim.
 export function outgoingBall(){
-  const pickup=createInboundPickup();
+  const pickup=createInboundPickup(),rolling=createRollingTake();
   const bounceLane=createBounceLane(),slam=createSlamBall();
   const lane=createLaneGuard(),hands=createPeerGuard();
   const previous=new Vector3(),velocity=new Vector3(),offset=new Vector3(),step=new Vector3();
@@ -51,7 +52,7 @@ export function outgoingBall(){
   let diveAt=-Infinity,handoff=-Infinity,lostAt=-Infinity,lastPhase=PlayPhase.Final;
   let passFrom=-1,passTo=-1;
   function reset(){
-    pickup.reset();
+    pickup.reset();rolling.reset();
     cross=false;spillAt=-Infinity;reboundAt=-Infinity;leadIn=-1;
     cutRise=false;pressAt=-Infinity;
     slam.reset();
@@ -690,6 +691,7 @@ export function outgoingBall(){
     }
     if(actors)hands.guard(state,actors,ball,dt);
     pickup.apply(state,actors,ball,dt);
+    rolling.apply(state,actors,ball,dt);
     if(opening?.frame)openingGrip(sender,opening.frame,opening.b.unit,ball,state.playElapsed??sender.actionAge);
     // A nearby face can briefly redirect the two hands while gathering.
     // Keep that clearance out of the launch velocity and aim.

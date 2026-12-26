@@ -2732,8 +2732,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         cutting||
         !p.z&&(a===A.Contest||a===A.ScreenUnder||a===A.ScreenOver));
     naturalGait.sample(frame.pose,origin,phase,duty,speed,travelAngle,dt,init,travelling,guard,runningStep,feet,movingBall,p.sprinting,cutting);
-    supportExit(frame.pose,origin,dt,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&(!inStride||a===A.CatchBall||a===A.Dribble)&&!fall.active&&!s.stop&&!s.paused&&!s.freeze&&
-      (travelling||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
+    const bracing=s.phase===P.Loose&&s.blocked&&a===A.Contest&&p.actionPartner===s.owner;
+    supportExit(frame.pose,origin,dt,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&(!inStride||a===A.CatchBall||a===A.Dribble)&&!fall.active&&!s.stop&&!s.paused&&(!s.freeze||bracing)&&
+      (travelling||bracing||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
         a===A.ScreenSet||a===A.CatchBall||a===A.CallForBall||a===A.Idle||a===A.PassChest||a===A.PassBounce),
       a,guard,speed,travelAngle,naturalGait.free[0]>.1&&naturalGait.free[1]>.1,
       s.phase===P.Shot&&a===A.Closeout&&!s.blocked);

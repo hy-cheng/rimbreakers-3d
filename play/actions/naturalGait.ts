@@ -573,6 +573,15 @@ export function createSupportExit(b:Body){
       // the remaining swing, keeping the prior angle and support.
       if(f.mode===pivotStep&&f.t<.205&&speed-lastSpeed>.075&&speed>1.05&&
         action>=A.Walk&&action<=A.Sprint)f.t=Math.min(.215,f.t+dt*.56*smooth((speed-1.05)/.98));
+      // Catch a shoulder check on the arriving shoe. The trailing
+      // foot is already rolling and cannot carry the full lateral shift.
+      if(live&&guard&&action===A.Contest&&displaced>5.1&&speed<2.6&&
+          other.mode===toeOff&&other.t<.145&&other.pushOff&&
+          f.t>=1&&f.low*b.unit<.05&&shift>.116){
+        f.mode=plant;f.t=0;f.load=-1;
+        f.base.copy(f.point).addScaledVector(motion,.017);
+        f.fromPitch=f.p;f.fromYaw=f.a;f.fromLift=0;
+      }
       const postYaw=yaw;
       const adjust=f.t<1;
       if(adjust){
@@ -585,7 +594,12 @@ export function createSupportExit(b:Body){
           // Pick the recovery time at release and keep it through the swing.
           f.span=offBalance?.126:f.pushOff&&guard&&speed<3.45?.18:guard&&speed>3.45?.113:.137;
           const planted=other.low<.34;
-          if(f.pushOff){
+          // A lateral collision carries the hips past the trailing toe
+          // faster than the intended running speed. Release with the shove.
+          if(guard&&action===A.Contest&&f.pushOff&&shift>.45&&extension>.52&&displaced>3.3){
+            f.load=elapsed;
+            f.span=.176;
+          }else if(f.pushOff){
             const screening=slowGuard&&(action===A.ScreenOver||action===A.ScreenUnder);
             const chase=guard&&speed>1.95&&elapsed>.026&&far&&(shift>.32&&extension>.55||speed>4);
             if(offBalance&&elapsed>0.09||chase||(planted&&elapsed>(speed>3.8?.014:.042))||extension>(slowGuard?.90:.75)||elapsed>(screening?.325:.225))f.load=elapsed;
@@ -602,7 +616,11 @@ export function createSupportExit(b:Body){
         const hold=f.mode===anchor?mix(Math.max(.242,f.load),.137,f.rush):f.mode===settle?.123:stepping?Math.max(.145,f.load):rolling?f.load<0?elapsed:f.load-dt:0;
         const span=f.mode===collect?.256:stopped?.236:f.mode===anchor?mix(.216,.114,f.rush):rolling?f.span:stepping?f.load>0?.205:.149:.115;
         const age=clamp((elapsed-hold)/span),travel=smooth(age),arc=Math.sin(Math.PI*age);
-        const aim=f.fromYaw+wrap(yaw-f.fromYaw)*(rolling?mix(travel,smooth(elapsed/.185),.63):travel);
+        // A defender can turn past half a circle while the heel rolls.
+        // Follow the last toe heading so the knee keeps turning with it.
+        let turn=wrap(yaw-f.fromYaw);
+        if(guard&&f.mode===toeOff)turn+=tau*Math.round((f.a-f.fromYaw-turn)/tau);
+        const aim=f.fromYaw+turn*(rolling?mix(travel,smooth(elapsed/.185),.63):travel);
         if(f.mode===collect){
           const close=smooth((age-.72)/.274)*smooth((.28-at.distanceTo(f.travel)*b.unit)/.16);
           at.lerp(f.travel,1-close).lerp(f.base,1-travel);
@@ -708,6 +726,13 @@ export function createSupportExit(b:Body){
           pitch=next;
           rock=true;
         }
+      }
+      // Stay low as the rear shoe slides into place under the stopped
+      // hip. A late change of stance should not start another hop.
+      if(guard&&action===A.Contest&&displaced<.08&&f.mode===toeOff&&
+          other.mode===plant&&other.t<.15&&f.low*b.unit<.02&&shift>.075){
+        at.lerp(f.point,.35);
+        low=Math.min(low,.016/b.unit);rock=true;
       }
       if(adjust||pivot||skim||fold||rock){
         at.sub(origin).y=soleHeight(pitch)+low;

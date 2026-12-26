@@ -1,3 +1,4 @@
+import {createChallengeRise} from './actions/challengeRise';
 import {createLobRoom} from './lobRoom';
 import {createRunningGather} from './actions/runningGather';
 import { Quaternion as PickRotation, type Vector3 as PickVector } from 'three';
@@ -333,6 +334,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
   const passArrival=createPassArrival();
   const blockedLanding=createBlockedLanding();
   const lobRoom=createLobRoom();
+  const challengeRise=createChallengeRise();
   const screenFalls=state.players.map(()=>createScreenFall());
   const postSpace=createPostSpace();
   const pickStun=createPickStun();
@@ -384,6 +386,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     blockedLanding.apply(s,actors,leatherWorld);
     swat.release(s,actors,leatherWorld);
     lobRoom.apply(s,actors,leatherWorld);
+    challengeRise.apply(s,actors);
     for(const actor of actors){
       const track=screenFalls[actor.floor.index];
       actor.frame=track.solve(s,actor.b,actor.frame!);
@@ -396,7 +399,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     finishClock.reset();
     exitArms.reset();
     passArrival.reset();
-    blockedLanding.reset();lobRoom.reset();
+    blockedLanding.reset();lobRoom.reset();challengeRise.reset();
     setPick.reset();
     flight.reset();swat.reset();runGather.reset();pressure.reset();turnGuard.reset();descent.reset();launch.reset();redirect.reset();reload.reset();grounded.reset();postSpace.reset();emptyHand.reset();receiveLow.reset();
     for(const track of screenFalls)track.reset();
