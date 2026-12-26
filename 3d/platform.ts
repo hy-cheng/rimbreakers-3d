@@ -625,16 +625,27 @@ function station(parent:Object3D,art:Artwork) {
 }
 
 
-function skyline(map:Texture,station:boolean) {
+function skyline(map:Texture,station:boolean,adjacentShed?:Texture) {
   const material=new MeshBasicMaterial({map,toneMapped:false});
   // Carry the skyline into an unbroken blue sky above the four walls.
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkSky={value:new Color(0xacddff)};
     // The shed crest reaches the top edge. Only feather the park's skyline.
     shader.uniforms.shedSky={value:station?1:0};
+    if(adjacentShed){
+      shader.uniforms.shedMap={value:adjacentShed};
+      shader.fragmentShader='uniform sampler2D shedMap;\n'+shader.fragmentShader;
+    }
     shader.fragmentShader='uniform vec3 parkSky; uniform float shedSky;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 uvPark = vec2(vMapUv.x,vMapUv.y*1.5);
       vec3 paint = texture2D(map,vec2(uvPark.x,min(uvPark.y,.998))).rgb;
+      ${adjacentShed?`
+      // Continue the sky beyond the last glass arch. Stay above the
+      // treetops and water tower, feathering just the first bank of clouds.
+      float join = (1.-smoothstep(0.,.13,uvPark.x))*smoothstep(.605,.72,uvPark.y);
+      vec3 edge = texture2D(shedMap,vec2(.999,min(uvPark.y,.998))).rgb;
+      paint = mix(paint,edge,join);
+      `:''}
       vec3 horizon = mix(vec3(.002,.23,.91),vec3(.0024,.242,.973),shedSky);
       vec3 blue = mix(horizon,parkSky,smoothstep(1.,1.46,uvPark.y));
       float crest = 1.-smoothstep(.029,.048,abs(uvPark.x-.5));
@@ -642,17 +653,22 @@ function skyline(map:Texture,station:boolean) {
       diffuseColor.rgb *= mix(paint,blue,smoothstep(fade,1.002,uvPark.y));
     `);
   };
+  material.customProgramCacheKey=()=>adjacentShed?'station-corner':'station-sky';
   return material;
 }
 
 function neighbourhood(root:Object3D,art:Artwork) {
   const park=skyline(art.get('platform-backdrop')!,false);
   const shed=skyline(art.get('platform-concourse')!,true);
+  const downtown=skyline(art.get('summer-park')!,false,art.get('platform-concourse'));
+  // The ticket hall faces the court from +X. Keep the close apartment row
+  // on the park sides only, with distant towers beyond the hall roof.
+  const walls=[shed,park,park,downtown];
   for(let i=0;i<4;i++){
-    const street=new Mesh(new PlaneGeometry(52,26.01),i===0?shed:park);
+    const street=new Mesh(new PlaneGeometry(52,26.01),walls[i]);
     street.rotation.y=i*Math.PI/2;
     street.position.set(-26*Math.sin(street.rotation.y),12.955,-26*Math.cos(street.rotation.y));
-    street.name=i===0?'Platform · glazed train shed':'Platform · park and residential district';
+    street.name=i===0?'Platform · glazed train shed':i===3?'Platform · distant downtown':'Platform · park and residential district';
     root.add(street);
   }
 }
