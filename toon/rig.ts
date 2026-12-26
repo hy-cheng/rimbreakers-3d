@@ -74,7 +74,7 @@ export function makeModel(b:Body,kit:Uniform,paint:Paint,fit:Fitting) {
   const assembled=athleteKit(b,paint,kit,fit);
   const group=assembled.root;
   group.name=b.id+' • #'+b.number;
-  const headPaint=paint.portrait(b.id);
+  const headPaint=paint.portrait();
   const head=createHead(b.id,b.skin,headPaint);
   return assembleModel(assembled,head,headPaint,paint);
 }

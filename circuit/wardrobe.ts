@@ -135,6 +135,6 @@ export function dress(id:OpponentId,b:Body,paint:Paint) {
   k.root.name=id+' • #'+b.number;
   tailor(id,b,k);
   accessories(k,id,b,paint);
-  const headPaint=paint.portrait(id);
+  const headPaint=paint.portrait();
   return assembleModel(k,createCircuitHead(id,b.skin,headPaint),headPaint,paint);
 }

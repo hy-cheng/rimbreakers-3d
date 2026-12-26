@@ -90,10 +90,6 @@ const fragmentShader = /* glsl */`
     varying float vForward;
     varying float vSide;
     uniform sampler2D faceMask;
-    uniform float portraitStyle;
-    #ifdef FITTED_CAST
-      uniform float haircut;
-    #endif
   #endif
   varying vec3 vPaint;
   varying vec3 vNormal;
@@ -171,38 +167,16 @@ const fragmentShader = /* glsl */`
       float deep = (1. - cut(key,-.28,.035)) * (1.-face*.92);
       float satin = cut(key,.76,.017+.025*skin);
       #ifndef PRINT
-        // The face has a light-space threshold map. Keep the direction of
-        // the fringe and the ambient lip / brow marks fixed in head space.
+        // Model the cheek and nose as the head turns. A fixed shadow
+        // from another player's bangs would stain uncovered foreheads.
         vec2 uv = vec2(.5 + vLocal.x/10.4, (vLocal.y+7.75)/11.5);
-        vec4 details = texture2D(faceMask,uv);
+        float ambient = texture2D(faceMask,uv).g;
         float azimuth = abs(atan(vSunLocal.x,vSunLocal.z))/PI;
         if(vSunLocal.x>0.) uv.x = 1.-uv.x;
         float reach=texture2D(faceMask,uv).r+.049*vSunLocal.y;
         float directFace=cut(reach-azimuth,0.,.015);
-          #ifdef FITTED_CAST
-            // Each fitted fringe follows the jaw through turns.
-            float u=vLocal.x, a=abs(u);
-            float seam;
-            if(haircut<.5) {
-              seam=-.84+.019*u*u+.115*cos(5.55*u+.27);
-            } else if(haircut<1.5) {
-              seam=.35-.024*u*u-1.67*smoothstep(3.14,4.84,a);
-            } else if(haircut<2.5) {
-              seam=-1.01+1.86*smoothstep(-1.76,1.54,u)-1.48*smoothstep(3.01,4.52,u);
-            } else {
-              seam=.17+.117*u-.031*u*u-.62*(1.-smoothstep(.04,.79,abs(u-1.84)));
-            }
-            float fringe=.62*smoothstep(-.13,.10,vLocal.y-seam);
-          #else
-            float fringe=mix(details.b,details.a,portraitStyle);
-          #endif
         lit=mix(lit,.165+.835*directFace,face);
-        // The little sun and its patch sit on top of the forehead. They
-        // receive the same warm shadow as skin. Keep all orbital ink out.
-        float plaster=portraitStyle*step(.055,vLocal.y)*step(vLocal.y,2.15)
-          *step(abs(vLocal.x-.6),1.11)*step(4.38,vLocal.z)*step(abs(vHead.z),.005);
-        float fringeCast=fringe*max(face,plaster);
-        occ+=details.g*face;
+        occ+=ambient*face;
         satin*=1.-face;
       #endif
       #ifdef JERSEY
@@ -271,12 +245,7 @@ const fragmentShader = /* glsl */`
         base.gb*=vec2(1.)-.217*lock*(1.-.45*lit);
       #endif
     ${gouache}
-      vec3 painted=mix(base,paper,protectedInk);
-      #ifndef PRINT
-        vec3 warm=mix(vec3(.601,.29,.314),vec3(.608,.384,.41),portraitStyle);
-        painted*=mix(vec3(1.),warm,fringeCast*(.64+.36*directFace)*(1.-.23*plaster*step(.9,protectedInk)));
-      #endif
-      gl_FragColor = vec4(painted,1.);
+      gl_FragColor = vec4(mix(base,paper,protectedInk),1.);
     #endif
     #include <colorspace_fragment>
   }
@@ -286,15 +255,10 @@ export function createPaint() {
   const pixel = new Vector2(1.7/1600,1.7/900);
   const base = {vertexShader,fragmentShader,vertexColors:true,toneMapped:false};
   const mask = bakeFaceLight();
-  function portrait(id:string) {
+  function portrait() {
     const material = new ShaderMaterial({...base,lights:true,side:DoubleSide,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
-        faceMask:{value:mask},portraitStyle:{value:id==='dani'?1:0}}});
-    const haircut=['mina','amara','camille','soraia'].indexOf(id);
-    if(haircut>=0){
-      material.defines.FITTED_CAST=1;
-      material.uniforms.haircut={value:haircut};
-    }
+        faceMask:{value:mask}}});
     Object.assign(material.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1]});
     return material;
   }
@@ -313,7 +277,7 @@ export function createPaint() {
     mat.name=label;
     return mat;
   }
-  const fill = portrait('val');
+  const fill = portrait();
   const ink = new ShaderMaterial({...base,side:BackSide,defines:{CONTOUR:1},uniforms:{pixel:{value:pixel}}});
   for (const mat of [fill,ink]) Object.assign(mat.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1]});
   function resize(w:number,h:number) {
