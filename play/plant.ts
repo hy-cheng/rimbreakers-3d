@@ -1,6 +1,6 @@
 import type {Vector3} from 'three';
 import {reach, type Pose} from '../../../src/render/toon/rig';
-import {ankleY, clamp, hipY, kneeY, legJoint, smooth, v} from '../../../src/render/toon/mesh';
+import {ankleY, clamp, hipY, Joint, kneeY, legJoint, smooth, v, wrap} from '../../../src/render/toon/mesh';
 import type {Body} from '../../../src/render/toon/roster';
 import {soleHeight} from '../../../src/render/toon/shoes';
 
@@ -248,6 +248,61 @@ export function createPlant(b:Body){
       target.x=hip.x+deltaFoot.x;target.z=hip.z+deltaFoot.z;
       const at=reach(pose,k.j,hip,target,k.forward,upper,lowerLength,k.lateral);
       shoe.at.copy(at);
+    }
+  };
+}
+
+// A straight chase can inherit both the guard's wide base and the plant's
+// lateral lead from a rocking hip. Bring a wide swing back over its own
+// running lane after support is solved. Never feed it into the next plant.
+export function createRunLine(b:Body){
+  const tracks=([-1,1] as const).map(side=>({side,j:legJoint(side),shift:v(),loaded:false}));
+  const across=v(),target=v(),goal=v(),pole=v(),lat=v(),diff=v();
+  let speedBefore=0,previous=0,brake=0;
+  return (pose:Pose,travel:number,speed:number,weight:number,dt:number,init:boolean)=>{
+    const reset=init||dt<=0||dt>.06;
+    const braking=reset?0:smooth(((speedBefore-speed)/dt-1)/6);
+    const turn=reset?0:Math.abs(wrap(previous-travel))/dt;
+    brake=reset?0:brake+(braking-brake)*(1-Math.exp(-21*dt));
+    previous=travel;
+    speedBefore=speed;
+    weight*=1-smooth((turn-1.48)/1.62);
+    if(weight)across.set(Math.cos(travel),0,-Math.sin(travel));
+    for(const k of tracks){
+      if(reset){k.shift.setScalar(0);k.loaded=true;continue;}
+      if(!weight&&k.shift.lengthSq()===0){k.loaded=true;continue;}
+      const j=k.j,hip=pose[j].at,shoe=pose[j+2];
+      pole.set(0,0,1).applyQuaternion(shoe.rotation);
+      const clear=shoe.at.y-soleHeight(-Math.asin(clamp(pole.y,-1,1)));
+      const low=clear*b.unit<.009;
+      // The shift is in world axes. Hold it from landing to lift even
+      // when the next action starts or the trunk turns above the shoe.
+      if(!low||!k.loaded){
+        const outer=k.side*diff.subVectors(shoe.at,pose[Joint.Hip].at).dot(across);
+        const excess=Math.max(0,outer-4.1)*smooth((outer-6.25)/3.45);
+        // Leave ordinary cycles alone. Ease an existing step out of the
+        // lane when braking and allow more lateral speed high in flight.
+        const follow=weight*(1-brake*(1-.62*smooth(k.shift.length()/6)));
+        goal.copy(across).multiplyScalar(-k.side*excess*follow);
+        const drive=goal.sub(k.shift).multiplyScalar(1-Math.exp(-130*dt));
+        const lift=smooth((clear-.42)/2.4);
+        drive.clampLength(0,dt*(1.7+lift*1.8+follow*.86)/b.unit);
+        k.shift.add(drive);
+      }
+      k.loaded=low;
+      if(k.shift.lengthSq()<.0001){k.shift.setScalar(0);continue;}
+      // Keep the original tread height and toe direction. Limit reach
+      // in the floor plane so the leg cannot pull a planted toe up.
+      target.copy(shoe.at).add(k.shift);
+      const room=(hipY-ankleY-.01)**2-(target.y-hip.y)**2;
+      diff.subVectors(target,hip).setY(0);
+      if(diff.lengthSq()>room){
+        diff.setLength(Math.sqrt(Math.max(0,room)));
+        target.x=hip.x+diff.x;target.z=hip.z+diff.z;
+      }
+      pole.setY(0).normalize();
+      lat.set(pole.z,0,-pole.x);
+      shoe.at.copy(reach(pose,j,hip,target,pole,hipY-kneeY,kneeY-ankleY,lat));
     }
   };
 }

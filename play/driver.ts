@@ -45,7 +45,7 @@ import { createRelayCatch } from './actions/relayCatch';
 import { dunkArc, dunkPalm, dunkSwat } from './dunkArc';
 import { deflecting } from './swat';
 import { gatherSocket, createFadeLift, createGatherRelease, inboundRead, shortRestart } from './gather';
-import { createPlant } from './plant';
+import { createPlant, createRunLine } from './plant';
 import { doubleSpinCue } from './actions/doubleSpin';
 import { helixBase } from './actions/helixBase';
 import { helixHands } from './actions/helix';
@@ -1074,7 +1074,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let compression=0,unload=1,duration=.13;
   const sendSupport=createSendSupport(b);
   const supportExit=createSupportExit(b);
-  const drivePost=createDrivePost(b);
+  const drivePost=createDrivePost(b),runLine=createRunLine(b);
   const freeGait=createFreeGait(b,naturalGait.free,naturalGait.brake);
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
@@ -2619,6 +2619,32 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         (a===A.PassChest||a===A.PassBounce)&&!(p.actionFlags&(F.Airborne|F.Ultimate|F.Signature))));
     drivePost(frame.pose,origin,dt,!init&&!down&&!p.air&&!p.z&&!p.stun&&!fall.active&&!s.stop&&!s.freeze&&!s.paused&&
       (a===A.CatchBall||a===A.Dribble||a>=A.Jog&&a<=A.Sprint||a===A.Dunk_AlleyOop),a,speed,!!travelling);
+    // A weak-side runner can still be playing a defensive upper-body key.
+    // Only narrow an advancing step with room for a normal heel recovery.
+    const chasing=a===A.DenyStance||a===A.Closeout||a===A.Contest;
+    let lineStep=0;
+    if(travelling&&speed>2.4&&!holding&&!frame.contact&&s.owner!==p.index&&
+       !s.oop&&!s.ultimate&&!s.blocked&&(a===A.Run||a===A.Sprint||chasing)){
+      const bearing=Math.max(Math.abs(travelAngle),Math.abs(wrap(travel-face)));
+      lineStep=smooth((speed-2.4)/1.15)*(1-smooth((bearing-.4)/.31));
+      // Brace against a mark or an intersecting path. Running abreast
+      // of a teammate by itself doesn't call for a defensive stance.
+      if(lineStep)for(const q of s.players)if(q.index!==p.index){
+        const dx=p.x-q.x,dz=p.y-q.y;
+        if(dx*dx+dz*dz>=4)continue;
+        const gap=Math.hypot(dx,dz);
+        if(p.team!==q.team)lineStep*=smooth((gap-1.1)/(chasing?.8:.38));
+        else{
+          const vx=p.vx-q.vx,vz=p.vy-q.vy;
+          const closing=-(vx*dx+vz*dz)/Math.max(.01,gap);
+          if(closing>1.3){
+            const projected=Math.hypot(dx+vx*.12,dz+vz*.12);
+            lineStep*=1-smooth((closing-1.3)/2)*smooth((1.1-projected)/.48);
+          }
+        }
+      }
+    }
+    runLine(frame.pose,travel,speed,lineStep,dt,init);
     frame.turn=mix(frame.turn,init?0:clamp(turn,-1,1),ease(16));
     expression.focus=mix(expression.focus,guard||holding||block?.76:.34,ease(12));
     expression.effort=mix(expression.effort,clamp(.62*pace+.39*air+(down?.6:0)),ease(15));
