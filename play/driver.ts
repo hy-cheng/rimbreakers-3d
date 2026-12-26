@@ -1136,7 +1136,7 @@ export function createDriver(b:Body) {
   const lastTouch=v(),lastCuff=v(),looseOffset=v(),looseGrip=v();
   let looseAt=-Infinity,looseSide:Side=1;
   let exchanging=false,wing=false,shooting=false,lastBounce=0,bounceSpeed=0;
-  let passOffset=0,passBlend=0;
+  let passOffset=0,passBlend=0,cradled=false;
   let lastSend=-Infinity,sendSide:Side=1,room=0;
   function reset() { prev=-Infinity; }
   function sample(s:MatchState,p:PlayerState,m?:Motion,sphere?:Vector3,radius=gameBallRadius) {
@@ -1802,6 +1802,10 @@ export function createDriver(b:Body) {
     // gathered socket while the knees are still bent. Keep the simulation's
     // release and flight intact and solve this attached arc in arm range.
     let screenedCatch=false;
+    const ageIn=s.live-receive;
+    const heldDrive=holding&&previousContact&&a===A.Dribble&&s.phase===P.Carry&&ageIn<.34&&
+      !prePass&&!s.ultimate&&!s.oop&&!s.blocked&&!p.crossAge&&!jump&&!down;
+    if(!heldDrive)cradled=false;
     if(frame.contact){
       if(inbound){
         // The inbound proxy returns from behind the baseline. Receive it
@@ -1918,6 +1922,28 @@ export function createDriver(b:Body) {
       slow?.pocket?.(local);
       retreat?.bounce(local,hand,s.ballZ,r);
       offer?.lift(pose,local,hand);
+      // At a running receipt the dribble clock can pass its first low
+      // while the guide is still holding the catch. Roll the ball over
+      // the rising knee to the working side before releasing it.
+      if(heldDrive&&both&&ageIn<.17&&speed>2.4&&bounceSpeed<-3&&pushHeight<.44*b.height)cradled=true;
+      if(cradled){
+        const turn=smooth((ageIn-.098)/.13);
+        const drop=smooth((ageIn-.107)/.106);
+        const fold=smooth((ageIn-.085)/.072)*(1-smooth((ageIn-.243)/.094));
+        const across=v(1,0,0).applyQuaternion(chest).setY(0).normalize();
+        const ahead=v(-across.z,0,across.x);
+        const tuck=hip.clone().addScaledVector(across,(Math.abs(lane)>4?Math.sign(lane):hand)*21.4*turn)
+          .addScaledVector(ahead,19.5-5.7*turn);
+        tuck.y+=12.9-7.85*drop;
+        tuck.y-=9.6*smooth((ageIn-.18)/.066)-4.5*smooth((ageIn-.24)/.078);
+        if(wing){
+          const open=smooth((ageIn-.115)/.055)*(1-smooth((ageIn-.207)/.051));
+          tuck.y+=3.45*open;
+          tuck.addScaledVector(ahead,3.6*open);
+          tuck.addScaledVector(across,hand*4.25*turn*open);
+        }
+        local.lerp(tuck,fold);
+      }
       screenedCatch=fitBall(pose,local,hand,meet===0||intoPlay,s,p);
       previousSocket.copy(local);
       ball.copy(local).add(origin);
@@ -2220,6 +2246,12 @@ export function createDriver(b:Body) {
           const faceGrip=yawPitch(yaw+spread);
           normal=v(-side,.06,.32).applyQuaternion(faceGrip).normalize();
           fingers=v(side*.32,.36,1).applyQuaternion(faceGrip).normalize();
+        }
+        if(cradled&&both&&side===hand){
+          const roll=smooth((ageIn-.161)/.039);
+          normal.lerp(dir(-side*.12,-1,.12+.28*push.reach).normalize(),roll).normalize();
+          fingers.lerp(dir(-side*.17,.19,1).normalize(),roll).normalize();
+          fingers.addScaledVector(normal,-fingers.dot(normal)).normalize();
         }
         const socket=receiver||screenedCatch?local:inStride&&meet>0?pocket:meet>0?dir(hand*6,hip.y+21,24):inbound&&p.actionPhase<.12?
           dir(hand*3,77,18):local;
