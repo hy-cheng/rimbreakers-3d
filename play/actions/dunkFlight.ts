@@ -31,7 +31,9 @@ export function openGuide(jump:Pick<Jump,'axis'|'guide'>,b:Body,f:Frame,ball:Vec
   }
   const side=jump.guide;
   if(!side)return;
-  const clear=step(.112,.377,elapsed)*(1-step(.013,.215,after));
+  // The play clock resets at the basket. Let the free arm finish its
+  // swing on live time while the other hand comes off the iron.
+  const clear=after>=0?1-step(.013,.215,after):step(.112,.377,elapsed);
   if(!clear)return;
   const arm=armJoint(side),pose=f.pose,root=pose[arm].at,hand=pose[arm+2];
   const {axis}=jump,lateral=v(axis.z,0,-axis.x);
@@ -385,7 +387,7 @@ export function createRimTravel(){
         }
         if(origin.contest===undefined){
           reload(s,carrier,f,b,ball,rim,origin.take);
-          if(origin.take==='RG09')guide(s,carrier,f,b,ball,rim);
+          if(origin.take==='RG09'||origin.take==='RG06')guide(s,carrier,f,b,ball,rim);
         }
       }
       return;

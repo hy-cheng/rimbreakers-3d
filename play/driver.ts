@@ -616,8 +616,14 @@ function createFreeGait(b:Body,weights:number[],stopping:number[]) {
         const strideOut=accelerate&&depth<-14&&lead.entry.clone().sub(origin).dot(alongRun)>3;
         if(f.lift>.25||foot.at.y>ankleY+.4||lead.lift<2||depth>-9||
           !strideOut&&(closing<=.047||load.distanceToSquared(foot.at)<1.6))continue;
+        // On an accelerating cut a normal running step can overtake
+        // this short walk transfer. Keep its existing support clock.
+        const arriving=(phase/tau+(side===1?1:1.5))%1;
+        const duration=strideOut?.178:.122;
+        const aligned=bearing-closing*duration/dt<.54;
+        if(!strideOut&&arriving<.20&&aligned)continue;
         outside=side;transfer=dt;rolling=strideOut;
-        stepTime=rolling?.178:.122;
+        stepTime=duration;
         const reach=(speed+.5*change*stepTime)*stepTime/b.unit;
         landing.copy(origin).addScaledVector(alongRun,reach+(rolling?17:11)).addScaledVector(across,-side*6);
         const u=(phase/tau+(side===1?1:1.5))%1;
@@ -1202,7 +1208,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const guard=response.groundedRead||(a>=A.GuardStance && a<=A.Closeout)||a===A.DenyStance||
       (action==='guard' && !(a>=A.Jog && a<=A.Sprint && approach>1.65));
     const stepShot=a===A.StepBack&&p.actionSpan>=1;
-    const retreat=a===A.StepBack||(a===A.Crossover_L||a===A.Crossover_R)&&p.actionSpan<.45?stepMotion(s,p,pose,origin,init,cue,hand):undefined;
+    const retreat=a===A.StepBack||(a===A.Crossover_L||a===A.Crossover_R)&&p.actionSpan<.45?stepMotion(s,p,a===A.StepBack&&p.actionSpan<1?priorPose:pose,origin,init,cue,hand):undefined;
     frame.openStep=!!retreat&&a===A.StepBack;
     const euro=a===A.EuroStep,spin=a===A.Spin_CW||a===A.Spin_CCW;
     const shoot=stepShot||euro||(a>=A.ShotGather && a<=A.Dunk_AlleyOop) ||
@@ -1745,6 +1751,14 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(init || a!==A.Block || !jump)f.blockPush=false;
       if(guard && cue?.next===A.Block && lock && f.planted && horizontal<26 &&
         acrossPin>4 && acrossPin<=5.35 && Math.abs(wrap(angle-f.angle))<.27)f.blockPush=true;
+      // A planted shoe can cross the yaw limit on the walk into a jog.
+      // Pivot on it while the other foot travels, without taking a new step.
+      const swivel=wrap(angle-f.angle);
+      if(lock&&f.planted&&Math.abs(swivel)>=.27&&Math.abs(swivel)<.27+4*dt&&
+        a===A.Walk&&s.owner!==p.index&&!guard&&!catchWeight&&!fromScreen&&
+        side===loadSide&&horizontal<20&&acrossPin>5.35&&speed>1&&speed>frame.speed*7.4+dt&&u<.20&&
+        Math.abs(travelAngle)>.61&&Math.abs(travelAngle)<1.35)
+        f.angle+=clamp(swivel,-4*dt,4*dt);
       const hold=lock && f.planted && horizontal<26 && (acrossPin>5.35 || f.blockPush) && Math.abs(wrap(angle-f.angle))<.27;
       // Allow the trailing knee to unlock over the forefoot before the
       // planted shoe reaches the limit of the airborne stride.
@@ -2016,9 +2030,19 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       const runningLow=p.sprinting&&(ageIn<.4||Math.abs(lane)*unit<.34)&&
         s.phase===P.Carry&&(a===A.Dribble||transfer)&&
         !prePass&&!earlyGrip&&!p.crossAge&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked&&!jump&&!down;
-      if((driveIn||runningLow)&&bounce){
-        const floor=1-smooth((pushHeight-.35)/.52);
+      const fromCatch=driveIn&&wing&&ageIn<.25&&bounceSpeed<0;
+      if((driveIn||runningLow)&&bounce||fromCatch){
+        const floor=Math.max(1-smooth((pushHeight-.35)/.52),fromCatch?smooth((ageIn-.032)/.08):0);
         local.y=mix(local.y,Math.max(radius,pushHeight)/unit,floor);
+      }
+      if(fromCatch&&speed>2.5){
+        // On a running switch the receiving knee is already high. Push
+        // the ball down ahead of the hips before it crosses the stride.
+        const along=v(p.vx,0,p.vy).normalize();
+        const lead=(.285+.047*Math.min(speed,6.8))/unit;
+        const send=smooth((ageIn-.005)/.079)*(1-smooth((ageIn-.11)/.075));
+        const gap=lead-along.dot(local)+along.dot(hip);
+        if(gap>0)local.addScaledVector(along,gap*send*smooth((speed-2.5)/1.3));
       }
       screenedCatch=fitBall(pose,local,hand,meet===0||intoPlay,s,p);
       // Keep the low shield within reach as the back turns across the lane.
@@ -2517,7 +2541,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         released?1-smooth((clock-59)/17):meet>0?Math.min(meet,entry):
           Math.min(entry,Math.max(start,1-smooth((age-.05)/.18)));
       if(wing&&meet>0){passOffset=until;passBlend=weight;}
-      rise(pose,clock,weight,yaw,setShot||released?hand:reachSide,jump,local,frame.contact?1:0,r,
+      // A wing catch can run straight into a live dribble. End the
+      // two-hand fold with the catch so it cannot lift the first bounce.
+      const foldWeight=driveIn?Math.min(weight,catchWeight):weight;
+      rise(pose,clock,foldWeight,yaw,setShot||released?hand:reachSide,jump,local,frame.contact?1:0,r,
         setShot&&(!wing||(cue?.release??0)>.61)?cue?.release:undefined,
         setShot?(ball,clock)=>fitBall.avoid(s,p,ball,clock):undefined,openRelease,p.hold,p.actionSpan);
     }
@@ -2527,7 +2554,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     transport(pose,local,dt,init,frame.contact,inbound?0:meet?1-smooth((until-1)/6):1);
     releasePose(s,p,pose,hand,frame.contact,dt,init,local,r);
     if(!ordinary)turnSpin(s,p,pose,local,hand,frame.contact,dt,init);
-    stabilize(pose,origin,jump,down,dt,init,a===A.PostDropStep?p.actionPhase:-1);
+    stabilize(pose,origin,jump,down,dt,init||!!retreat&&a===A.StepBack&&!stepShot&&p.crossAge<.001,a===A.PostDropStep?p.actionPhase:-1);
     rockShot(pose,origin,freeSet?p.actionPhase:0,init);
     if(freeMove?.heel)rollFromCut(pose,origin,s.live,freeMove.side,freeMove.heel,freeMove.trail);
     ordinary?.solve(pose,origin,local,r);
@@ -2713,8 +2740,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       }
     }
     runLine(frame.pose,travel,speed,lineStep,dt,init);
-    transferStep(frame.pose,a,dt,!init&&holding&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&!s.freeze&&!s.stop&&
-      !s.paused&&!s.ultimate&&!s.oop&&!s.blocked&&s.phase===P.Carry);
+    transferStep(frame.pose,p,dt,!init&&holding&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&!s.freeze&&!s.stop&&
+      !s.paused&&!s.ultimate&&!s.oop&&!s.blocked&&s.phase===P.Carry,origin);
     pressureStep.cross(frame.pose,origin,dt,a,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&!fall.active&&
       !s.stop&&!s.paused&&!s.freeze&&!s.ultimate&&!s.oop&&s.phase===P.Carry&&!iversonStep&&!ordinary);
     runLean(frame.pose,speed,travel,dt,!!(!init&&travelling&&!guard&&a>=A.Walk&&a<=A.Sprint&&

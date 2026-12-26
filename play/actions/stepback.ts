@@ -60,6 +60,24 @@ export function createStepMotion(b:Body) {
   const wrapBack=createRetreatDribble(u,forward,across);
   let behind=false,waiting=false,lastX=0,lastY=0;
   let sending:Side=1;
+  let measuring=false;
+  function landings(x:number,y:number){
+    for(const f of feet){
+      const first=f.side!==support;
+      f.at.set(x/u,0,y/u).addScaledVector(across,f.side*9.2);
+      if(live){
+        const time=first?.128:.254-.047*low;
+        const width=f.side*travel.dot(across)*time;
+        f.at.addScaledVector(forward,travel.dot(forward)*time);
+        f.at.addScaledVector(across,f.side*clamp(width,(first?-.20:-.58)/u,(first?.16:.60)/u));
+        const leading=clamp(f.side*travel.dot(across)*u/1.2);
+        const follow=first?.31+.047*leading:.417;
+        f.next.set(x/u,0,y/u).addScaledVector(travel,follow)
+          .addScaledVector(across,f.side*(9.2+2.65*leading))
+          .addScaledVector(forward,f.side*4.05);
+      }else f.at.addScaledVector(forward,-19).addScaledVector(across,f.side*3);
+    }
+  }
   function begin(s:MatchState,p:PlayerState,pose:Pose,origin:Vector3,init:boolean,cue?:Approach,hand?:Side){
     if(s.owner!==p.index||s.oop||s.ultimate||s.stop||s.blocked||p.down||p.stun||
        (s.phase!==P.Carry&&s.phase!==P.Shot))return;
@@ -76,6 +94,12 @@ export function createStepMotion(b:Body) {
     const fresh=init||serial!==p.actionSerial||s.live-last>.061||s.live<last||behind!==cross;
     // A manual seat has no future tape. Wait for the first actual step,
     // then latch the direction through the brake and hand change.
+    if(fresh)measuring=false;
+    if(!fresh&&measuring&&s.live>last){
+      travel.set(p.x-lastX,0,p.y-lastY).multiplyScalar(1/(s.live-last)).clampLength(0,2.6).multiplyScalar(1/u);
+      landings(lastX,lastY);
+      measuring=false;
+    }
     if(fresh&&cross&&!cue?.seconds){
       behind=waiting=true;
       serial=p.actionSerial;
@@ -113,25 +137,21 @@ export function createStepMotion(b:Body) {
           f.clear=Math.max(0,shoe.at.y-soleHeight(f.pitch));
         }
         support=feet[0].clear<=feet[1].clear?-1:1;
+        if(live&&!cross&&Math.abs(feet[0].clear-feet[1].clear)*u<.016){
+          const span=(j:number)=>pose[j].at.distanceToSquared(pose[j+2].at);
+          support=span(feet[0].j)<=span(feet[1].j)?-1:1;
+        }
         const press=feet[support>0?1:0];
         extended=clamp((pole.copy(press.start).sub(origin).dot(forward)*u-.18)/.24);
         travel.set(cue?.vx??0,0,cue?.vy??0).clampLength(0,2.6).multiplyScalar(1/u);
-        if(live&&travel.length()*u<.25)pinned=false;
-        for(const f of feet){
-          const first=f.side!==support;
-          f.at.set(p.x/u,0,p.y/u).addScaledVector(across,f.side*9.2);
-          if(live){
-            const time=first?.128:.254-.047*low;
-            const width=f.side*travel.dot(across)*time;
-            f.at.addScaledVector(forward,travel.dot(forward)*time);
-            f.at.addScaledVector(across,f.side*clamp(width,(first?-.20:-.58)/u,(first?.16:.60)/u));
-            const leading=clamp(f.side*travel.dot(across)*u/1.2);
-            const follow=first?.31+.047*leading:.417;
-            f.next.set(p.x/u,0,p.y/u).addScaledVector(travel,follow)
-              .addScaledVector(across,f.side*(9.2+2.65*leading))
-              .addScaledVector(forward,f.side*4.05);
-          }else f.at.addScaledVector(forward,-19).addScaledVector(across,f.side*3);
+        if(live&&travel.length()*u<.25){
+          if(!cross&&!cue?.seconds){
+            lastX=p.x;
+            lastY=p.y;
+            measuring=true;
+          }else pinned=false;
         }
+        landings(p.x,p.y);
       }
     }
     last=s.live;
@@ -267,12 +287,12 @@ export function createStepMotion(b:Body) {
     if(join>=1)return;
     let clear:number,turn:number,pitch:number;
     if(live){
-      const receive=.20-.051*low,plant=.05-.0167*low;
-      const arrive=plant+.0167*(2-low);
-      const q=clamp(push?(elapsed-plant)/(receive-plant):(elapsed+.0167)/arrive);
+      const receive=.20-.051*low,plant=behind?.05-.0167*low:.082-.027*low;
+      const arrive=behind?plant+.0167*(2-low):plant+.0167;
+      const q=measuring?0:clamp(push?(elapsed-plant)/(receive-plant):(elapsed+(behind?.0167:0))/arrive);
       goal.copy(f.start).lerp(f.at,stroke(q)).sub(origin);
       const step=Math.sin(q*Math.PI)**2;
-      clear=f.clear*(1-smooth((elapsed+.0167)/(push?.030:arrive)))+
+      clear=f.clear*(1-smooth((elapsed+(behind?.0167:0))/(push?.030:arrive)))+
         (push?4.88:Math.max(0,3.15-f.clear))*step;
       // The next foot can leave only after this one has carried the load.
       // A compressed pickup can finish before a second full stride.

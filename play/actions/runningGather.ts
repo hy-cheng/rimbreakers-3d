@@ -1,3 +1,4 @@
+import { createPivotSpin } from './pivotSpin';
 import { Quaternion, type Vector3 } from 'three';
 import { EWebAction as A, PlayPhase as P, type MatchState } from '../../../sim/types';
 import { Joint, ankleY, armJoint, armLength, foreLength, clamp, digitIndex, hipY, legJoint, mix, smooth, v } from '../../toon/mesh';
@@ -216,6 +217,7 @@ function followSwipe(c:Contest,s:MatchState,actors:Actor[],ball:Vector3){
 // arc out of the last held socket, then meet the authored feed again well
 // before the live catch. Never turn an interruption into a held ball.
 export function createRunningGather(){
+  const spin=createPivotSpin();
   const flight=createDunkFlight(),support=createRunningSupport(),rimTravel=createRimTravel();
   const loss=createLossStep(),alley=createAlleySteps(),show=createShowFinish(),protect=createPowerGather();
   const outlet=createPowerOutlet(),brake=createSetGather(),cut=createCutStep();
@@ -225,7 +227,7 @@ export function createRunningGather(){
   function reset(){
     run=plan=exit=undefined;
     last=-Infinity;retreat=Infinity;contest=undefined;
-    flight.reset();support.reset();rimTravel.reset();loss.reset();alley.reset();
+    spin.reset();flight.reset();support.reset();rimTravel.reset();loss.reset();alley.reset();
     show.reset();protect.reset();outlet.reset();brake.reset();cut.reset();
   }
   function apply(s:MatchState,actors:Actor[],ball:Vector3){
@@ -243,6 +245,7 @@ export function createRunningGather(){
     loss.apply(s,actors);
     alley.apply(s,actors);
     show.apply(s,actors,ball);
+    spin.apply(s,actors,ball);
   }
   function advance(s:MatchState,actors:Actor[],ball:Vector3){
     const dt=s.live-last,p=s.players[s.owner],actor=actors[s.owner];

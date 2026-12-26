@@ -18,12 +18,251 @@ function floor(f:Frame,i:number){
   return soleHeight(-Math.asin(clamp(toe.y,-1,1)));
 }
 
+function createOutlet(){
+  let arrived=-Infinity,recipient=-1,guard=0;
+  const inside=v(),facing=v(),fromHand=v();
+  function take(play:NonNullable<MatchState['stop']>,s:MatchState,actors:readonly Actor[],ball:Vector3){
+    const id=play.receiver,r=actors[id],f=r?.frame,p=s.players[id];
+    const after=play.age-play.receive;
+    const opening=Math.min(.215,(play.receive-play.release)*.72);
+    if(!f||!p||play.age<play.release)return;
+    const u=r.b.unit,pose=f.pose=copy(f.pose);
+    const centre=world(f,Joint.Hip,u);
+    const across=pose[Joint.LArm].at.clone().sub(pose[Joint.RArm].at).setY(0).normalize();
+    const front=v(-across.z,0,across.x);
+    const incoming=v(play.contactX-p.x,0,play.contactY-p.y).normalize();
+    const diff=Math.atan2(across.dot(incoming),front.dot(incoming));
+    const point=v(p.x,1.31,p.y).addScaledVector(incoming,.554);
+    const held=s.owner===id;
+    if(!held){
+      // One pass between its actual release and catch points. Preserve
+      // the native height pulse while the hands absorb both ends.
+      const t=clamp((play.age-play.release)/(play.receive-play.release));
+      const run=t+.32*t*(1-t)*(2*t-1);
+      ball.copy(fromHand).lerp(point,run);
+      ball.y+=.42*Math.sin(Math.PI*t);
+      if(after<=-opening)return;
+    }
+    const offer=taper(-opening,-.026,after);
+    const tuck=taper(.004,.176,after);
+    // A leaping player can close the lane on the shoulder we would
+    // unwind towards. Keep the reception out on the incoming side.
+    guard=0;
+    for(const other of s.players){
+      if(other.index===id||other.z<.12)continue;
+      const dx=other.x-p.x,dz=other.y-p.y;
+      const edge=incoming.z*dx-incoming.x*dz;
+      if(edge*diff>=0)continue;
+      const seal=taper(.12,.24,other.z)*(1-taper(.84,1.10,Math.hypot(dx,dz)));
+      if(seal>Math.abs(guard))guard=Math.sign(edge)*seal;
+    }
+    const unwind=tuck*(1-Math.abs(guard));
+    const yaw=clamp(diff,-1.7,1.7)*.66*offer*(1-unwind);
+    const turn=new Quaternion().setFromAxisAngle(up,yaw);
+    const pivot=pose[Joint.Hip].at;
+    for(let i=1;i<pose.length;i++){
+      if(i>=Joint.RThigh&&i<=Joint.RFoot||i>=Joint.LThigh&&i<=Joint.LFoot)continue;
+      pose[i].at.sub(pivot).applyQuaternion(turn).add(pivot);
+      pose[i].rotation.premultiply(turn);
+    }
+    facing.copy(front).applyAxisAngle(up,diff*mix(1,.065,unwind));
+    const cup=centre.clone().addScaledVector(v(facing.z,0,-facing.x),-.034*guard*tuck).addScaledVector(facing,mix(.558,.436,tuck)+.064*tuck*Math.abs(guard));
+    cup.y=mix(1.325,1.232,tuck)+.024*Math.sin(Math.PI*tuck);
+    if(held){
+      ball.copy(point).lerp(cup,taper(-.003,.064,after));
+      recipient=id;arrived=s.live;
+      inside.subVectors(ball,centre);
+    }
+    gatherOutlet(f,u,ball,facing,offer,taper(-.078,.011,after),held,guard*offer*taper(-.04,.04,after));
+  }
+  let arc=0,start=-Infinity,stopper=-1;
+  return (s:MatchState,actors:readonly Actor[],ball:Vector3,init:boolean)=>{
+    const play=s.stop;
+    if(!play&&!init&&s.owner===recipient&&s.phase===P.Carry&&s.live-arrived<(guard ? .253 : .094)){
+      const r=actors[recipient],f=r?.frame,p=s.players[recipient];
+      if(f&&(p.actionId===A.Dribble||p.actionId===A.Contest||guard!==0&&p.actionId===A.PassChest)){
+        const end=taper(0,.094,s.live-arrived);
+        const point=world(f,Joint.Hip,r.b.unit).add(inside);
+        point.y=ball.y;
+        ball.lerp(point,1-end);
+        f.pose=copy(f.pose);
+        const cover=guard*(1-taper(.184,.253,s.live-arrived));
+        gatherOutlet(f,r.b.unit,ball,facing,1-end,1,false,cover);
+        if(f.contact)f.ball.copy(ball).multiplyScalar(1/r.b.unit);
+        return true;
+      }
+    }
+    if(!play||init||play.receiver!==recipient){recipient=-1;arrived=-Infinity;}
+    if(!play||play.kind!=='dive'||play.shot||play.actor===play.receiver||play.actor===play.victim){
+      stopper=-1;
+      return false;
+    }
+    if(init||stopper!==play.actor||play.age<start){
+      const along=v(play.contactX-play.fromX,0,play.contactY-play.fromY);
+      const extension=Math.min(.90,along.length()*.53);
+      along.normalize();
+      const lateral=v(along.z,0,-along.x);
+      const from=v(play.contactX,0,play.contactY).addScaledVector(along,-extension);
+      const to=s.players[play.receiver];
+      if(!to)return false;
+      const direction=v(to.x,0,to.y).sub(from);
+      arc=Math.atan2(direction.dot(lateral),direction.dot(along));
+      // Keep the choice of shoulder through contact. A tight lane
+      // behind us can be reached around the unoccupied side instead.
+      if(Math.abs(arc)>2.52)for(const p of s.players){
+        if(p.index===play.actor||p.index===play.receiver)continue;
+        const near=v(p.x,0,p.y).sub(from),forward=near.dot(along);
+        if(forward>.14&&forward<.98&&near.dot(lateral)*Math.sign(arc)>.04&&near.length()<1){
+          arc-=Math.sign(arc)*Math.PI*2;
+          break;
+        }
+      }
+      stopper=play.actor;
+    }
+    start=play.age;
+    relay(play,s,actors,ball,arc,fromHand);
+    take(play,s,actors,ball);
+    return true;
+  };
+}
+// The interception is a distinct stop. Meet the actual moving pass, then
+// give the secured ball one outside turn into the named outlet.
+function relay(play:NonNullable<MatchState['stop']>,s:MatchState,actors:readonly Actor[],ball:Vector3,arc:number,fromHand:Vector3){
+  const a=actors[play.actor],f=a?.frame,to=s.players[play.receiver];
+  if(!f||!to||play.release<=play.hit||play.receive<=play.release)return;
+  const u=a.b.unit,age=play.age,after=age-play.hit,since=age-play.release;
+  const open=taper(0,play.hit*.89,age)*(1-taper(.084,.304,since));
+  if(open<=0&&since<0)return;
+  const body=f.pose=copy(f.pose);
+  const hit=v(play.contactX,play.contactZ,play.contactY);
+  const toward=hit.clone().sub(v(play.fromX,0,play.fromY)).setY(0);
+  const radius=Math.min(.90,toward.length()*.53);
+  if(radius<.005)return;
+  toward.normalize();
+  const across=v(toward.z,0,-toward.x);
+  const foot=hit.clone().setY(0).addScaledVector(toward,-radius);
+  const send=v(to.x,0,to.y).sub(foot).normalize();
+  const hand=arc<0?1:-1;
+  const load=clamp(after/(play.release-play.hit));
+  const take=taper(.02,.96,load),push=clamp((load-.54)/.46)**2;
+  const swing=clamp(arc*.46,-1.60,1.60)*take;
+  const sweep=toward.clone().applyAxisAngle(up,swing);
+  const sideAxis=across.clone().applyAxisAngle(up,swing);
+  const high=clamp((hit.y-1.64)/.33),low=clamp((1.18-hit.y)/.53);
+  const lean=(.26+.40*low-.12*high)*taper(.42,.83,radius)*(1-taper(.04,.74,load));
+  const face=body[Joint.LArm].at.clone().sub(body[Joint.RArm].at).setY(0).normalize();
+  const twist=Math.atan2(face.dot(toward),face.dot(across));
+  const yaw=(twist+clamp(arc*.61,-1.86,1.86)*taper(-.04,1.09,load))*open;
+  const turn=new Quaternion().setFromAxisAngle(up,yaw);
+  face.applyQuaternion(turn);
+  const bend=new Quaternion().setFromAxisAngle(face,lean*open);
+  turn.premultiply(bend);
+  const pivot=body[Joint.Hip].at;
+  for(let i=1;i<body.length;i++){
+    if(i>=Joint.RThigh&&i<=Joint.RFoot||i>=Joint.LThigh&&i<=Joint.LFoot)continue;
+    body[i].at.sub(pivot).applyQuaternion(turn).add(pivot);
+    body[i].rotation.premultiply(turn);
+  }
+  if(low>0&&open>0){
+    const dip=.161*low*open*(1-taper(0,.72,load))/u;
+    for(let i=0;i<body.length;i++)if(i!==Joint.RFoot&&i!==Joint.LFoot)body[i].at.y-=dip;
+    for(const side of sides){
+      // A low pass may arrive from behind while both boots are still
+      // turning. Keep each loaded knee over its own toe as the hips sink.
+      const j=legJoint(side),boot=body[j+2];
+      // On the blind side the advancing shoe can travel around the low
+      // pass rather than carrying the knee through its line.
+      const openSide=taper(.58,1.4,-twist*side);
+      const cross=age/play.hit;
+      const step=low*openSide*taper(.322,.574,cross)*(1-taper(.606,.94,cross));
+      boot.at.addScaledVector(across,-.224*side*step/u);
+      boot.at.y+=.048*step/u;
+      boot.rotation.premultiply(new Quaternion().setFromAxisAngle(up,.50*side*step));
+      const lead=v(0,0,1).applyQuaternion(boot.rotation);
+      const lateral=v(1).applyQuaternion(boot.rotation);
+      boot.at.copy(reach(body,j,body[j].at,boot.at,lead,hipY-kneeY,kneeY-ankleY,lateral));
+    }
+  }
+  const distance=mix(radius,.53,taper(0,.65,load));
+  const carry=foot.clone().addScaledVector(sweep,distance).addScaledVector(send,.265*push);
+  carry.y=mix(hit.y,1.49,taper(0,.86,load))+.04*push;
+  const held=s.owner===play.actor&&since<0;
+  if(held){
+    ball.copy(carry);
+    f.contact=true;
+    f.ball.copy(ball).multiplyScalar(1/u);
+  }else if(since>=0)fromHand.copy(carry);
+  const reachOut=taper(.02,play.hit*.94,age);
+  const go=clamp(since/.107),finish=1-(1-go)**2;
+  const brace=taper(.48,.92,load);
+  const highPoint=local(ball,f,u);
+  for(const side of sides){
+    const j=armJoint(side),root=body[j].at,palm=body[j+2];
+    const active=hand===side;
+    const weight=reachOut*(active?1-taper(.072,.266,since):1-taper(.39,1.01,load));
+    if(weight<=0)continue;
+    const guess=carry.clone().addScaledVector(sideAxis,side*mix(.19,.145,reachOut))
+      .addScaledVector(sweep,-mix(.24,.121,reachOut));
+    guess.y-=.048+.19*(1-reachOut);
+    if(active){
+      const direction=send.clone().multiplyScalar(-.181).setY(-.056);
+      guess.sub(carry).lerp(direction,brace).setLength(.193).add(carry);
+      guess.addScaledVector(send,.38*finish);
+      guess.y+=.094*finish;
+    }
+    const aim=palm.at.clone().lerp(local(guess,f,u),weight);
+    const pole=face.clone().multiplyScalar(.67*side).addScaledVector(toward,-.35);
+    pole.y=-.82;
+    pole.lerp(body[j+1].at.clone().sub(root).normalize(),1-weight);
+    const wrist=reach(body,j,root,aim,pole,armLength,foreLength,face);
+    const fingers=up.clone().addScaledVector(sweep,.53);
+    if(active)fingers.lerp(send.clone().setY(.07),taper(.02,.094,since));
+    fingers.lerp(v(0,-1).applyQuaternion(palm.rotation),1-weight).normalize();
+    const normal=sideAxis.clone().multiplyScalar(-side);
+    if(active)normal.lerp(send,brace*.69);
+    normal.lerp(v(0,0,1).applyQuaternion(palm.rotation),1-weight).normalize();
+    grip(body,j,wrist,fingers,normal,.086,.67,held?{center:highPoint,radius:gameBallRadius/u}:undefined);
+  }
+}
+
+// The partner is already calling before the ball arrives. Keep the
+// outside shoulder leading until the free pass has settled into a cup.
+function gatherOutlet(f:Frame,u:number,ball:Vector3,face:Vector3,opening:number,close:number,held:boolean,cover:number){
+  const pose=f.pose,sideAxis=v(face.z,0,-face.x),point=local(ball,f,u);
+  for(const side of sides){
+    const j=armJoint(side),root=pose[j].at,palm=pose[j+2];
+    const shield=Math.max(0,side*cover);
+    const weight=Math.max(opening,shield);
+    if(weight<=0)continue;
+    const target=point.clone().addScaledVector(sideAxis,side*mix(.219,.157,close)/u)
+      .addScaledVector(face,-mix(.267,.128,close)/u);
+    target.y-=mix(.153,.041,close)/u;
+    target.sub(root).clampLength(0,armLength+foreLength-.55).add(root);
+    const goal=palm.at.clone().lerp(target,weight);
+    // Roll the free hand up and over the tuck on the way into the
+    // live handle. Take the outer arc around the ball.
+    if(!held&&side*cover<0)goal.y+=.118*Math.abs(cover)*4*weight*(1-weight)/u;
+    const pole=sideAxis.clone().multiplyScalar(side*.77).addScaledVector(face,-.53).setY(-.84);
+    pole.lerp(face.clone().multiplyScalar(.73).setY(-.86),shield);
+    pole.lerp(pose[j+1].at.clone().sub(root).normalize(),1-weight);
+    const wrist=reach(pose,j,root,goal,pole,armLength,foreLength,sideAxis);
+    const fingers=v(0,-1).applyQuaternion(palm.rotation).lerp(face.clone().setY(1.46),weight).normalize();
+    const normal=v(0,0,1).applyQuaternion(palm.rotation).lerp(sideAxis.clone().multiplyScalar(-side),weight).normalize();
+    grip(pose,j,wrist,fingers,normal,.08,.63,held?{center:point,radius:gameBallRadius/u}:undefined);
+  }
+  if(held){
+    f.contact=true;
+    f.ball.copy(ball).multiplyScalar(1/u);
+  }
+}
+
 // Keep the overhead stop separate from a low rip after the receipt.
 // Its owner, victim, impact and transfer all come from the live stop.
 export function createCounterCatch(){
   // Keep the incoming tangent and exit single-shot. The native clock
   // pauses on impact. The visible gather keeps going on live time.
   let slot=-1,began=-Infinity,won=-Infinity,entered=-Infinity;
+  const lane=createOutlet();
   const source=v(),launch=v(),shooterStart=v(),initial=[v(),v()];
   let descent:Pose|undefined,last:Pose|undefined;
   let closed=-Infinity,hand=1,intercept=false;
@@ -121,6 +360,7 @@ export function createCounterCatch(){
 
   function apply(s:MatchState,actors:readonly Actor[],ball:Vector3,prev:Vector3,velocity:Vector3,init:boolean){
     const play=s.stop;
+    if(lane(s,actors,ball,init)){reset();return;}
     // Untuck over the first dribble, immediately yielding on a pass, lost
     // grip or possession change. Do not pull a free ball back to the palm.
     if(!play&&strip&&slot===s.owner&&s.phase===P.Carry&&!init&&s.live-closed<.061&&last&&

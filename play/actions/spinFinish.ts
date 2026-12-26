@@ -38,7 +38,7 @@ function windUp(b:Body,f:Frame,ball:Vector3,axis:Vector3,hip:Vector3,age:number,
 
 export function createShowFinish(){
   type Entry={slot:number;from:Vector3;axis:Vector3;rim:Vector3;post:number;feet:Shoe[];
-    start:number;guide?:Side;shield?:Side;dunks:number;route:Vector3;cup:number;
+    start:number;guide?:Side;release?:number;shield?:Side;dunks:number;route:Vector3;cup:number;
     seat?:{post:number;foot:Shoe;start:number}};
   let entry:Entry|undefined;
   function reset(){entry=undefined;}
@@ -46,6 +46,11 @@ export function createShowFinish(){
     if(entry&&s.phase===P.Inbound&&s.actor===entry.slot&&s.players[entry.slot]?.dunks>entry.dunks){
       const p=s.players[entry.slot],{b,frame:f}=actors[entry.slot];
       if(!f||s.stop||p.down||p.stun||p.actionAge>.689&&p.actionId!==A.UltimateExec)return reset();
+      const after=s.live-(entry.release??=s.live);
+      if(entry.guide&&after<.215){
+        f.pose=fresh(f.pose);
+        openGuide(entry,b,f,ball,1,1+after,after);
+      }
       if(p.actionId===A.CelebratePoster||p.actionId===A.CelebrateScore){
         const feet=shoes(b,f),post=feet[0].lift<feet[1].lift?0:1;
         if(!entry.seat&&feet[post].lift<.075)entry.seat={post,foot:feet[post],start:s.live};

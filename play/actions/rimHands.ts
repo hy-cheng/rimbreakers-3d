@@ -46,7 +46,7 @@ function feedHand(root:Vector3,point:Vector3,radius:number){
 // while rising, then retain both contact angles through the hinged pull.
 export function createRimHands(b:Body){
   const u=b.unit;
-  let sweep:number|undefined;
+  let sweep:number|undefined,baseline=false;
   let lane=0,order=1,dipSide=1,ready=false,sink=0,lastHip=0,peak=0,back=0;
   const turns=[new Quaternion(),new Quaternion()];
   const reset=()=>{
@@ -130,6 +130,9 @@ export function createRimHands(b:Body){
       for(const side of sides)carry(pose,side,across,origin,t,false);
       return;
     }
+    // On a baseline approach the inside arm has to come around the
+    // iron from below. Pick the lane on entry and keep it for the roll.
+    if(!ready)baseline=draw&&Math.abs(centre.x-pose[Joint.Hip].at.x)*u<.46;
     if(!ready||t<-17){
       // Use the shoulder line, including after a reverse. Changing the
       // court end or orbit cannot exchange the two physical arms.
@@ -309,6 +312,17 @@ export function createRimHands(b:Body){
       }
       const pole=pose[j+1].at.clone().sub(root).normalize()
         .lerp(across.clone().multiplyScalar(side).addScaledVector(out,-.42),weight);
+      if(draw&&socket&&baseline){
+        const lead=smooth((end*side*across.x-.15)/.58);
+        if(lead){
+          // Keep the inside elbow below the rising wrist. Roll forward
+          // around the near edge as both palms turn over the top.
+          const turn=step(-47,-40)*(1-step(-35,-28));
+          pole.lerp(across.clone().multiplyScalar(side).setY(-.79),turn*lead);
+          const rail=step(-30,-18)*(1-step(-7,-2));
+          pole.lerp(v(-.55*end-across.z,-.62,across.x*1.35),rail*lead);
+        }
+      }
       const grasp=draw?step(-52,-47):Math.max(catchWeight,step(action===46?-17:-30,-15));
       const join=socket?grasp:weight;
       const to=reach(pose,j,root,wrist.at.clone().lerp(goal,join),pole,armLength,foreLength,across);
@@ -348,7 +362,8 @@ export function createRimHands(b:Body){
       pose[j+3].at.add(delta);
       for(let k=digitIndex(side,0);k<digitIndex(side,4)+3;k++)pose[k].at.add(delta);
     }
-    if(t>=-18)for(const side of sides)carry(pose,side,across,origin,t,t<=0||(pair||side===carrier)&&t<=hold+.001);
+    for(const side of sides)if(t>=-18||(baseline&&draw&&t>=-47&&end*side*across.x>.15))
+      carry(pose,side,across,origin,t,t<=0||(pair||side===carrier)&&t<=hold+.001);
   }
   return {reset,fit,prepare};
 }

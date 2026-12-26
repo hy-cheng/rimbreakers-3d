@@ -12,13 +12,48 @@ import { type Actor, type Shoe, step, wrap, world, fresh, shoes, legs } from './
 export function createRunningSupport(){
   type Last={slot:number;action:number;feet:Shoe[];axis:Vector3;hip:Vector3};
   let last:Last|undefined,entry:Last|undefined,standing:Last|undefined;
+  let carry=-1;
   let boardTime=0,bend=0,release:number[]|undefined;
-  function reset(){last=entry=standing=release=undefined;}
+  let plantFoot:{slot:number;k:number;axis:Vector3;shoe:Shoe}|undefined;
+  function reset(){last=entry=standing=release=plantFoot=undefined;}
   function apply(s:MatchState,actors:Actor[]){
     const p=s.players[s.owner],actor=actors[s.owner],f=actor?.frame;
     const swing=s.ultimate&&s.phase===P.Dunk&&breakaway(s,p);
     if(!p||!actor||!f||s.stop||s.blocked||s.rimHit||(s.ultimate&&!swing)||s.oop||p.stun||p.down)return reset();
     const {b}=actor,action=p.actionId;
+    // A braking scoop can exhaust the last post before the jump.
+    // Roll off the planted forefoot rather than stepping onto it twice.
+    if(action===A.Dunk_TwoHand&&s.phase===P.Dunk&&s.dunkClip==='Power_Drop_Step'){
+      const air=(s.playElapsed??p.actionAge)-(s.dunkTakeoff??0);
+      if(air<-.105||air>.083)return reset();
+      const feet=shoes(b,f),axis=v(p.vx,0,p.vy),scale=b.height/2;
+      const hip=world(f.pose[0].at,f,b);
+      if(!plantFoot&&air<-.039&&axis.length()>2.45&&axis.length()<5.6){
+        axis.normalize();
+        const k=feet.findIndex(h=>h.lift<.012&&hip.clone().sub(h.at).dot(axis)>.285*scale);
+        if(k>=0&&feet[1-k].lift>.11&&feet[1-k].lift<.24)
+          plantFoot={slot:p.index,k,axis,shoe:feet[k]};
+      }
+      if(plantFoot?.slot===p.index){
+        const {shoe,k,axis}=plantFoot,foot=feet[k];
+        const thigh=world(f.pose[legJoint(sides[k])].at,f,b);
+        const stretch=thigh.distanceTo(shoe.at)-(hipY-ankleY-1.17)*b.unit;
+        const load=clamp(stretch/(.157*scale));
+        const blend=1-step(-.008,.083,air);
+        const pitch=mix(shoe.pitch,.79,load);
+        const at=shoe.at.clone().addScaledVector(axis,.104*scale*load);
+        foot.at.lerp(at,blend);
+        foot.pitch=mix(foot.pitch,pitch,blend);
+        foot.yaw+=wrap(shoe.yaw-foot.yaw)*blend;
+        foot.at.y=soleHeight(foot.pitch)*b.unit+(air<0?0:foot.lift);
+        const saved=f.pose;
+        f.pose=fresh(saved);
+        legs(b,f,feet);
+        const other=legJoint(sides[1-k]);
+        for(let i=other;i<=other+2;i++)f.pose[i]=saved[i];
+      }
+      return;
+    }
     const paid=action===A.Dunk_OneHand&&s.dunkClip==='Dunk_Long';
     const post=s.phase===P.Dunk&&(paid||action===A.Dunk_Tomahawk&&s.dunkClip==='Dunk_Tomahawk');
     const gather=action===A.ShotGather&&s.phase===P.Carry&&Math.abs(p.actionSpan-.15)<.003;
@@ -143,17 +178,22 @@ export function createRunningSupport(){
       release=undefined;
       entry=standing=undefined;
       if(previous&&age<.054&&(
-        (gather&&previous.action===A.Dribble&&toRim.length()<3.3&&previous.axis.dot(toRim.normalize())>3.6)||
+        (gather&&previous.action===A.Dribble&&toRim.length()<3.3&&previous.axis.dot(toRim.normalize())>.45&&previous.axis.length()>3.6)||
         (post&&speed>3.6&&(previous.action===A.ShotGather||previous.action===A.Layup_L||previous.action===A.Layup_R)))){
         entry=post?{...previous,axis}:previous;
         bend=wrap(Math.atan2(toRim.x,toRim.z)-Math.atan2(previous.axis.x,previous.axis.z));
       }
     }
     if(entry&&gather&&!release) {
+      carry=-1;
       // Preserve the last drive off the toe when the short gather
       // supplies another ground post on the same leading leg.
       const axis=entry.axis.clone().normalize();
       const target=shoes(b,f);
+      if(entry.axis.length()*Math.cos(bend)<3.6){
+        carry=target.findIndex((h,i)=>h.lift<.117&&entry!.feet[i].lift<.10&&
+          h.at.clone().sub(entry!.feet[i].at).dot(axis)>.21);
+      }
       release=entry.feet.map((old,i)=>{
         const next=target[i];
         const advance=next.at.clone().sub(old.at).dot(axis);
@@ -286,6 +326,33 @@ export function createRunningSupport(){
           changed=true;
           continue;
         }
+        // A fast diagonal pickup can be crossing the lane on the last
+        // toe. Reach for the floor along the approach before turning in.
+        if(gather&&carry===i){
+          const toward=entry.axis.clone().normalize();
+          const across=v(toward.z,0,-toward.x);
+          const along=old.at.clone().sub(entry.hip).dot(toward);
+          const arriving=along>0;
+          // Reach into an inside cut while the foot is airborne. Once
+          // loaded it should already be pointing into the jump.
+          const inside=arriving&&sides[i]*Math.sin(bend)<-.68;
+          const post=arriving&&!inside?foot.at:entry.hip.clone()
+            .addScaledVector(entry.axis,inside?.172:.101)
+            .addScaledVector(across,sides[i]*(inside?.18:.142)*b.height/2);
+          const t=clamp((age+.01)/.101);
+          const beat=Math.sin(Math.PI*t);
+          const to=old.at.clone().lerp(post,t*(1+.51*(1-t)*(2*t-1)));
+          const pitch=mix(old.pitch,0,t)+.42*beat;
+          const blend=arriving?t:step(.109,.152,age);
+          const angle=Math.atan2(toward.x,toward.z);
+          foot.at.lerp(to,arriving?1:1-blend);
+          foot.yaw=old.yaw+wrap(angle+.11*sides[i]-old.yaw)*t+wrap(foot.yaw-angle-.11*sides[i])*blend;
+          foot.pitch=mix(pitch,foot.pitch,blend)+(arriving?0:.29*step(.103,.15,age));
+          foot.at.y=soleHeight(foot.pitch)*b.unit+
+            (arriving?mix(old.lift,inside?0:foot.lift,t)+.073*beat:mix(old.lift*(1-t)+.073*beat,foot.lift,blend*.44));
+          changed=true;
+          continue;
+        }
         const w=planted?step(-.005,.097,age):
           1-Math.pow(1-clamp((age+1/60)/.123),1.58);
         const line=foot.at.clone().lerp(old.at,1-w);
@@ -310,6 +377,17 @@ export function createRunningSupport(){
         const lift=push*Math.sin(Math.PI*step(-.002,.098,age));
         foot.pitch+=.54*roll;
         foot.at.y=soleHeight(foot.pitch)*b.unit+mix(old.lift,foot.lift,w)+.105*lift;
+        if(gather&&carry>=0&&planted&&age<.094){
+          // Roll the last toe as the other leg opens. The trailing knee
+          // must have room to fold before the hip overtakes the heel.
+          const dir=entry.axis.clone().normalize();
+          const behind=entry.hip.clone().sub(old.at).dot(dir);
+          const heel=step(.15,.30,behind)*step(-.018,.033,age)*(1-step(.038,.089,age));
+          foot.at.addScaledVector(dir,.091*heel);
+          const rolled=foot.pitch+.54*heel;
+          foot.at.y+=(soleHeight(rolled)-soleHeight(foot.pitch))*b.unit;
+          foot.pitch=rolled;
+        }
         if(push&&age>.105&&previous){
           // Take weight on the shoe that just landed. In particular
           // a turn at the end of the lane must not walk it sideways.

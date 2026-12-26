@@ -371,7 +371,7 @@ export function createSupportExit(b:Body){
   // floor travel. A planted guard without displacement keeps the normal pins.
   const previous=v(),motion=v(),widthAxis=v(),takeoff=v();
   let free=-1,time=0,landing=false,finish=false,pickup=0,heading=0;
-  let live=false,before=-1,lastSpeed=0;
+  let live=false,measured=false,before=-1,lastSpeed=0;
   return (pose:Pose,origin:Vector3,dt:number,enabled:boolean,action:number,guard:boolean,speed:number,bearing:number,shared=true,rebound=false)=>{
     if(!enabled||dt<=0||dt>.05){live=false;return;}
     motion.subVectors(origin,previous).setY(0).multiplyScalar(1/dt);
@@ -472,7 +472,10 @@ export function createSupportExit(b:Body){
       const other=feet[1-i];
       const grounded=f.low<.38;
       const turn=guard&&(speed<.72||speed<1.28&&other.low<.42&&shift>.078)&&grounded&&low>.35&&low<1.7&&shift>.053;
-      const pop=(action!==A.Dribble||receive)&&action!==A.PassChest&&action!==A.PassBounce&&shift>.145&&
+      // Let the first ordinary stride establish its velocity before
+      // treating a moving heel as a sudden loss of support.
+      const pop=(measured||changed||action<A.Jog||action>A.Sprint||shift>.30)&&
+        (action!==A.Dribble||receive)&&action!==A.PassChest&&action!==A.PassBounce&&shift>.145&&
         (changed||action===A.CatchBall&&speed<1.25&&grounded||action!==A.CatchBall&&(speed<.4||grounded&&!guard||shift>(guard&&!grounded&&speed<4.5?.2:.30)&&shift>1.45*f.delta.length()*b.unit));
       // Roll off a trailing catch as the receiving long step slows.
       const catchRoll=action===A.CatchBall&&grounded&&f.count>=6&&other.low>4&&
@@ -696,10 +699,13 @@ export function createSupportExit(b:Body){
         place(pose,j+2,ankle,yawPitch(yaw,pitch));at.copy(ankle).add(origin);
       }
       f.count=low<.28&&shift<.025?f.count+1:0;
-      f.delta.subVectors(at,f.point);
+      // Resume with a fresh foot position after an untracked action.
+      // Only consecutive samples can supply the next swing velocity.
+      if(live)f.delta.subVectors(at,f.point);
+      else f.delta.setScalar(0);
       f.point.copy(at);f.low=low;f.p=pitch;f.a=yaw;
     }
-    live=true;before=action;lastSpeed=speed;
+    measured=live;live=true;before=action;lastSpeed=speed;
   }
 }
 

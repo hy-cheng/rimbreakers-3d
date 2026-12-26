@@ -135,7 +135,7 @@ export function createHesitation(){
 }
 
 import type { Vector3 } from 'three';
-import type { MatchState, PlayerState } from '../../../../src/sim/types';
+import { EWebAction as A, PlayPhase as P, type MatchState, type PlayerState } from '../../../../src/sim/types';
 import { Joint, armJoint, legJoint, ankleY, hipY, kneeY, armLength, foreLength, shoulderY,
   v, mix, clamp, smooth, digitIndex } from '../../../../src/render/toon/mesh';
 import { rest, along, reach, torso, grip, yawPitch, type Pose } from '../../../../src/render/toon/rig';
@@ -392,7 +392,8 @@ export function createCrossover(b:Body){
   return (s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,r:number,hand:Side,lane:number,
           yaw:number,dt:number,init:boolean,entry:Vector3[]|undefined,until?:number):Pose=>{
     const take=crossTrack(p.pose),t=clamp(p.actionPhase);
-    if(!take||p.down||p.stun||p.air||p.z>.005||s.freeze||s.paused||hand*lane<.06)return pose;
+    if(!take||p.down||p.stun||p.air||p.z>.005||s.freeze||s.paused||
+        (hand*lane<.06&&!(take===quickCross&&t<.32)))return pose;
     // A carry can be interrupted by a pass before its first exchange.
     // With no forecast the signed pocket alone cannot disambiguate it.
     if(take===carryCross&&until===undefined)return pose;
@@ -406,6 +407,10 @@ export function createCrossover(b:Body){
       mirror=hand*(reverse?-1:1)*(take===doubleCross||take===carryCross?-1:1);
       loose.fill(0);ready=bias=0;
     }
+    // A directed Quick can change hands on the setup pound. Take the
+    // sell from its actual rebound before the feet split, including on
+    // the reflected court where the clip suffix can stay unchanged.
+    if(take===quickCross&&t>.20&&t<.43&&Math.abs(lane)>.08)mirror=hand;
     active=take;prior=t;serial=p.actionSerial;last=s.live;
     const right=load(pose[Joint.RFoot]),left=load(pose[Joint.LFoot]);
     let gap=Infinity;
@@ -584,14 +589,20 @@ export function createCrossover(b:Body){
 // Its first half follows X21's right support at frames 9â€“15, or the
 // reflected support. Move one shoe while the other takes the load.
 type CrossFoot={planted:boolean,pin:Vector3,rise:number};
-// F52-55 spans the end of Quick and the first receiving dribble. Carry
-// the fold only into an uninterrupted dribble, never into a pass or shot.
+// F52–58 spans the end of Quick and the first receiving stride. A new
+// pass releases on input, even while the body is rising out of the fold.
 export function createQuickFollow(b:Body){
   let age=Infinity,drive:Side=1,result:Pose|undefined;
   return (s:MatchState,p:PlayerState,pose:Pose,yaw:number,dt:number,init:boolean,dribble:boolean,hand:Side):Pose=>{
-    const quick=crossTrack(p.pose)===quickCross;
+    const take=crossTrack(p.pose);
+    const quick=take===quickCross&&p.actionPhase>.79&&!p.actionFlags;
+    // A second button can arrive while the first driving step is still
+    // loaded. Carry the fold into that setup instead of standing up.
+    const repeat=take&&!p.actionFlags&&p.actionPhase<.27&&age<.343;
+    const pass=s.phase===P.Pass&&p.actionAge<.2&&age<.343&&
+      (p.actionId===A.PassBounce||p.actionId===A.PassChest||p.actionId===A.PassLob);
     if(init||dt<=0||dt>.045||s.freeze||s.paused||s.stop||p.down||p.air||p.stun||
-       s.owner!==p.index||!(quick?p.actionPhase>.79&&!p.actionFlags:dribble)){
+       s.owner!==p.index||!(quick||repeat||pass||dribble)){
       age=Infinity;
       return pose;
     }
@@ -601,7 +612,11 @@ export function createQuickFollow(b:Body){
       drive=hand;
       age=0;
     }else age+=dt;
-    const w=quick?smooth((p.actionPhase-.79)/.105):smooth((.2-age)/.18);
+    // The reference drives for another half second from the low. Only
+    // thirteen ticks of that belong to the old action. Keep the chest
+    // over the accelerating step as the ordinary dribble takes control.
+    const enter=pass?smooth(p.actionAge/.183):repeat?smooth(p.actionPhase/.235):0;
+    const w=quick?smooth((p.actionPhase-.79)/.105):smooth((.343-age)/.241)*(1-enter);
     if(!w)return pose;
     const out=result??=rest(b);
     for(let i=0;i<pose.length;i++){
@@ -615,7 +630,13 @@ export function createQuickFollow(b:Body){
     torso(out,hip,pelvis,chest,pose[Joint.Head].rotation);
     for(const side of sides){
       const j=legJoint(side),shoe=pose[j+2];
+      // When a player cuts back over a planted shoe the chest can
+      // already face the new lane. Turn the knee with its toe.
       const pole=front.clone().addScaledVector(across,drive*.28);
+      if(!quick){
+        const toe=v(0,0,1).applyQuaternion(shoe.rotation).setY(0).normalize();
+        pole.lerp(toe,smooth(age/.08));
+      }
       const root=along(out[Joint.Hip],side*b.hip,0);
       const ankle=reach(out,j,root,shoe.at,pole,hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(shoe.rotation));
       out[j+2].at.lerp(ankle,w);
@@ -639,28 +660,41 @@ export function createQuickFollow(b:Body){
 // rises. Turning into a diagonal drive must not spin the ball through the
 // neck. Keep the bounce and the normal carry on either side of this catch.
 export function createQuickCatch(){
-  let since=Infinity,side:Side=1;
-  const front=v(),across=v();
+  let since=Infinity,side:Side=1,turn=0;
+  const front=v(),across=v(),bearing=v(),shoulders=v();
   return (p:PlayerState,pose:Pose,ball:Vector3,origin:Vector3,hand:Side,r:number,
           dt:number,open:boolean,dribble:boolean)=>{
-    const quick=crossTrack(p.pose)===quickCross&&p.crossAge>0&&p.crossAge<=p.actionPhase;
+    const take=crossTrack(p.pose);
+    const quick=take===quickCross&&p.crossAge>0&&p.crossAge<=p.actionPhase&&p.actionPhase>=.77;
+    const repeat=take&&!p.actionFlags&&p.actionPhase<.16&&since<.258;
     if(!open||dt<=0||dt>.045||p.stun||p.down||p.air||p.z>.005||
-        (quick?p.actionPhase<.77:!dribble||hand!==side)){
+        (!quick&&(!(dribble||repeat)||hand!==side))){
       since=Infinity;
       return;
     }
     if(quick){
       side=hand;
-      since=0;
+      since=0;turn=0;
       front.set(p.faceX,0,p.faceY);
     }else since+=dt;
-    const w=quick?smooth((p.actionPhase-.77)/.123):1-smooth((since-.033)/.158);
+    if(since>.43)return;
+    if(!quick){
+      // On a hard reversal the input turns faster than the chest. Keep
+      // the ball outside the receiving shoulder as it falls to the floor.
+      const heading=bearing.set(p.faceX,0,p.faceY);
+      shoulders.subVectors(pose[Joint.LArm].at,pose[Joint.RArm].at).setY(0).normalize();
+      const facing=shoulders.set(-shoulders.z,0,shoulders.x);
+      turn=Math.max(turn,smooth((.72-facing.dot(heading))/.49));
+      front.lerp(heading,1-Math.exp(-dt*10)).normalize();
+      if(turn)front.lerp(facing,turn*(1-Math.exp(-dt*23))).normalize();
+    }
+    const hold=Math.max(1-smooth((since-.115)/.143),turn*(1-smooth((since-.227)/.193)));
+    const w=quick?smooth((p.actionPhase-.77)/.123):hold*(repeat?1-smooth(p.actionPhase/.16):1);
     if(w<=0)return;
-    if(!quick)front.lerp(v(p.faceX,0,p.faceY),1-Math.exp(-dt*10)).normalize();
     across.set(front.z,0,-front.x);
     const j=armJoint(side),shoulder=pose[j].at;
     const centre=ball.clone().sub(origin);
-    const outside=shoulder.clone().addScaledVector(across,side*(r+1.3))
+    const outside=shoulder.clone().addScaledVector(across,side*(r+3.5))
       .addScaledVector(front,16.2).setY(centre.y);
     centre.lerp(outside,w);
     ball.copy(centre).add(origin);
@@ -830,7 +864,8 @@ function createCrossPath(b:Body){
   return (s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,origin:Vector3,r:number,
           hand:Side,lane:number,init:boolean):Vector3=>{
     const take=crossTrack(p.pose),t=p.actionPhase;
-    if(!take||p.down||p.stun||p.air||p.z>.005||s.freeze||s.paused||hand*lane<.06)return ball;
+    if(!take||p.down||p.stun||p.air||p.z>.005||s.freeze||s.paused||
+       (hand*lane<.06&&!(take===quickCross&&t<.32)))return ball;
     const double=take===doubleCross,quick=take===quickCross,first=t<.5;
     const same=quick&&first,short=take===betweenCross||take===behindCross;
     const beat=double?(first?.24074:.75926):quick?(first?.176:.753):short?.5022:.5;

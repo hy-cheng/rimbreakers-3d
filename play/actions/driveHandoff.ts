@@ -43,18 +43,129 @@ function crossRecovery(b:Body){
 // stride already aims at the lane. Rotate about the hip-to-shoe line so
 // the push and the opposite footfall both keep their measured positions.
 export function createTransferStep(b:Body){
-  const legs=sides.map(side=>({j:legJoint(side),pole:v(),turn:0}));
-  const axis=v(),knee=v(),normal=v(),rotate=v();
-  let loaded=false,age=1;
-  return (pose:Pose,a:number,dt:number,active:boolean)=>{
-    if(!active||dt<=0||dt>.05){loaded=false;age=1;return;}
-    const cross=a===A.Crossover_L||a===A.Crossover_R;
+  const legs=sides.map(side=>({j:legJoint(side),pole:v(),turn:0,ankle:v(),speed:v(),
+    toe:yawPitch(),post:false,clear:0}));
+  const axis=v(),knee=v(),normal=v(),rotate=v(),lane=v();
+  const here=v(),goal=v(),forward=v(),q=yawPitch();
+  const heel=(rotation:typeof q)=>soleHeight(-Math.asin(clamp(forward.set(0,0,1).applyQuaternion(rotation).y,-1,1)));
+  type Entry='none'|'quick'|'between'|'check'|'stride';
+  let entry:Entry='none',driven=false,loaded=false,age=1,step=0,incoming=0,plant=false;
+
+  function begin(p:PlayerState,pose:Pose,origin:Vector3,check:boolean):Entry{
+    step=0;plant=false;
+    if(!driven)return 'none';
+    const shifted=legs.some(leg=>
+      here.copy(pose[leg.j+2].at).add(origin).distanceTo(leg.ankle)*b.unit>.18);
+    const between=p.pose.startsWith('OB_Between_');
+    if(!shifted&&!between)return 'none';
+    for(const leg of legs){
+      leg.clear=Math.max(0,leg.ankle.y-origin.y-heel(leg.toe));
+      leg.post=leg.clear*b.unit<.02&&leg.speed.length()*b.unit<1;
+    }
+    here.copy(pose[Joint.Hip].at).setY(ankleY).add(origin);
+    const [right,left]=legs;
+    if(between){
+      // Keep the long post under a set split. A moving split already
+      // has its own staggered landing and needs the whole opening step.
+      if(!legs.every(leg=>leg.clear*b.unit<.018))return 'none';
+      right.post=right.ankle.distanceToSquared(here)>left.ankle.distanceToSquared(here);
+      left.post=!right.post;
+      return 'between';
+    }
+    const stagger=incoming<1.5&&p.actionSpan>=1;
+    if(!stagger){
+      if(p.pose.startsWith('OB_Quick_'))return 'quick';
+      if(!check&&!p.pose.startsWith('OB_Carry')&&!p.pose.startsWith('OB_PushCross_')&&
+        !p.pose.startsWith('OB_Behind_'))return 'none';
+    }
+    // Prefer a low, slow foot underneath the body. Close a wide base
+    // one leg at a time before moving into the next live bounce.
+    const score=(leg:typeof right)=>leg.clear+.16*leg.ankle.distanceTo(here)+.005*leg.speed.length();
+    right.post=score(right)<=score(left);left.post=!right.post;
+    return stagger?'check':'stride';
+  }
+
+  function placeStep(leg:typeof legs[number],pose:Pose,origin:Vector3){
+    const {j,post,ankle,speed,toe,clear}=leg;
+    const hip=pose[j].at,foot=pose[j+2];
+    here.copy(foot.at).add(origin);
+    const height=Math.max(0,foot.at.y-heel(foot.rotation));
+    let travel=0,t=0,lift=0;
+    if(entry==='between'){
+      if(!post||step>=.158)return;
+      const u=clamp((step-.07)/.087);
+      t=smooth(u);
+      lift=height*t+2.45*Math.sin(Math.PI*u);
+      q.copy(toe).slerp(foot.rotation,t);
+    }else if(entry==='quick'){
+      if(step>=.19)return;
+      // Finish the free step before rolling off the planted toe.
+      const u=clamp(step/.12);
+      t=post?smooth((step-.065)/.117):smooth((step-.089)/.09);
+      travel=post?0:.12*u*(1-u*.5);
+      q.copy(toe).slerp(foot.rotation,post?t:smooth(step/.17));
+      const drop=clear*(1-smooth(step/.087)),swing=smooth((step-.123)/.066);
+      lift=mix(drop,height,swing)+(post?4.1*Math.sin(Math.PI*t)*(1-swing):0);
+    }else if(plant&&!post){
+      if(step>=.271)return;
+      // A long cut can start halfway through the running recovery.
+      // Bring the high shin down while the old post releases.
+      const u=clamp(step/.081);
+      t=smooth((step-.154)/.116);travel=.048*(1-(1-u)*(1-u));
+      forward.set(0,0,1).applyQuaternion(toe);
+      q.copy(toe).slerp(yawPitch(Math.atan2(forward.x,forward.z)),smooth(u)).slerp(foot.rotation,t);
+      lift=mix(clear*(1-smooth(u)),height,t);
+    }else{
+      const stagger=entry==='check';
+      if(step>=(stagger?.247:.19))return;
+      const hold=post?(stagger?.12:.072):0;
+      const span=post?(stagger?.125:.116):(stagger?.12:.088);
+      const u=clamp((step-hold)/span),brake=post?.018:.076,progress=clamp(step/brake);
+      t=smooth(u);travel=stagger?0:brake*progress*(1-.5*progress);
+      q.copy(toe).slerp(foot.rotation,t);
+      const clearance=clear*(post?1-smooth(step/.038):1-t);
+      const rise=clamp(ankle.distanceTo(here)*.18,1.2,4)*Math.sin(Math.PI*u);
+      lift=Math.max(clearance+height*t,rise);
+    }
+    goal.copy(ankle).addScaledVector(speed,travel).lerp(here,t).sub(origin);
+    goal.y=heel(q)+lift;
+    const end=reach(pose,j,hip,goal,forward.setY(0).normalize(),hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(q));
+    place(pose,j+2,end,q);
+  }
+
+  return (pose:Pose,p:PlayerState,dt:number,active:boolean,origin:Vector3)=>{
+    const a=p.actionId;
+    if(!active||dt<=0||dt>.05){loaded=driven=false;age=1;return;}
+    const check=a===A.Hesitation||a===A.SignatureMove&&p.crossAge>0;
+    const cross=a===A.Crossover_L||a===A.Crossover_R||check;
     const start=loaded&&a===A.Dribble;
+    if(cross&&!loaded)entry=begin(p,pose,origin,check);
     loaded=cross;
-    if(!cross&&!start&&(a!==A.Dribble||age>=1)){age=1;return;}
+    if(!cross&&a!==A.Dribble){driven=false;age=1;return;}
+    // A live command may not have a direction on its first sample.
+    // Confirm the supporting leg as soon as motion establishes the cut.
+    const speed=Math.hypot(p.vx,p.vy);
+    if(cross&&entry==='between'&&step<=.025&&speed>.5){
+      lane.set(p.vx,0,p.vy);
+      legs[0].post=legs[0].ankle.dot(lane)<legs[1].ankle.dot(lane);
+      legs[1].post=!legs[0].post;
+    }
+    if(cross&&entry==='stride'&&step>0&&step<=.036&&p.actionSpan>=1&&speed>.5)
+      plant=legs.some(leg=>!leg.post&&leg.clear*b.unit>.105);
+    if(!cross)incoming=speed;
+    const track=driven;
+    driven=!cross;
     age=cross?1:clamp((start?0:age)+dt/.099);
+    step+=dt;
     for(const leg of legs){
       const j=leg.j,hip=pose[j].at,foot=pose[j+2];
+      if(cross&&entry!=='none'&&step<.271)placeStep(leg,pose,origin);
+      if(!cross){
+        here.copy(foot.at).add(origin);
+        leg.speed.subVectors(here,leg.ankle).setY(0).multiplyScalar(track?1/dt:0).clampLength(0,12/b.unit);
+        leg.ankle.copy(here);leg.toe.copy(foot.rotation);
+        if(age>=1)continue;
+      }
       axis.subVectors(foot.at,hip).normalize();
       knee.subVectors(pose[j+1].at,hip);
       normal.copy(knee).addScaledVector(axis,-axis.dot(knee));
