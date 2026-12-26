@@ -461,8 +461,20 @@ export function buildVenue(root:Object3D, art:Artwork):void {
           tier(paint,s,k*4.29,-5.17,[blue,red,orange],true);
           lights(s,k*8.34,-2.14);
         }
-        if(sign===1)tier(paint,s,-3.13,-3.42,[orange],true);
-        else tier(paint,s,1.89,-4.35,[red],true);
+        // Only the ship end has a sightline down a loading aisle. Back
+        // the opposite basket with steel, staggered behind its front row.
+        if(sign===1){
+          tier(paint,s,-3.13,-3.42,[orange,blue],true);
+        }else{
+          tier(paint,s,0,-3.2,[orange,blue]);
+          tier(paint,s,0,-5.86,[red,orange,blue]);
+        }
+        // Wrap the four corners with cross-stacked freight. The inner
+        // stacks overlap the ends of the rear row in perspective.
+        for(const k of [-1,1]){
+          tier(paint,s,k*12.42,-2.86,k===sign?[red,orange]:[blue,red,orange]);
+          tier(paint,s,k*13.66,-5.62,k===sign?[blue,red,blue]:[orange,blue]);
+        }
 
       }else{
         tier(paint,s,-11.35,-2.58,[blue,orange]);
@@ -475,6 +487,11 @@ export function buildVenue(root:Object3D, art:Artwork):void {
           tier(paint,s,5.42,-2.57,[blue,red]);
           tier(paint,s,1.53,-5.21,[orange,blue,red]);
           tier(paint,s,-4.65,-5.21,[blue,red]);
+          // Seal off the landward side beyond the truck lanes.
+          tier(paint,s,-13.8,-9.52,[red,blue,orange]);
+          tier(paint,s,-7.63,-9.52,[blue,orange]);
+          tier(paint,s,7.54,-9.52,[red,orange,blue]);
+          tier(paint,s,13.71,-9.52,[orange,red]);
         }
         for(const k of [-1,1])lights(s,k*13.43,-1.93);
       }
