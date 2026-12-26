@@ -1131,7 +1131,7 @@ export function createDriver(b:Body) {
   let helpDistance=0,highSide:Side=1,highOwner=-1,highRead=0,blockRead=0,coverage=0;
   let paintRead=0,paintGuard=-1,paintOwner=-1,runCheck=0;
   let previousGuard=-1,guardAge=1,guardHeading=0,foldAge=1;
-  let recoverAt=-Infinity,pending=-Infinity;
+  let recoverAt=-Infinity,pending=-Infinity,foldAt=-Infinity,carried=0;
   const intercept=v();
   const lastTouch=v(),lastCuff=v(),looseOffset=v(),looseGrip=v();
   let looseAt=-Infinity,looseSide:Side=1;
@@ -1303,6 +1303,14 @@ export function createDriver(b:Body) {
     if(snatch&&holding&&recoverAt===-Infinity)recoverAt=s.live;
     const boardAge=s.live-recoverAt;
     const board=boardAge<(a===A.Putback?.20:.32);
+    // A contested second jump can end directly in a low stationary hold.
+    // Let the guide open first as the ball descends past the shoulder.
+    if(init||!holding||(a!==A.Block&&a!==A.Idle))foldAt=-Infinity;
+    if(board&&a===A.Block){
+      foldAt=s.live;
+      carried=smooth((boardAge-.106)/.086);
+    }
+    const reboundHold=carried*(1-smooth((s.live-foldAt-.029)/.07));
     const receiving=meet>0 && (inStride?until<5:intoPlay?distance<1.22:until<8);
     frame.contact=holding || receiving || inbound;
     if(init || (!holding && !shoot && (!meet||!continuing)))hand=(support==='left'||p.actionSide===-1)?1:-1;
@@ -1906,6 +1914,7 @@ export function createDriver(b:Body) {
         quickPocket(p,local,across,hand,unit);
       triple?.pocket(local,pose[Joint.Chest].at,chest,hand,prePass,previousSocket);
       if(previousContact&&holding)retreat?.gather(local,previousSocket);
+      if(reboundHold)local.addScaledVector(forward,4.75*reboundHold);
       if(previousContact && holding && !board){
         // A climbing ball on the last bounce can move over 16 cm per tick.
         // Let it arrive at the loaded hand before the passing or scoop grip.
@@ -1945,6 +1954,11 @@ export function createDriver(b:Body) {
         local.lerp(tuck,fold);
       }
       screenedCatch=fitBall(pose,local,hand,meet===0||intoPlay,s,p);
+      // Keep the low shield within reach as the back turns across the lane.
+      if(a===A.PostBackDown&&holding){
+        const root=along(pose[Joint.Chest],hand*b.shoulder,shoulderY-72);
+        local.sub(root).clampLength(0,armLength+foreLength+6.3).add(root);
+      }
       previousSocket.copy(local);
       ball.copy(local).add(origin);
     }
@@ -2231,6 +2245,19 @@ export function createDriver(b:Body) {
           const roll=smooth((ordinary.f-.95)/3.8);
           normal=dir(-side,.02,.4).normalize().lerp(dir(-side*.12,-1,.12+.28*push.reach).normalize(),roll).normalize();
           fingers=dir(side*.24,.42,1).normalize().lerp(dir(-side*.17,.19,1).normalize(),roll).normalize();
+        }
+        if(reboundHold&&!board&&!guide){
+          const wrap=1-smooth((s.live-foldAt)/.05);
+          normal.lerp(v(-side,.02,.4).applyQuaternion(chest).normalize(),wrap).normalize();
+          fingers.lerp(v(side*.24,.54,1).applyQuaternion(chest).normalize(),wrap).normalize();
+        }
+        if(a===A.PostBackDown&&holding&&!guide){
+          // Roll over the top in the direction of reach. A vertical palm
+          // doubles back along the forearm when the elbow straightens.
+          const out=local.clone().sub(shoulder).normalize();
+          const top=Math.abs(out.y)<.99?v(0,1,0).addScaledVector(out,-out.y).normalize():across;
+          normal.copy(out).multiplyScalar(.6).addScaledVector(top,-.8);
+          fingers.copy(out).multiplyScalar(.8).addScaledVector(top,.6);
         }
         if(dunk&&!guide)dunkPalm(s,p,pose,local,hand,r,shoulder,normal,fingers);
         if(retreat&&!guide)retreat.grip(normal,fingers,armState);

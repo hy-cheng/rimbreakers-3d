@@ -211,8 +211,63 @@ function quickRecoil(raw:Pose,from:Pose,carry:Side,t:number,space:number){
   return pose;
 }
 
+// The second palm closes around the brow while the first fingertips
+// already hold the incoming ball. Open a bend in the guide elbow and
+// roll that palm on the visible surface, leaving the first reach alone.
+function guideBoard(pose:Pose,side:Side,socket:Vector3,center:Vector3,r:number,open:boolean){
+  const chest=pose[Joint.Chest],head=pose[Joint.Head].at;
+  const across=v(1,0,0).applyQuaternion(chest.rotation);
+  const j=armJoint(side),base=pose[j].at,elbow=pose[j+1].at,home=pose[j+2];
+  if(home.at.y<head.y)return false;
+  const lower=home.at.clone().sub(elbow);
+  const near=elbow.clone().addScaledVector(lower,clamp(head.clone().sub(elbow).dot(lower)/lower.lengthSq()));
+  const room=clamp((9.84-near.distanceTo(head))/2.35);
+  if(!room)return false;
+  const goal=home.at.clone().addScaledVector(v(1.18*side,-1.63,2.18).applyQuaternion(chest.rotation),room);
+  const touch=open?0:1-smooth((home.at.distanceTo(center)-r-2.36)/2.3);
+  const off=home.at.clone().sub(socket);
+  if(touch)goal.lerp(goal.clone().sub(center).setLength(off.length()).add(center),touch);
+  const axis=home.at.clone().sub(base).normalize();
+  const pole=elbow.clone().sub(base);
+  pole.addScaledVector(axis,-axis.dot(pole)).normalize().lerp(v(side,.2,.58).normalize().applyQuaternion(chest.rotation),.88*room);
+  const wrist=reach(pose,j,base,goal,pole,armLength,foreLength,across);
+  const palm=home.rotation.clone();
+  if(touch){
+    const roll=new Quaternion().setFromUnitVectors(off.normalize(),wrist.clone().sub(center).normalize());
+    palm.premultiply(new Quaternion().slerp(roll,touch));
+  }
+  grip(pose,j,wrist,v(0,-1).applyQuaternion(palm),v(0,0,1).applyQuaternion(palm),.22,.76,open?undefined:{center,radius:r});
+  return true;
+}
+
+// On a second rise the loose ball can pass just behind the blocker’s
+// shoulder. Lift the empty palm towards it before closing the fingers.
+function offerAgain<T extends Frame>(s:MatchState,actors:readonly Actor<T>[],ball:Vector3){
+  if(s.phase!==P.Loose||!s.blocked||s.actor===s.owner)return;
+  const p=s.players[s.actor],actor=actors[s.actor],f=actor?.frame;
+  if(!f||f.contact||f.guided||p.actionId!==A.Block||p.actionPhase<.94||p.air<.10||p.z<.64)return;
+  const raw=f.pose,u=actor.b.unit,chest=raw[Joint.Chest];
+  const center=ball.clone().divideScalar(u).sub(f.origin);
+  const rel=center.clone().sub(chest.at).applyQuaternion(chest.rotation.clone().invert());
+  if(rel.y<21||rel.z>-6||Math.abs(rel.x)<12)return;
+  const side:Side=rel.x<0?-1:1,j=armJoint(side),base=raw[j].at,home=raw[j+2];
+  const span=armLength+foreLength+8.2+gameBallRadius/u;
+  const amount=smooth((span+5-center.distanceTo(base))/5.7)*smooth((-rel.z-6)/11);
+  if(!amount)return;
+  const pose=raw.map(x=>({at:x.at.clone(),rotation:x.rotation.clone()}));
+  const goal=home.at.clone().addScaledVector(v(1.5*side,1.1,-4.4).applyQuaternion(chest.rotation),amount);
+  const pole=raw[j+1].at.clone().sub(base);
+  const wrist=reach(pose,j,base,goal,pole,armLength,foreLength,v(1,0,.16*side).applyQuaternion(chest.rotation));
+  const old=v(0,-1).applyQuaternion(home.rotation);
+  const aimed=v(side*.47,1,-.16).applyQuaternion(chest.rotation).normalize();
+  const motion=new Quaternion().setFromUnitVectors(old,aimed);
+  const palm=home.rotation.clone().premultiply(new Quaternion().slerp(motion,amount));
+  grip(pose,j,wrist,v(0,-1).applyQuaternion(palm),v(0,0,1).applyQuaternion(palm),.08,.76);
+  actor.frame={...f,pose};
+}
+
 // A rejected shooter can jump back into a loose ball from behind. Lift
-// only the nearer hand. The opposite arm and the flight keep their clocks.
+// the nearer hand first, then bring the opposite palm around the temple.
 function chaseBoard(){
   let slot=-1,serial=-1,last=-Infinity,lift=0,side:Side=-1;
   let sink=0,held=-Infinity,shown:Pose|undefined;
@@ -246,10 +301,51 @@ function chaseBoard(){
       lift=clamp(lift+(valid&&flank*side>0?9.1:-6.4)*dt);
       held=-Infinity;
     }else if(lift&&held===-Infinity)held=s.live;
-    if(!lift)return f;
-    const t=loose?0:(s.live-held)*60;
-    if(t>=2.999){reset();return f;}
+    const taking=!lift;
+    if(taking){
+      if(!carry||rel.y<.36)return f;
+      if(held===-Infinity){
+        if(center.distanceToSquared(f.ball.clone().sub(f.origin))*u*u<.0001)return f;
+        side=flank<0?-1:1;
+      }
+    }
+    const t=loose||taking?0:(s.live-held)*60;
     const pose=raw.map(x=>({at:x.at.clone(),rotation:x.rotation.clone()}));
+    const guide=()=>guideBoard(pose,side===1?-1:1,f.ball.clone().sub(f.origin),center,gameBallRadius/u,taking&&held===-Infinity);
+    // On a tight overhead return the blocker can take a second jump.
+    // Open the trapped guide arm, then meet the same visible ball with
+    // the near hand. Keep the long catch open until it reaches the palm.
+    if(taking){
+      if(!guide())return f;
+      const turning=held!==-Infinity;
+      held=s.live;
+      const offset=center.clone().add(f.origin).sub(f.ball);
+      const gap=offset.length()*u;
+      if(gap<.30){
+        const j=armJoint(side),base=raw[j].at,home=raw[j+2];
+        const goal=home.at.clone().add(offset),palm=home.rotation.clone();
+        if(turning&&gap>.01){
+          const line=v(side*.48,1,-.20).applyQuaternion(raw[Joint.Chest].rotation).normalize();
+          const arc=new Quaternion().setFromUnitVectors(v(0,-1).applyQuaternion(palm),line);
+          const roll=new Quaternion().slerp(arc,smooth(gap/.30));
+          goal.sub(center).applyQuaternion(roll).add(center);
+          palm.premultiply(roll);
+        }
+        if(gap>.01&&goal.distanceTo(base)<armLength+foreLength-.1){
+          const pole=raw[j+1].at.clone().sub(base);
+          const wrist=reach(pose,j,base,goal,pole,armLength,foreLength,across);
+          grip(pose,j,wrist,v(0,-1).applyQuaternion(palm),v(0,0,1).applyQuaternion(palm),
+            .22,.76,{center,radius:gameBallRadius/u});
+        }
+        shown=pose;
+        return {...f,pose};
+      }
+    }
+    if(t>=2.999){
+      if(!guide()){reset();return f;}
+      shown=pose;
+      return {...f,pose};
+    }
     const j=armJoint(side),root=raw[j].at,home=raw[j+2];
     const ray=center.clone().sub(root);
     if(loose)incoming.copy(ray).multiplyScalar(-1).addScaledVector(front,.34/u).setY(0).normalize();
@@ -267,10 +363,16 @@ function chaseBoard(){
     const angle=-.91+.893*t+(loose?0:clamp(sink,0,.21)*t*.5);
     const fingers=line.clone().multiplyScalar(Math.sin(angle)).setY(Math.cos(angle));
     // Open digits meet first. Roll over the pads as the other hand arrives.
-    const r=gameBallRadius/u,a=Math.min(.9,t<1?.86*(1-t):.68*(t-1));
+    if(taking){
+      const q=raw[Joint.Chest].rotation;
+      fingers.set(side*.48,1,-.20).applyQuaternion(q).normalize();
+      normal.set(side*.29,0,-1).applyQuaternion(q);
+      normal.addScaledVector(fingers,-fingers.dot(normal)).normalize();
+    }
+    const r=gameBallRadius/u,a=taking?.1:Math.min(.9,t<1?.86*(1-t):.68*(t-1));
     const wrist=loose?ray.clone().addScaledVector(front,deep*.7/u).setLength(armLength+foreLength-2.2).add(root):
       center.clone().addScaledVector(fingers,-(8.19+r*a)).addScaledVector(normal,-(1.24+r*Math.sqrt(1-a*a)));
-    const amount=smooth(lift)*(1-smooth(t-2));
+    const amount=taking?1:smooth(lift)*(1-smooth(t-2));
     wrist.lerp(home.at,1-amount);
     const steer=(a:Vector3,b:Vector3)=>new Quaternion().setFromUnitVectors(a.normalize(),b.normalize());
     const move=steer(home.at.clone().sub(root),wrist.clone().sub(root));
@@ -284,6 +386,7 @@ function chaseBoard(){
     grip(pose,j,tip,fingers,normal,.025,.75);
     const palm=pose[j+2].rotation.clone().slerp(home.rotation,1-amount);
     grip(pose,j,tip,v(0,-1).applyQuaternion(palm),v(0,0,1).applyQuaternion(palm),.025,.75,carry?{center,radius:r}:undefined);
+    if(carry&&!taking)guide();
     shown=pose;
     return {...f,pose};
   }
@@ -414,6 +517,7 @@ export function createBlockedLanding(){
     const u=actor.b.unit;
     actor.frame=f=room.take(s,actors,board.take(s,f,u,ball),u);
     spacing.take(s,actors);
+    offerAgain(s,actors,ball);
     const attempt=s.phase===P.Dunk&&p.actionId>=A.Dunk_OneHand&&p.actionId<=A.Dunk_AlleyOop;
     const driver=f;
     if(attempt&&p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_E'&&!s.blocked&&!s.dunkPoster&&p.z>.2){
