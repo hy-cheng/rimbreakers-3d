@@ -832,7 +832,7 @@ class ArenaScene {
       this.updateLines?.(state);
       this.updateClocks?.(state);
     }
-    this.updateGoals?.(cam);
+    this.updateGoals?.(cam, state);
     this.animateVenue?.(this.root, state?.live ?? 0);
     cam.setBroadcastFallback(false);
     this.updateCity?.(cam, state);

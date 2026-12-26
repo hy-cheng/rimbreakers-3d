@@ -24,8 +24,10 @@ export function createGoalDepth(scene: Scene) {
   const solid = new MeshBasicMaterial({ colorWrite: false });
   const outline = new MeshBasicMaterial({ colorWrite: false, side: BackSide });
   const draws: Mesh[] = [];
-  function update(cam: CourtCamera, dunk: boolean) {
-    const pair = cam.arenaVisible && (dunk || cam.goalHits.some(hit => hit?.dunk)) ? goals.get(cam) : undefined;
+  function update(cam: CourtCamera) {
+    // The ball can cross the near lip before a hit, on a miss, or after
+    // the score. Only the visible geometry decides what covers it.
+    const pair = cam.arenaVisible ? goals.get(cam) : undefined;
     for (let i = 0; i < 6; ++i) {
       const src = pair?.[i];
       let mesh = draws[i];

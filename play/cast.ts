@@ -150,7 +150,7 @@ export function createCast(state:MatchState) {
       trackAlertHead(floor.index,head.x,head.y,head.scale);
     }
     trackAlertBall(cam.project(ball.position.x,ball.position.z,ball.position.y));
-    goalDepth.update(cam,s.phase===PlayPhase.Dunk);
+    goalDepth.update(cam);
     renderer.render(scene,cam.lens);
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
     for(const p of s.players)if(p.index!==catchActor)

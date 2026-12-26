@@ -1,4 +1,4 @@
-import { BackSide, Color, CylinderGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { BackSide, Color, CylinderGeometry, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
@@ -80,7 +80,7 @@ function netMesh() {
 // positions, keeping the immutable rest pose for exact recovery after a hit.
 export function mountGoals(root: Object3D) {
   const meshes = new Map<boolean, BufferGeometry>();
-  const parts: ((cam: CourtCamera) => void)[] = [];
+  const parts: ((cam: CourtCamera, state?: MatchState) => void)[] = [];
   root.traverse(node => {
     if (!(node instanceof Mesh)) return;
     const side = node.matrixWorld.elements[12] < 0 ? 1 : 0;
@@ -111,7 +111,7 @@ export function mountGoals(root: Object3D) {
     const pos = geo.getAttribute('position');
     node.frustumCulled = false;
     let moving = false;
-    parts.push(cam => {
+    parts.push((cam, state) => {
       trackGoalMesh(cam, side, net, node);
       const hit = cam.goalHits[side];
       const flex = hit ? 0 : missFlex.get(cam)?.[side] ?? 0;
@@ -127,6 +127,21 @@ export function mountGoals(root: Object3D) {
       const snap = Math.sin(18*t) * Math.exp(-5*t);
       const sway = Math.sin(14*t) * Math.exp(-4*t);
       const spread = .46 * snap + .32 * Math.max(0, sin);
+      // On ordinary makes the ball drifts toward the board. Keep the lower
+      // diamonds open around its actual descent, even on a late TV frame.
+      let wrap = 0, across = 0, along = 0;
+      if (net && hit && !hit.dunk && state) {
+        const dir = side ? -1 : 1;
+        const below = top - state.ballZ;
+        across = dir * (state.ballX - node.matrixWorld.elements[12]);
+        along = dir * state.ballY;
+        if (across * across + along * along < radius * radius) {
+          wrap = MathUtils.smoothstep(below, 0, .26) *
+            (1 - MathUtils.smoothstep(below, drop + .04, drop + .29));
+        }
+      }
+      const opening = .94 * snap + wrap * Math.max(0, .35 - .94 * snap);
+      const freeSway = sway * (1 - wrap);
       for (let i = 0; i < rest.count; i++) {
         const x = rest.getX(i), y = rest.getY(i), z = rest.getZ(i);
         if (!net || flex) {
@@ -153,14 +168,16 @@ export function mountGoals(root: Object3D) {
           continue;
         }
         const depth = Math.max(0,(top-y)/drop);
-        const flare = 1 + depth * snap * .94;
-        pos.setXYZ(i, x*flare + depth*sway*.27, y - depth*snap*.54, z*flare + depth*sway*.17);
+        const flare = 1 + depth * opening;
+        const follow = wrap * Math.min(1, depth * 1.65);
+        pos.setXYZ(i, x*flare + depth*freeSway*.27 + follow*across,
+          y - depth*snap*.54, z*flare + depth*freeSway*.17 + follow*along);
       }
       pos.needsUpdate = true;
       moving = !!hit || !!flex;
     });
   });
-  return (cam: CourtCamera) => { for (const update of parts) update(cam); };
+  return (cam: CourtCamera, state?: MatchState) => { for (const update of parts) update(cam, state); };
 }
 
 // Break a board-sized grid into triangular panes. Project each tumbling
