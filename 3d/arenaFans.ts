@@ -6,13 +6,16 @@ import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
 import { createSilhouettes } from './fanSilhouettes';
 import { FanReactions } from './fanReactions';
+import { isPreviewCourt, type PreviewCourt } from './previewCourts';
 import city from './fanAtlas.json';
 import venue from './venueAtlas.json';
 
 const atlas = { ...city, ...venue };
 export type FanSheet = keyof typeof atlas;
 export type Illustration = FanSheet | 'summer-park' | 'uptown' | 'east-river' | 'park-west'
-  | 'alpine' | 'brick-row' | 'block-wall';
+  | 'alpine' | 'brick-row' | 'block-wall' | `${PreviewCourt}-backdrop`
+  | 'platform-express' | 'platform-station' | 'waterfront-terminal' | 'waterfront-shops'
+  | 'nightstore-stock' | 'dockyard-steel' | 'dockyard-terminal';
 export type Artwork = Map<Illustration, Texture>;
 
 // The scene owns these maps and disposes them on selection change. Avoid
@@ -94,6 +97,9 @@ export function addSilhouette(group: Object3D, sheet: FanSheet, index: number,
 function showPortrait(id: string, f: Fan, index: number) {
   if (f.silhouette) return false;
   if (f.sheet === 'press' || f.sheet === 'lounge') return true;
+  if (id === 'nightstore') return true;
+  // Keep seated figures on the benches and container edges.
+  if (isPreviewCourt(id) && (f.sheet === 'stoop-seats' || f.sheet === 'curbside')) return true;
   if (index === 0 && (id === 'sakura' || id === 'boardwalk' || id === 'streetcourt')) return true;
   // At hardwood level there is no fascia hiding the seated figures. Paint
   // both courtside rows, then taper off to the lightweight crowd up high.
@@ -101,6 +107,7 @@ function showPortrait(id: string, f: Fan, index: number) {
     : artByVenue[id] === bowl ? (f.y > 4 ? .032 : f.y > 1.4 ? .084 : .26)
     : id === 'retrogym' || id === 'underground' ? .25
     : id === 'cage' || id === 'projects' ? Math.abs(f.z) > 10 ? .13 : .37
+    : id === 'platform' ? .95
     : id === 'rooftop' ? .228 : .32;
   const raw = Math.sin(f.x * 127.1 + f.y * 19.7 + f.z * 311.7) * 43758.5453;
   return raw - Math.floor(raw) < chance;
