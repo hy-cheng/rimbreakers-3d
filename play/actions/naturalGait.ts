@@ -386,14 +386,20 @@ export function createSupportExit(b:Body){
   const previous=v(),motion=v(),widthAxis=v(),takeoff=v();
   let free=-1,time=0,landing=false,finish=false,pickup=0,heading=0;
   let live=false,measured=false,before=-1,lastSpeed=0;
-  return (pose:Pose,origin:Vector3,dt:number,enabled:boolean,action:number,guard:boolean,speed:number,bearing:number,shared=true,rebound=false)=>{
+  return (pose:Pose,origin:Vector3,dt:number,enabled:boolean,action:number,guard:boolean,speed:number,bearing:number,shared=true,rebound=false,pressure=false)=>{
     if(!enabled||dt<=0||dt>.05){live=false;return;}
     motion.subVectors(origin,previous).setY(0).multiplyScalar(1/dt);
     previous.copy(origin);
     const displaced=motion.length()*b.unit;
     const defending=guard&&(action===A.DenyStance||action===A.GuardStance||action===A.Closeout||
       action===A.Idle||action===A.Walk);
-    if(!live||!defending)free=-1;
+    const pushed=action===A.Idle&&pressure&&!guard;
+    if(!live||!defending&&!pushed)free=-1;
+    if(free<0&&live&&pushed&&before===A.Idle&&feet.some(f=>f.count>1)&&displaced>1.95&&displaced<9&&
+        (displaced>3.5||feet.every(f=>f.t>=1&&dest.subVectors(origin,f.point).dot(motion)*b.unit*b.unit>.235*displaced))){
+      free=dest.subVectors(feet[0].point,feet[1].point).dot(motion)<0?0:1;
+      landing=finish=false;time=0;
+    }
     if(free<0&&live&&defending&&speed<2&&displaced>4.45&&displaced<9){
       widthAxis.subVectors(pose[Joint.LThigh].at,pose[Joint.RThigh].at).setY(0).normalize();
       const retreat=motion.x*widthAxis.z-motion.z*widthAxis.x;
@@ -409,7 +415,8 @@ export function createSupportExit(b:Body){
       }
       time+=dt;
       if(displaced<2.21)landing=true;
-      const u=clamp(time/(finish?.137:.099)),arc=Math.sin(Math.PI*u);
+      const stride=pushed?.083:.099;
+      const u=clamp(time/(finish?.137:stride)),arc=Math.sin(Math.PI*u);
       widthAxis.subVectors(pose[Joint.LThigh].at,pose[Joint.RThigh].at).setY(0).normalize();
       for(const [i,side] of sides.entries()){
         const foot=feet[i],j=legJoint(side),hip=pose[j].at,shoe=pose[j+2];
@@ -418,8 +425,8 @@ export function createSupportExit(b:Body){
         let low=0,pitch=0,turn=foot.a;
         at.copy(foot.point);
         if(free===i){
-          const reachTime=(1-u)*.099+.039;
-          const settle=finish?1:1-smooth((displaced-1.17)/2.52);
+          const reachTime=(1-u)*stride+(pushed?.018:.039);
+          const settle=finish?1:pushed?1-smooth((displaced-1.90)/.55):1-smooth((displaced-1.17)/2.52);
           at.copy(hip).add(origin).addScaledVector(widthAxis,side*.114/b.unit)
             .addScaledVector(motion,reachTime);
           dest.copy(shoe.at).add(origin);
@@ -427,10 +434,15 @@ export function createSupportExit(b:Body){
           pitch=.34*arc;
           low=pickup*(1-u)+4.45*arc*arc;
           turn=heading+wrap(yaw-heading)*smooth(u);
-        }else if(finish){
+        }else if(finish&&!pushed){
           dest.copy(shoe.at).add(origin);
           at.lerp(dest,smooth(u));
           turn+=wrap(yaw-turn)*.35;
+        }
+        if(pushed&&free!==i&&!finish){
+          const open=smooth((u-.72)/.28)*smooth((displaced-3.2)/2.4);
+          at.addScaledVector(motion,open*.008);
+          pitch+=open*.26;
         }
         at.sub(origin).y=soleHeight(pitch)+low;
         const rot=yawPitch(turn);
@@ -440,7 +452,7 @@ export function createSupportExit(b:Body){
         at.copy(ankle).add(origin);
         foot.delta.subVectors(at,foot.point);
         foot.point.copy(at);foot.low=low;foot.p=pitch;foot.a=turn;
-        foot.count=0;foot.mode=rest;foot.t=1;
+        foot.count=pushed&&low<.28&&foot.delta.length()*b.unit<.025?foot.count+1:0;foot.mode=rest;foot.t=1;
       }
       if(u>=1){
         free=finish?-1:1-free;

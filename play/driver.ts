@@ -2737,7 +2737,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       (travelling||bracing||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
         a===A.ScreenSet||a===A.CatchBall||a===A.CallForBall||a===A.Idle||a===A.PassChest||a===A.PassBounce),
       a,guard,speed,travelAngle,naturalGait.free[0]>.1&&naturalGait.free[1]>.1,
-      s.phase===P.Shot&&a===A.Closeout&&!s.blocked);
+      s.phase===P.Shot&&a===A.Closeout&&!s.blocked,
+      a===A.Idle&&s.owner!==p.index&&speed<.75&&s.players.some(q=>q.index!==p.index&&!q.down&&Math.hypot(q.x-p.x,q.y-p.y)<.64));
     // A moving relay can stop on the call. Let the last free leg
     // come through before the thrower steps out of that plant.
     const relay=a===A.UltimateTell&&s.phase===P.Tell&&p.index===s.owner&&
