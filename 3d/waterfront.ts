@@ -72,67 +72,126 @@ function sky(root:Object3D,roll:Roll) {
   const clouds=texture(c);
   clouds.wrapS=RepeatWrapping;
   horizon.mount(root,'Waterfront · mauve cirrus',clouds);
+  return c.canvas;
 }
 
-// Fade the open ends of the two paintings into the same sky and bay.
-// The skyline is beyond the promenade but inside the ship tracks, so the
-// edge of each painting must stay clear of the moving camera's sightline.
-function skyline(root:Object3D,art:Artwork) {
-  for(const s of [-1,1]){
-    const downtown=s>0;
-    const map=art.get(downtown?'waterfront-backdrop':'waterfront-terminal')!;
-    const c=paper(512,256);
-    const horizontal=c.createLinearGradient(0,0,512,0);
-    horizontal.addColorStop(0,'black');
-    horizontal.addColorStop(downtown?.045:.16,'white');
-    horizontal.addColorStop(downtown?.76:.95,'white');
-    horizontal.addColorStop(1,'black');
-    c.fillStyle=horizontal;
-    c.fillRect(0,0,512,256);
-    const vertical=c.createLinearGradient(0,0,0,256);
-    vertical.addColorStop(0,'black');
-    vertical.addColorStop(.105,'white');
-    vertical.addColorStop(.88,'white');
-    vertical.addColorStop(1,'black');
-    c.globalCompositeOperation='multiply';
-    c.fillStyle=vertical;
-    c.fillRect(0,0,512,256);
-    const alphaMap=new CanvasTexture(c.canvas);
-    const panel=new Mesh(new PlaneGeometry(27,4.95),new MeshBasicMaterial({
-      map,alphaMap,transparent:true,depthWrite:false,toneMapped:false,
-    }));
-    panel.rotation.y=-s*Math.PI/2;
-    panel.position.set(s*23.7,downtown?1.74:2.03,-1);
-    panel.name=downtown?'Waterfront · glass spire':'Waterfront · ferry terminal';
-    root.add(panel);
+// Unroll the two ends and the seaward side onto one opaque panorama.
+// Along the strip, u=24 and u=136 are the basket axes. Both painted
+// waterlines meet the same rose horizon, below the promenade coping.
+function skyline(root:Object3D,art:Artwork,clouds:HTMLCanvasElement) {
+  const c=paper(4096,512);
+  c.scale(25.6,25.6);
+  const city=art.get('waterfront-backdrop')!.image as HTMLImageElement;
+  const station=art.get('waterfront-terminal')!.image as HTMLImageElement;
+  c.drawImage(clouds,0,0,2048,450,0,0,160,16);
+  const sea=c.createLinearGradient(0,16,0,17.07);
+  sea.addColorStop(0,'#946ec3');
+  sea.addColorStop(.2,'#5668b8');
+  sea.addColorStop(1,'#3654a1');
+  c.fillStyle=sea;
+  c.fillRect(0,16,160,4);
+  // Keep distant ripples independent of the promenade's planting seed.
+  let seed=485;
+  const ripple=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  for(let i=0;i<3600;i++){
+    c.fillStyle=i%2?'#ef96d941':'#abdfff41';
+    c.fillRect(ripple()*160,16+ripple()*1.07,.04+ripple()*.39,.02+ripple()*.024);
   }
+
+  // Blend the sky on the source canvas, keeping the quay and glass
+  // opaque. Only the upper clouds dissolve into the surrounding sky.
+  function paint(img:HTMLImageElement,u:number,w:number,h:number,line:number,reverse:boolean) {
+    const layer=paper(1280,384);
+    layer.drawImage(img,0,0,1280,384);
+    layer.globalCompositeOperation='destination-in';
+    const side=layer.createLinearGradient(reverse?0:1280,0,reverse?1280:0,0);
+    side.addColorStop(0,'transparent');
+    side.addColorStop(reverse?.046:.155,'black');
+    layer.fillStyle=side;
+    layer.fillRect(0,0,1280,384);
+    const top=layer.createLinearGradient(0,0,0,reverse?31:12);
+    top.addColorStop(0,'transparent');
+    top.addColorStop(1,'black');
+    layer.fillStyle=top;
+    layer.fillRect(0,0,1280,384);
+    // Hand off the painted reflections to the bay before the surface
+    // reaches the strip. Preserve the full height of the ferry quay.
+    if(!reverse){
+      const reflection=layer.createLinearGradient(0,line*384,0,(line+1/h)*384);
+      reflection.addColorStop(0,'black');
+      reflection.addColorStop(1,'transparent');
+      layer.fillStyle=reflection;
+      layer.fillRect(0,0,1280,384);
+    }
+    c.drawImage(layer.canvas,u,16-line*h,w,h);
+  }
+  paint(city,0,48,13,.844,false);
+  paint(station,121,39,9.25,.777,true);
+  c.globalCompositeOperation='destination-in';
+  const upper=c.createLinearGradient(0,3,0,10);
+  upper.addColorStop(0,'transparent');
+  upper.addColorStop(1,'black');
+  c.fillStyle=upper;
+  c.fillRect(0,0,160,20);
+  const strip=new Facades();
+  function span(a:number,b:number,x:number,z:number,endX:number,endZ:number) {
+    strip.quad([x,-4.25,z],[endX,-4.25,endZ],[endX,15.75,endZ],[x,15.75,z],
+      white,1,[a/160,0,b/160,1]);
+  }
+  span(0,56,24,-24,24,32);
+  span(56,104,24,32,-24,32);
+  span(104,160,-24,32,-24,-24);
+  const horizon=strip.mount(root,'Waterfront · continuous ferry, bay and glass spire panorama',texture(c));
+  horizon.material.transparent=true;
+  horizon.material.forceSinglePass=true;
+  horizon.renderOrder=-1;
 }
 
 function harbour(root:Object3D,roll:Roll) {
   const boats=new District(), water=new Facades();
   const c=paper(2048,1024);
   const gradient=c.createLinearGradient(0,0,0,1024);
-  gradient.addColorStop(0,'#c590ce');
+  gradient.addColorStop(0,'#3654a1');
   gradient.addColorStop(.55,'#5265b5');
-  gradient.addColorStop(.78,'#8769b4');
+  gradient.addColorStop(.78,'#4264ae');
   gradient.addColorStop(.91,'#2e69ae');
   gradient.addColorStop(1,'#173b75');
   c.fillStyle=gradient;
   c.fillRect(0,0,2048,1024);
+  // Scatter the change in wave direction across the bay. Sampling the
+  // stroke index leaves the shared random sequence for the trees intact.
+  const broadside=(x:number,i:number)=>Math.abs(x-1024)>290+410*(i*.618034%1);
   for(let n=0;n<38000;n++){
     const x=roll()*2048,y=roll()*1024;
     c.fillStyle=['#abdfff60','#13295769','#ef96d961','#39509d88'][n%4];
-    c.fillRect(x,y,.6+roll()*22,.32+roll()*1.1);
+    // The view downcourt sees waves broadside along Z. Turn the
+    // highlights at either headland to keep the crests level.
+    const length=.6+roll()*19,width=.7+roll()*2.4;
+    if(broadside(x,n)) c.fillRect(x,y,width,length);
+    else c.fillRect(x,y,length,width);
   }
   for(let j=0;j<3100;j++){
     const x=roll()*2048,y=788+roll()*220;
     const sheen=Math.sin(x*.026+y*.035);
     if(sheen<.18) continue;
     c.fillStyle=j%3?'#fe94cd73':'#ffd0ac8a';
-    c.fillRect(x,y,roll()*21,sheen*1.27);
+    const length=roll()*19;
+    if(broadside(x,j)) c.fillRect(x,(y-788)*4.5,sheen*1.27,length);
+    else c.fillRect(x,(y-788)*4.5,length,sheen*1.27);
   }
+  const haze=c.createLinearGradient(0,0,0,320);
+  haze.addColorStop(0,'#3654a1');
+  haze.addColorStop(1,'#3654a100');
+  c.fillStyle=haze;
+  c.fillRect(0,0,2048,320);
   for(const s of [-1,1]){
-    const x=s*46,z=26;
+    const edge=1024+s*1024;
+    const mist=c.createLinearGradient(edge,0,edge-s*260,0);
+    mist.addColorStop(0,'#3654a1');
+    mist.addColorStop(1,'#3654a100');
+    c.fillStyle=mist;
+    c.fillRect(edge,0,-s*260,1024);
+    const x=s*40,z=39;
     boats.block(x,-.74,z,5.2,.75,1.27,0x24274a);
     boats.block(x,-.87,z,5.25,.17,1.32,0xb34858);
     boats.block(x,-.365,z,5.24,.068,1.34,0x99b4e7);
@@ -150,17 +209,16 @@ function harbour(root:Object3D,roll:Roll) {
     }
     // Broken bands converge at the hull and spread toward the viewer.
     for(let j=0;j<1050;j++){
-      const t=roll(),u=x*(1-.51*t)+(roll()-.5)*(3+t*4);
+      const t=roll(),u=x*.55*(1-.19*t)+(roll()-.5)*(1.6+t*2);
       c.fillStyle=['#ffcc977a','#fff5e5ad','#ff95bb8e'][j%3];
-      c.fillRect((u+160)*6.4,(160-z+13*t)*1024/148,roll()*10,.4+roll()*.7);
+      c.fillRect((u+24)*2048/48,(32-z*.55+5*t)*1024/19.5,roll()*10,.4+roll()*.7);
     }
   }
-  water.quad([-160,-.98,12],[160,-.98,12],[160,-.98,160],[-160,-.98,160],white,1,[0,0,1,1]);
-  // Wrap the bay behind both shorelines. Sampling the same edge at the
-  // join keeps the horizon continuous when the camera looks downcourt.
-  water.quad([-160,-.98,-160],[160,-.98,-160],[160,-.98,12],[-160,-.98,12],white,1,[0,1,1,0]);
+  water.quad([-24,-1.32,12.5],[24,-1.32,12.5],[24,-1.32,32],[-24,-1.32,32],white,1,[0,0,1,1]);
   water.mount(root,'Waterfront · harbour and reflected running lights',texture(c));
-  boats.mount(root,'Waterfront · coastal freighters');
+  const ships=boats.mount(root,'Waterfront · coastal freighters');
+  ships.scale.setScalar(.55);
+  ships.position.y=-1.32+.98*.55;
 }
 
 function promenade(root:Object3D,roll:Roll) {
@@ -215,7 +273,7 @@ function promenade(root:Object3D,roll:Roll) {
   ground.quad([-34,-.026,12.5],[34,-.026,12.5],[34,-.026,-23.5],[-34,-.026,-23.5],white,1,[0,0,1,1]);
   ground.mount(root,'Waterfront · pavers and pools of lamplight',texture(c));
   const pier=new District();
-  pier.block(0,-.68,-12.5,110,1.3,50,0x39364d);
+  pier.block(0,-.73,-12.5,48,1.4,50,0x39364d);
   pier.block(0,-.22,12.36,46,.41,.31,0xa698aa);
   pier.mount(root,'Waterfront · granite seawall');
 }
@@ -371,8 +429,7 @@ function lantern(p:District,x:number,s:number) {
 export function buildVenue(root:Object3D,art:Artwork):void {
   let seed=40695;
   const roll=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-  sky(root,roll);
-  skyline(root,art);
+  skyline(root,art,sky(root,roll));
   harbour(root,roll);
   promenade(root,roll);
   const wire=meshWire(),map=leaves(roll),shade=footfall();
