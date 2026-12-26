@@ -6,14 +6,13 @@ import { soleHeight } from '../../toon/shoes';
 import { type Actor, type Shoe, step, horizontal, wrap, world, fresh, shoes, legs } from './dunkPose';
 
 // Load and launch the receiving runner from the last real cut or stationary stance.
-type RunIn={at:number;action:number;centre:Vector3;hip:Vector3;feet:Shoe[];motion:Vector3};
+type RunIn={at:number;centre:Vector3;hip:Vector3;feet:Shoe[];motion:Vector3};
 
 function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live:number){
   const axis=v(player.x,0,player.y).sub(old.centre),span=axis.length();
   if(elapsed<=0||span<.045||elapsed>.074||live-old.at>.068)return;
   const length=span*take/elapsed;
-  // A short roll already has its own matching one-two plant.
-  const roll=length<1.35||length<2&&old.action===A.ScreenRoll;
+  const roll=length<.9;
   axis.normalize();
   const facing=old.feet[0].yaw+wrap(old.feet[1].yaw-old.feet[0].yaw)*.5;
   let heading=Math.atan2(axis.x,axis.z);
@@ -23,8 +22,12 @@ function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live
   const yaw=facing+clamp(wrap(heading-facing),-.88,.88);
   const lateral=v(Math.cos(yaw),0,-Math.sin(yaw));
   const delta=clamp(span-old.motion.dot(axis),0,span);
-  const count=clamp(Math.round(length/1.57),1,4);
-  const anchor=old.feet[0].lift<=old.feet[1].lift?0:1;
+  const count=clamp(Math.round(length/1.57),length>1.34?2:1,4);
+  // On a direction change the front patch of tread can be only a
+  // finger-width higher. Land it under the moving chest instead of
+  // extending the trailing knee all the way back through the first step.
+  const rank=(foot:Shoe)=>foot.lift-.032*step(.39,.69,foot.at.clone().sub(old.hip).dot(axis));
+  const anchor=rank(old.feet[0])<=rank(old.feet[1])?0:1;
   const stride=length/count;
   const point=(n:number)=>n*stride-.097;
   const width=Math.min(.39,.32*stride);
@@ -63,7 +66,7 @@ export function createAlleySteps(){
         const centre=v(p.x,0,p.y),old=waiting.get(p.index);
         if(old?.at===s.live)continue;
         const motion=old&&s.live-old.at<.07?centre.clone().sub(old.centre):v();
-        waiting.set(p.index,{at:s.live,action:p.actionId,centre,hip:world(f.pose[0].at,f,b),feet:shoes(b,f),motion});
+        waiting.set(p.index,{at:s.live,centre,hip:world(f.pose[0].at,f,b),feet:shoes(b,f),motion});
     }
   }
   function apply(s:MatchState,actors:Actor[]){
@@ -171,7 +174,7 @@ export function createAlleySteps(){
     const load=step(length-.64,length-.23,distance)*(1-step(length-.20,length+.05,distance));
     if(!f.contact){
       const lead=run.old.hip.clone().sub(origin).setY(0).multiplyScalar(1-enter);
-      const height=mix(run.old.hip.y,b.height*(.532-.046*pulse-.028*load),enter);
+      const height=mix(run.old.hip.y,b.height*(.520-.031*pulse-.028*load),enter);
       const route=origin.clone().addScaledVector(axis,distance).add(lead).setY(height);
       hip.copy(route);
     }
@@ -190,14 +193,20 @@ export function createAlleySteps(){
       const receive=finish?length:start(next);
       const swing=clamp((distance-lift)/Math.max(.14,receive-lift));
       const arc=Math.sin(Math.PI*swing);
-      const travel=smooth(swing);
-      const high=finish?.294*size:0;
+      const trailing=prev===0?step(.26,.49,origin.clone().sub(from).dot(axis)):0;
+      const travel=smooth(swing)+.34*trailing*swing*(1-swing)*(1-swing);
+      const high=finish?.294*size*step(-.19,0,off):0;
       const at=from.clone().lerp(goal,travel).addScaledVector(axis,-.088*size*arc);
       let pitch=(prev<=0?entry.pitch:0)*(1-travel)+arc*(.87-.82*swing);
       let toe=prev<=0?entry.yaw:yaw+side*.091;
       toe+=wrap(yaw+side*.091-toe)*travel;
-      const early=prev<0?entry.lift*(1-travel):prev===0?entry.lift*(1-step(0,.254,distance)):0;
-      const toeLift=Math.max(early,.235*size*arc)+high*travel;
+      const early=prev<0?entry.lift*(1-travel):prev===0?entry.lift*(1-step(0,.159,distance)):0;
+      // The high knee belongs to the jump. On the ground the feet
+      // should pass one another under the hips, with a shorter swing
+      // for the two quick steps through a crowded lane.
+      const gain=step(2.45,7.45,length/take);
+      const clearance=mix(.126,.225,gain)*size;
+      const toeLift=Math.max(early,clearance*arc*(finish?.82:1),high*travel);
       if(prev===count){
         const push=step(-.064,.053,off);
         pitch+=.61*push;

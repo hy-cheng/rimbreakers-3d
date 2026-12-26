@@ -66,9 +66,13 @@ function cutIn(s:MatchState,p:PlayerState,b:Body,f:Frame){
   if(lane>speed*.215||lane<.55||duration-lane/speed<.076)return;
   const feet=shoes(b,f);
   const post=feet[0].lift<=feet[1].lift?0:1;
-  const load=clamp(.066+.17*feet[1-post].lift,.079,.146);
   const hip=world(f.pose[0].at,f,b);
   const distance=lane+.045+v(p.x,hip.y,p.y).sub(hip).dot(axis);
+  // A trailing foot may still have most of a stride to cover on
+  // the cut. Give it the travel time before loading the other heel.
+  const swing=feet[1-post].at;
+  const travel=distance-.37*b.height*.5-swing.clone().sub(hip).dot(axis);
+  const load=clamp(.052+Math.max(0,travel)/9.8,.093,Math.min(.212,duration*.51));
   return {slot:p.index,caller:s.owner,start,duration,axis,side,hip,feet,distance,post,load};
 }
 
@@ -101,7 +105,7 @@ function jump(cut:Cut,b:Body,f:Frame,t:number,air:number){
     const release=receives?0:clamp(.033+old.at.clone().sub(start).dot(axis)*.22,0,.102);
     const land=receives?load:duration*.71;
     const u=clamp((t-release)/(land-release));
-    const travel=receives?1-(1-u)*(1-u):step(0,1,u);
+    const travel=receives?u+u*(1-u)*(.18+.67*u):step(0,1,u);
     const pad=receives?-.37:.048;
     const at=start.clone().addScaledVector(axis,distance+pad*size).addScaledVector(side,width);
     at.lerp(old.at,1-travel);
@@ -109,7 +113,7 @@ function jump(cut:Cut,b:Body,f:Frame,t:number,air:number){
     const roll=receives?0:Math.sin(Math.PI*step(release-.027,land-.012,t));
     let pitch=mix(old.pitch,.04,travel)+.53*roll+.57*toe;
     const turn=old.yaw+wrap(yaw-old.yaw)*travel;
-    const lift=old.lift*(1-u)+size*(.235*roll*roll+(receives?.081:0)*toe);
+    const lift=old.lift*(receives?1-u:1-step(0,.068,t))+size*(.235*roll*roll+(receives?.081:0)*toe);
     at.addScaledVector(axis,.086*size*toe);
     at.y=soleHeight(pitch)*b.unit+lift;
     if(air>0){

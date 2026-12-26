@@ -956,6 +956,10 @@ function createCrossPath(b:Body){
     const rise=double?(first?8.2:8.6):quick?9.5:8;
     const u=clamp((age+frames)/(frames+rise));
     const exit=smooth((rise+1-age)/3.5),enter=smooth((age+frames+.4)/2.3);
+    // An upright carry can feint inside and return to the same hand.
+    // Leave the low intact, then turn the rebound toward the live pocket
+    // instead of sending it across first and snapping back at the catch.
+    const back=take===carryCross&&hand===incoming&&age>0?smooth(age/rise):0;
     const weight=free*Math.min(enter,exit);
     const lateral=incoming*width*(1-2*smooth(u));
     // Only the free ball goes under the split. Preserve the actual
@@ -973,7 +977,7 @@ function createCrossPath(b:Body){
     const rebound=mix(high,Math.max(high,y),smooth((age-3)/2));
     const height=age<0?fall:rebound;
     display.copy(ball);
-    if(!same)display.addScaledVector(across,weight*(lateral-x)/unit).addScaledVector(front,weight*(runway-z)/unit);
+    if(!same)display.addScaledVector(across,weight*(1-back)*(lateral-x)/unit).addScaledVector(front,weight*(runway-z)/unit);
     if(pressure&&age>=guardedQuick[0][0]){
       for(let i=1;i<guardedQuick.length;i++){
         const a=guardedQuick[i-1],b=guardedQuick[i];
@@ -1075,6 +1079,24 @@ export function createCrossFlight(b:Body){
       // Resume the ordinary carry from the visible rebound.
       if(p.actionPhase>=.5)previousSocket.y=wrapped.y-origin.y;
       return wrapped;
+    }
+    // The second wrap swaps sockets above a single live bounce. Keep
+    // travelling through the low while the new wrist is still opening.
+    if((p.pose==='OB_Carry01_R'||p.pose==='OB_Carry01_L')&&!p.down&&!p.stun&&!p.air&&
+       p.z<=.005&&!s.freeze&&!s.paused&&hand*lane>.06){
+      const beat=Math.abs(p.actionPhase-.5),travel=smooth((.212-beat)/.120);
+      if(beat<.216){
+        centre.subVectors(ball,origin);
+        const side=(centre.x*p.faceY-centre.z*p.faceX)*unit;
+        const forward=(centre.x*p.faceX+centre.z*p.faceY)*unit;
+        const width=hand*.50*Math.sin(Math.min(1,beat/.212)*Math.PI*.5);
+        direction.set(p.faceY,0,-p.faceX);
+        out.copy(ball).addScaledVector(direction,travel*(width-side)/unit);
+        centre.set(p.faceX,0,p.faceY);
+        out.addScaledVector(centre,travel*(.726-forward)/unit);
+        out.y=Math.max(r,mix(ball.y,s.ballZ/unit,smooth((.216-beat)/.035)));
+        return out;
+      }
     }
     const route=path(s,p,pose,ball,origin,r,hand,lane,init);
     // The generic forward clearance pass would push an inside bounce

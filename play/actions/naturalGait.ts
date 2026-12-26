@@ -5,7 +5,7 @@ import { place, reach, yawPitch, type Pose } from '../../../../src/render/toon/r
 import { sides, type Body } from '../../../../src/render/toon/roster';
 import { soleHeight } from '../../../../src/render/toon/shoes';
 
-type Step = {cycle:number; duty:number; weight:number};
+type Step = {cycle:number; duty:number; weight:number; post:(i:number,at:Vector3)=>void};
 type Sole = {rise:number; pitch:number};
 
 // Preserve the distance clock, the contact pins used by actions and the ball
@@ -28,7 +28,7 @@ export function createNaturalGait(b:Body){
     if(offBall&&f.tail<.21)return sole.copy(f.last).sub(origin);
   }
   function sample(pose:Pose,origin:Vector3,phase:number,duty:number,speed:number,bearing:number,
-                  dt:number,init:boolean,moving:boolean,guard:boolean,step:Step|undefined,base:Sole[],dribbling:boolean,sprinting:boolean){
+                  dt:number,init:boolean,moving:boolean,guard:boolean,step:Step|undefined,base:Sole[],dribbling:boolean,sprinting:boolean,cutting:boolean){
     if(!moving||init||dt<=0||dt>.05){
       prior=false;
       return;
@@ -211,7 +211,14 @@ export function createNaturalGait(b:Body){
       // out from the last tread instead of replanting for a single tick.
       if(prior&&weight>.32&&t<.20&&base[i].rise>.12&&f.low<.28&&f.rollAge>.11&&f.turnAge>=1&&speed>1.65&&
         Math.hypot(goal.x-f.last.x,goal.z-f.last.z)*b.unit>.074){
+        // A cutting receiver can already be extended over the rear
+        // toe when the lob is called. Continue that roll before the
+        // advancing hip pulls the knee straight for a second time.
         f.rollAge=0;
+        if(cutting&&f.free>.75){
+          const extension=pad.copy(origin).add(socket).sub(f.last).dot(pushLine)*b.unit;
+          f.rollAge=.036*smooth((extension-.36)/.29);
+        }
         f.post.copy(f.last);
       }
       if(!prior)f.rollAge=1;
@@ -242,6 +249,10 @@ export function createNaturalGait(b:Body){
             goal.addScaledVector(drive,advance*impulse*mix(1,plant,release));
           }
           pitch+=.15*arch;lift+=(2.8+1.9*impulse)*arch;
+          // The long walking stance may outlast the launch. Let the
+          // dribble cycle roll off the actual landing in that case.
+          if(push+dt>=.47&&step&&step.weight>.98&&lift<.22&&f.low<.22&&
+             goal.distanceToSquared(at)*b.unit**2>.0036)step.post(i,goal);
           angle=f.supportYaw+wrap(angle-f.supportYaw)*smooth(t);
         }else{
           const t=clamp((push-.164)/.154),w=smooth(t);
@@ -291,11 +302,14 @@ export function createNaturalGait(b:Body){
 export function createSendSupport(b:Body){
   const feet=sides.map(()=>({from:v(),land:v(),heading:0,pitch:0,lift:0,latched:false}));
   const axis=v(),point=v();
-  let ready=false,age=1,post=0,back=false;
-  return (pose:Pose,origin:Vector3,dt:number,walking:boolean,passing:boolean)=>{
+  let ready=false,age=1,post=0,back=false,braking=false;
+  return (pose:Pose,origin:Vector3,dt:number,walking:boolean,passing:boolean,slowing:boolean)=>{
     if(!passing){
       age=1;
-      ready=walking;
+      // A hard check can finish its last dribble below the running band.
+      // Keep the loaded shoe if the throwing stance would skip a step.
+      ready=walking||slowing;
+      braking=slowing&&!walking;
       if(ready){
         for(const side of sides){
           const foot=pose[legJoint(side)+2],f=feet[side===1?1:0];
@@ -315,7 +329,7 @@ export function createSendSupport(b:Body){
       const f=feet[post],other=feet[1-post];
       axis.set(Math.sin(f.heading),0,Math.cos(f.heading));
       back=other.from.clone().sub(f.from).dot(axis)>0;
-      const move=sides.some((side,i)=>point.copy(pose[legJoint(side)+2].at).add(origin).distanceTo(feet[i].from)*b.unit>.12);
+      const move=sides.some((side,i)=>point.copy(pose[legJoint(side)+2].at).add(origin).distanceTo(feet[i].from)*b.unit>(braking?.25:.12));
       if(f.lift<.55&&move)age=0;
     }
     if(age>.381||dt<=0||dt>.05){age=1;return;}
@@ -474,7 +488,11 @@ export function createSupportExit(b:Body){
       const turn=guard&&(speed<.72||speed<1.28&&other.low<.42&&shift>.078)&&grounded&&low>.35&&low<1.7&&shift>.053;
       // Let the first ordinary stride establish its velocity before
       // treating a moving heel as a sudden loss of support.
-      const pop=(measured||changed||action<A.Jog||action>A.Sprint||shift>.30)&&
+      // The rear toe of a running cut already follows an eased roll.
+      // Pinning it again locks the knee as the player accelerates.
+      const departing=action===A.UltimateTell&&grounded&&speed>3.8&&low>f.low&&
+        shift<.245&&dest.subVectors(f.point,origin).dot(motion)*b.unit*b.unit<-.36*displaced;
+      const pop=!departing&&(measured||changed||action<A.Jog||action>A.Sprint||shift>.30)&&
         (action!==A.Dribble||receive)&&action!==A.PassChest&&action!==A.PassBounce&&shift>.145&&
         (changed||action===A.CatchBall&&speed<1.25&&grounded||action!==A.CatchBall&&(speed<.4||grounded&&!guard||shift>(guard&&!grounded&&speed<4.5?.2:.30)&&shift>1.45*f.delta.length()*b.unit));
       // Roll off a trailing catch as the receiving long step slows.

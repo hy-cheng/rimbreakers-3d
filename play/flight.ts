@@ -43,11 +43,17 @@ export function outgoingBall(){
   let swat=-1,tap=Joint.LFingers,swatAt=-Infinity;
   let rounding=false,intercept=false;
   const raw=new Vector3(),through=new Vector3();
-  const deflection=new Vector3();
+  const deflection=new Vector3(),spill=new Vector3();
+  const pressFrom=new Vector3();
+  let cutRise=false,pressAt=-Infinity;
+  let reboundAt=-Infinity,leadIn=-1;
+  let cross=false,spillAt=-Infinity,drop=0,skip=0;
   let diveAt=-Infinity,handoff=-Infinity,lostAt=-Infinity,lastPhase=PlayPhase.Final;
   let passFrom=-1,passTo=-1;
   function reset(){
     pickup.reset();
+    cross=false;spillAt=-Infinity;reboundAt=-Infinity;leadIn=-1;
+    cutRise=false;pressAt=-Infinity;
     slam.reset();
     floaterAt=-Infinity;sightGuard=-1;
     passFrom=passTo=-1;
@@ -533,6 +539,32 @@ export function outgoingBall(){
       const toward=step.subVectors(ball,previous).clampLength(0,reach);
       ball.copy(previous).add(toward);
     }
+    // A lost crossover can start the loose-ball clock at court height.
+    // Let the visible ball fall from the departing hand, moving diagonally
+    // into the skip. The original free flight takes over by the first crest.
+    if(valid&&!contact&&loose&&sender?.actionId===Action.Fumble&&state.owner===lastGrip&&
+       !state.stop&&!state.rimHit&&!state.blocked&&!state.ultimate&&!state.freeze){
+      if(cross&&held&&lastPhase===PlayPhase.Carry&&ball.y<.20&&previous.distanceToSquared(ball)>.40*.40){
+        spillAt=last;
+        spill.subVectors(previous,ball);
+        drop=previous.y-gameBallRadius;
+        skip=clamp(Math.round(drop/.12),1,7)/60;
+      }
+      const age=state.live-spillAt;
+      if(age<.2){
+        const lag=1-smooth(age/.14);
+        ball.x+=spill.x*lag;
+        ball.z+=spill.z*lag;
+        if(age<=skip){
+          const u=age/skip;
+          ball.y=gameBallRadius+drop*(1-u)*(.30*u+1);
+        }else{
+          const u=clamp((age-skip)/.10);
+          ball.y=gameBallRadius+(ball.y-gameBallRadius)*u*(2-u);
+        }
+      }
+    }else spillAt=-Infinity;
+    cross=contact&&(sender?.actionId===Action.Crossover_L||sender?.actionId===Action.Crossover_R);
     // A fumbled pass briefly becomes free before the receiving hand closes
     // on it again. Start the drop from the visible point of contact.
     if(valid && !contact && loose && (held||swat>=0) && lastPhase===PlayPhase.Pass){
@@ -577,6 +609,79 @@ export function outgoingBall(){
       rounding=departing&&raw.distanceToSquared(ball)>1e-8;
     }else lane.release();
     bounceLane.steer(state,actors,ball,previous,valid&&held&&contact&&lastGrip===state.owner);
+    // In a live exchange the socket limit can spend the vertical part of
+    // the step on lateral travel. Let the free ball hit once on the beat
+    // and leave the floor immediately, even through the next moving pose.
+    if(valid&&lastGrip===state.owner&&state.phase===PlayPhase.Carry&&
+       !state.stop&&!state.oop&&!state.ultimate&&!state.blocked&&!state.freeze&&sender&&
+       !sender.air&&!sender.down&&!sender.stun&&sender.z<=.005){
+      // Only the standard InAndOut and Carry clocks share this low.
+      // In particular, Shammgod has its own two authored throws.
+      const frames=Math.round(30*sender.actionSpan);
+      const cue=sender.actionId===Action.SignatureMove&&(sender.actionFlags&F.Signature)&&
+        (frames===12||frames===36);
+      const carry=(sender.actionId===Action.Crossover_L||sender.actionId===Action.Crossover_R)&&
+        /^OB_Carry0[5679]_/.test(sender.pose);
+      if(contact&&held&&(cue||carry)&&sender.actionPhase<.8){
+        const fall=cue&&frames===36&&sender.actionPhase<.5;
+        const u=2*sender.actionPhase;
+        const height=state.ballZ+(fall?u*(.48*Math.max(0,state.ballZ-.135)+(gameBallRadius-.135)*u):0);
+        ball.y+=Math.max(0,height-ball.y)*(1-smooth((state.ballZ-.54)/.36));
+      }
+      // If a long signature begins during an already falling dribble,
+      // complete that stroke and return it to the moving hand. The
+      // second push still lands halfway through the authored action.
+      const arm=actors?.[state.owner];
+      if(cue&&held&&contact&&frames===36&&arm?.frame&&sender.actionPhase<.5){
+        if(sender.actionPhase<.04&&sender.crossAge<dt*.5&&
+           previous.y<.65&&velocity.y<-2)
+          leadIn=Math.max(0,previous.y-gameBallRadius);
+        if(leadIn>=0){
+          const phase=sender.actionPhase;
+          const {pose,origin}=arm.frame;
+          floorHand.copy(pose[Joint.RFingers].at).add(origin).multiplyScalar(arm.b.unit);
+          guideHand.copy(pose[Joint.LFingers].at).add(origin).multiplyScalar(arm.b.unit);
+          const palm=floorHand.distanceToSquared(ball)<guideHand.distanceToSquared(ball)?floorHand:guideHand;
+          const rise=Math.max(0,palm.y-2*gameBallRadius);
+          // A call on the floor is already at the start of the rebound.
+          const floor=Math.min(.14,.54*leadIn);
+          ball.y=gameBallRadius+(phase<floor?leadIn*(1-phase/floor):
+            rise*Math.sin(Math.PI*(phase-floor)/(.5-floor)));
+        }
+      }else leadIn=-1;
+      // If pressure takes over on the upswing, do not begin a second
+      // pound under an empty hand. Join the shielding side as it comes down.
+      if(contact&&held&&sender.actionId===Action.BallProtect){
+        if(cutRise&&velocity.y>2&&previous.y<.38&&ball.y<previous.y){
+          pressAt=last;
+          pressFrom.copy(previous);
+        }
+        const age=state.live-pressAt;
+        if(age>0&&age<.14){
+          const height=pressFrom.y+age*(3.4-4.905*age);
+          if(height>ball.y){
+            ball.lerp(pressFrom,1-smooth(age/.118));
+            ball.y=height;
+          }else pressAt=-Infinity;
+        }
+      }else pressAt=-Infinity;
+      cutRise=!!cue&&sender.actionPhase>.5&&sender.actionPhase<.6;
+      // A hard run can leave the previous pose pinned at the low as
+      // the dribble starts rising. Carry that rebound under a new turn
+      // until the hand path catches up, without advancing the next beat.
+      const running=sender.actionId===Action.Dribble;
+      const spin=sender.actionId===Action.Spin_CW||sender.actionId===Action.Spin_CCW;
+      if(running&&contact&&held&&sender.actionPhase<.12&&state.ballZ>rawHeight&&
+          state.ballZ>.225&&previous.y<gameBallRadius+.01&&ball.y<gameBallRadius+.01)
+        reboundAt=last;
+      const t=state.live-reboundAt;
+      if(t>0&&t<.28&&(running||spin)){
+        const arc=gameBallRadius+t*(3.6-4.905*t);
+        const lift=Math.min(state.ballZ,arc)-ball.y;
+        if(lift>0)ball.y+=lift*(1-smooth((t-.21)/.07));
+        else reboundAt=-Infinity;
+      }else reboundAt=-Infinity;
+    }else{reboundAt=pressAt=-Infinity;leadIn=-1;cutRise=false;}
     // On the blind return the receiver takes the ball behind the shoulder.
     // Meet the glove on the recorded catch, keeping the rest of the lob intact.
     if(earlyLob&&!contact&&state.dunkClip==='BlindGlassLob'&&state.made&&!state.stop&&!state.rimHit&&!state.blocked){

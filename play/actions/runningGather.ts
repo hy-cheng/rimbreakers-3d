@@ -304,7 +304,7 @@ export function createRunningGather(){
     }else exit=undefined;
     if(air>=.132&&(!exit||air>=.74))plan=exit=undefined;
   }
-  return {apply,reset};
+  return {apply,remember:alley.remember,reset};
 }
 
 // Carry the two-hand lift through the change of clips. The elbow moves

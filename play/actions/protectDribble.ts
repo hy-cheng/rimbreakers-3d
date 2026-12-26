@@ -9,13 +9,41 @@ import type { Body, Side } from '../../../../src/render/toon/roster';
 export function createProtectDribble(b:Body){
   let pressure=0,flank=0,guide:Side|0=0,lastTurn=-Infinity;
   const guardAt=v(),bend=v(),palmAtSend=new Quaternion();
+  const shieldArm=new Quaternion(),shieldFore=new Quaternion();
+  let opening:Side|0=0,openAge=0,followAge=0;
   return (s:MatchState,p:PlayerState,pose:Pose,hand:Side,forward:Vector3,dt:number,
           init:boolean,speed:number,open:boolean,line:number)=>{
     if(init)lastTurn=-Infinity;
+    // A crossover starts under the existing shield. Open the empty arm
+    // from its real bend while the working hand keeps the capture clock.
+    const a=p.actionId;
+    const cut=a===A.SignatureMove&&p.crossAge>0||
+      a===A.Crossover_L||a===A.Crossover_R||a===A.Hesitation;
+    if(!init&&dt>0&&dt<=.05&&!s.stop&&!s.freeze&&!s.paused&&s.phase===P.Carry&&
+       p.index===s.owner&&!p.stun&&!p.air&&!p.down&&!s.ultimate&&cut){
+      if(guide&&guide!==hand){
+        opening=guide;openAge=0;followAge=0;
+        guide=0;
+      }
+      if(opening&&opening!==hand&&(openAge+=dt)<.11){
+        const j=armJoint(opening),upper=pose[j],lower=pose[j+1],wrist=pose[j+2];
+        const keep=1-smooth(openAge/.11);
+        upper.rotation.slerp(shieldArm,keep);
+        lower.rotation.slerp(shieldFore,keep);
+        lower.at.set(0,-armLength,0).applyQuaternion(upper.rotation).add(upper.at);
+        const tip=v(0,-foreLength).applyQuaternion(lower.rotation).add(lower.at);
+        const palm=wrist.rotation.clone().slerp(palmAtSend,keep);
+        grip(pose,j,tip,v(0,-1).applyQuaternion(palm),v(0,0,1).applyQuaternion(palm),
+          mix(.807,.23,keep),mix(.16,.66,keep));
+        pressure=flank=0;
+        return;
+      }
+    }
+    opening=0;
     if(p.actionId===A.Spin_CW||p.actionId===A.Spin_CCW)lastTurn=s.live;
     if(init||dt<=0||dt>.06||p.stun||s.freeze||s.paused||
        p.actionFlags&(F.Airborne|F.Signature|F.Ultimate)){
-      guide=0;
+      guide=0;followAge=0;
       pressure=flank=0;
       return;
     }
@@ -26,7 +54,10 @@ export function createProtectDribble(b:Body){
        (p.actionFlags&F.ReleasePassed)&&!(p.actionFlags&F.ContactActive)&&
        age<.15&&Math.abs(p.actionAge-age)<.012){
       const j=armJoint(guide),shoulder=pose[j],elbow=pose[j+1],wrist=pose[j+2];
-      const keep=1-smooth(age/.15);
+      // A live interception holds the shot clock of the outgoing pass
+      // while the play continues. Let the free hand finish its swing.
+      if(s.stop?.kind==='dive')followAge+=dt;
+      const keep=1-smooth((age+followAge)/.15);
       const target=wrist.at.clone().lerp(guardAt,keep);
       const chest=pose[Joint.Chest],axis=v(1).applyQuaternion(chest.rotation);
       // Tuck the guide toward the ribs as the throwing shoulder turns.
@@ -43,6 +74,7 @@ export function createProtectDribble(b:Body){
       return;
     }
     guide=0;
+    followAge=0;
     if(!open||p.actionFlags&(F.ReleasePassed|F.TwoHanded)){
       pressure=flank=0;
       return;
@@ -111,6 +143,8 @@ export function createProtectDribble(b:Body){
     grip(pose,j,end,v(0,-1).applyQuaternion(palm),v(0,0,1).applyQuaternion(palm),
       mix(.807,.23,weight),mix(.16,.66,weight));
     guide=side;
+    shieldArm.copy(pose[j].rotation);
+    shieldFore.copy(elbow.rotation);
     guardAt.copy(wrist.at);
     bend.copy(elbow.at).sub(shoulder);
     palmAtSend.copy(wrist.rotation);

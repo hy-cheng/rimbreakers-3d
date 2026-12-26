@@ -390,6 +390,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
       const frame=actor.frame!;
       frame.inertia=actor.secondary.sample(frame.pose,frame.origin,s.live);
     }
+    runGather.remember(s,actors);
   }
   function reset(){
     finishClock.reset();

@@ -476,6 +476,13 @@ function easyKnuckles(pose:Pose,side:Side,centre:Vector3,r:number,
 }
 const arm=()=>({target:v(),normal:v(),fingers:v(),pole:v(),sent:v(),bend:elbowControl()});
 
+// A call for a return changes the hands first. The receiver still
+// runs on the same supports until the approach actually loads.
+function cutsForRelay(s:MatchState,p:PlayerState){
+  return p.actionId===A.UltimateTell&&s.owner>=0&&p.index!==s.owner&&
+    p.actionPartner===s.owner&&s.caller===s.owner;
+}
+
 // Empty-hand locomotion. Preserve the driver's distance clock and full
 // source pose so an interrupted step never seeds a catch or protected arm.
 function createFreeGait(b:Body,weights:number[],stopping:number[]) {
@@ -549,8 +556,10 @@ function createFreeGait(b:Body,weights:number[],stopping:number[]) {
       }
       return pose;
     }
-    if(reset||reserved||a<A.Walk||a>A.Sprint||s.owner===p.index||s.stop||s.freeze||s.paused||
-      p.down||p.stun||p.lock||p.air||p.z||p.actionPartner>=0||p.actionFlags&~F.Loop||speed>10) {
+    const cutting=cutsForRelay(s,p);
+    if(reset||reserved||s.owner===p.index||s.stop||s.freeze||s.paused||
+      p.down||p.stun||p.lock||p.air||p.z||speed>10||
+      !cutting&&(a<A.Walk||a>A.Sprint||p.actionPartner>=0||p.actionFlags&~F.Loop)) {
       releaseAge=1;return release();
     }
     // Give a nearby defender or teammate the original clearance. Also read
@@ -1094,7 +1103,14 @@ function createCarrySwing(b:Body){
     }else{off=0;turnIn=1;}
     return out;
     }
-    return {cycle,weight,sample,duty};
+    function post(i:number,at:Vector3){
+      const f=tracks[i];
+      if(!f.held||f.settle>0)return;
+      f.at.x=at.x;
+      f.at.z=at.z;
+      f.release.copy(at).sub(origin);
+    }
+    return {cycle,weight,sample,duty,post};
   };
 }
 
@@ -1156,7 +1172,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const transport=boundedTurn();
   const recover=createRecovery(b),stabilize=createPlant(b),turnSpin=createPivot(b);
   const hesitation28=createHesitation();
-  const slowCut=createSlowCut(b);
+  const slowCut=createSlowCut(b),leanOut=v();
+  let returnAge=1;
   const containDrive=createContainDrive(b);
   const triple150=createTriple150();
   const threatStride=createThreatStride();
@@ -1663,9 +1680,19 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(hesitationLoad28)hipTop=mix(hipTop,hesitationLoad28.hip,hesitationLoad28.weight);
     const slow=slowCut(s,p,hand,speed,init,dt,!!bounce&&!prePass&&!down&&!jump&&!earlyGrip&&!intake&&!tipping&&!meet&&!catchWeight&&!stripped,across,forward);
     if(slow){
+      leanOut.copy(hip);
       hipTop+=slow.load(hip);
+      leanOut.subVectors(hip,leanOut);
+      returnAge=slow.redirect&&a===A.Dribble?0:1;
       chest.copy(yawPitch(ribYaw+slow.yaw,ribPitch+slow.pitch,ribRoll+slow.roll));
-    }
+    }else if(!init&&returnAge<.067&&dt<=.05&&!jump&&!down&&!p.air&&!p.stun&&
+             (a===A.Crossover_L||a===A.Crossover_R)&&holding&&s.phase===P.Carry&&
+             !s.stop&&!s.freeze&&!s.paused){
+      // Finish shifting off the check over the first few live frames.
+      // The new move takes the hand and direction immediately.
+      returnAge+=dt;
+      hip.addScaledVector(leanOut,Math.max(0,1-returnAge/.067));
+    }else returnAge=1;
     const driving=attackStep(carrySpeed,yaw,dt,init,movingBall&&openCarry&&!slow&&!ordinary);
     const crossing=crossStride(p,movingBall,!!bounce&&!prePass&&!jump&&!down&&!intake&&!stripped&&
       s.phase===P.Carry&&!s.stop&&!s.ultimate&&!p.actionFlags,dt,init);
@@ -2698,20 +2725,27 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       !!(movingBall&&freeCarry&&frame.contact&&!frame.guided&&!inStride&&!ordinary),line);
     // A grounded closeout, contest or screen still needs the running
     // heel to pass the hip. Leave the upper-body action on its own clock.
+    const cutting=cutsForRelay(s,p);
     const travelling=!down&&!jump&&!p.air&&!p.stun&&!inStride&&!fall.active&&!ordinary&&!threatStep&&
       !iversonStep&&!stoppedCross&&!retreat&&!split&&!s.stop&&!s.freeze&&!s.paused&&
       (a===A.Dribble&&movingBall||a>=A.Walk&&a<=A.Sprint||a===A.DenyStance||a>=A.GuardStance&&a<=A.Closeout||
+        cutting||
         !p.z&&(a===A.Contest||a===A.ScreenUnder||a===A.ScreenOver));
-    naturalGait.sample(frame.pose,origin,phase,duty,speed,travelAngle,dt,init,travelling,guard,runningStep,feet,movingBall,p.sprinting);
+    naturalGait.sample(frame.pose,origin,phase,duty,speed,travelAngle,dt,init,travelling,guard,runningStep,feet,movingBall,p.sprinting,cutting);
     supportExit(frame.pose,origin,dt,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&(!inStride||a===A.CatchBall||a===A.Dribble)&&!fall.active&&!s.stop&&!s.paused&&!s.freeze&&
       (travelling||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
         a===A.ScreenSet||a===A.CatchBall||a===A.CallForBall||a===A.Idle||a===A.PassChest||a===A.PassBounce),
       a,guard,speed,travelAngle,naturalGait.free[0]>.1&&naturalGait.free[1]>.1,
       s.phase===P.Shot&&a===A.Closeout&&!s.blocked);
+    // A moving relay can stop on the call. Let the last free leg
+    // come through before the thrower steps out of that plant.
+    const relay=a===A.UltimateTell&&s.phase===P.Tell&&p.index===s.owner&&
+      p.actionPartner>=0&&p.actionPartner!==p.index&&s.caller===p.index&&speed<.12;
     sendSupport(frame.pose,origin,dt,!!(travelling&&(movingBall&&runningStep&&runningStep.weight>.1&&!slow||
       (a===A.Walk||a===A.Jog)&&p.index===s.owner&&speed<.6)||a===A.CatchBall&&!p.air&&!down&&!jump&&!p.stun),
       !!(!init&&!down&&!jump&&!p.air&&!p.stun&&!p.z&&!s.stop&&!s.paused&&!s.freeze&&!s.blocked&&!s.oop&&!s.ultimate&&
-        (a===A.PassChest||a===A.PassBounce)&&!(p.actionFlags&(F.Airborne|F.Ultimate|F.Signature))));
+        (relay||(a===A.PassChest||a===A.PassBounce)&&!(p.actionFlags&(F.Airborne|F.Ultimate|F.Signature)))),
+      a===A.Dribble&&p.index===s.owner&&speed>.52&&speed<3.15&&!p.crossAge&&!p.air&&!down&&!jump&&!p.stun);
     drivePost(frame.pose,origin,dt,!init&&!down&&!p.air&&!p.z&&!p.stun&&!fall.active&&!s.stop&&!s.freeze&&!s.paused&&
       (a===A.CatchBall||a===A.Dribble||a>=A.Jog&&a<=A.Sprint||a===A.Dunk_AlleyOop),a,speed,!!travelling);
     // A weak-side runner can still be playing a defensive upper-body key.

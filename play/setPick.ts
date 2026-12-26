@@ -70,7 +70,10 @@ function screen(b:Body){
     const allowed=p.team===s.team&&p.index!==s.owner&&!s.stop&&!s.ultimate&&!p.air&&!p.down&&!p.stun&&
       !f.contact&&!f.guided&&p.z<.005&&!(p.actionFlags&F.Airborne)&&(s.phase===P.Carry||s.phase===P.Pass);
     const setting=allowed&&a===A.ScreenSet;
-    const leaving=allowed&&active&&!setting&&(a===A.ScreenRoll||a===A.ScreenPop||a<=A.Sprint);
+    // Calling for a lob or a relay changes the hands while the feet
+    // are still pushing off the pick. Finish that transfer first.
+    const signal=a===A.CallForBall||a===A.UltimateTell&&p.actionPartner===s.owner;
+    const leaving=allowed&&active&&!setting&&(a===A.ScreenRoll||a===A.ScreenPop||signal||a<=A.Sprint);
     const short=setting&&(!active||exit!==Infinity)&&cue?.next!==undefined&&cue.next!==A.ScreenSet&&(cue.until??1)<.118&&speed>1;
     const complete=replant!==Infinity?now-replant>.27:now-exit>.414||now-exit>.158&&now-transfer>(pivot?.209:.163);
     if(!setting&&!leaving||short||leaving&&complete){
