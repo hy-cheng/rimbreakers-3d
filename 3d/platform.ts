@@ -434,8 +434,9 @@ function panel(parent:Object3D,c:Paper,x:number,y:number,z:number,w:number,h:num
 
 function train(parent:Object3D,p:Paint,map:Texture) {
   const sides=new Paint();
-  for(const [i,z] of [-9.09,9.09].entries()){
-    const v=i*.5;
+  // Continue past both park corners, behind the painted district at 26 m.
+  for(const [i,z] of [-27.27,-9.09,9.09,27.27].entries()){
+    const v=i%2===0?.5:0;
     const a=z-8.99,b=z+8.99,y=deck+.05;
     sides.quad([21.48,y,a],[21.48,y,b],[21.48,y+2.82,b],[21.48,y+2.82,a],0xffffff);
     sides.strip(v);
@@ -447,14 +448,7 @@ function train(parent:Object3D,p:Paint,map:Texture) {
       p.box(23,deck+3.15,z+i*3.3,1.95,.21,2.66,0x677187);
       for(let j=-3;j<=3;j++)p.box(22,deck+3.16,z+i*3.3+j*.27,.06,.18,.14,iron);
     }
-    for(const s of [-1,1]){
-      p.box(23,deck+1.65,z+s*9.01,2.84,2.25,.06,0xf08021);
-      p.box(23,deck+1.95,z+s*9.06,2.68,1.44,.09,iron);
-      for(const k of [-1,1]){
-        p.box(23+k*.66,deck+1.96,z+s*9.12,1.18,1.23,.05,0x355565);
-        p.box(23+k*.99,deck+.88,z+s*9.1,.33,.19,.07,0xfff6cf);
-      }
-    }
+    if(i>0)p.box(23,deck+1.44,z-9.09,2.87,2.81,.19,iron);
   }
   sides.mount(parent,'Platform · glazed express',map);
 }
@@ -485,13 +479,30 @@ function station(parent:Object3D,art:Artwork) {
   parent.add(cars);
   train(cars,body,art.get('platform-express')!);
   body.mount(cars,'Platform · carriages');
-  p.box(21,.4,0,5.4,.8,48,0x253443);
-  p.box(18.39,deck-.27,0,3.06,.52,48,0x9e968b);
-  p.box(18.39,deck-.04,0,3.12,.08,48,0xe1cdb1);
-  p.box(17.07,deck+.013,0,.5,.048,48,gold);
-  p.box(19.6,deck+.013,0,.45,.048,48,gold);
-  p.box(16.84,deck-.08,0,.08,.13,48,gold);
-  for(let i=-60;i<=60;i++){
+  // Solid plinth on the court side, with capped masonry wings wrapping
+  // back across the ends of the public platform to the railway boundary.
+  p.box(21.5,.69,0,3.24,1.36,82,0x253443);
+  p.box(23.26,1.89,0,.25,2.94,82,0x546465);
+  p.box(18.39,deck-.39,0,3.06,.76,35.2,0x9e968b);
+  p.box(18.39,deck-.04,0,3.12,.08,35.2,0xe1cdb1);
+  p.box(17.07,deck+.013,0,.5,.048,35.2,gold);
+  p.box(19.6,deck+.013,0,.45,.048,35.2,gold);
+  p.box(16.84,deck-.08,0,.08,.13,35.2,gold);
+  for(const s of [-1,1]){
+    const z=s*17.48;
+    p.box(18.38,1.73,z,3.16,2.26,.27,0x506663);
+    p.box(18.38,2.89,z,3.28,.15,.38,0xd3bd99);
+    p.box(19.78,1.73,s*29.22,.32,2.26,23.56,0x506663);
+    p.box(19.78,2.89,s*29.22,.42,.15,23.56,0xd3bd99);
+    for(let j=0;j<5;j++){
+      const u=s*(17.52+j*2.26);
+      p.box(19.59,1.78,u,.28,2.47,.33,green);
+      p.box(19.59,3.06,u,.43,.12,.48,0xe5cca4);
+      if(j<4)p.box(19.6,1.96,u+s*1.13,.06,1.29,1.86,0x324945);
+    }
+    for(let j=0;j<3;j++)p.box(17.35+j,2.1,z-s*.15,.83,1.08,.05,0x344a47);
+  }
+  for(let i=-45;i<=45;i++){
     const z=i*.39;
     p.box(17.08,deck+.04,z,.46,.012,.028,0x9d6631);
     if(i%3===0)p.box(18.4,deck+.004,z,2.11,.01,.019,0x75665f);
