@@ -12,7 +12,7 @@ import {drawHoop,type CourtCamera} from '../../../src/render/court';
 import {PlayPhase,type MatchState,type PlayerState} from '../../../src/sim/types';
 import {createPaint} from '../../../src/render/toon/paint';
 import {makeModel} from '../../../src/render/toon/rig';
-import {uniform,sides} from '../../../src/render/toon/roster';
+import {uniform,sides,type Body} from '../../../src/render/toon/roster';
 import {armJoint,Joint,legJoint,v,tau as TAU} from '../../../src/render/toon/mesh';
 import fit from '../../../src/render/toon/cuts.json';
 import {paintedBall} from './leather';
@@ -82,7 +82,14 @@ function passTarget(c:Context,cam:CourtCamera,s:MatchState,p:PlayerState|undefin
   c.strokeStyle='#fff';c.lineWidth=width;c.stroke();
 }
 
-export function createCast(state:MatchState) {
+// Optional lineup artwork uses the same fitted body for motion and paint.
+// The ordinary game has no dependency on alternate costumes.
+export interface CastAppearance {
+  fit: (player:PlayerState) => Body | undefined;
+  dress: (body:Body, player:PlayerState, paint:ReturnType<typeof createPaint>) => ReturnType<typeof makeModel> | undefined;
+}
+
+export function createCast(state:MatchState,appearance?:CastAppearance) {
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const paint=createPaint(), scene=new T.Scene();
   const rim=liveRim();
@@ -96,11 +103,11 @@ export function createCast(state:MatchState) {
   key.position.set(-3.5,5.62,3.32);
   scene.add(new T.HemisphereLight(0xfff6ef,0x9587a6,1.35),key,ball);
   const motion=createPerformance(state,(b,p)=>{
-    const model=makeModel(b,uniform(p.team),paint,b.id==='val'?fit.val:fit.dani);
+    const model=appearance?.dress(b,p,paint)??makeModel(b,uniform(p.team),paint,b.id==='val'?fit.val:fit.dani);
     model.group.scale.setScalar(b.unit);
     scene.add(model.group);
     return {model};
-  });
+  },appearance?.fit);
   const {actors}=motion;
   let last:MatchState|undefined;
   // Advance support and secondary motion at 60 Hz, even when the display

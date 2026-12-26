@@ -10,8 +10,7 @@ import {rimgrazerMotion,rimgrazerVariant} from './rimgrazer';
 
 // The blind return approaches from behind the receiving shoulder.
 // Both the incoming flight and the glove use this same point in metres.
-export function blindCatch(s:MatchState,p:PlayerState){
-  const u=gameAthlete(p.id).unit;
+export function blindCatch(s:MatchState,p:PlayerState,u=gameAthlete(p.id).unit){
   return v(p.x+(p.team?1:-1)*23.5*u,p.z+93*u,p.y+clamp(.2*(s.ballY-p.y),-.16,.16));
 }
 

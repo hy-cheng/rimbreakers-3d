@@ -42,7 +42,7 @@ export function createPowerImpact(b:Body){
       }
       if(s.dunkClip==='BlindGlassLob'&&s.dunkCatch){
         const age=60*((s.playElapsed??p.actionAge)-s.dunkCatch);
-        if(age>=-14&&age<10)feed={at:blindCatch(s,p),age};
+        if(age>=-14&&age<10)feed={at:blindCatch(s,p,unit),age};
       }
       yaw=Math.atan2(p.faceX,p.faceY);
       rim=(p.team?-1:1)*(s.courtLen/2-s.rimInset);

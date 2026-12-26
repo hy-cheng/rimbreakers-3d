@@ -12,7 +12,7 @@ import { mensLeg, mensSleeve } from './mensLimbs';
 
 export function leg(m:Tailor,b:Body,s:Side,thighCut:number,c?:Colors) {
   const x=b.hip*s, bone=legJoint(s),val=!!b.jacket;
-  const kit=equipment(b.id);
+  const kit=(b.outfit??equipment(b.id));
   const stocking=wears(b.tight,s),pad=wears(b.pad,s);
   // Profiles follow the contours from heel to patella to the greater
   // trochanter. Offset the two heads of the calf and the inner vastus.

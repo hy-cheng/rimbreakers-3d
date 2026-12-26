@@ -315,7 +315,7 @@ function shootingReaction(s:MatchState,p:PlayerState){
 
 // Live and the offline motion audit pose the same six people, in the same
 // order. Neither the camera frame rate nor a paused redraw advances a joint.
-export function createPerformance<T extends object>(state:MatchState,view:(b:Body,p:PlayerState)=>T){
+export function createPerformance<T extends object>(state:MatchState,view:(b:Body,p:PlayerState)=>T,fit?:(p:PlayerState)=>Body|undefined){
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const runGather=createRunningGather();
   const flight=outgoingBall(),swat=createSwat(),leather=v();
@@ -337,9 +337,11 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
   const postSpace=createPostSpace();
   const pickStun=createPickStun();
   const setPick=createSetPick();
+  // Contact uses the same measurements as the painted opponent.
+  const bodies=state.players.map(p=>fit?.(p)??gameAthlete(p.id));
   const actors=state.players.map(p=>{
-    const b=gameAthlete(p.id);
-    const driver=createDriver(b);
+    const b=bodies[p.index];
+    const driver=createDriver(b,bodies);
     return {id:p.id,...view(b,p),b,driver,secondary:liveInertia(),frame:undefined as Frame|undefined,floor:p};
   });
   function sample(cam:CourtCamera,state:MatchState,time:number,leatherWorld:Vector3){

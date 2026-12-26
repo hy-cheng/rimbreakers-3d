@@ -44,7 +44,7 @@ export function wardrobe(b:Body,c:Colors) {
   const mobile = mobileBudget();
   let g:CanvasRenderingContext2D;
   const val=!!b.jacket;
-  const kit=equipment(b.id),shorts=shortsDye(c,kit);
+  const kit=(b.outfit??equipment(b.id)),shorts=shortsDye(c,kit);
   const custom=starter(b.id)||!!kit,mina=b.id==='mina',amara=b.id==='amara',camille=b.id==='camille';
   const stripe=c.secondary,ink=c.deep;
   const piping=c.signature?kit?.piping??cream:c.print;

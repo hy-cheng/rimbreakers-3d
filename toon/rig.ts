@@ -72,10 +72,17 @@ export { grip } from './grip';
 export type Paint = ReturnType<typeof createPaint>;
 export function makeModel(b:Body,kit:Uniform,paint:Paint,fit:Fitting) {
   const assembled=athleteKit(b,paint,kit,fit);
-  const {root:group,joints:bones,skin:body,slots,garments}=assembled;
+  const group=assembled.root;
   group.name=b.id+' • #'+b.number;
   const headPaint=paint.portrait(b.id);
   const head=createHead(b.id,b.skin,headPaint);
+  return assembleModel(assembled,head,headPaint,paint);
+}
+
+// Alternate portraits still use the same head joint, contours and disposal.
+export function assembleModel(assembled:ReturnType<typeof athleteKit>,head:ReturnType<typeof createHead>,
+  headPaint:ReturnType<Paint['portrait']>,paint:Paint) {
+  const {root:group,joints:bones,skin:body,slots,garments}=assembled;
   bones[slots[Joint.Head]].add(head.root);
   const pieces:Mesh[]=[];
   head.root.traverse(o=>{if(o instanceof Mesh)pieces.push(o);});

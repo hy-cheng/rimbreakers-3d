@@ -4,7 +4,7 @@ import { bell, blend, clamp, Joint, legJoint, mix, ring, sculpt, smooth, Tailor,
 import { pattern } from './fabric';
 import { equipment, shortsDye } from './wardrobe';
 import { foldedHood } from './hood';
-import { mensUniform } from './mensUniform';
+import { mensUniform, trunks } from './mensUniform';
 import { buckle, carbon, hoop, linen, merlot, piping, station } from './trim';
 import { gold } from '../2d/ink';
 
@@ -15,7 +15,7 @@ const skinTorso=(p:Vector3)=>p.y<63.45?blend(Joint.Hip,Joint.Spine,p.y,59.5,3.95
 export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
   if(b.mens)return mensUniform(m,b,c);
   const val=!!b.jacket, {hip}=b;
-  const kit=equipment(b.id),custom=starter(b.id)||!!kit;
+  const kit=(b.outfit??equipment(b.id)),custom=starter(b.id)||!!kit;
   const shorts=shortsDye(c,kit);
   const stripe=b.id==='mina'&&c.signature?gold:c.secondary;
   const neck=c.signature?kit?.neck??stripe:stripe;
@@ -316,6 +316,8 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
       piping(m,[end.clone(),end.clone().add(v(.03*s,-.61,.052))],gold,.124);
     }
   }
+
+  if(kit?.trunksHem!==undefined)return trunks(m,b,shorts,hemInk,false,kit.trunksHem);
 
   // At the fork the closed tube opens into two distinct cut edges. Keep
   // the front and back edges separate up to the waistband. Connecting

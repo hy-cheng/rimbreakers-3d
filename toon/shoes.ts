@@ -46,7 +46,7 @@ type Ink=string | ((a:number,j:number)=>string);
 
 export function shoe(m:Tailor,b:Body,s:Side,c:Colors) {
   const origin=s*b.hip,val=!!b.jacket;
-  const kit=equipment(b.id),shoe=kit?.shoe;
+  const kit=(b.outfit??equipment(b.id)),shoe=kit?.shoe;
   const custom=starter(b.id)||!!shoe,mina=b.id==='mina',amara=b.id==='amara',camille=b.id==='camille';
   const dark=shoe?.[0]??(custom?b.gear!:val?merlot:'#174044');
   const black=custom?tint(dark,'#090D16',.57):val?'#350C22':'#102A31';

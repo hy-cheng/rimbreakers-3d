@@ -31,7 +31,7 @@ export function screenedSide(s:MatchState,passer:PlayerState,receiver:PlayerStat
 // Ball sockets are in the actor's 100-height bind units. Fit the grip
 // before the two wrist targets are solved. Keeping the correction flat
 // preserves bounce height and the authored pickup and release times.
-export function createSocketGuard(b:Body,clearance?:Vector3){
+export function createSocketGuard(b:Body,clearance?:Vector3,lineup?:readonly Body[]){
   const r=gameBallRadius/b.unit;
   const scale=b.build/(b.jacket?.962:1.015);
   // [joint, height, cross-section half-width, front depth, projection].
@@ -49,14 +49,21 @@ export function createSocketGuard(b:Body,clearance?:Vector3){
   });
   const centre=new Vector3(),lateral=new Vector3(),front=new Vector3(),delta=new Vector3();
   const nearby=new Map<string,Body>();
+  function dimensions(player:PlayerState){
+    if(lineup)return lineup[player.index];
+    const saved=nearby.get(player.id);
+    if(saved)return saved;
+    const target=gameAthlete(player.id);
+    nearby.set(player.id,target);
+    return target;
+  }
   function pocket(s:MatchState,p:PlayerState,local:Vector3){
     // Slide the grip around a screen before solving either wrist.
     for(const other of s.players){
       if(other.index===p.index)continue;
       let x=p.x+local.x*b.unit-other.x,z=p.y+local.z*b.unit-other.y;
       if(x*x+z*z>.45*.45)continue;
-      let target=nearby.get(other.id);
-      if(!target){target=gameAthlete(other.id);nearby.set(other.id,target);}
+      const target=dimensions(other);
       const level=local.y*b.unit-other.z;
       const h=level-clamp(level,.43*target.height,.735*target.height);
       // A receiver faces the pass with both arms already reaching. Allow
@@ -187,8 +194,7 @@ export function createSocketGuard(b:Body,clearance?:Vector3){
     for(const other of s.players){
       if(other.index===p.index||other.down>0||other.actionId===Action.Block)continue;
       if(Math.abs(x-other.x)>.86||Math.abs(z-other.y)>.86)continue;
-      let body=nearby.get(other.id);
-      if(!body){body=gameAthlete(other.id);nearby.set(other.id,body);}
+      const body=dimensions(other);
       // If both players occupy the same stance, a wrist adjustment
       // cannot separate the bodies. Leave that to the crowd response.
       const reach=Math.hypot(other.x-p.x,other.y-p.y);

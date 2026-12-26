@@ -581,7 +581,7 @@ export function outgoingBall(){
     // Meet the glove on the recorded catch, keeping the rest of the lob intact.
     if(earlyLob&&!contact&&state.dunkClip==='BlindGlassLob'&&state.made&&!state.stop&&!state.rimHit&&!state.blocked){
       const left=(state.dunkCatch??0)-(state.playElapsed??0);
-      if(left<.19)ball.lerp(blindCatch(state,state.players[state.owner]),smooth(1-left/.19));
+      if(left<.19)ball.lerp(blindCatch(state,state.players[state.owner],actors?.[state.owner]?.b.unit),smooth(1-left/.19));
     }
     if(actors)hands.guard(state,actors,ball,dt);
     pickup.apply(state,actors,ball,dt);

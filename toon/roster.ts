@@ -66,7 +66,7 @@ function body(id:Hero) {
   const muscle=(mens ? 1.17 : 1) * (power ? 1.115 : 1) * (1+(build-1)*.65);
   return {...gear,id,size,height,unit:height/100,build,shoulder,hip,muscle,number:String(numbers.get(id)!)};
 }
-export type Body = ReturnType<typeof body>;
+export type Body = ReturnType<typeof body> & {outfit?:import('./wardrobe').Gear};
 const bodies = new Map(Object.keys(looks).map(k => [k,body(k as Hero)]));
 export function athlete(id:string) { return bodies.get(identity(id))!; }
 

@@ -1064,7 +1064,7 @@ function createCarrySwing(b:Body){
   };
 }
 
-export function createDriver(b:Body) {
+export function createDriver(b:Body,lineup?:readonly Body[]) {
   const pose=rest(b),feet=[foot(),foot()],arms=[arm(),arm()],unit=b.unit;
   const stepMotion=createStepMotion(b);
   const euroRange=createEuroRange();
@@ -1104,7 +1104,7 @@ export function createDriver(b:Body) {
   const crossPost=createCrossPost(b);
   let previousDribble=false;
   const crossFlight=createCrossFlight(b);
-  const fitBall=createSocketGuard(b,frame.clearance);
+  const fitBall=createSocketGuard(b,frame.clearance,lineup);
   const boardTouch=createBoardTouch(b);
   const spinHands=helixHands(b);
   const transferSpin=createSpinTransfer(b);
@@ -1893,7 +1893,7 @@ export function createDriver(b:Body) {
         const centre=intercept.clone().applyQuaternion(chest).add(pose[Joint.Chest].at);
         local.lerp(centre,handoff);
       }
-      if(dunk)dunkArc(s,p,pose,local,hand,r,previousContact?previousSocket:undefined,dt);
+      if(dunk)dunkArc(s,p,pose,local,hand,r,previousContact?previousSocket:undefined,dt,b.shoulder);
       impact.whip(s,p,pose,local,hand,r);
       if(receiveLow){
         // The two hands meet in front of the loaded hip after the last

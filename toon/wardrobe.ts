@@ -14,7 +14,7 @@ const tala=original('tala'),luana=original('luana'),saran=original('saran');
 // Both the vertex colour and the calf print end on this measured ring.
 export const tallSockTop=24.56;
 
-type Gear = {
+export type Gear = {
   // Cross sections in the same 100-unit bind space as the base athlete.
   sleeveTop?:number;
   sleeveBase?:number;
@@ -27,6 +27,8 @@ type Gear = {
   roll?:string;
   tights?:string;
   trousers?:boolean;
+  // A deeper free hem keeps its lining tucked above the thigh opening.
+  trunksHem?:number;
   // Tongue and counter, toe and quarter, inset and lace.
   shoe:[string,string,string,string];
   midsole?:string;

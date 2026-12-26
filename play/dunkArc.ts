@@ -81,7 +81,7 @@ const pad=1.15,knuckle=3.74;
 // sample, so reconstruct the shoulder from the same bind as the driver.
 const channels=new Float64Array(17);
 export function dunkArc(s:MatchState,p:PlayerState,pose:Pose,local:Vector3,hand:number,radius:number,
-  previous?:Vector3,dt=1/60):void{
+  previous?:Vector3,dt=1/60,span=athlete(p.id).shoulder):void{
   const phrase=finish(s,p);
   if(!phrase)return;
   const t=clock(s,p);
@@ -96,7 +96,7 @@ export function dunkArc(s:MatchState,p:PlayerState,pose:Pose,local:Vector3,hand:
   const hawk=phrase===windmill[44];
   const curl=hawk?smooth((t-.31)/.09)*(1-smooth((t-.442)/.064)):
     smooth((t-.343)/.065)*(1-smooth((t-.448)/.082));
-  const shoulder=v(hand*athlete(p.id).shoulder,shoulderY-72);
+  const shoulder=v(hand*span,shoulderY-72);
   const grip=Math.hypot(radius+pad,knuckle);
   const target=wrist.addScaledVector(reach,grip-1.45*curl).add(shoulder);
   if(hawk){

@@ -19,7 +19,7 @@ const bind=(p:Vector3)=>p.y<65.5?blend(Joint.Hip,Joint.Spine,p.y,64,1.5):
 const beltLow=59.64,beltTop=61.68;
 
 export function mensUniform(m:Tailor,b:Body,c:Colors) {
-  const kit=equipment(b.id)!;
+  const kit=(b.outfit??equipment(b.id))!;
   const shorts=shortsDye(c,kit);
   const varsity=c.signature&&b.id==='teo',windbreaker=c.signature&&b.id==='rio';
   const hood=c.signature&&b.id==='bo',track=c.signature&&b.id==='kenzo';
@@ -291,7 +291,7 @@ export function mensUniform(m:Tailor,b:Body,c:Colors) {
       m.cord([end,end.clone().add(v(.016*s,-.46,0))],.155,shorts.deep,7);
     }
   }
-  return trunks(m,b,shorts,c.signature?kit.hem??chalk:c.print,!!kit.trousers);
+  return trunks(m,b,shorts,c.signature?kit.hem??chalk:c.print,!!kit.trousers,kit.trunksHem);
 }
 
 // A single loop from the overlapped V to the bag on Bo's back. Each
@@ -352,11 +352,11 @@ function boHood(m:Tailor,c:Colors,light:string,scale:number,front:(s:Side,y:numb
 // The interior lining meets the existing thigh cut above 47.58. The free
 // hem can hang lower along the femur without moving that edge, the knee,
 // or the exact leg / cloth weights carried into the bridge by athleteKit.
-function trunks(m:Tailor,b:Body,c:Colors,trim:string,trousers:boolean) {
+export function trunks(m:Tailor,b:Body,c:Colors,trim:string,trousers:boolean,hemY?:number) {
   const lining=new Map<number,Vector3[]>();
   const front:Vector3[][]=[],back:Vector3[][]=[];
   const long=b.id==='teo'||b.id==='rio'||b.id==='malik';
-  const hem=trousers?48.43:long?38.83:41.87;
+  const hem=hemY??(trousers?48.43:long?38.83:41.87);
   const fork=50.66,top=beltLow+.45,scale=b.hip/5;
   const weight=(p:Vector3,s:Side)=>{
     const tuck=smooth((p.y-fork)/3.37)*smooth((3.7-Math.abs(p.x))/3.31);

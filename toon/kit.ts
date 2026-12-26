@@ -235,9 +235,9 @@ function bridge(skin:BufferGeometry,cap:BufferGeometry,b:Body,side:Side,leg?:Joi
   return out;
 }
 
-export function athleteKit(b:Body,paint:Paint,kit:Uniform,fit:Fitting){
+export function athleteKit(b:Body,paint:Paint,kit:Uniform,fit:Fitting,print=wardrobe){
   const val=!!b.jacket;
-  const gear=equipment(b.id);
+  const gear=(b.outfit??equipment(b.id));
   const sleeveTop=gear?.sleeveTop??(b.id==='mina'?68.94:b.id==='soraia'?66.7:0);
   const wristbands=gear?.cuffSide==='left'?1:gear?.cuffSide==='right'?-1:gear?!!gear.cuff:!val;
   const sleeveBase=gear?.sleeveBase??(wristbands?54.29:50.82);
@@ -287,7 +287,7 @@ export function athleteKit(b:Body,paint:Paint,kit:Uniform,fit:Fitting){
   const base=b.mens?createMensLimbs(b,material,{cover,wristbands,colors:bands}):
     createBase(b,material,{cover,wristbands,colors:bands,sleeve:88,socks:-2,shorts:59,trim:false});
   const slots=guideSlots(base),c=colors(kit);
-  const textures=wardrobe(b,c);
+  const textures=print(b,c);
   const surfaces=new Map<string,ShaderMaterial>();
   const surface=(label:string)=>{
     if(!surfaces.has(label)){

@@ -21,7 +21,7 @@ function span(rows:Row[],lo:number,hi:number,...extra:number[]) {
 // edge of the roll meets the skin bridge. The raised lip and the rest of
 // the sleeve are successive rings of the same surface, including the elbow.
 export function mensSleeve(m:Tailor,b:Body,s:Side,c:Colors,arm:Row[],shape:Shape) {
-  const kit=equipment(b.id)!;
+  const kit=(b.outfit??equipment(b.id))!;
   const hem=kit.sleeveBase!,dye=kit.sleeveColor!;
   const varsity=b.id==='teo',windbreaker=b.id==='rio',track=b.id==='kenzo';
   const gathered=varsity||windbreaker||track;
@@ -134,7 +134,7 @@ function trousers(m:Tailor,b:Body,s:Side,top:number,ankle:Row,dye:string,origina
 }
 
 export function mensLeg(m:Tailor,b:Body,s:Side,top:number,leg:Row[],shape:Shape,c?:Colors) {
-  const kit=equipment(b.id)!;
+  const kit=(b.outfit??equipment(b.id))!;
   const bone=legJoint(s),angle=-s*Math.PI/2;
   const sock=kit.trousers?8.89:14.89;
   const [ground,stripe,rib]=kit.sock;
