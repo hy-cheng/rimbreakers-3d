@@ -1,3 +1,4 @@
+import {openingGrip} from './actions/openingGrip';
 import {createInboundPickup} from './actions/inboundPickup';
 import {createBounceLane} from './cutBounce';
 import {createSlamBall} from './slamBall';
@@ -336,12 +337,26 @@ export function outgoingBall(){
       ball.lerp(step,lift);
     }else retrieving=-1;
 
-    // An inbound starts at the last held position. At the opening tip
-    // there is no preceding hold, but both hands are already overhead.
+    // The opening snapshot already has ReleasePassed. TV can advance live
+    // through the lineup while the actual pass stays at playElapsed zero.
     const inbound=state.phase===PlayPhase.Inbound && !contact && !state.stop &&
       sender?.actionId===Action.InboundPass && (sender.actionFlags&F.ReleasePassed)!==0;
-    if(!inbound || !valid)inboundSpan=0;
-    if(inbound){
+    const opening=inbound && !state.made && state.possessionId===0 &&
+      Math.abs(sender.actionSpan-duration)<.001 ? actors?.[state.owner] : undefined;
+    if(!inbound || !valid || opening)inboundSpan=0;
+    if(opening?.frame){
+      // Start in front of the shirt and return to the original receiver's
+      // path before the catch, including on a first draw already in flight.
+      const elapsed=state.playElapsed??sender.actionAge,unit=opening.b.unit;
+      // Keep the seams still in the grip only until the first free tick.
+      if(elapsed===0)opening.frame.contact=true;
+      const u=clamp(elapsed/Math.max(.001,duration-.135));
+      const rise=smooth((elapsed-.025)/.325);
+      const ahead=(18+rise)*unit;
+      // Ease back into the usual head-high launch above the 1.30 m proxy.
+      step.set(sender.faceX*ahead,(.98*opening.b.height-1.30)*rise,sender.faceY*ahead);
+      ball.addScaledVector(step,(1-u)*(1-u*u));
+    }else if(inbound){
       const actor=actors?.[state.owner];
       const elapsed=state.playElapsed??0;
       if(held||!valid)inboundArch.setScalar(0);
@@ -570,6 +585,7 @@ export function outgoingBall(){
     }
     if(actors)hands.guard(state,actors,ball,dt);
     pickup.apply(state,actors,ball,dt);
+    if(opening?.frame)openingGrip(sender,opening.frame,opening.b.unit,ball,state.playElapsed??sender.actionAge);
     // A nearby face can briefly redirect the two hands while gathering.
     // Keep that clearance out of the launch velocity and aim.
     const clearance=contact&&sender?.actionId===Action.ShotGather?
