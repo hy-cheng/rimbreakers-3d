@@ -120,7 +120,7 @@ class Paint {
     this.uv.push(0,v+.004,1,v+.004,1,v+.496,0,v+.496);
   }
 
-  mount(root: Object3D, name: string, map?: Texture) {
+  mount(root: Object3D, name: string, map?: Texture, shadow=false) {
     if (!this.xyz.length) return;
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.xyz,3));
@@ -129,7 +129,8 @@ class Paint {
     g.setIndex(this.indices);
     const mat = new MeshBasicMaterial({
       vertexColors:true, side:DoubleSide, toneMapped:false, map:map ?? null,
-      alphaTest: map ? .27 : 0, alphaToCoverage: !!map,
+      alphaTest: map && !shadow ? .27 : 0, alphaToCoverage: !!map && !shadow,
+      transparent:shadow,depthWrite:!shadow,
     });
     const mesh = new Mesh(g,mat);
     mesh.name = name;
@@ -233,27 +234,6 @@ function mountGround(root:Object3D, ctx:Paper) {
   lawn.position.y=-.024;
   lawn.name='Platform · west walk and lawns';
   root.add(lawn);
-}
-
-// Cast-iron park furniture with painted slat edges and curved armrests.
-function bench(p:Paint,s:number,z:number,x=s*16.3) {
-  for (let i=0;i<5;i++){
-    const y=.58+i*.104, u=x+s*(.15+i*.018);
-    p.box(u,y,z,.061,.088,2.39,0x1a5644);
-    p.box(u-s*.029,y+.031,z,.017,.019,2.38,0x58906b);
-    p.box(x-s*(i*.09-.08),.453,z,.083,.046,2.39,0x25684e);
-  }
-  for (const v of [-.9,.9]){
-    const leg=z+v;
-    p.rod([x-s*.31,0,leg],[x-s*.23,.432,leg],.047,iron,.061);
-    p.rod([x+s*.24,0,leg],[x+s*.109,.432,leg],.047,iron,.061);
-    p.box(x,.393,leg,.53,.081,.08,iron);
-    p.rod([x+s*.103,.414,leg],[x+s*.286,1.032,leg],.044,iron);
-    p.rod([x-s*.235,.4,leg],[x-s*.27,.635,leg],.033,iron);
-    p.rod([x-s*.27,.635,leg],[x-s*.18,.723,leg],.034,iron);
-    p.rod([x-s*.18,.723,leg],[x+s*.184,.704,leg],.033,iron);
-    for (let i=0;i<5;i++) p.box(x+s*(.115+i*.018),.58+i*.104,leg,.04,.024,.024,0x111c2c);
-  }
 }
 
 function lamp(p:Paint,x:number,z:number,height:number) {
@@ -556,11 +536,9 @@ function station(parent:Object3D,art:Artwork) {
   }
   // Stagger pairs and families between the columns. Each portrait occurs once.
   const passengers=[
-    [-13.1,18.4,14],[-12.26,18.08,2],[-10.23,17.56,1],
-    [-7.38,18.84,6],[-6.57,18.72,15],[-5.84,18.42,3],
-    [-3.48,17.7,18],[-1.21,18.04,9],[-.39,18.1,10],
-    [1.88,18.8,13],[3.81,17.57,5],[4.59,17.74,17],[5.44,18.06,0],
-    [7.37,18.93,12],[9.86,17.97,7],[10.81,18.34,16],[12.82,17.62,8],
+    [-12.26,18.08,2],[-10.23,17.56,1],[-6.57,18.72,15],
+    [-3.48,17.7,18],[1.88,18.8,13],[5.44,18.06,0],
+    [7.37,18.93,12],[10.81,18.34,16],
   ];
   for(const [z,x,id] of passengers){
     addFan(parent,id>=10?'park-crowd':'block-crowd',id%10,x,deck,z,-Math.PI/2,1.69+id%4*.054,.93,id%3===0);
@@ -635,6 +613,37 @@ function stationHouse(parent:Object3D,map:Texture) {
   p.mount(parent,'Platform · portico, returns and ticket counters');
 }
 
+// Keep each row and its contact marks in the same fence cutaway. Leave
+// the centre of each baseline open for the hoop and the station entry clear.
+function standingRow(group:Object3D,across:boolean,s:number) {
+  const rand=randomSequence((across?2374:8413)+s*61);
+  const front=across
+    ? s>0?[-8,-7.12,-6.24,-3.65,-2.78,-1.95,1.78,2.55,3.53,4.31,6.37,7.27,8.11]
+         :[-8.04,-7.26,-5.33,-4.52,-3.69,-2.82,-1.86,1.94,2.81,4.64,5.51,6.41,7.82]
+    : s<0?[-13.15,-12.32,-11.5,-9.56,-8.73,-7.82,-6.96,-5.15,-4.3,-2.35,-1.49,-.65,.22,2.3,3.17,4.02,5.89,6.72,7.58,9.49,10.32,11.16,12.06,13.6]
+         :[-13.44,-12.54,-11.63,-9.52,-8.67,-6.94,-6.08,-5.26,-4.33,-2.68,-1.82,1.56,2.45,3.31,4.16,6.06,6.97,8.73,9.58,10.44,12.46,13.35];
+  const rear=across?(s>0?[-7.58,-3.16,2.08,4.63]:[-7.61,-4.04,-2.36,3.25,6.04])
+    :s>0?[-12.06,-5.71,-2.21,1.97,4.65,9.13,12.98]:[];
+  const order=Array.from({length:20},(_,i)=>i);
+  for(let i=19;i>0;i--){
+    const j=Math.floor(rand()*(i+1));
+    [order[i],order[j]]=[order[j],order[i]];
+  }
+  const shade=canvas(64,64);
+  softShadow(shade,32,32,32,32,'#162033df');
+  const shadows=new Paint();
+  for(const [i,u] of [...front,...rear].entries()){
+    const back=i>=front.length;
+    const offset=s*((across?end:side)+(back?1.12:.38)+rand()*.15);
+    const [x,z]=across?[offset,u]:[u,offset];
+    const id=order[i%20];
+    addFan(group,id<10?'park-crowd':'block-crowd',id%10,x,-.018,z,
+      Math.atan2(-x,-z),1.64+rand()*.25,back?.79:.96,rand()>.5);
+    shadows.spray(x,-.015,z,.53,0,0,.33,1);
+  }
+  shadows.mount(group,'Platform · crowd contact',texture(shade),true);
+}
+
 export function buildVenue(root:Object3D,art:Artwork):void {
   const rand=randomSequence(9328), map=summerLeaves(rand), barkMap=planeBark(rand);
   const wire=chainLink();
@@ -657,12 +666,13 @@ export function buildVenue(root:Object3D,art:Artwork):void {
   for(const s of [-1,1]){
     const baseline=courtsideSection(root,'x',s*end);
     fence(baseline,wire,true,s,s===1?2.24:rail);
+    standingRow(baseline,true,s);
     const beyond=courtsideSection(root,'x',s*16.4);
     const back=new Paint(), bed=new Paint(), trunks=new Paint();
     if(s===1)stationHouse(beyond,art.get('platform-station')!);
     for(let i=-7;i<=7;i++){
       if(s===1 && (i<0 || i>4))continue;
-      const x=s===1?15.38:-18.45;
+      const x=s===1?16.94:-18.45;
       planting(back,bed,x,i*1.46,1,rand);
       softShadow(ground,x,i*1.46,1.65,1.74,'#10283bbc');
     }
@@ -671,14 +681,10 @@ export function buildVenue(root:Object3D,art:Artwork):void {
         tree(back,trunks,bed,-20-rand()*2,z,4.15+rand()*1.46,rand);
         lamp(back,-16.7,z,3.24);
       }
-      for(const z of [-6,0,6]){
-        bench(back,s,z);
-        softShadow(ground,-16.3,z,1,1.98,'#19253bbf');
-        for(let i=0;i<3;i++)addFan(beyond,'stoop-seats',(i+z+10)%10,-16.16,0,z+(i-1)*.73,Math.PI/2,1.39,.96);
-      }
+
     } else {
       tree(back,trunks,bed,17.21,11.96,4.61,rand);
-      flowers(back,bed,15.62,6.25,rand);
+      flowers(back,bed,16.78,6.25,rand);
     }
     if(s===-1)for(let j=-12;j<=12;j++){
       const z=j*1.78;
@@ -692,6 +698,7 @@ export function buildVenue(root:Object3D,art:Artwork):void {
     bed.mount(beyond,'Platform · trackside planting',map);
     const border=courtsideSection(root,'z',s*side);
     fence(border,wire,false,s,s===-1?1.68:rail);
+    standingRow(border,false,s);
     if(s===-1){
       const line=courtsideSection(root,'z',-9.28);
       // Local +X points away from the platform edge. Run the full line
@@ -703,15 +710,6 @@ export function buildVenue(root:Object3D,art:Artwork):void {
     }
     const p=new Paint(), foliagePaint=new Paint(), bark=new Paint();
     for(const x of [-11.7,-4.5,4.5,11.7]){
-      const benchGroup=new Object3D();
-      benchGroup.position.set(x,0,s*10.09);
-      benchGroup.rotation.y=-s*Math.PI/2;
-      border.add(benchGroup);
-      const seat=new Paint();
-      bench(seat,1,0,0);
-      seat.mount(benchGroup,'Platform · slatted seat');
-
-      softShadow(ground,x,s*10.13,2.15,1.05,'#14223acf');
       lamp(p,x+1.65,s*10.36,2.89);
       const u=x-1.58,v=s*10.28;
       p.post(u,v,0,.73,.21,iron,.238);
@@ -721,8 +719,7 @@ export function buildVenue(root:Object3D,art:Artwork):void {
       }
       p.post(u,v,.7,.78,.256,green);
       p.post(u,v,.754,.76,.233,iron,0);
-      if(x*s<0)for(let i=0;i<2;i++)addFan(border,'stoop-seats',(Math.round(Math.abs(x))+i+4)%10,
-        x-.44+i*.83,0,s*9.93,s>0?Math.PI:0,1.41,.97,i===1);
+
     }
     for(const x of [-8,0,8])flowers(p,foliagePaint,x,s*10.67,rand);
     for(let j=-9;j<=9;j++){
