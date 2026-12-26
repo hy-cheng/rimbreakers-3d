@@ -159,22 +159,13 @@ class Cladding {
   }
 }
 
-function tier(random:Random, paint:Cladding,group:Group,s:Scenery,x:number,z:number,colors:number[],seats:number,door=false){
+function tier(paint:Cladding,s:Scenery,x:number,z:number,colors:number[],door=false){
   colors.forEach((c,i)=>{
     freight(s,x,i*2.58,z,c,door);
     if(door){
       for(const side of [-1,1])paint.wall(x+side*1.22,i*2.58,z-3.04,c,side);
     }else paint.wall(x,i*2.58,z,c);
   });
-  const top=colors.length*2.58;
-  const start=Math.floor(random()*10);
-  const shift=(random()-.5)*(door?.37:1.65);
-  for(let i=0;i<seats;i++){
-    const u=x+shift+(i-(seats-1)/2)*(door?.77:.9)+(random()-.5)*.12;
-    s.put(u,top+.023,z-.17,.63,.035,.43,ink);
-    addFan(group,(start+i)%2?'stoop-seats':'curbside',(start+i*3)%10,
-      u,top-.5,z+.144+random()*.067,0,1.36+random()*.13,.98,i%3===0,0xffe4d9);
-  }
 }
 
 function gantry(s:Scenery,paint:Cladding) {
@@ -297,7 +288,14 @@ function lights(s:Scenery,x:number,z:number) {
   }
 }
 
-function perimeter(group:Group,s:Scenery,half:number,random:Random) {
+function perimeter(root:Object3D,end:boolean,sign:number,random:Random) {
+  const baseline=14.48,sideline=8.08;
+  const half=end?sideline:baseline;
+  const distance=sign*(end?baseline:sideline);
+  const group=fanBank(root,end?'x':'z',distance);
+  group.position.set(end?distance:0,0,end?0:distance);
+  group.rotation.y=end?-sign*Math.PI/2:sign>0?Math.PI:0;
+  const s=yard(group);
   const count=Math.round(half/1.11);
   const wire=sheet(128,128,c=>{
     c.strokeStyle='#211c34bf'; c.lineWidth=5;
@@ -320,19 +318,46 @@ function perimeter(group:Group,s:Scenery,half:number,random:Random) {
     s.put(0,y,0,2*half,.082,.08,ink);
     s.put(0,y+.047,0,2*half,.012,.081,0xffb584);
   }
-  for(let row=0;row<2;row++){
-    const n=Math.floor(half*2/(row?.81:.68));
-    for(let i=0;i<n;i++){
-      const x=(2*(i+.5)/n-1)*(half-.26)+(random()-.5)*.15;
-      const id=(i*3+row*7+Math.floor(random()*4))%10;
-      const cheering=(i+row)%3!==0;
-      const h=(cheering&&[0,4,6,8].includes(id)?2.01:1.69)+random()*.18;
-      addFan(group,cheering?'block-crowd':'park-crowd',id,x,0,-.43-row*.62-random()*.15,
-        0,h,row?.65:.91,random()>.5,0xffe6db);
+  // Keep both the shoes and their grounding marks in the same cutaway
+  // as the fence, including where the apron meets the edge of the court.
+  const feet=sheet(2048,192,c=>{
+    const recent:number[]=[];
+    const row=Math.floor(half*2/.69);
+    const fan=(x:number,depth:number,back:boolean)=>{
+      let pick:number;
+      do pick=Math.floor(random()*20); while(recent.includes(pick));
+      recent.push(pick);
+      if(recent.length>13)recent.shift();
+      const id=pick%10;
+      const raised=pick>=10&&[0,4,6,8].includes(id);
+      const h=(raised?1.98:1.66)+random()*.22;
+      addFan(group,pick>=10?'block-crowd':'park-crowd',id,x,0,-depth,
+        (random()-.5)*.29,h,back?.69:.94,random()>.5,0xffe6db);
+      c.save();
+      c.translate(1024+x*1024/half,192-depth*96);
+      c.scale(.49*1024/half,26);
+      const shadow=c.createRadialGradient(0,0,.13,0,0,1);
+      shadow.addColorStop(0,'#171525ef'); shadow.addColorStop(1,'#21172d00');
+      c.fillStyle=shadow;
+      c.fillRect(-1,-1,2,2);
+      c.restore();
+    };
+    const phase=Math.floor(random()*7);
+    for(let i=0;i<row;i++){
+      const x=(2*(i+.5)/row-1)*(half-.18)+(random()-.5)*.1;
+      if(end&&Math.abs(x)<.9)continue;
+      fan(x,.27+.19*random(),false);
+      if((i+phase)%8<3&&Math.abs(x)<half-1&&(!end||Math.abs(x)>1.5)){
+        fan(x+.27,1.01+random()*.45,true);
+      }
     }
-  }
-  s.put(0,-.013,-.87,half*2,.006,1.72,0x352c44);
-  for(let i=-Math.floor(half);i<=half;i++)s.put(i,-.007,-1.81,.55,.009,.12,gold);
+  });
+  const contact=new Mesh(new PlaneGeometry(2*half,2),
+    new MeshBasicMaterial({map:feet,transparent:true,depthWrite:false}));
+  contact.rotation.x=-Math.PI/2;
+  contact.position.set(0,.001,-1);
+  group.add(contact);
+  s.finish();
 }
 
 export function buildVenue(root:Object3D, art:Artwork):void {
@@ -422,34 +447,34 @@ export function buildVenue(root:Object3D, art:Artwork):void {
       group.rotation.y=end?-sign*Math.PI/2:sign>0?Math.PI:0;
       const s=yard(group);
       const paint=new Cladding();
-      perimeter(group,s,end?9.05:14.6,random);
+      perimeter(root,end,sign,random);
       if(end){
         for(const k of [-1,1]){
           if(sign===1&&k===-1){
-            tier(random,paint,group,s,-7.53,-2.64,[red,blue],3);
-            tier(random,paint,group,s,-8.71,-5.18,[blue,red,orange],0);
+            tier(paint,s,-7.53,-2.64,[red,blue]);
+            tier(paint,s,-8.71,-5.18,[blue,red,orange]);
             lights(s,-8.34,-2.14);
             continue;
           }
-          tier(random,paint,group,s,k*6.15,-2.64,k===sign?(sign>0?[blue,orange,red]:[red,blue]):sign>0?[red,blue]:[orange,red,blue],k===sign?4:3);
-          tier(random,paint,group,s,k*7.45,-5.13,[red,blue,orange,blue],0);
-          tier(random,paint,group,s,k*4.29,-5.17,[blue,red,orange],2,true);
+          tier(paint,s,k*6.15,-2.64,k===sign?(sign>0?[blue,orange,red]:[red,blue]):sign>0?[red,blue]:[orange,red,blue]);
+          tier(paint,s,k*7.45,-5.13,[red,blue,orange,blue]);
+          tier(paint,s,k*4.29,-5.17,[blue,red,orange],true);
           lights(s,k*8.34,-2.14);
         }
-        if(sign===1)tier(random,paint,group,s,-3.13,-3.42,[orange],2,true);
-        else tier(random,paint,group,s,1.89,-4.35,[red],1,true);
+        if(sign===1)tier(paint,s,-3.13,-3.42,[orange],true);
+        else tier(paint,s,1.89,-4.35,[red],true);
 
       }else{
-        tier(random,paint,group,s,-11.35,-2.58,[blue,orange],4);
-        tier(random,paint,group,s,-11.37,-5.1,[orange,red,blue],0);
-        tier(random,paint,group,s,-7,-2.61,[red,blue],2,true);
-        tier(random,paint,group,s,-2.66,-2.63,[red],3);
-        tier(random,paint,group,s,14.15,-2.62,[orange,blue],2,true);
-        tier(random,paint,group,s,11.62,-2.62,[red],2,true);
+        tier(paint,s,-11.35,-2.58,[blue,orange]);
+        tier(paint,s,-11.37,-5.1,[orange,red,blue]);
+        tier(paint,s,-7,-2.61,[red,blue],true);
+        tier(paint,s,-2.66,-2.63,[red]);
+        tier(paint,s,14.15,-2.62,[orange,blue],true);
+        tier(paint,s,11.62,-2.62,[red],true);
         if(sign>0){
-          tier(random,paint,group,s,5.42,-2.57,[blue,red],5);
-          tier(random,paint,group,s,1.53,-5.21,[orange,blue,red],0);
-          tier(random,paint,group,s,-4.65,-5.21,[blue,red],0);
+          tier(paint,s,5.42,-2.57,[blue,red]);
+          tier(paint,s,1.53,-5.21,[orange,blue,red]);
+          tier(paint,s,-4.65,-5.21,[blue,red]);
         }
         for(const k of [-1,1])lights(s,k*13.43,-1.93);
       }
