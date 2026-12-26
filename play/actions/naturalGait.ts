@@ -364,10 +364,10 @@ export function createSendSupport(b:Body){
 export function createSupportExit(b:Body){
   const rest=0, pivotStep=1, plant=2, flight=3, toeOff=4, settle=5, redirect=6, anchor=7, collect=8;
   const leg=hipY-ankleY;
-  const feet=sides.map(()=>({point:v(),delta:v(),base:v(),travel:v(),p:0,a:0,low:0,fromYaw:0,fromPitch:0,fromLift:0,mode:rest,pushOff:false,drive:false,rush:0,span:.137,rollTime:.109,count:0,load:-1,t:1}));
+  const feet=sides.map(()=>({point:v(),delta:v(),base:v(),travel:v(),p:0,a:0,low:0,fromYaw:0,fromPitch:0,fromLift:0,mode:rest,pushOff:false,drive:false,boardPush:false,rush:0,span:.137,rollTime:.109,count:0,load:-1,t:1}));
   const axis=v(),at=v(),dest=v();
   let live=false,before=-1,lastSpeed=0;
-  return (pose:Pose,origin:Vector3,dt:number,enabled:boolean,action:number,guard:boolean,speed:number,bearing:number,shared=true)=>{
+  return (pose:Pose,origin:Vector3,dt:number,enabled:boolean,action:number,guard:boolean,speed:number,bearing:number,shared=true,rebound=false)=>{
     if(!enabled||dt<=0||dt>.05){live=false;return;}
     const changed=live&&before!==action;
     const offBalance=action===A.DefenderBite||action===A.StealWhiff;
@@ -445,6 +445,27 @@ export function createSupportExit(b:Body){
         f.load=catchRoll?dt:-1;
         if(catchRoll)f.span=0.18;
         f.t=0;f.base.copy(f.point);f.travel.copy(f.delta);f.fromYaw=f.a;f.fromPitch=f.p;f.fromLift=pin||tipping||tap?0:f.low;
+      }
+      // A defender tracking a live shot can turn from a shuffle into a
+      // chase. Push off before the moving pelvis passes the loaded foot.
+      if(!rebound||f.mode!==toeOff||f.t>=.081||f.load<0)f.boardPush=false;
+      if(rebound&&grounded&&speed>1.78&&shift>.072&&other.low*b.unit<.049&&
+          f.t<1&&(f.mode===anchor||f.mode===toeOff&&f.load<0)){
+        axis.subVectors(pose[Joint.LThigh].at,pose[Joint.RThigh].at).setY(0).normalize();
+        const width=side*dest.subVectors(f.point,origin).sub(pose[Joint.Hip].at).dot(axis)*b.unit;
+        if(width<.155-.175*smooth((shift-.26)/.22)&&side*dest.subVectors(at,f.point).dot(axis)>0){
+          f.mode=toeOff;f.pushOff=true;f.load=dt;f.t=0;f.boardPush=true;
+          f.fromPitch=f.p;f.fromYaw=f.a;f.fromLift=f.low;
+          f.base.copy(f.point);f.rollTime=.088;f.span=.126+.102*smooth((shift-.28)/.31);
+        }
+      }
+      // As the other heel rolls, receive the weight on the closing shoe.
+      // A low shuffle would otherwise keep gliding under both hips.
+      if(rebound&&other.mode===toeOff&&other.t>0&&other.t<.081&&other.boardPush&&
+          f.t>=1&&speed>1.78&&low>0&&low*b.unit<.037&&(f.low-low)*b.unit>.002&&
+          other.low*b.unit>.012&&shift>.035&&shift<.103){
+        f.mode=plant;f.pushOff=false;f.load=-1;f.t=0;
+        f.fromPitch=pitch;f.fromYaw=yaw;f.fromLift=0;f.base.copy(at);
       }
       // A loaded shuffle can become a chase while the opposite sole
       // is still high. Roll from the actual post before the knee locks.

@@ -5,6 +5,7 @@ import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
 import { createDriveHandoff } from './actions/driveHandoff';
+import { createLiftStep } from './actions/liftStep';
 import { createPullStep } from './actions/pullStep';
 import { createEarlyJumper } from './actions/earlyJumper';
 import { shammgod } from './actions/shammgod';
@@ -1098,6 +1099,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const carrySwing=createCarrySwing(b);
   const driveHandoff=createDriveHandoff(b);
   const earlyJumper=createEarlyJumper(b);
+  const liftStep=createLiftStep(b);
   const pullStep=createPullStep(b,carryPalm);
   const attackStep=createAttackStep(b);
   const pressureStep=createPressureStep(b);
@@ -2639,7 +2641,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     supportExit(frame.pose,origin,dt,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&(!inStride||a===A.CatchBall||a===A.Dribble)&&!fall.active&&!s.stop&&!s.paused&&!s.freeze&&
       (travelling||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
         a===A.ScreenSet||a===A.CatchBall||a===A.CallForBall||a===A.Idle||a===A.PassChest||a===A.PassBounce),
-      a,guard,speed,travelAngle,naturalGait.free[0]>.1&&naturalGait.free[1]>.1);
+      a,guard,speed,travelAngle,naturalGait.free[0]>.1&&naturalGait.free[1]>.1,
+      s.phase===P.Shot&&a===A.Closeout&&!s.blocked);
     sendSupport(frame.pose,origin,dt,!!(travelling&&(movingBall&&runningStep&&runningStep.weight>.1&&!slow||
       (a===A.Walk||a===A.Jog)&&p.index===s.owner&&speed<.6)||a===A.CatchBall&&!p.air&&!down&&!jump&&!p.stun),
       !!(!init&&!down&&!jump&&!p.air&&!p.stun&&!p.z&&!s.stop&&!s.paused&&!s.freeze&&!s.blocked&&!s.oop&&!s.ultimate&&
@@ -2704,8 +2707,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         grip(chain,j,cuff,fingers,normal,.16,.82,frame.contact?{center:local,radius:r}:undefined);
       }
     }
-    frame.pose=earlyJumper(s,p,frame.pose,frame.contact,dt,init);
-    pullStep(s,p,frame.pose,origin,frame.ball,frame.contact,dt,init,feet);
+    const closing=pullStep(s,p,frame.pose,origin,frame.ball,frame.contact,dt,init,feet);
+    frame.pose=earlyJumper(s,p,frame.pose,frame.contact,dt,init,origin.y,!!closing);
+    liftStep(s,p,frame.pose,dt,init);
     shammgod(s,p,frame,r,unit);
     return frame;
   }

@@ -12,10 +12,12 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
   const hands=sides.map(()=>({at:v(),bend:v(),rim:v(),turn:new Quaternion()}));
   let handle=0;
   const shoes=sides.map(()=>({last:v(),pace:v(),take:v(),step:v(),target:v(),carry:v(),
-    yaw:0,pitch:0,sole:0,send:0,roll:0,height:0,land:0,wait:0}));
+    yaw:0,pitch:0,sole:0,hop:0,send:0,roll:0,height:0,land:0,wait:0}));
   const axis=v(),along=v(),across=v(),anchor=v(),focus=v(),aim=v(),shift=v(),at=v();
   const unit=b.unit;
-  let checking=false,entering=false,active=false,seconds=0,speed=0,first=0,heading=0;
+  const pocket=v(),follow=v();
+  let fade=0,receiving=false;
+  let checking=false,entering=false,active=false,seconds=0,speed=0,first=0,heading=0,brake=0;
   function position(pose:Pose,origin:Vector3){
     for(const side of sides){
       const f=shoes[side>0?1:0],shoe=pose[legJoint(side)+2];
@@ -36,13 +38,15 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       entering=active=false;return;
     }
     const hip=pose[Joint.Hip].at;
-    if(a===A.Dribble){
-
+    if(a===A.Dribble||a===A.CatchBall&&contact){
       along.set(p.vx,0,p.vy);
       speed=along.length();
       along.normalize();
       if(speed<=2.55||p.air){entering=active=false;return;}
       position(pose,origin);
+      receiving=a===A.CatchBall;
+      if(receiving&&(Math.min(...shoes.map(f=>f.sole))*unit>.025||
+         Math.max(...shoes.map(f=>f.sole))*unit<.06)){entering=active=false;return;}
       let closest=Infinity;
       for(const side of sides){
         const j=armJoint(side),f=hands[side>0?1:0],w=pose[j+2];
@@ -59,10 +63,15 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
     }
     const load=a===A.ShotGather&&p.shotCue===1&&!p.lay&&p.actionSpan>.35;
     if(entering&&load&&contact){
-      seconds=0;active=true;checking=false;
-      // The motor is slowing over 150 ms. Use current momentum, never
-      // the release frame or the predicted result of the shot.
-      aim.copy(anchor).addScaledVector(along,.075*speed/unit);
+      seconds=0;active=true;checking=false;fade=0;
+      // A forward pull decelerates over 150 ms. Work from the current velocity.
+      // A sideways pull-up can check the drive on the button edge.
+      // Only reach ahead by the distance the still-moving body can cover.
+      const projected=at.subVectors(origin,anchor).dot(along)*unit+
+        Math.max(0,.15-dt)*.5*(p.vx*along.x+p.vy*along.z);
+      const expected=.075*speed;
+      brake=clamp((expected-projected-.014)/expected);
+      aim.copy(anchor).addScaledVector(along,(expected*(1-brake)+.030*brake)/unit);
       heading=Math.atan2(p.faceX,p.faceY);
       across.set(Math.cos(heading),0,-Math.sin(heading));
       const front=shoes.map(f=>at.copy(f.last).sub(anchor).dot(along)+
@@ -73,14 +82,32 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       const loaded=shoes[first],swing=shoes[1-first];
       if(loaded.sole*unit<.014&&swing.sole*unit>.048&&
           swing.pace.dot(along)*unit>.035)first=1-first;
+      if(receiving)first=shoes[0].sole>shoes[1].sole?0:1;
       for(const side of sides){
         const index=side>0?1:0,lead=index===first,f=shoes[index];
         f.take.copy(f.last);f.send=f.yaw;f.roll=f.pitch;f.height=f.sole;
         f.target.copy(aim).addScaledVector(across,side*10.4)
           .addScaledVector(axis.set(-across.z,0,across.x),side>0?-2.3:-.7);
+        if(receiving&&lead){
+          // Close the high foot around the planted leg before squaring.
+          const meet=f.yaw+.60*wrap(heading-f.yaw);
+          axis.set(Math.cos(meet),0,-Math.sin(meet));
+          f.target.copy(aim).addScaledVector(axis,side*10.4);
+        }
         const stride=at.subVectors(f.target,f.take).setY(0).length()*unit;
         f.wait=lead||f.height*unit>.04?0:clamp(.117-stride*.117,.014,.105);
         f.land=lead?clamp(.022+stride*.112,.028,.103):clamp(Math.max(f.wait+.089,.09+stride*.084),.12,.211);
+        if(brake>0){
+          const wait=lead||f.height*unit>.04?0:clamp(.085-stride*.055,.035,.082);
+          f.wait=mix(f.wait,wait,brake);
+          const landing=lead?clamp(.031+stride*.10,.032,.093):clamp(.081+stride*.088,wait+.054,.158);
+          f.land=mix(f.land,landing,brake);
+        }
+        if(receiving){
+          f.wait=lead?0:.083;
+          f.land=lead?.087:.212;
+        }
+        f.hop=1-.95*brake*(1-smooth((stride-.06)/.24));
         f.carry.copy(f.pace).setY(0).multiplyScalar(1/dt);
         if(f.carry.dot(at)<=0||f.wait)f.carry.set(0,0,0);
         else f.carry.clampLength(0,2.2*stride/((f.land-f.wait)*unit));
@@ -94,6 +121,7 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       // Releasing at once kills the remaining motor glide. Stop the
       // trail foot under the new center and finish the fake on that base.
       checking=true;
+      fade=brake>0&&seconds>.07?.072:0;
       for(const side of sides){
         const f=shoes[side>0?1:0];
         f.target.copy(origin).addScaledVector(across,side*9)
@@ -115,9 +143,11 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
         f.carry.clampLength(0,1.8*at.subVectors(f.target,f.take).setY(0).length()/(f.land-f.wait));
       }
     }
-    const duration=load?.337:.36;
+    const duration=load?(receiving?.347:.337):.36;
     if(seconds>=duration){active=false;return;}
-    const weight=load?1-smooth((seconds-.16)/.177):1-smooth((seconds-.257)/.103);
+    const weight=load
+      ?receiving?1-smooth((seconds-.204)/.143):1-smooth((seconds-.16)/.177)
+      :1-smooth((seconds-.257)/.103);
     // Carry the belt into the stop instead of playing the high catch's
     // preliminary hop. Preserve the hand-to-pocket path and let the
     // authored upward drive take over before the shooting stroke.
@@ -125,12 +155,31 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
     shift.copy(focus).lerp(hip,seat);
     shift.y=mix(focus.y,39.96,seat)-.7*Math.sin(Math.PI*seat);
     shift.addScaledVector(along,1.2*Math.sin(seat*Math.PI));
-    shift.sub(hip).multiplyScalar(load?weight:1-smooth(seconds/.188));
+    if(brake>0){
+      const push=.117*(1-Math.exp(-speed*seconds/.15))*(1-smooth((seconds-.05)/.185));
+      shift.addScaledVector(along,brake*push/unit);
+    }
+    shift.sub(hip).multiplyScalar(load?weight:1-smooth((seconds-fade*.53)/.188));
     for(const joint of pose)joint.at.add(shift);
     if(contact)ball.add(shift);
+    // When a late fake interrupts the stride, let both hands lift
+    // the ball into the sell from the last pocket.
+    if(load&&contact)pocket.copy(ball);
+    if(checking&&fade>0&&contact){
+      if(fade>=.072)follow.subVectors(pocket,ball).clampLength(0,.245/unit);
+      fade=Math.max(0,fade-dt);
+      at.copy(follow).multiplyScalar(.69*smooth(fade/.072));
+      ball.add(at);
+      for(const side of sides){
+        const j=armJoint(side),w=pose[j+2].at,q=pose[Joint.Chest].rotation;
+        const target=w.clone().add(at),pole=pose[j+1].at.clone().sub(pose[j].at);
+        const wrist=reach(pose,j,pose[j].at,target,pole,armLength,foreLength,v(1).applyQuaternion(q));
+        carryPalm(pose,side,wrist,new Quaternion());
+      }
+    }
     // The free hand is still running forward on the button edge. Turn
     // it into the guide, instead of throwing it behind the shoulder.
-    if(seconds<.123)for(const side of sides){
+    if(!receiving&&seconds<.123)for(const side of sides){
       const j=armJoint(side),arm=hands[side>0?1:0],on=handle===side;
       const shoulder=pose[j].at,w=pose[j+2];
       const t=clamp(seconds/(on?.073:.123)),q=smooth(t);
@@ -161,10 +210,10 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       const span=f.land-f.wait,t=clamp((seconds-f.wait)/span),u=smooth(t);
       const arch=Math.sin(Math.PI*t);
       at.copy(f.take).lerp(f.target,u).addScaledVector(f.carry,t*(1-t)*(1-t)*span).sub(origin);
-      const landing=heading+side*.075;
+      const landing=(receiving&&lead?f.send+.49*wrap(heading-f.send):heading)+side*.075;
       const yaw=f.send+wrap(landing-f.send)*u;
       const pitch=f.roll*(1-u)+(lead?-.057:.24)*arch;
-      at.y=soleHeight(pitch)+f.height*(1-u)+(lead?.82:3.2)*arch*arch;
+      at.y=soleHeight(pitch)+f.height*(1-u)+(lead?.82:3.2)*f.hop*arch*arch;
       axis.set(0,0,1).applyQuaternion(shoe.rotation);
       const end=Math.atan2(axis.x,axis.z),roll=-Math.asin(clamp(axis.y,-1,1));
       const face=end+wrap(yaw-end)*weight;
@@ -173,11 +222,20 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       const low=at.y-soleHeight(pitch);
       at.lerp(shoe.at,1-weight);
       at.y=soleHeight(tilt)+mix(live,low,weight);
+      let pole=face;
+      if(receiving&&load){
+        // During the pivot the planted shoe lags the belt. Lead the
+        // bend from the thigh, then let the toe follow the new heading.
+        const hips=axis.subVectors(pose[Joint.LThigh].at,pose[Joint.RThigh].at);
+        const out=Math.atan2(-hips.z,hips.x)+side*.127;
+        pole+=wrap(out-face)*smooth(seconds/.05)*(1-smooth((seconds-.14)/.18));
+      }
       const q=yawPitch(face);
-      const ankle=reach(pose,j,pose[j].at,at,v(0,0,1).applyQuaternion(q),
+      const ankle=reach(pose,j,pose[j].at,at,v(0,0,1).applyQuaternion(pole===face?q:yawPitch(pole)),
         hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(q));
       place(pose,j+2,ankle,yawPitch(face,tilt));
       f.step.copy(ankle).add(origin);f.yaw=face;f.pitch=tilt;f.sole=ankle.y-soleHeight(tilt);
     }
+    return load;
   };
 }
