@@ -1,5 +1,5 @@
 import { createSlowCut } from './actions/slowCut';
-import { createNaturalGait, createSendSupport, createSupportExit } from './actions/naturalGait';
+import { createNaturalGait, createSendSupport, createSupportExit, createDrivePost } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
@@ -1074,6 +1074,7 @@ export function createDriver(b:Body) {
   let compression=0,unload=1,duration=.13;
   const sendSupport=createSendSupport(b);
   const supportExit=createSupportExit(b);
+  const drivePost=createDrivePost(b);
   const freeGait=createFreeGait(b,naturalGait.free,naturalGait.brake);
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
@@ -1310,6 +1311,10 @@ export function createDriver(b:Body) {
       if(inStride)hand=receiveBearing>=0?1:-1;
       reachSide=hand;
     }
+    // A wing catch can turn into a dribble on the opposite side.
+    // Bring the ball across the chest as the guide hand releases.
+    const acrossCatch=wing&&intake&&holding&&s.phase===P.Carry&&lane*reachSide < -4;
+    const foldOff=acrossCatch?smooth((p.actionPhase-.54)/.295):0;
     if(inbound)hand=inboundSide;
     if(holding&&!dunk&&Math.abs(lane)>4 && ((!wing&&!inStride)||catchWeight<.7))hand=lane>0?1:-1;
     if((hookPose.active||euro||a===A.ScoopLayup||a===A.Dunk_AlleyOop)&&p.actionSide&&
@@ -1854,7 +1859,8 @@ export function createDriver(b:Body) {
         local.copy(dir(hand*mix(13,7.9,lift),hip.y+mix(16,45,lift)+peel*8,21-lift*6+peel*3));
       } else if(catchWeight>0){
         const close=smooth((s.live-receive)/.17);
-        local.lerp(inStride?pocket:dir(hand*(6+5*close),hip.y+21-9*close,24-5*close),catchWeight);
+        const receivingSide=acrossCatch?reachSide*(1-2*foldOff):hand;
+        local.lerp(inStride?pocket:dir(receivingSide*(6+5*close),hip.y+21-9*close,24-5*close),catchWeight);
       }
       if(bounce && prePass===0){
         local.addScaledVector(forward,push.depth*mix(.4,1,drive));
@@ -2203,6 +2209,13 @@ export function createDriver(b:Body) {
         if(dunk&&!guide)dunkPalm(s,p,pose,local,hand,r,shoulder,normal,fingers);
         if(retreat&&!guide)retreat.grip(normal,fingers,armState);
         fingers.addScaledVector(normal,-fingers.dot(normal)).normalize();
+        if(acrossCatch&&side===-reachSide){
+          // Roll the working palm from the side of the ball to the top.
+          const retain=1-smooth((p.actionPhase-.66)/.26);
+          normal.lerp(dir(-side,.02,.4).normalize(),retain).normalize();
+          fingers.lerp(dir(.24*side,.42,1).normalize(),retain).normalize();
+          fingers.addScaledVector(normal,-fingers.dot(normal)).normalize();
+        }
         if(inStride && !transfer && both){
           const faceGrip=yawPitch(yaw+spread);
           normal=v(-side,.06,.32).applyQuaternion(faceGrip).normalize();
@@ -2370,8 +2383,8 @@ export function createDriver(b:Body) {
       const clock=setShot?gatherClock(p.actionPhase,p.hold,cue?.release,wing?age:Infinity):released?35+60*p.actionAge:
         spill?-18-passOffset*(1-smooth(age/.075))+Math.max(0,60*age-1):
         meet>0?-18-until:Math.min(0,-18+Math.max(0,60*age-1));
-      const settle=folded && !transfer && (a<=A.Walk || a===A.Run || intake || setShot);
-      const start=settle?(1-smooth((speed-1.4)/1.5))*(1-smooth((age-.35)/.1)):0;
+      const settle=folded && (!transfer||acrossCatch) && (a<=A.Walk || a===A.Run || intake || setShot);
+      const start=settle?(1-smooth((speed-1.4)/1.5))*(1-smooth((age-.35)/.1))*(1-foldOff):0;
       const entry=smooth((s.live-approachAt+.008)/.118);
       const weight=setShot?Math.max(start,wing && age<.45?1:smooth(clock/5)):
         spill?passBlend*(1-smooth((age-.067)/.143)):
@@ -2538,12 +2551,15 @@ export function createDriver(b:Body) {
         !p.z&&(a===A.Contest||a===A.ScreenUnder||a===A.ScreenOver));
     naturalGait.sample(frame.pose,origin,phase,duty,speed,travelAngle,dt,init,travelling,guard,runningStep,feet,movingBall);
     supportExit(frame.pose,origin,dt,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&(!inStride||a===A.CatchBall||a===A.Dribble)&&!fall.active&&!s.stop&&!s.paused&&!s.freeze&&
-      (travelling||inStride&&a===A.Dribble||a===A.Swipe||a===A.ScreenSet||a===A.CatchBall||a===A.CallForBall||a===A.Idle||a===A.PassChest||a===A.PassBounce),
+      (travelling||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
+        a===A.ScreenSet||a===A.CatchBall||a===A.CallForBall||a===A.Idle||a===A.PassChest||a===A.PassBounce),
       a,guard,speed,travelAngle,naturalGait.free[0]>.1&&naturalGait.free[1]>.1);
     sendSupport(frame.pose,origin,dt,!!(travelling&&(movingBall&&runningStep&&runningStep.weight>.1&&!slow||
       (a===A.Walk||a===A.Jog)&&p.index===s.owner&&speed<.6)||a===A.CatchBall&&!p.air&&!down&&!jump&&!p.stun),
       !!(!init&&!down&&!jump&&!p.air&&!p.stun&&!p.z&&!s.stop&&!s.paused&&!s.freeze&&!s.blocked&&!s.oop&&!s.ultimate&&
         (a===A.PassChest||a===A.PassBounce)&&!(p.actionFlags&(F.Airborne|F.Ultimate|F.Signature))));
+    drivePost(frame.pose,origin,dt,!init&&!down&&!p.air&&!p.z&&!p.stun&&!fall.active&&!s.stop&&!s.freeze&&!s.paused&&
+      (a===A.CatchBall||a===A.Dribble||a>=A.Jog&&a<=A.Sprint||a===A.Dunk_AlleyOop),a,speed,!!travelling);
     frame.turn=mix(frame.turn,init?0:clamp(turn,-1,1),ease(16));
     expression.focus=mix(expression.focus,guard||holding||block?.76:.34,ease(12));
     expression.effort=mix(expression.effort,clamp(.62*pace+.39*air+(down?.6:0)),ease(15));

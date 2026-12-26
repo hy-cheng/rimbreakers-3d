@@ -1,3 +1,4 @@
+import {createInboundPickup} from './actions/inboundPickup';
 import {createBounceLane} from './cutBounce';
 import {createSlamBall} from './slamBall';
 import {blindCatch} from './actions/rimHands';
@@ -12,6 +13,7 @@ import {smooth,clamp,Joint} from '../../../src/render/toon/mesh';
 // gameplay proxy. Shed the difference at the start of the flight. No delay
 // on blocks or rebounds, no re-timing the catch or the collision at the rim.
 export function outgoingBall(){
+  const pickup=createInboundPickup();
   const bounceLane=createBounceLane(),slam=createSlamBall();
   const lane=createLaneGuard(),hands=createPeerGuard();
   const previous=new Vector3(),velocity=new Vector3(),offset=new Vector3(),step=new Vector3();
@@ -44,6 +46,7 @@ export function outgoingBall(){
   let diveAt=-Infinity,handoff=-Infinity,lostAt=-Infinity,lastPhase=PlayPhase.Final;
   let passFrom=-1,passTo=-1;
   function reset(){
+    pickup.reset();
     slam.reset();
     floaterAt=-Infinity;sightGuard=-1;
     passFrom=passTo=-1;
@@ -566,6 +569,7 @@ export function outgoingBall(){
       if(left<.19)ball.lerp(blindCatch(state,state.players[state.owner]),smooth(1-left/.19));
     }
     if(actors)hands.guard(state,actors,ball,dt);
+    pickup.apply(state,actors,ball,dt);
     // A nearby face can briefly redirect the two hands while gathering.
     // Keep that clearance out of the launch velocity and aim.
     const clearance=contact&&sender?.actionId===Action.ShotGather?

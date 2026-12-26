@@ -1,10 +1,10 @@
-import type {Vector3} from 'three';
+import {Quaternion,type Vector3} from 'three';
 import { EWebAction as A, WebActionFlags as F, type MatchState, type PlayerState } from '../../../src/sim/types';
 import {inMotion} from '../../../src/render/2d/anticipation';
 import {place,type Pose} from '../../../src/render/toon/rig';
 import {blendPose} from '../../../src/render/toon/bridge';
 import type { Body } from '../../../src/render/toon/roster';
-import { Joint, armLength, foreLength, clamp, mix, smooth, v } from '../../../src/render/toon/mesh';
+import { Joint, digitIndex, armLength, foreLength, clamp, mix, smooth, v } from '../../../src/render/toon/mesh';
 
 // A poster can start its knockdown timer while the hand is still
 // blocking. Leave that hit intact. Lower and stand on the Down clock.
@@ -16,10 +16,72 @@ export function createRecovery(b:Body){
   let turn:Pose[number]['rotation'];
   let airLift=0,moveX=0,moveZ=0,progress=1,settle=1;
   let held:Pose|undefined;
+  // A fast correction can move a grounded challenger under the rim in
+  // two samples. Carry the pose through the check without moving the
+  // locomotion origin or the next planted heels.
+  type Check={from:Pose,x:number,z:number,side:number,start:number,high:boolean};
+  let check:Check|undefined,flight=0,u=0,age=0,fx=0,fz=0;
+  const shift=v(),tilt=new Quaternion();
+  const snapshot=(pose:Pose)=>pose.map(n=>({at:n.at.clone(),rotation:n.rotation.clone()}));
+  function sweep(pose:Pose,left:boolean,angle:number,x:number,y:number,z:number){
+    if(!angle)return;
+    const arm=left?Joint.LArm:Joint.RArm;
+    const pivot=pose[arm].at;
+    tilt.setFromAxisAngle(local.set(x,y,z).normalize(),angle);
+    const digits=digitIndex(left?1:-1,0),end=left?pose.length:digitIndex(1,0);
+    for(let i=arm;i<end;i++){
+      if(i===arm+4)i=digits;
+      if(i!==arm)pose[i].at.sub(pivot).applyQuaternion(tilt).add(pivot);
+      pose[i].rotation.premultiply(tilt);
+    }
+  }
+  function rememberReach(pose:Pose){
+    lastReach[0]=pose[Joint.RArm].at.distanceToSquared(pose[Joint.RArm+2].at);
+    lastReach[1]=pose[Joint.LArm].at.distanceToSquared(pose[Joint.LArm+2].at);
+  }
+  function duck(pose:Pose,entry?:Check){
+    if(entry)rememberReach(pose);
+    const t=entry?smooth(u):1;
+    // A little more knee bend keeps the chest below the carried finish.
+    // Ease an oversized final swing before the tread touches down.
+    if(entry&&t<1)for(let i=0;i<2;i++){
+      const foot=pose[i?Joint.LFoot:Joint.RFoot].at;
+      if(t>.942){
+        const from=soles[i].anchor,dx=from.x-foot.x,dz=from.z-foot.z;
+        if(dx*dx+dz*dz>32){foot.x+=.45*dx;foot.z+=.45*dz;}
+      }
+      foot.y+=20*(1-t);
+    }
+    const next=entry?blendPose(entry.from,pose,t):pose;
+    const hip=local.copy(next[Joint.Hip].at);
+    for(let i=0;i<pose.length;i++){
+      const q=pose[i];
+      if(next!==pose)place(pose,i,next[i].at,next[i].rotation);
+      if(i>Joint.Hip&&(i<Joint.RThigh||i>=Joint.RArm&&i<Joint.LThigh||i>=Joint.LArm)){
+        q.at.sub(hip).applyQuaternion(tilt).add(hip);
+        q.rotation.premultiply(tilt);
+      }
+      if(entry)q.at.add(shift);
+    }
+    if(!entry)return;
+    // The near arm checks first. Let the far arm clear the other shin
+    // according to whether that hand started high or low.
+    const {side,high}=entry;
+    const tap=smooth(age/.066)*(1-smooth((age-.09)/.087));
+    sweep(pose,side>0,tap,-side*fx+.5*fz,.4*side,-side*fz-.5*fx);
+    if(high){
+      const drop=.71*smooth((age-.135)/.122)*(1-smooth((age-.34)/.094));
+      sweep(pose,side<0,drop,side*fx-.5*fz,0,side*fz+.5*fx);
+    }else{
+      const lift=.8*smooth((age-.135)/.126)*(1-smooth((age-.325)/.16));
+      sweep(pose,side<0,lift,-side*fx-fz,-1.25*side,-side*fz+fx);
+    }
+  }
   let foldRate=0,arm=0,restart=0;
   let overhead=false,post=0,heel=0,kick=0,wave=0,faceX=0,faceZ=0;
   const out={shiftX:0,shiftZ:0,travel:0,down:false,active:false,plant:false,level:10,back:0,eyes:0,push:0,seat:0,extra:0,soles,
     cushion(pose:Pose){
+      if(check||flight){duck(pose,check);return;}
       if(!held||settle>=1)return;
       const height=held[Joint.Hip].at.y+(out.extra-airLift)/b.unit;
       const y=mix(height,pose[Joint.Hip].at.y,settle);
@@ -92,6 +154,24 @@ export function createRecovery(b:Body){
     const fresh=init||dt<=0||dt>.08;
     const lateral=fresh?0:(p.x-x)*p.faceY-(p.y-y)*p.faceX;
     const prior=z,travel=rate;
+    const challenge=s.dunkChallenger===p.index&&p.actionPartner===s.owner;
+    const contest=id===A.Contest&&challenge;
+    if(!fresh&&contest&&!check&&z<.01&&p.z<.01&&Math.hypot(p.x-x,p.y-y)>24*dt){
+      const other=s.players[s.owner];
+      const side=other?Math.sign((p.x-other.x)*p.faceY-(p.y-other.y)*p.faceX):0;
+      const far=side<0?Joint.LArm:Joint.RArm;
+      check={from:snapshot(pose),x,z:y,start:s.live-dt,side,high:pose[far+2].at.y>pose[far].at.y};
+    }
+    // A second case is already airborne. Slip the upper body away from
+    // the carried lob. The held Block below preserves that pose at impact.
+    const lob=!fresh&&challenge&&id===A.Block&&p.z>.84&&s.ballZ>2.5&&
+      s.players[s.owner]?.actionId===A.Dunk_AlleyOop;
+    if(lob){
+      const rx=s.ballX-p.x,rz=s.ballY-p.y;
+      const front=rx*p.faceX+rz*p.faceY;
+      flight=front>-.1&&front<.31&&Math.abs(rx*p.faceY-rz*p.faceX)<.21?flight+dt:0;
+      if(flight)tilt.setFromAxisAngle(local.set(-p.faceY,0,p.faceX),.625*smooth(flight/.116));
+    }else flight=0;
     const residual=airLift>0?out.extra:0;
     // Recoil ends with a planted stand. Keep the locomotion phase
     // on the unmodified game path through the stand and the next plant.
@@ -115,7 +195,7 @@ export function createRecovery(b:Body){
     }else if(knocked){
       if(prior>.2){
         airLift=prior;
-        held=pose.map(n=>({at:n.at.clone(),rotation:n.rotation.clone()}));
+        held=snapshot(pose);
         // A teammate can run through the landing lane while this actor is
         // falling. Choose the free shoulder while both soles are still up.
         for(const other of s.players){
@@ -140,6 +220,31 @@ export function createRecovery(b:Body){
         out.extra=airLift*(1-t*t);
         out.shiftX=moveX*smooth(t);
         out.shiftZ=moveZ*smooth(t);
+      }
+    }
+    const checked=!!check;
+    if(check){
+      age=s.live-check.start;
+      if(fresh||age>=.415||!contest&&!knocked)check=undefined;
+      else{
+        const side=check.side;
+        fx=p.faceX;fz=p.faceY;
+        u=clamp(age/.233);
+        const t=smooth(u),arc=Math.sin(Math.PI*t);
+        const hold=(1-u)*(1-u)*(1+1.32*u);
+        const dx=-fx*.1-fz*side*.31,dz=-fz*.1+fx*side*.31;
+        const tuck=4.2*smooth((u-.24)/.26)*(1-smooth((u-.60)/.27));
+        shift.set(((check.x-p.x)*hold+dx*arc)/b.unit,
+          1.65*Math.sin(Math.PI*u)-(t*(20*(1-t))+tuck),
+          ((check.z-p.y)*hold+dz*arc)/b.unit);
+        if(t>.942&&t<1)for(let i=0;i<2;i++){
+          const anchor=soles[i].anchor.copy(pose[i?Joint.LFoot:Joint.RFoot].at).add(origin);
+          anchor.x-=p.x/b.unit+shift.x;
+          anchor.z-=p.y/b.unit+shift.z;
+        }
+        const lean=smooth((age-.13)/.1)*(1-smooth((age-.334)/.064));
+        const ahead=.11*lean-.16*arc,across=.36*side*lean;
+        tilt.setFromUnitVectors(local.set(0,1,0),v(fx*ahead+fz*across,1,fz*ahead-fx*across).normalize());
       }
     }
     if(id!==A.Down){serial=-1;return out;}
@@ -179,10 +284,7 @@ export function createRecovery(b:Body){
     const t=p.actionAge;
     arm=0;
     foldRate=!fresh&&t<.16?dt*14:0;
-    if(foldRate>0){
-      lastReach[0]=pose[Joint.RArm].at.distanceToSquared(pose[Joint.RArm+2].at);
-      lastReach[1]=pose[Joint.LArm].at.distanceToSquared(pose[Joint.LArm+2].at);
-    }
+    if(foldRate>0&&!checked)rememberReach(pose);
     turn=pose[Joint.Chest].rotation;
     // Only a scheduled restart draws both hands back up from the stand.
     const cue=inMotion(s,p.index);

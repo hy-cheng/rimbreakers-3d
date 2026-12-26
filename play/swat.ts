@@ -179,17 +179,49 @@ function reboundRoom(){
 function challenge(){
   const clear=handClearance(),yieldArm=reboundRoom(),visible=v();
   const start=[v(),v()],lean=new Quaternion(),turn=new Quaternion(),axis=v(),toward=v(),old=v();
-  const wrist=v(),tip=v(),pole=v(),strike=v(),reachAxis=v(),heldBall=v(),ball=v(),lateral=v();
-  const neutral=new Quaternion(),incline=new Quaternion();
+  const wrist=v(),tip=v(),pole=v(),strike=v(),reachAxis=v(),peelAxis=v(),ball=v(),lateral=v();
+  const neutral=new Quaternion(),incline=new Quaternion(),away=v(),crown=v();
+  // Keep the blocker's head off the approaching leather. On a close
+  // carom the body keeps yielding while the simulation holds the jump.
+  const dodge=new Quaternion(),atStrike=new Quaternion();
+  function giveRoom(pose:Pose,radius:number){
+    const hip=pose[Joint.Hip].at;
+    const neck=axis.subVectors(pose[Joint.Head].at,hip);
+    const path=toward.subVectors(visible,hip);
+    const room=radius+9.4;
+    turn.identity();
+    if(neck.distanceToSquared(path)<room*room){
+      const reach=neck.length(),distance=path.length();
+      const angle=Math.acos(clamp((reach*reach+distance*distance-room*room)/
+        Math.max(.001,2*reach*distance),-1,1));
+      const change=clamp(angle-neck.angleTo(path),0,.21);
+      if(old.crossVectors(path,neck).lengthSq()>.001)turn.setFromAxisAngle(old.normalize(),change);
+    }
+    if(turn.w===1){
+      // The upper arm is wider than a hand, especially under a padded
+      // sleeve. Yield from the hip before opening the elbow into the tip.
+      for(const side of sides){
+        const upper=axis.subVectors(pose[armJoint(side)].at,hip);
+        const clear=radius+4.9;
+        if(upper.distanceToSquared(path)>=clear*clear)continue;
+        const c=(upper.lengthSq()+path.lengthSq()-clear*clear)/(2*upper.length()*path.length());
+        const bend=clamp(Math.acos(clamp(c,-1,1))-upper.angleTo(path),0,.13);
+        if(path.cross(upper).lengthSq()>.001)turn.setFromAxisAngle(path.normalize(),bend);
+        break;
+      }
+    }
+    dodge.rotateTowards(turn,.116);
+    if(dodge.w!==1)turnTrunk(pose,dodge);
+  }
   const prev=v(),raw=v(),velocity=v(),advance=v(),delta=v();
   let lastTime=-Infinity,wasFlying=false;
   let last=-1,entry=false,lead:Side=1,wind=false,serial=-1,partner=-1,air=0;
-  let held:Pose|undefined,raised=0;
-  return (s:MatchState,p:PlayerState,frame:Frame,world:Vector3,b:Body,other:Actor,init:boolean)=>{
+  let held:Pose|undefined,raised=0,highReach=0;
+  return (s:MatchState,p:PlayerState,frame:Frame,world:Vector3,b:Body,other:Actor,init:boolean,after:number)=>{
     const a=p.actionId,prior=init||p.actionPartner!==partner?-1:last;
     last=a;
     if(init||a!==A.Block||p.actionPartner!==partner){
-      serial=-1;wind=entry=false;
+      serial=-1;wind=entry=false;highReach=0;dodge.identity();
     }
     if(frame.contact||(a!==A.Block&&a!==A.Contest)||!paired(s,p)){
       last=-1;serial=-1;wind=entry=false;return;
@@ -242,10 +274,22 @@ function challenge(){
         p.air<=(s.playElapsed??p.actionAge)){
       yieldArm(frame,b,other,visible,s.players[s.owner].air>0,p.air>0);
     }
-    // The last repeated sample has zero freeze. Keep the *drawn* strike
-    // still while the driver continues solving its real support and grabs.
-    if(hit&&held&&serial===p.actionSerial&&!age&&air===p.air&&heldBall.equals(world)){
-      copyPose(pose,held);return;
+    // The shooter starts to fall while the sim clock is still paused.
+    // Continue the open swatting hand past the ball on that same clock.
+    function peel(){
+      const weight=smooth(after/.229)*(1-smooth((age-.122)/.172));
+      if(weight<=0)return;
+      old.copy(pose[armJoint(lead)].at);
+      turn.setFromAxisAngle(peelAxis,.48*weight);
+      turnArm(pose,lead,turn,old,old,true);
+      clear(pose,lead,visible,radius+5.5*weight);
+    }
+    if(hit&&held&&after>0&&serial===p.actionSerial&&!age&&air===p.air){
+      copyPose(pose,held);
+      if(atStrike.w!==1)turnTrunk(pose,turn.copy(atStrike).invert());
+      giveRoom(pose,radius);
+      peel();
+      return;
     }
     const rising=!s.blocked&&!s.freeze&&!s.paused&&p.air>0&&p.z>0&&
       (s.phase===P.Dunk||s.phase===P.Shot||s.phase===P.Carry);
@@ -253,9 +297,29 @@ function challenge(){
     const ahead=rising?cue?.swatIn:undefined;
     // Without a future sample a live challenge can cover a rising dunk
     // but stops short. Only an observed hit can finish the extension.
-    const cover=rising&&!cue&&dunk?smooth(p.air/.097)*(1-smooth((p.air-.12)/.14)):0;
+    const source=s.players[s.owner].actionId;
+    const gather=s.phase===P.Carry&&source>=A.ShotGather&&source<=A.Putback;
+    const flight=rising&&(s.phase===P.Shot||gather);
+    const shotCover=flight?smooth((p.air-.006)/.136)*smooth((99-visible.distanceTo(pose[Joint.Chest].at))/35):0;
+    const cover=rising&&!cue?(dunk?smooth(p.air/.097)*(1-smooth((p.air-.12)/.14)):shotCover):0;
+    // Leave both feet on the floor through the plant.
+    if(!p.air||!p.z)highReach=0;
+    if(rising&&(flight||dunk)&&!cue){
+      const handLine=Math.max(pose[armJoint(1)].at.y,pose[armJoint(-1)].at.y);
+      const lift=smooth((p.air-.035)/.124)*(1-smooth((p.air-.314)/.154));
+      const gap=Math.hypot(visible.x-pose[Joint.Chest].at.x,visible.z-pose[Joint.Chest].at.z);
+      const context=dunk?smooth((p.air-.064)/.083):1;
+      const height=visible.y-handLine;
+      const short=height-30+Math.max(0,gap-25)*.36;
+      const want=lift*context*smooth((82-gap)/34)*clamp(short/18)*.36/b.unit;
+      highReach+=clamp(want-highReach,-.028/b.unit,.045/b.unit);
+    }else if(!hit||age)highReach=Math.max(0,highReach-.028/b.unit);
+    if(highReach){
+      for(const joint of pose)joint.at.y+=highReach;
+    }
     if(!hit&&!cover&&!(ahead!==undefined&&ahead>0&&ahead<.12)){
-      if(ahead!==undefined&&ahead>=.12)for(const side of sides)clear(pose,side,visible,radius);
+      if(ahead!==undefined&&ahead>=.12||rising&&s.phase===P.Carry)
+        for(const side of sides)clear(pose,side,visible,radius+.85);
       wind=false;serial=-1;return;
     }
     if(age>0&&serial!==p.actionSerial)return;
@@ -274,7 +338,7 @@ function challenge(){
       prev.copy(raw);lastTime=s.live;wasFlying=flying;
       raw.y+=p.z/b.unit;
       if(!dunk){
-        ball.copy(raw).add(velocity);
+        if(!cover)ball.copy(raw).add(velocity);
         ball.y=Math.max(ball.y,pose[Joint.Chest].at.y+9+12*smooth((ahead??0)/.065));
       }else{
         const low=smooth((pose[Joint.Chest].at.y+19-ball.y)/15);
@@ -329,6 +393,7 @@ function challenge(){
     incline.rotateTowards(turn,.144);
     turn.copy(incline);
     turnTrunk(pose,turn);
+    giveRoom(pose,radius);
 
     // An early strike leaves the other arm raised. Let it fold while
     // the blocker is still rising, then return to the actual landing.
@@ -338,19 +403,26 @@ function challenge(){
       const sway=(1-smooth((age-.188)/.145))*(1-smooth((air-.12)/.10));
       const fold=smooth(age/.135);
       const release=smooth((p.air-.36)/.123);
-      if(sway>0&&release<1){
+      const continuity=(1-smooth(age/.131))*smooth(p.z/.42);
+      if(sway>0&&release<1||continuity){
         axis.subVectors(pose[k+2].at,arm).normalize();
         pole.set(.72*side,-.35,.59).normalize().applyQuaternion(pose[Joint.Chest].rotation);
         toward.subVectors(held[k+2].at,held[k].at).normalize().lerp(pole,fold).normalize();
         const showing=1-fold*(1-smooth((axis.y+.55)/.50));
         if(showing){
-          turn.setFromUnitVectors(axis,toward).slerp(neutral,1-sway*(1-release)*showing);
+          turn.setFromUnitVectors(axis,toward).slerp(neutral,1-Math.max(continuity,sway*(1-release)*showing));
           old.copy(arm);
           turnArm(pose,side,turn,old,old,true);
         }
       }
     }
-    if(!amount)return;
+    const clearOnExit=()=>{
+      // The original jump can still be climbing when time resumes. Keep
+      // the open palm clear of its own carom all the way past the apex.
+      const margin=4.5*smooth(age/.074)*(1-smooth((age-.205)/.102));
+      for(const side of sides)clear(pose,side,visible,radius+margin);
+    };
+    if(!amount){peel();clearOnExit();return;}
 
     // Fit the distal middle pad to the incoming sphere using the measured
     // open hand. Keep daylight until the actual impact. Peel from the saved
@@ -370,10 +442,51 @@ function challenge(){
       lateral.set(lead*.85,-.57*(1-guard),-.31+guard*1.32).applyQuaternion(pose[Joint.Chest].rotation);
       lateral.addScaledVector(axis,-lateral.dot(axis)).normalize();
       reachAxis.copy(axis).multiplyScalar(Math.cos(angle)).addScaledVector(lateral,-Math.sin(angle));
-      strike.copy(axis).multiplyScalar(d).addScaledVector(reachAxis,-palm).clampLength(0,maxArm);
+      // A high defender can reach *through* the ball carrier’s head
+      // from behind. Lead with a higher wrist, then take the brush
+      // across the pads, preserving the line of the hand on the ball.
+      if(other?.frame&&(dunk||hit)){
+        crown.addVectors(other.frame.pose[Joint.Head].at,other.frame.origin)
+          .multiplyScalar(other.b.unit/b.unit).sub(origin);
+        const space=delta.copy(ball).addScaledVector(reachAxis,-palm).distanceTo(crown)*b.unit;
+        const high=smooth((ball.y-crown.y)*b.unit/.25);
+        const ease=high*smooth((.32-space)/.135);
+        reachAxis.y-=.285*ease;
+        reachAxis.normalize();
+      }
+      strike.copy(axis).multiplyScalar(d).addScaledVector(reachAxis,-palm);
+      if(hit&&strike.lengthSq()>maxArm*maxArm){
+        // The credited reach includes extra space outside some smaller rigs.
+        // Meet the pad without stretching either arm bone.
+        strike.setLength(maxArm);
+        ball.copy(root).add(strike).addScaledVector(reachAxis,palm);
+        visible.copy(ball);
+        world.copy(ball).add(origin).multiplyScalar(b.unit);
+      }else strike.clampLength(0,maxArm);
     }
     const pull=clamp(strike.length()-12,0,7.5)*clamp(age/.055);
     wrist.copy(strike).addScaledVector(reachAxis,-pull).add(root).lerp(old,1-amount);
+    // Rise past the outside of a dunker's shorts before reaching in for
+    // the ball. Fold the elbow around the same side as the leading palm.
+    let tuck=0;
+    if(!hit&&dunk&&other?.frame){
+      const rival=other.frame;
+      old.addVectors(rival.pose[Joint.Hip].at,rival.origin).multiplyScalar(other.b.unit/b.unit).sub(origin);
+      const height=(wrist.y-old.y)*b.unit;
+      const gap=toward.subVectors(wrist,old).setY(0).length()*b.unit;
+      tuck=smooth((height+.61)/.44)*(1-smooth((height-.086)/.22))*smooth((.50-gap)/.14);
+      away.subVectors(root,old).setY(0).normalize();
+      wrist.addScaledVector(away,tuck*clamp(.452-gap,0,.13)/b.unit);
+      old.copy(pose[j+2].at);
+    }
+    if(!hit&&dunk&&other?.frame){
+      const retreat=smooth((.36-wrist.distanceTo(crown)*b.unit)/.20);
+      if(retreat){
+        away.subVectors(root,crown).setY(0).normalize();
+        wrist.addScaledVector(away,.102*retreat/b.unit);
+        wrist.y+=.064*retreat/b.unit;
+      }
+    }
     wrist.sub(root);
     // Cap the approach in shoulder space, independent of jump velocity.
     if(!hit&&advance.lengthSq()){
@@ -389,6 +502,7 @@ function challenge(){
     toward.subVectors(old,root).normalize();
     axis.addScaledVector(toward,-axis.dot(toward)).normalize();
     pole.lerp(axis,1-amount);
+    if(tuck)pole.lerp(away,tuck*.58);
     lateral.set(1,0,.16*lead).applyQuaternion(pose[Joint.Chest].rotation);
     const at=reach(pose,j,root,wrist,pole,armLength,foreLength,lateral);
     turn.setFromUnitVectors(tip.normalize(),reachAxis).slerp(neutral,1-amount);
@@ -396,27 +510,80 @@ function challenge(){
     if(age>0)clear(pose,lead,pose[Joint.Head].at,9);
     for(const side of sides)if(!hit||age||side!==lead)clear(pose,side,visible,radius);
     if(hit&&!age){
-      serial=p.actionSerial;air=p.air;
-      heldBall.copy(world);
+      serial=p.actionSerial;air=p.air;atStrike.copy(dodge);
+      lateral.set(lead,-.55,.12).applyQuaternion(pose[Joint.Chest].rotation);
+      peelAxis.crossVectors(strike,lateral).normalize();
       held??=pose.map(()=>({at:v(),rotation:new Quaternion()}));
       copyPose(held,pose);
+    }else if(hit&&age>0){
+      peel();
+      clearOnExit();
     }
   };
 }
 
-// The flight layer hands us the rendered ball, including release bias.
-// Keep all writes local to the unpossessed challenger's drawing.
+// Draw an ordinary loose-ball tip. Scores, special catches and subsequent
+// rebound jumps continue to use their own simulation contacts.
 export function createSwat(){
   const reads=Array.from({length:6},challenge);
-  let previous=-Infinity;
+  const previousBall=v(),velocity=v(),bias=v(),out=v(),step=v(),center=v();
+  let previous=-Infinity,when=-Infinity,blocker=-1,owner=-1,jump=-1;
   function apply(s:MatchState,actors:readonly Actor[],world:Vector3){
     const dt=s.live-previous;
-    if(!dt)return;
+    if(!dt){world.copy(previousBall);return;}
+    const init=dt<0||dt>.07;
     previous=s.live;
-    for(const p of s.players){
-      const {b,frame}=actors[p.index];
-      if(frame)reads[p.index](s,p,frame,world,b,actors[s.owner],dt<0||dt>.07);
+    if(init){blocker=-1;velocity.setScalar(0);}
+    const p=s.players[s.actor];
+    const live=p&&deflecting(s,p)&&!!actors[p.index]?.frame;
+    const age=s.playElapsed??0;
+    const first=live&&!age&&(blocker!==p.index||owner!==s.owner||jump!==p.actionSerial);
+    if(s.phase!==P.Loose||!s.blocked||s.owner!==owner||s.stop)blocker=-1;
+    if(first){
+      when=s.live;blocker=p.index;owner=s.owner;jump=p.actionSerial;
+      center.copy(world);
+      // Continue the visible release tangent into the contact plane.
+      if(!init){
+        step.subVectors(world,previousBall);
+        if(step.length()>.105){
+          step.clampLength(0,.145).lerp(velocity,.57);
+          // Reserve a little of the impact allowance for the final reach.
+          step.add(previousBall).sub(world).clampLength(0,.275);
+          world.add(step);
+        }
+      }
+      // Launch records the loose target before the rebound chase updates.
+      // Latch it once. The game clock pauses while live time runs.
+      out.set(s.reboundX-s.ballX,0,s.reboundY-s.ballY).multiplyScalar(1/Math.max(s.playDuration??.5,.03)).clampLength(0,4);
     }
+    const after=blocker>=0?s.live-when:0;
+    if(after>0){
+      // Play a short, slowed portion of the outgoing parabola in hit
+      // stop. Match position and derivative when normal play resumes.
+      const hold=Math.max(0,after-age),merge=.31;
+      const ahead=(.28*hold+.022*(1-Math.exp(-18*hold)))*(1-clamp(age/merge))**2.4;
+      world.addScaledVector(bias,1-smooth(age/merge)).addScaledVector(out,ahead);
+      world.y+=ahead*(Math.sqrt(2*9.8*.7)-4.9*(2*age+ahead));
+    }
+    for(const q of s.players){
+      const {b,frame}=actors[q.index];
+      if(frame)reads[q.index](s,q,frame,world,b,actors[s.owner],init,q.index===blocker?after:0);
+    }
+    if(first)bias.subVectors(world,center);
+    if(!init)velocity.subVectors(world,previousBall).clampLength(0,.148);
+    previousBall.copy(world);
   }
-  return {apply,reset(){previous=-Infinity;}};
+  const letGo=handClearance(),point=v();
+  function release(s:MatchState,actors:readonly Actor[],world:Vector3){
+    const p=s.players[s.owner],actor=actors[s.owner],f=actor?.frame;
+    if(!p||!f||s.stop||s.ultimate||s.oop)return;
+    const inHand=s.phase===P.Dunk&&p.actionId===A.Dunk_Tomahawk&&f.contact;
+    if(!inHand&&!(blocker>=0&&s.live-when<.065&&!f.contact))return;
+    point.copy(world).multiplyScalar(1/actor.b.unit).sub(f.origin);
+    // During a gather the shooter still needs a firm pad against the
+    // leather. At a credited tip the departing fingers can open.
+    const radius=gameBallRadius/actor.b.unit;
+    for(const side of sides)letGo(f.pose,side,point,inHand?radius-.45:radius);
+  }
+  return {apply,release,reset(){previous=-Infinity;blocker=-1;}};
 }

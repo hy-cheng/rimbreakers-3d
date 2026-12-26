@@ -33,6 +33,29 @@ function finish(s:MatchState,p:PlayerState){
     (p.actionId===A.Dunk_OneHand&&s.dunkClip==='Dunk_A'))return windmill[45];
 }
 
+// Keep the rising ball above the outside shoulder when a live challenge
+// closes the lane. Both makes and misses can draw this protected gather.
+// Only a witnessed loose ball can trigger an actual strike.
+export function guardedRise(s:MatchState,p:PlayerState){
+  if(p.actionId!==A.Dunk_Tomahawk||s.stop||s.ultimate||s.dunkClip!=='Dunk_Tomahawk')return 0;
+  const t=p.actionPhase;
+  const rise=smooth((t-.006)/.105)*(1-smooth((t-.212)/.136));
+  if(!rise)return 0;
+  let pressure=0;
+  for(const d of s.players){
+    if(d.team===p.team||(d.down||d.stun)&&!s.dunkPoster)continue;
+    const gap=Math.hypot(d.x-p.x,d.y-p.y);
+    // A wide contest can shape the launch while the shooter is planting.
+    // Once airborne, a new closeout keeps its actual distance. An active
+    // block still raises the gather immediately, including after a turn.
+    const plant=s.dunkTakeoff??0;
+    const atPlant=(s.playElapsed??p.actionAge)-d.actionAge<=plant+1/60;
+    const contest=d.actionPartner===p.index&&(d.actionId===A.Block||d.actionId===A.Contest&&atPlant);
+    pressure=Math.max(pressure,smooth(((contest?2.5:1.85)-gap)/.66));
+  }
+  return rise*pressure;
+}
+
 // A future contact is witnessed on the paired defender. A closeout,
 // an ordinary rising 44 and a dunk already in a stop have no lead-in.
 export function dunkSwat(s:MatchState,p:PlayerState):number{
@@ -105,6 +128,18 @@ export function dunkArc(s:MatchState,p:PlayerState,pose:Pose,local:Vector3,hand:
       .5*side*(1-smooth((t-.03)/.031)));
   }
 
+  const guard=hawk?guardedRise(s,p):0;
+  if(guard){
+    const shoulderAt=shoulder.clone().applyQuaternion(chest.rotation).add(chest.at);
+    const u=radius/gameBallRadius,head=pose[Joint.Head].at;
+    const hold=v(s.ballX-p.x,s.ballZ,s.ballY-p.y).multiplyScalar(u);
+    hold.y=Math.max(head.y+radius+12,hold.y);
+    // Carry outside the ear before crossing the crown.
+    const pocket=v(hand*(radius+5),armLength+foreLength+grip-4,7).applyQuaternion(chest.rotation).add(shoulderAt);
+    hold.lerp(pocket,1-smooth((t-.072)/.071));
+    hold.sub(shoulderAt).clampLength(0,armLength+foreLength+grip-.7).add(shoulderAt);
+    local.lerp(hold,guard);
+  }
   const left=previous&&dt>0&&dt<.07?dunkSwat(s,p):0;
   if(previous&&left){
     // On the rising leg, height above takeoff is proportional to

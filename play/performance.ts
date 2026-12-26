@@ -1,3 +1,4 @@
+import {createRunningGather} from './actions/runningGather';
 import { Quaternion as PickRotation, type Vector3 as PickVector } from 'three';
 import { EWebAction as PickAction, WebActionFlags as PickFlags, type MatchState as PickState } from '../../../src/sim/types';
 import { Joint as PickJoint, armJoint as pickArm, legJoint as pickLeg, smooth as pickEase, v as pickV } from '../../../src/render/toon/mesh';
@@ -315,6 +316,7 @@ function shootingReaction(s:MatchState,p:PlayerState){
 // order. Neither the camera frame rate nor a paused redraw advances a joint.
 export function createPerformance<T extends object>(state:MatchState,view:(b:Body,p:PlayerState)=>T){
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
+  const runGather=createRunningGather();
   const flight=outgoingBall(),swat=createSwat(),leather=v();
   const finishClock=createFinishClock();
   const exitArms=createRimExit();
@@ -358,6 +360,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
       actor.floor=floorActor;
     }
     flight.apply(s,leatherWorld,contact,actors);
+    runGather.apply(s,actors,leatherWorld);
     swat.apply(s,actors,leatherWorld);
     pressure.apply(s,actors,leatherWorld);
     turnGuard.apply(s,actors,leatherWorld);
@@ -375,6 +378,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     exitArms.apply(s,actors,leatherWorld);
     passArrival.apply(s,actors,leatherWorld);
     blockedLanding.apply(s,actors,leatherWorld);
+    swat.release(s,actors,leatherWorld);
     for(const actor of actors){
       const track=screenFalls[actor.floor.index];
       actor.frame=track.solve(s,actor.b,actor.frame!);
@@ -388,7 +392,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     passArrival.reset();
     blockedLanding.reset();
     setPick.reset();
-    flight.reset();swat.reset();pressure.reset();turnGuard.reset();descent.reset();launch.reset();redirect.reset();reload.reset();grounded.reset();postSpace.reset();emptyHand.reset();receiveLow.reset();
+    flight.reset();swat.reset();runGather.reset();pressure.reset();turnGuard.reset();descent.reset();launch.reset();redirect.reset();reload.reset();grounded.reset();postSpace.reset();emptyHand.reset();receiveLow.reset();
     for(const track of screenFalls)track.reset();
     pickStun.reset();
     for(const a of actors){a.driver.reset();a.secondary.reset();}

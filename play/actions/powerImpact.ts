@@ -3,6 +3,7 @@ import {PlayPhase as P, WebActionFlags as F,type MatchState,type PlayerState} fr
 import {Joint,armLength,foreLength,armJoint,legJoint,mix,smooth,v} from '../../../../src/render/toon/mesh';
 import {grip,reach,yawPitch,type Pose} from '../../../../src/render/toon/rig';
 import {sides,type Body,type Side} from '../../../../src/render/toon/roster';
+import {guardedRise} from '../dunkArc';
 import {gameBallRadius} from '../size';
 import {blindCatch,createRimHands,rimHold,rimTake,type ReturnFeed} from './rimHands';
 import {rimgrazerMotion,sampleTrack} from './rimgrazer';
@@ -14,13 +15,14 @@ export function createPowerImpact(b:Body){
   let variant:ReturnType<typeof rimTake>;
   let graze:ReturnType<typeof rimgrazerMotion>;
   let feed:ReturnFeed|undefined;
-  let socket:Vector3|undefined,radius=0,swingWeight=0;
+  let socket:Vector3|undefined,radius=0,swingWeight=0,protectedLift=0;
   let extra=0,rim=0,hold=0,land=0,poster=false,pair=false;
   let score=0,dunks=0,last=-Infinity,scored=-Infinity;
   let swingLift=0,serial=-1, action=0, beat=0, yaw=0, carrier:Side=1;
   const ramp=(start:number,end:number)=>smooth((beat-start)/(end-start));
   function lift(s:MatchState,p:PlayerState,jump:number,unit:number,init:boolean){
     socket=feed=undefined;
+    protectedLift=guardedRise(s,p);
     swingWeight=0;
     extra=0;
     const tail=s.phase===P.Final?(s as MatchState & {finishAge?:number}).finishAge:undefined;
@@ -95,7 +97,8 @@ export function createPowerImpact(b:Body){
     if(!released){
       if(span<=0)return jump;
       const rise=smooth(((s.playElapsed??p.actionAge)-plant)/span*1.18);
-      return (height+.09*(1-ramp(-8,0)))*rise/unit;
+      const lifted=(height+.09*(1-ramp(-8,0)))*rise/unit;
+      return action===44?mix(lifted,jump,guardedRise(s,p)):lifted;
     }
     return height*(1-fall*fall)/unit;
   }
@@ -125,7 +128,7 @@ export function createPowerImpact(b:Body){
       const chest=pose[Joint.Chest],target=sampleTrack(graze.path,beat);
       target.x*=hand;
       target.applyQuaternion(chest.rotation).add(chest.at);
-      local.lerp(target,ramp(-49,-40)*(1-ramp(-10,-1)));
+      local.lerp(target,ramp(-49,-40)*(1-ramp(-10,-1))*(1-guardedRise(s,p)));
       return;
     }
     if(action===45){
@@ -148,7 +151,7 @@ export function createPowerImpact(b:Body){
       const depth=two?19:wide?4:13;
       const path=v(hand*out,mix(-5,high,up),mix(23,depth,up))
         .applyQuaternion(chest.rotation).add(chest.at);
-      local.lerp(path,ramp(-45,-34)*(1-ramp(wide?-13:-9,-1)));
+      local.lerp(path,ramp(-45,-34)*(1-ramp(wide?-13:-9,-1))*(1-guardedRise(s,p)));
       return;
     }
     // Keep the ball outside the throwing ear until the final rotation.
@@ -157,7 +160,7 @@ export function createPowerImpact(b:Body){
       mix(16,hawk?21:25,wind),two?15:hawk?mix(-15,-24,wind):mix(15,-6,wind))
       .applyQuaternion(chest.rotation).add(chest.at);
     target.y+=9*ramp(-12,-6);
-    local.lerp(target,(hawk?ramp(-34,-21):ramp(-43,-30))*(1-punch));
+    local.lerp(target,(hawk?ramp(-34,-21):ramp(-43,-30))*(1-punch)*(1-guardedRise(s,p)));
   }
 
   function power(pose:Pose,origin:Vector3,contact:boolean){
@@ -197,7 +200,9 @@ export function createPowerImpact(b:Body){
       const strike=ramp(-6,0);
       middle.addScaledVector(lateral,carrier*point.x).addScaledVector(forward,point.z);
       middle.y+=point.y;
-      socket.lerp(middle.lerp(v(rim/b.unit,3.09/b.unit,0).sub(origin),strike),weight);
+      // A two-hand track can also be a contested tomahawk. Let both
+      // hands keep the raised gather before resuming the authored finish.
+      socket.lerp(middle.lerp(v(rim/b.unit,3.09/b.unit,0).sub(origin),strike),weight*(1-protectedLift));
       for(const side of sides){
         const j=armJoint(side),root=pose[j].at;
         const aim=socket.clone().addScaledVector(lateral,side*(radius+1.15));
@@ -205,9 +210,33 @@ export function createPowerImpact(b:Body){
         aim.sub(socket).setLength(Math.hypot(radius+1.15,3.74)).add(socket);
         const goal=pose[j+2].at.clone().lerp(aim,weight);
         const pole=lateral.clone().multiplyScalar(side).addScaledVector(forward,.5);
+        if(hawk&&protectedLift){
+          const chest=pose[Joint.Chest].rotation,inverse=chest.clone().invert();
+          const head=pose[Joint.Head].at.clone().sub(root).applyQuaternion(inverse);
+          const line=socket.clone().sub(root).applyQuaternion(inverse);
+          const pass=smooth((line.y-head.y+6)/14)*smooth((-side*line.x-10)/7)*protectedLift;
+          if(pass){
+            const depth=Math.max(-1,Math.min(1,(line.z-head.z)/14));
+            const bow=1-depth*depth;
+            const at=head.add(v(side*(.2+13*bow),3+4*bow,14*depth-2.1*bow)).applyQuaternion(chest).add(root);
+            goal.lerp(at,pass);
+            pole.lerp(v(side*(.36+bow),0,depth).applyQuaternion(chest),pass);
+          }
+        }
+        // Match the incoming elbow and finger turn to the same gather as the wrist.
+        const takeover=hawk&&protectedLift?weight:1;
+        if(takeover<1){
+          if(takeover<1e-5)continue;
+          pole.lerp(pose[j+1].at.clone().sub(root).normalize(),1-takeover);
+        }
         const to=reach(pose,j,root,goal,pole,armLength,foreLength,lateral);
         const normal=socket.clone().sub(to).normalize();
         const fingers=to.clone().sub(root).normalize();
+        if(takeover<1){
+          const from=pose[j+2].rotation;
+          fingers.lerp(v(0,-1).applyQuaternion(from),1-takeover);
+          normal.lerp(v(0,0,1).applyQuaternion(from),1-takeover);
+        }
         grip(pose,j,to,fingers,normal,.22,.76,{center:socket,radius});
       }
     }
