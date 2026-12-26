@@ -337,9 +337,64 @@ function clearBoard(){
   }
   return {take,reset};
 }
+// A second chase can put a descending blocker across the runner's shoulder.
+// Ease off that lateral travel in the air, settle both shoes where they land,
+// and give the displacement back on the first free stride.
+function boardSpacing(){
+  let hero=-1,guard=-1,serial=-1,last=-Infinity,previous=0,active=false,exit=Infinity;
+  const before=v(),shift=v(),land=v(),drift=v();
+  let grounded=false,shown:Vector3|undefined;
+  function reset(){hero=guard=serial=-1;last=-Infinity;exit=Infinity;grounded=active=false;shown=undefined;}
+  function take<T extends Frame>(s:MatchState,actors:readonly Actor<T>[]){
+    const dt=s.live-last;
+    if(dt<0||dt>.06)reset();
+    const index=active?guard:s.actor,rival=s.players[index],other=actors[index],f=other?.frame;
+    if(!rival||!other||!f||rival.down||rival.stun||f.contact||f.guided||s.stop||s.rimHit)return reset();
+    if(last===s.live){
+      if(shown&&index===guard)other.frame={...f,origin:shown};
+      return;
+    }
+    last=s.live;shown=undefined;
+    if(!active){
+      const p=s.players[s.owner];
+      if(s.phase!==P.Loose||!s.blocked||!p||p.z||p.actionId>A.Sprint||rival.team===p.team||
+         rival.actionId!==A.Block||rival.actionPartner!==p.index||!rival.air||!rival.z)return reset();
+      const away=v(rival.x-p.x,0,rival.y-p.y),gap=away.length();
+      const current=v(rival.x,0,rival.y);
+      const ready=guard===index&&hero===p.index&&serial===rival.actionSerial;
+      const closing=(previous-gap)/dt,step=current.clone().sub(before);
+      hero=p.index;guard=index;serial=rival.actionSerial;previous=gap;before.copy(current);
+      if(!ready||rival.air<.11||rival.air>.23||gap>.90||closing<.7||
+         Math.abs(away.x*p.faceY-away.z*p.faceX)<.86*gap||step.dot(away)>-.85*gap*dt)return;
+      shift.set(0,0,0);drift.copy(step).normalize();
+      active=true;
+    }
+    const u=other.b.unit;
+    if(!grounded&&rival.z>.1&&rival.actionSerial===serial&&s.owner===hero){
+      const p=s.players[hero];
+      const away=v(rival.x-p.x,0,rival.y-p.y);
+      const width=clamp(.91-away.length(),0,.335);
+      const target=away.normalize().addScaledVector(drift,-.5*smooth(rival.z)).setLength(width);
+      shift.add(target.sub(shift).clampLength(0,2*dt));
+    }
+    if(!grounded&&!rival.z){grounded=true;land.set(rival.x,0,rival.y);}
+    if(exit===Infinity){
+      const free=[Joint.RFoot,Joint.LFoot].every(k=>(f.pose[k].at.y+f.origin.y-tread(f.pose[k].rotation))*u>.018);
+      const travel=Math.hypot(rival.x-land.x,rival.y-land.z);
+      if(grounded&&travel>.13&&(free||travel>.72)||
+        !grounded&&rival.actionSerial!==serial||s.owner!==hero||s.phase!==P.Loose&&s.phase!==P.Carry)exit=s.live;
+    }
+    const weight=1-smooth((s.live-exit)/.132);
+    if(!weight)return reset();
+    shown=f.origin.clone().addScaledVector(shift,weight/u);
+    other.frame={...f,origin:shown};
+  }
+  return {take,reset};
+}
+
 export function createBlockedLanding(){
   let space=0,shortRecoil=false,carried=false,folded=false;
-  const fold=crowdFold(),board=chaseBoard(),room=clearBoard();
+  const fold=crowdFold(),board=chaseBoard(),room=clearBoard(),spacing=boardSpacing();
   const guards=[0,0],deflect=[0,0],drift=v(),lean=v();
   let slot=-1,last=-Infinity,held=-Infinity,first=0,land=0,released=false;
   let from:Pose|undefined,shown:Pose|undefined;
@@ -355,9 +410,10 @@ export function createBlockedLanding(){
     last=s.live;
     const p=s.players[s.owner],actor=actors[s.owner];
     let f=actor?.frame;
-    if(!p||!f||p.down||p.stun||s.stop||s.rimHit||s.ultimate||s.oop){fold.reset();board.reset();room.reset();return reset();}
+    if(!p||!f||p.down||p.stun||s.stop||s.rimHit||s.ultimate||s.oop){fold.reset();board.reset();room.reset();spacing.reset();return reset();}
     const u=actor.b.unit;
     actor.frame=f=room.take(s,actors,board.take(s,f,u,ball),u);
+    spacing.take(s,actors);
     const attempt=s.phase===P.Dunk&&p.actionId>=A.Dunk_OneHand&&p.actionId<=A.Dunk_AlleyOop;
     const driver=f;
     if(attempt&&p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_E'&&!s.blocked&&!s.dunkPoster&&p.z>.2){
@@ -633,5 +689,5 @@ export function createBlockedLanding(){
     shown=pose;
     actor.frame={...f,pose};
   }
-  return {apply,reset(){fold.reset();board.reset();room.reset();reset();}};
+  return {apply,reset(){fold.reset();board.reset();room.reset();spacing.reset();reset();}};
 }

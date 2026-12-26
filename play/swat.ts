@@ -5,9 +5,10 @@ import { armJoint, armLength, clamp, digitIndex, fingerPath, foreLength, Joint, 
 import { reach, type Pose } from '../../../src/render/toon/rig';
 import { sides, type Body, type Side } from '../../../src/render/toon/roster';
 import { fingerPads } from '../../../src/render/toon/grip';
+import { createCounterCatch } from './actions/counterCatch';
 import { gameBallRadius } from './size';
 
-type Frame={pose:Pose; origin:Vector3; contact:boolean};
+type Frame={ball:Vector3; pose:Pose; origin:Vector3; contact:boolean};
 type Actor={b:Body; frame?:Frame};
 
 const paired=(s:MatchState,p:PlayerState)=>p.actionPartner===s.owner&&
@@ -525,6 +526,7 @@ function challenge(){
 // Draw an ordinary loose-ball tip. Scores, special catches and subsequent
 // rebound jumps continue to use their own simulation contacts.
 export function createSwat(){
+  const counter=createCounterCatch();
   const reads=Array.from({length:6},challenge);
   const previousBall=v(),velocity=v(),bias=v(),out=v(),step=v(),center=v();
   let previous=-Infinity,when=-Infinity,blocker=-1,owner=-1,jump=-1;
@@ -570,6 +572,7 @@ export function createSwat(){
       if(frame)reads[q.index](s,q,frame,world,b,actors[s.owner],init,q.index===blocker?after:0);
     }
     if(first)bias.subVectors(world,center);
+    counter.apply(s,actors,world,previousBall,velocity,init);
     if(!init)velocity.subVectors(world,previousBall).clampLength(0,.148);
     previousBall.copy(world);
   }
@@ -585,5 +588,5 @@ export function createSwat(){
     const radius=gameBallRadius/actor.b.unit;
     for(const side of sides)letGo(f.pose,side,point,inHand?radius-.45:radius);
   }
-  return {apply,release,reset(){previous=-Infinity;blocker=-1;}};
+  return {apply,release,reset(){counter.reset();previous=-Infinity;blocker=-1;}};
 }

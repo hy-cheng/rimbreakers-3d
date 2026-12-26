@@ -125,9 +125,14 @@ export function createCast(state:MatchState) {
     for(const side of [0,1] as const)
       if(cam.getCameraMode()!=='2k' || cam.isGoalVisible(side?-1:1))
         drawHoop(c,cam,side,s,vfx.netSwish[side]);
+    // The catch burst is anchored to the rim. On a real shot catch its
+    // gloves would hide both palms and the ball as possession changes.
+    // Keep the original beat and paint the effect behind the whole cast.
+    const catchActor=s.stop?.shot&&s.stop.kind==='catch'?s.stop.actor:-1;
     for(const p of s.players){
       drawBasketballMoveFloor(c,cam,p,s,classifyBasketballMove(p,s));
       (p.team?drawAwaySpecialBehind:drawHomeSpecialBehind)(c,cam,p,s,time);
+      if(p.index===catchActor)(p.team?drawAwaySpecialFront:drawHomeSpecialFront)(c,cam,p,s,time);
     }
     const {width:w,height:h}=c.canvas;
     if(w!==renderer.domElement.width||h!==renderer.domElement.height){
@@ -148,7 +153,7 @@ export function createCast(state:MatchState) {
     goalDepth.update(cam,s.phase===PlayPhase.Dunk);
     renderer.render(scene,cam.lens);
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
-    for(const p of s.players)
+    for(const p of s.players)if(p.index!==catchActor)
       (p.team?drawAwaySpecialFront:drawHomeSpecialFront)(c,cam,p,s,time);
   };
   function reset(){
