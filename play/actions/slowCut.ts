@@ -1,3 +1,4 @@
+import { createPressureCut, type PressureFoot } from './pressureCut';
 import teams from '../../../../src/leagueTeams.json';
 import type { Vector3 } from 'three';
 import { EWebAction as A, PlayPhase as P, type MatchState, type PlayerState } from '../../../../src/sim/types';
@@ -8,17 +9,24 @@ import type { Body, Side } from '../../../../src/render/toon/roster';
 // Solo side-step hesitation 7317840399781989678 F192–219. Keep a short
 // approach vector through braking so a stop alone never starts the move.
 export function createSlowCut(b:Body){
+  const pressure=createPressureCut(b);
   const high=teams.some(t=>t.players.some(p=>p.id===b.id&&p.ratings.Handle>=80));
   let ax=0,az=0,peak=0,rest=0,request=0,active=false,previous=0,from=1,fast=0;
   let age=1,side=1,depth=0,intensity=0,blend=0;
   let lastHeight=0,entryHeight=0,entryTime=0,hesiSerial=-1,fakeSide=1;
   return (s:MatchState,p:PlayerState,hand:Side,speed:number,init:boolean,dt:number,
-          open:boolean,across:Vector3,forward:Vector3)=>{
+          open:boolean,across:Vector3,forward:Vector3,feet:readonly PressureFoot[])=>{
     const pace=Math.hypot(p.vx,p.vy);
     const free=open&&s.owner===p.index&&s.phase===P.Carry&&!s.stop&&!s.ultimate&&!s.oop&&
       !s.paused&&!s.freeze&&!p.air&&!p.stun;
     const dribble=free&&p.actionId===A.Dribble&&!p.crossAge;
     const phase=p.actionPhase;
+    const turn=pressure(s,p,hand,dt,init,dribble,across,forward,feet);
+    if(turn){
+      ax=az=peak=rest=fast=request=blend=0;
+      age=1;active=false;lastHeight=s.ballZ;hesiSerial=-1;
+      return turn;
+    }
     const lane=(s.ballX-p.x)*p.faceY-(s.ballY-p.y)*p.faceX;
     if(!dribble||init||dt<=0||dt>.05){
       ax=az=peak=rest=fast=request=blend=0;

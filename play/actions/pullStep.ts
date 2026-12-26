@@ -10,7 +10,7 @@ import { soleHeight } from '../../../../src/render/toon/shoes';
 // standing catch in the shot track already has its own landing.
 export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,turn:Quaternion)=>void){
   const hands=sides.map(()=>({at:v(),bend:v(),rim:v(),turn:new Quaternion()}));
-  let handle=0;
+  let handle=0,split=false;
   const shoes=sides.map(()=>({last:v(),pace:v(),take:v(),step:v(),target:v(),carry:v(),
     yaw:0,pitch:0,sole:0,hop:0,send:0,roll:0,height:0,land:0,wait:0}));
   const axis=v(),along=v(),across=v(),anchor=v(),focus=v(),aim=v(),shift=v(),at=v();
@@ -55,6 +55,8 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
         f.rim.copy(w.at).add(origin).sub(ball);
         if(f.rim.lengthSq()<closest){closest=f.rim.lengthSq();handle=side;}
       }
+      split=!receiving&&(p.pose==='Carry_Split'||p.pose==='Carry_BackSplit')&&
+        (ball.y-origin.y)*unit<.37;
       entering=true;
       anchor.copy(origin);
       focus.copy(hip);
@@ -235,6 +237,15 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
         hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(q));
       place(pose,j+2,ankle,yawPitch(face,tilt));
       f.step.copy(ankle).add(origin);f.yaw=face;f.pitch=tilt;f.sole=ankle.y-soleHeight(tilt);
+    }
+    // A shot can interrupt the last part of a split at the floor.
+    // Keep the return between the bending knees until the guide joins.
+    if(split&&load&&contact&&seconds<.10){
+      const right=pose[Joint.RShin].at,left=pose[Joint.LShin].at;
+      const side=axis.subVectors(pose[Joint.RThigh].at,pose[Joint.LThigh].at).setY(0).normalize();
+      const across=at.copy(right).lerp(left,.5).add(origin).sub(ball).dot(side);
+      const low=1-smooth(((ball.y-origin.y)*unit-.48)/.52);
+      ball.addScaledVector(side,clamp(across,-.22/unit,.22/unit)*low);
     }
     return load;
   };

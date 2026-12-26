@@ -217,7 +217,7 @@ export function createSocketGuard(b:Body,clearance?:Vector3,lineup?:readonly Bod
   return Object.assign(fitBall,{avoid});
 }
 
-type CastPose={b:Body,frame?:{origin:Vector3,pose:Pose,contact:boolean,clearance?:Vector3}};
+type CastPose={b:Body,frame?:{origin:Vector3,pose:Pose,contact:boolean,guided?:boolean,clearance?:Vector3,redirectY?:number}};
 
 // For an open lane, do nothing. Where the simulated pass cuts the newly
 // widened silhouette, carry the visible arc around the nearest side of

@@ -267,7 +267,7 @@ export function createCounterCatch(){
   let descent:Pose|undefined,last:Pose|undefined;
   let closed=-Infinity,hand=1,intercept=false;
   const around=v(),stepStart=v(),toe=v();
-  let stepSide=0;
+  let stepSide=0,lastDrop=0;
   const pocket=v(),outside=v(),clearance=v();
   let carry=1,guard=false,exiting=false,strip=false;
   const unwind=(age:number)=>1-taper(.34,.563,age);
@@ -429,11 +429,14 @@ export function createCounterCatch(){
       }
       return;
     }
-    // A charged block of a lob awards possession at the stop's hit.
-    // It is distinct from the ordinary tipped ball, which stays loose.
+    // A charged catch can interrupt the run-up itself. Follow the
+    // visible dribble into the same airborne grab used for a lob.
+    // The defender gains possession only at the actual stop.
     const lob=(play?.kind==='block'||play?.kind==='catch')&&!play.shot&&(
       (s.phase===P.Dunk&&s.players[play.victim]?.actionId===A.Dunk_AlleyOop&&
        (s.playElapsed??0)<(s.dunkCatch??0))||
+      (play.kind==='catch'&&s.phase===P.Carry&&s.owner===play.victim&&
+       (s.caller===s.owner||intercept&&slot===play.actor))||
       (intercept&&slot===play.actor&&s.owner===slot&&s.phase===P.Carry));
     const rip=play?.kind==='rip'&&!play.shot&&(
       (s.phase===P.Dunk&&s.players[play.victim]?.actionId===A.Dunk_AlleyOop&&
@@ -451,6 +454,11 @@ export function createCounterCatch(){
       slot=play.actor;began=s.live-play.age;
       source.copy(init?ball:prev);
       launch.copy(velocity).clampLength(0,.095);
+      // An interception can cut in midway through a running dribble.
+      // Finish its downward beat before the hand sends it over the top.
+      lastDrop=lob&&s.phase===P.Carry&&!secured&&source.y>gameBallRadius+.01&&
+        source.y<.64&&launch.y<-.018?
+        Math.min(end*.25,Math.max(1,Math.round((source.y-gameBallRadius)/.14))/60):0;
       shooterStart.copy(world(shooter,Joint.Hip,vct.b.unit));
       intercept=lob;strip=rip;around.setScalar(0);guard=false;carry=play.side;exiting=false;
       // A low underhand toss can start directly below its nominal
@@ -561,6 +569,18 @@ export function createCounterCatch(){
       ball.addScaledVector(launch,(end*60+1)*fraction*(1-fraction)**2*.44);
       ball.y+=(lob?.79:.34)*fraction*(1-fraction);
       if(lob)ball.addScaledVector(around,Math.sin(Math.PI*fraction));
+      if(lastDrop>0){
+        const age=t+1/60;
+        const pitch=clamp((age-lastDrop)/(end+1/60-lastDrop));
+        // Clear the throwing palm on the way out, then arc around
+        // the receiver's face to meet the two hands above the brow.
+        const out=source.clone().sub(shooterStart).setY(0).normalize();
+        const reach=target.clone().sub(world(f,Joint.Head,u)).setY(0).normalize();
+        ball.addScaledVector(out,.162*taper(0,.22,fraction)*(1-taper(.27,.59,fraction)));
+        ball.addScaledVector(reach,.19*taper(.43,.84,fraction)*(1-taper(.89,1,fraction)));
+        ball.y=age<lastDrop?mix(source.y,gameBallRadius,age/lastDrop):
+          mix(gameBallRadius,target.y,pitch)+.85*pitch*(1-pitch);
+      }
     }else{
       const point=centre.clone().addScaledVector(forward,mix(.58,.472,brace))
         .addScaledVector(across,carry*(.03+.122*brace));

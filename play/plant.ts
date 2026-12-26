@@ -23,7 +23,7 @@ export function createPlant(b:Body){
   }));
   const target=v(),stanceAxis=v(),centre=v(),previousAxis=v();
   let hop=1;
-  function regular(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean){
+  function regular(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,turnShot:boolean){
     // Travel uses metres. Velocity and ankle offsets use model units.
     const travel=velocity.subVectors(origin,originBefore).length()*b.unit;
     const off=init||dt<=0||dt>.08||down||travel>.18+13*dt;
@@ -35,7 +35,8 @@ export function createPlant(b:Body){
     // over the first 100 ms to avoid snapping the toes back to the
     // uncorrected takeoff on the first few millimetres of lift.
     const start=flight&&hop===0;
-    if(start&&(jump*b.unit>.032||speedNow>1.5||!stance[0].loaded||!stance[1].loaded))hop=1;
+    const turning=start&&turnShot&&stance.some(k=>k.offset.length()>13);
+    if(start&&(jump*b.unit>(turning?.060:.032)||speedNow>1.5||!stance[0].loaded||!stance[1].loaded))hop=1;
     const previous=hop;
     hop=flight?Math.min(1,hop+dt*10):0;
     if(off||hop>.9999){
@@ -78,7 +79,10 @@ export function createPlant(b:Body){
       if(flight){
         if(start){
           const weight=smooth((k.offset.length()*b.unit-.016)/.028);
-          k.offset.subVectors(k.support,ankle).setY(0).clampLength(0,10.5).multiplyScalar(weight);
+          // A long post turn can still be loaded at lift. Release that
+          // ground correction over the hop instead of losing it at once.
+          const reachLimit=turnShot?10.5+16*smooth((k.offset.length()-13)/3):10.5;
+          k.offset.subVectors(k.support,ankle).setY(0).clampLength(0,reachLimit).multiplyScalar(weight);
         }
         k.offset.multiplyScalar(flightBlend);
       }else if(grounded&&k.loaded){
@@ -172,8 +176,8 @@ export function createPlant(b:Body){
   const departure=v(),landing=v(),carry=v(),oldAxis=v(),drift=v(),lastOrigin=v(),baseAnchor=v(),nextAnchor=v(),deltaFoot=v();
   const soles=stance.map(()=>({at:v(),dir:v(),clear:0}));
   let lastPhase=-1,postSide=0;
-  return function stabilize(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,post=-1){
-    regular(pose,origin,jump,down,dt,init);
+  return function stabilize(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,post=-1,turnShot=false){
+    regular(pose,origin,jump,down,dt,init,turnShot);
     if(post<0||hop>0||init||down||jump>.2||dt<=0||dt>.08){lastPhase=-1;return;}
     if(post<lastPhase||post-lastPhase>.16)lastPhase=-1;
     if(lastPhase<0&&post>.12)return;

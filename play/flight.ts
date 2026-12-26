@@ -1,3 +1,4 @@
+import {createPostReturn} from './actions/postBounce';
 import {openingGrip} from './actions/openingGrip';
 import {createRollingTake} from './actions/rollingTake';
 import {createInboundPickup} from './actions/inboundPickup';
@@ -9,12 +10,14 @@ import {Vector3} from 'three';
 import {gameBallRadius} from './size';
 import {inMotion} from '../../../src/render/2d/anticipation';
 import {EWebAction as Action,PlayPhase,WebActionFlags as F,type MatchState} from '../../../src/sim/types';
-import {smooth,clamp,Joint} from '../../../src/render/toon/mesh';
+import {smooth,clamp,Joint,armLength,foreLength,v} from '../../../src/render/toon/mesh';
+import {grip,reach,type Pose} from '../../../src/render/toon/rig';
 
 // A secured ball is posed at the fingers, while the sim's attachment is a
 // gameplay proxy. Shed the difference at the start of the flight. No delay
 // on blocks or rebounds, no re-timing the catch or the collision at the rim.
 export function outgoingBall(){
+  const postReturn=createPostReturn(),skipPress=createSkipPress();
   const pickup=createInboundPickup(),rolling=createRollingTake();
   const bounceLane=createBounceLane(),slam=createSlamBall();
   const lane=createLaneGuard(),hands=createPeerGuard();
@@ -25,13 +28,13 @@ export function outgoingBall(){
   const unshifted=new Vector3(),unshiftedSpeed=new Vector3();
   let guarded=false;
   let rawHeight=0,riseScale=0,carryRise=0;
-  let fadeStart=0;
+  let fadeStart=0,hookStart=0,hookAt=0;
   let sendHeight=0;
   const sideStep=new Vector3(),earlyPalm=new Vector3();
   let fastFeed=false,feedSide=0;
   const inboundOffset=new Vector3(),inboundArch=new Vector3();
   let inboundAt=-Infinity,inboundSpan=0;
-  let lastGrip=-1;
+  let lastGrip=-1,postDribbler=-1,postTarget=-1;
   let held=false,last=-Infinity,start=-Infinity,span=0;
   let phase:PlayPhase|undefined;
   const launch=new Vector3(),drift=new Vector3();
@@ -47,12 +50,32 @@ export function outgoingBall(){
   const deflection=new Vector3(),spill=new Vector3();
   const pressFrom=new Vector3();
   let cutRise=false,pressAt=-Infinity;
+  let redirect=-1,redirectDrop=0,fall=0,wasDribbling=false;
+  let lastPush=false,returnAt=-Infinity;
+  let quickAt=-Infinity,quickOrder=-1;
+  let turning=false,looseAt=-Infinity,looseDrop=0,looseFall=0;
   let reboundAt=-Infinity,leadIn=-1;
   let cross=false,spillAt=-Infinity,drop=0,skip=0;
   let diveAt=-Infinity,handoff=-Infinity,lostAt=-Infinity,lastPhase=PlayPhase.Final;
   let passFrom=-1,passTo=-1;
+  // An inside-out push passes in front of the loaded thigh. Give it
+  // room along the current hips, then come back under the catching
+  // wrist. Only the free arc between hands gets this extra reach.
+  function crossFront(actor:Parameters<typeof lane.steer>[0][number]|undefined,ball:Vector3,weight:number,limit:number,lead=.46){
+    if(!actor?.frame||weight<=0)return;
+    const {pose,origin}=actor.frame;
+    const side=raw.subVectors(pose[Joint.RThigh].at,pose[Joint.LThigh].at).setY(0).normalize();
+    const forward=through.set(side.z,0,-side.x);
+    const reach=step.copy(pose[Joint.Hip].at).add(origin).multiplyScalar(-actor.b.unit).add(ball);
+    const advance=reach.dot(forward),outside=Math.abs(reach.dot(side));
+    const inside=smooth((.47-outside)/.15)*smooth((advance-.1)/.2);
+    ball.addScaledVector(forward,clamp(lead-advance,0,limit)*inside*weight);
+  }
   function reset(){
-    pickup.reset();rolling.reset();
+    pickup.reset();rolling.reset();skipPress.reset();
+    lastPush=false;returnAt=-Infinity;
+    quickAt=-Infinity;quickOrder=-1;
+    redirect=-1;wasDribbling=turning=false;looseAt=-Infinity;
     cross=false;spillAt=-Infinity;reboundAt=-Infinity;leadIn=-1;
     cutRise=false;pressAt=-Infinity;
     slam.reset();
@@ -62,7 +85,7 @@ export function outgoingBall(){
     inboundAt=-Infinity;inboundSpan=0;retrieving=-1;exitClearance=false;
     diveAt=handoff=lostAt=-Infinity;lastPhase=PlayPhase.Final;fastFeed=false;
     bounceLane.reset();lane.release();hands.clear();rounding=false;
-    held=guarded=false;swat=-1;intercept=false;lastGrip=-1;last=-Infinity;span=0;velocity.setScalar(0);
+    held=guarded=false;swat=-1;intercept=false;postTarget=postDribbler=lastGrip=-1;last=-Infinity;span=0;velocity.setScalar(0);
   }
   function apply(state:MatchState,ball:Vector3,contact:boolean,actors?:Parameters<typeof lane.steer>[0]){
     const dt=state.live-last;
@@ -70,6 +93,19 @@ export function outgoingBall(){
     if(!dt)return ball.copy(previous);
     const earlyLob=state.phase===PlayPhase.Dunk && (state.playElapsed??0)<(state.dunkCatch??0);
     const shot=state.phase===PlayPhase.Shot;
+    // A direct push can leave the rising post dribble before the next
+    // grip. Use that visible release point for the normal pass blend.
+    const outlet=valid&&postDribbler>=0&&postDribbler===state.owner&&state.phase===PlayPhase.Pass&&
+      !contact&&!state.oop&&!state.ultimate&&!state.stop&&!state.blocked&&!state.rimHit&&!state.freeze&&
+      state.players[state.owner]?.actionId===Action.PassChest&&
+      (state.players[state.owner].actionFlags&F.ReleasePassed)!==0;
+    // A fully extended post hook can sit more than 1.6 m above the
+    // simulation's low socket. Only bridge an observed release by the
+    // same player. Retain the ordinary correction on shorter hooks.
+    const highHook=shot&&held&&!contact&&lastPhase===PlayPhase.Carry&&lastGrip===state.owner&&
+      state.players[state.owner]?.actionId===Action.HookShot&&
+      (state.players[state.owner].actionFlags&F.ReleasePassed)&&
+      previous.y>ball.y&&previous.distanceToSquared(ball)>=2.56;
     // On a short feed the receiver can prepare the catch before the
     // leather gets there. Do not pull it backwards to a distant hand.
     const short=state.phase===PlayPhase.Pass && !state.stop && valid &&
@@ -81,7 +117,7 @@ export function outgoingBall(){
     if(!valid || (contact&&!intercept) || (!shot&&!earlyLob&&state.phase!==PlayPhase.Pass) ||
         state.rimHit || state.blocked || state.stop || (state.oop&&!earlyLob) || state.ultimate ||
         state.freeze>0)span=0;
-    else if(held && !contact && previous.distanceToSquared(ball)<2.56){
+    else if(outlet||highHook||held && !contact && previous.distanceToSquared(ball)<2.56){
       if(shot&&guarded){
         previous.copy(unshifted);
         velocity.copy(unshiftedSpeed);
@@ -97,9 +133,14 @@ export function outgoingBall(){
       const lowOrigin=shot && previous.y<rim && rawHeight<ball.y && ball.y<previous.y;
       const palmRise=velocity.y;
       chestRise=0;
-      const tangent=velocity.multiplyScalar(dt).lerp(delta,lowOrigin?.05:.28);
+      const tangent=velocity.multiplyScalar(dt).lerp(delta,(lowOrigin||highHook) ? .05 : .28);
       carryRise=0;
-      fadeStart=0;
+      fadeStart=hookStart=0;
+      if(highHook){
+        hookStart=previous.y;
+        hookAt=last;
+        carryRise=Math.min(.31,.50*(state.playDuration||.58));
+      }
       // A high jumper can already be above the rim with the palm rising
       // past its simulation socket. Carry its upward direction without
       // changing the end point or the timing of a pending block.
@@ -132,7 +173,7 @@ export function outgoingBall(){
       // On an upward release the simulation can still be below the
       // raised hand. Carry the same fraction of the remaining rise to
       // rim height, starting at the visible hand. Retain the free clock.
-      riseScale=lowOrigin
+      riseScale=lowOrigin&&!highHook
         ? (previous.y-rawHeight)/(rim-rawHeight) : 0;
       // The catch side already has an intended target in the play data.
       // Continue from the visible palm toward it as the proxy takes over.
@@ -149,6 +190,8 @@ export function outgoingBall(){
         // Keep the lob's height tied to the flight rather than flattening
         // the first part of the toss at the launch height.
         if(earlyLob)drift.y=lift;
+        // Start at waist height while the hand turns the rising dribble.
+        else if(outlet)chestRise=9.6;
         // A standing chest throw can leave a rising palm above a low
         // socket. The proxy catches up over its first two samples.
         // Carry the measured release slope through that catch-up and
@@ -170,7 +213,7 @@ export function outgoingBall(){
             if(p===sender||p===receiver)continue;
             const dx=p.x-launch.x,dz=p.y-launch.z,level=launch.y-p.z;
             const dist=Math.hypot(dx,dz);
-            if(dist<.34||dist>1.18||level<.77||level>1.73)continue;
+            if(dist<(outlet?.12:.34)||dist>1.18||level<(outlet?.3:.77)||level>1.73)continue;
             const vx=drift.x-p.vx,vz=drift.z-p.vy;
             const speed=Math.hypot(vx,vz)||.01;
             const along=(dx*vx+dz*vz)/speed;
@@ -202,8 +245,8 @@ export function outgoingBall(){
             drift.x+=offset*(vz/speed)/denom;
             drift.z-=offset*(vx/speed)/denom;
             drift.clampLength(0,16.6);
-            delay=Math.min(.042,along/speed*.78);
-            span=Math.min(.164,duration*.36);
+            delay=outlet?0:Math.min(.042,along/speed*.78);
+            span=Math.min(.164,duration*(outlet?.60:.36));
             nearest=along/speed;
           }
         }
@@ -212,7 +255,14 @@ export function outgoingBall(){
     if(!span || phase!==state.phase || !shot)carryRise=0;
     if(carryRise){
       const u=clamp((state.live-start)/carryRise);
-      if(fadeStart){
+      if(hookStart){
+        // Continue up from the visible palm and join the real shot
+        // near the crest. A live block stops this correction immediately.
+        const t=state.live-hookAt,duration=state.playDuration||.58;
+        const speed=(rim-hookStart)/duration+4.905*duration;
+        const arc=hookStart+t*(speed-4.905*t);
+        ball.y+=(arc-ball.y)*(1-smooth((u-.42)/.58));
+      }else if(fadeStart){
         const t=u*carryRise;
         const rise=fadeStart+t*(6.35-5.8*t);
         ball.y+=(rise-ball.y)*(1-smooth((u-.45)/.55));
@@ -462,6 +512,7 @@ export function outgoingBall(){
         }
       }
     }
+    let skipImpact=0;
     if(sendHeight){
       const t=state.playElapsed??0;
       // Scale the descent to the actual release and receiving heights.
@@ -472,6 +523,7 @@ export function outgoingBall(){
       const clock=1/60;
       const fraction=.6+fold*(clamp(height/(height+target-gameBallRadius),.32,.6)-.6);
       const impact=Math.max(clock,Math.round(duration*fraction/clock)*clock);
+      skipImpact=impact;
       ball.addScaledVector(sideStep,fold*Math.sin(Math.PI*clamp(t/(.50*duration))));
       if(Math.abs(t-impact)<dt*.5)ball.y=gameBallRadius;
       else if(t<impact){
@@ -522,6 +574,28 @@ export function outgoingBall(){
     // A player recovering their own deflection is still within reach.
     // Preserve the longer incoming path when a different player takes it.
     const recover=lastPhase===PlayPhase.Loose&&state.live-lostAt<.095&&lastGrip===state.owner;
+    // The feed can leave outside a defender's thigh. Once the other
+    // player opens up, carry that line to the approaching hand instead
+    // of converging on the receiver's centre and turning out again.
+    if(outlet)postTarget=sender.actionPartner;
+    if(!valid||state.phase!==PlayPhase.Pass||state.blocked||state.stop||state.freeze||state.oop||state.ultimate||
+       sender?.actionPartner!==postTarget||sender?.actionId!==Action.PassChest)postTarget=-1;
+    if(postTarget>=0){
+      const target=state.players[postTarget],take=actors?.[postTarget];
+      // Allow the last 40 ms for both hands to close on the ball.
+      const untilGrip=duration-(state.playElapsed??0)-.04;
+      if(take?.frame&&target?.actionId===Action.CatchBall&&target.actionPartner===state.owner&&untilGrip>0){
+        const {origin,pose}=take.frame;
+        floorHand.copy(pose[Joint.RFingers].at).add(origin).multiplyScalar(take.b.unit);
+        guideHand.copy(pose[Joint.LFingers].at).add(origin).multiplyScalar(take.b.unit);
+        const palm=floorHand.distanceToSquared(previous)<guideHand.distanceToSquared(previous)?floorHand:guideHand;
+        const left=untilGrip+dt;
+        step.set(palm.x+target.vx*left,previous.y,palm.z+target.vy*left);
+        step.sub(previous).multiplyScalar(dt/left).clampLength(0,dt*16);
+        ball.x=previous.x+step.x;
+        ball.z=previous.z+step.z;
+      }
+    }
     const reach=recover?.224:.457;
     let approaching=closing&&ball.distanceToSquared(previous)>reach*reach;
     // On the last reach, clipping the remaining step can put the centre
@@ -606,7 +680,7 @@ export function outgoingBall(){
         ball.copy(through).add(step);
       }
       const free=approaching || (sendHeight>0 && contact && (state.playElapsed??0)<duration-.046);
-      lane.steer(actors,ball,previous,contact&&!earlyLob&&!free,free,held&&!contact&&state.phase===PlayPhase.Pass?actors[state.owner]?.b:undefined);
+      lane.steer(actors,ball,previous,contact&&!earlyLob&&!free,free,(outlet||held)&&!contact&&state.phase===PlayPhase.Pass?actors[state.owner]?.b:undefined);
       rounding=departing&&raw.distanceToSquared(ball)>1e-8;
     }else lane.release();
     bounceLane.steer(state,actors,ball,previous,valid&&held&&contact&&lastGrip===state.owner);
@@ -693,6 +767,130 @@ export function outgoingBall(){
     pickup.apply(state,actors,ball,dt);
     rolling.apply(state,actors,ball,dt);
     if(opening?.frame)openingGrip(sender,opening.frame,opening.b.unit,ball,state.playElapsed??sender.actionAge);
+    const across=sender?.pose==='Redirect_L_Drive'||sender?.pose==='Redirect_R';
+    // The high redirect pocket can interrupt a free downward stroke.
+    // Complete that bounce across the front and rise to the moving hand.
+    if(valid&&held&&contact&&lastGrip===state.owner&&lastPhase===PlayPhase.Carry&&
+       state.phase===PlayPhase.Carry&&sender?.actionId===Action.BallProtect&&
+       (across||sender.pose==='Redirect_L'||sender.pose==='Redirect_R_Probe')&&
+       !(sender.actionFlags&F.ContactActive)&&!state.stop&&!state.blocked&&!state.ultimate&&
+       !state.freeze&&!sender.air&&!sender.down&&!sender.stun){
+      const age=sender.actionAge,unadjusted=ball.y;
+      // A drive starts on the opposite hip. Only finish a ball already
+      // travelling freely down from a live dribble. A post or a pass
+      // can start in the very same pose with a secured ball.
+      const descending=across?wasDribbling&&previous.y>gameBallRadius+.01&&
+        previous.y<.64&&velocity.y<-2:velocity.y<-.75&&previous.y>.215;
+      if(age>0&&age<=dt+.001&&sender.actionSerial!==redirect&&descending){
+        redirect=sender.actionSerial;
+        redirectDrop=previous.y-gameBallRadius;
+        const step=across?Math.max(.114,-1.16*velocity.y/60):.114;
+        fall=Math.max(across?1:2,Math.round(redirectDrop/step))/60;
+      }
+      const t=redirect===sender.actionSerial?age-fall:Infinity;
+      if(t<.15){
+        if(t<0)ball.y=gameBallRadius-redirectDrop*t/fall*(1+.28*age/fall);
+        else ball.y=Math.min(ball.y,gameBallRadius+t*(6.7-18*t));
+      }
+      const arm=actors?.[state.owner];
+      if(across&&Math.abs(age-2/3)<.022){
+        // The rig floor is slightly higher than the capture radius.
+        // Roll straight off that one impact on the crossing stroke.
+        ball.y=Math.max(ball.y,gameBallRadius+Math.abs(age-2/3)*2.02);
+      }
+      const first=t>.06&&t<.4&&age<.44;
+      if(arm?.frame&&(across?age>.7&&age<.97:first||age>.75&&age<1.34)){
+        const {pose,origin}=arm.frame;
+        floorHand.copy(pose[Joint.RFingers].at).add(origin).multiplyScalar(arm.b.unit);
+        guideHand.copy(pose[Joint.LFingers].at).add(origin).multiplyScalar(arm.b.unit);
+        const palm=floorHand.distanceToSquared(ball)<guideHand.distanceToSquared(ball)?floorHand:guideHand;
+        if(across){
+          // The driving side reaches under the checking arm sooner.
+          // Meet that palm before pitching into the next short stroke.
+          ball.y+=clamp(palm.y-ball.y-.155,0,.145)*smooth((age-.70)/.17)*(1-smooth((age-.91)/.06));
+        }else if(first){
+          // A high receiving arm can leave the first bounce suspended
+          // at the old pocket. Keep it rising under the palm.
+          ball.y+=Math.max(0,palm.y-ball.y-.26)*smooth((t-.06)/.07)*(1-smooth((age-.32)/.1));
+        }else{
+          // On the later rebound the shoulder opens before the old
+          // socket rises. Carry some momentum as the wrist turns.
+          palm.y-=gameBallRadius+.035;
+          ball.lerp(palm,smooth((age-.75)/.16)*(1-smooth((age-1.08)/.24)));
+          ball.lerp(previous,Math.exp(-32*dt)*smooth((age-.9)/.1)*(1-smooth((age-1.2)/.14)));
+        }
+      }
+      // Cross to the other hand on the last stride. Let the short
+      // return reach the next grip even on a running chest pass.
+      if(across&&age>.92&&age<1.24){
+        const u=Math.abs(age-1.05);
+        ball.y=Math.min(ball.y,gameBallRadius+u*(8.65-16*u));
+        crossFront(arm,ball,smooth((age-.92)/.043)*(1-smooth((age-.97)/.065)),.13);
+      }
+      if(across&&arm?.frame&&ball.y<unadjusted-.01)arm.frame.redirectY=ball.y;
+    }else redirect=-1;
+    const postRise=postReturn(state,ball,previous,velocity,gameBallRadius,valid?dt:0,valid&&held&&lastGrip===state.owner);
+    if(postRise){
+      const actor=actors?.[state.owner];
+      if(actor?.frame){
+        const {pose,origin}=actor.frame;
+        const local=raw.copy(ball).multiplyScalar(1/actor.b.unit).sub(origin);
+        const knee=Math.min(local.distanceTo(pose[Joint.LShin].at),local.distanceTo(pose[Joint.RShin].at));
+        const close=smooth((.285-knee*actor.b.unit)/.155);
+        crossFront(actor,ball,postRise*close,.115,.49);
+      }
+    }
+    // A paid run can start on the high half of its own clock, or go
+    // straight into a gather. Finish the falling dribble first, then
+    // meet the moving wrist before the next push or the two-hand cup.
+    const carry=state.phase===PlayPhase.Carry&&sender?.actionId===Action.Dribble;
+    const gather=state.phase===PlayPhase.Tell&&sender?.actionId===Action.UltimateTell;
+    const live=contact&&!state.stop&&!state.blocked&&!state.freeze&&!state.oop&&
+      (carry||gather)&&!sender.air&&!sender.down&&!sender.stun;
+    // A defender can let go during the crossing dribble. Keep that
+    // travelling ball free until it reaches the new hand.
+    if(valid&&live&&carry&&held&&lastGrip===state.owner){
+      if(turning&&previous.y>gameBallRadius+.01&&previous.y<.64&&velocity.y<-1.1){
+        looseDrop=previous.y-gameBallRadius;
+        looseFall=Math.max(1,Math.round(looseDrop/.137))/60;
+        looseAt=last+looseFall;
+      }
+      const t=state.live-looseAt;
+      if(t<-.001)ball.y=gameBallRadius-looseDrop*t/looseFall;
+      else if(t<.14){
+        ball.y=Math.min(ball.y,gameBallRadius+Math.max(0,t)*(9.7-20*t));
+        crossFront(actors?.[state.owner],ball,smooth(t/.05)*(1-smooth((t-.06)/.036)),.078);
+      }
+      else looseAt=-Infinity;
+    }else looseAt=-Infinity;
+    // A live pressure stroke can leave for a Quick before the floor.
+    // Finish the loose bounce under the opening step. The new pose owns
+    // the arms, the crossing lane, the pocket and its next push.
+    if(valid&&cross&&held&&sender&&lastGrip===state.owner&&state.phase===PlayPhase.Carry&&
+       !state.stop&&!state.blocked&&!state.freeze&&!state.ultimate&&!state.oop&&
+       !sender.air&&!sender.down&&!sender.stun&&/^OB_Quick_/.test(sender.pose)){
+      if(turning&&sender.actionAge<dt*.5&&previous.y>gameBallRadius+.01&&previous.y<.64&&velocity.y<-1.1){
+        quickOrder=sender.actionSerial;
+        quickAt=last+Math.max(1,Math.round((previous.y-gameBallRadius)/.2))/60;
+      }
+      const t=sender.actionSerial===quickOrder?state.live-quickAt:Infinity;
+      if(t<-.001)ball.y=gameBallRadius+(previous.y-gameBallRadius)*t/(t-dt)*1.08;
+      else if(t<.06)ball.y=Math.min(ball.y,gameBallRadius+Math.max(0,t)*(16.3-28*t));
+    }else quickAt=-Infinity;
+    turning=across&&sender?.actionId===Action.BallProtect&&!(sender.actionFlags&F.ContactActive)&&
+      state.phase===PlayPhase.Carry&&!state.stop&&!state.freeze&&!state.blocked&&!state.ultimate;
+    if(valid&&live&&held&&lastGrip===state.owner&&state.caller===state.owner){
+      if(lastPush&&sender.meter===0&&previous.y>.21&&previous.y<.54&&velocity.y<-3&&ball.y>previous.y){
+        // In stride the last free drop can take another sample. A gather
+        // already has both arms coming down to receive the bounce.
+        returnAt=state.live+(carry&&previous.y>.35&&dt<.022?dt:0);
+      }
+      const t=state.live-returnAt;
+      if(t<-.001)ball.y=(previous.y+gameBallRadius)*.5;
+      else if(t<.06)ball.y=Math.min(ball.y,gameBallRadius+Math.max(0,t)*(17.7-80*t));
+      else returnAt=-Infinity;
+    }else returnAt=-Infinity;
+    lastPush=live&&carry&&sender.ultReady&&sender.actionPhase>.8;
     // A nearby face can briefly redirect the two hands while gathering.
     // Keep that clearance out of the launch velocity and aim.
     const clearance=contact&&sender?.actionId===Action.ShotGather?
@@ -703,12 +901,79 @@ export function outgoingBall(){
       unshifted.copy(raw);
       guarded=true;
     }else guarded=false;
+    skipPress.apply(state,actors?.[state.owner],ball,previous,dt,skipImpact,contact);
     if(contact)rawHeight=state.ballZ;
+    postDribbler=!contact&&state.phase===PlayPhase.Carry&&sender?.actionId===Action.PostBackDown&&
+      actors?.[sender.index]?.frame?.guided?sender.index:-1;
+    wasDribbling=carry;
     lastPhase=state.phase;
     if(valid)velocity.subVectors(ball,previous).multiplyScalar(1/dt);
     else velocity.setScalar(0);
     if(contact&&actors)lastGrip=actors.findIndex(a=>a.frame?.contact);
     previous.copy(ball);held=contact;last=state.live;
+  }
+  return {apply,reset};
+}
+
+
+// A pressure bounce can be sent without a windup. Take its free rise
+// under the opening sleeve, then press into the original floor mark.
+type SkipActor={b:{unit:number};frame?:{origin:Vector3;pose:Pose;contact:boolean}};
+function createSkipPress(){
+  let prior=-1,order=-1,owner=-1,side=0,partner=-1,arm=0,elapsed=0;
+  const from=v(),push=v(),rise=v(),lane=v(),delta=v();
+  function reset(){prior=order=owner=-1;}
+  function apply(s:MatchState,actor:SkipActor|undefined,ball:Vector3,previous:Vector3,dt:number,impact:number,contact:boolean){
+    const p=s.players[s.owner],last=prior;
+    prior=-1;
+    if(!actor?.frame||!p||p.index!==s.owner||!(dt>0&&dt<.045)||s.stop||s.paused||s.blocked||s.freeze||s.ultimate||s.oop||s.rimHit||
+       p.air||p.down||p.stun||p.z>.04)return reset();
+    if(s.phase===PlayPhase.Carry&&p.actionId===Action.BallProtect&&contact&&actor.frame.contact&&
+       !p.actionFlags&&p.pose.startsWith('Redirect_')){
+      order=-1;owner=p.index;prior=p.actionSerial;side=p.actionSide;
+      rise.subVectors(ball,previous).multiplyScalar(1/dt);return;
+    }
+    const receiver=s.players[p.actionPartner],age=s.playElapsed??0;
+    if(contact||s.phase!==PlayPhase.Pass||p.actionId!==Action.PassBounce||!(p.actionFlags&F.ReleasePassed)||
+       !receiver||receiver.team!==p.team||owner!==p.index||side!==p.actionSide||impact<.09||age<=0)return reset();
+    const {pose,origin}=actor.frame,u=actor.b.unit;
+    if(last>=0){
+      if(p.actionSerial===last||age>dt+.001||rise.y<=2.5||previous.y>=.58)return reset();
+      const distance=(j:number)=>pose[j].at.clone().add(origin).multiplyScalar(u).distanceTo(previous);
+      const left=distance(Joint.LFingers),right=distance(Joint.RFingers);
+      if(Math.min(left,right)<.39)return reset();
+      arm=left<right?Joint.LArm:Joint.RArm;
+      lane.set(receiver.x-previous.x,0,receiver.y-previous.z).normalize();
+      from.copy(previous);
+      push.copy(previous).addScaledVector(rise,.022);
+      push.y=Math.min(previous.y+.405,(pose[arm].at.y+origin.y-armLength-foreLength)*u);
+      order=p.actionSerial;partner=p.actionPartner;
+      elapsed=0;delta.setScalar(0);
+    }
+    if(order!==p.actionSerial||partner!==p.actionPartner||age<=elapsed||age-elapsed>.045)return reset();
+    const hit=2/60;
+    if(age<=hit+.00001){
+      delta.subVectors(push,ball);
+      ball.lerpVectors(from,push,clamp(age/hit));
+    }else if(age<impact&&ball.y>gameBallRadius){
+      // Fractional draws can straddle the push. Sample the offset at its true age.
+      if(elapsed<hit-.00001)delta.lerp(push.clone().sub(ball),(hit-elapsed)/(age-elapsed));
+      ball.addScaledVector(delta,1-clamp((age-hit)/(impact-hit)));
+    }
+    elapsed=age;
+    const fold=smooth((age-.052)/.083);
+    if(fold>=1)return reset();
+    const follow=smooth((age-.017)/.064),palm=pose[arm+2],root=pose[arm].at.clone();
+    const shoulder=smooth((age-.029)/.026)*(1-fold);
+    root.addScaledVector(lane,.022*shoulder/u);root.y-=.022*shoulder/u;
+    const target=push.clone().addScaledVector(lane,-.274+.323*follow);
+    target.y+=.201-.201*smooth((age-.032)/.033);
+    target.multiplyScalar(1/u).sub(origin).lerp(palm.at,fold);
+    const across=v(p.faceY,0,-p.faceX),pole=pose[arm+1].at.clone().sub(root);
+    const tip=reach(pose,arm,root,target,pole,armLength,foreLength,across);
+    const fingers=lane.clone().setY(-.3-2.5*follow).normalize().lerp(v(0,-1).applyQuaternion(palm.rotation),fold);
+    const normal=lane.clone().setY(-1).lerp(v(0,0,1).applyQuaternion(palm.rotation),fold);
+    grip(pose,arm,tip,fingers,normal,.18,.63);
   }
   return {apply,reset};
 }

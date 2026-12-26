@@ -28,7 +28,7 @@ export function createNaturalGait(b:Body){
     if(offBall&&f.tail<.21)return sole.copy(f.last).sub(origin);
   }
   function sample(pose:Pose,origin:Vector3,phase:number,duty:number,speed:number,bearing:number,
-                  dt:number,init:boolean,moving:boolean,guard:boolean,step:Step|undefined,base:Sole[],dribbling:boolean,sprinting:boolean,cutting:boolean){
+                  dt:number,init:boolean,moving:boolean,guard:boolean,step:Step|undefined,base:Sole[],dribbling:boolean,sprinting:boolean,cutting:boolean,pressureCut=0){
     if(!moving||init||dt<=0||dt>.05){
       prior=false;
       return;
@@ -94,7 +94,8 @@ export function createNaturalGait(b:Body){
       axis.set(Math.sin(angle),0,Math.cos(angle));
       at.copy(shoe.at).add(origin);
       goal.copy(at);
-      const weight=enter*(1-Math.max(carry,free[i]));
+      // Leave the short transfer step clear of the running heel pass.
+      const weight=enter*(1-Math.max(carry,free[i],.84*pressureCut));
       const offset=side>0?0:.5;
       const u=(phase/tau+offset+1)%1;
       const t=clamp((u-duty)/(1-duty));

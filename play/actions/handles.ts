@@ -192,6 +192,41 @@ const quickCross:CrossTrack=[
 
 // Move the pocket before the arm solve so fingers and ball travel together.
 // Preserve the two original impacts and the free transfer across the front.
+// The upright cross ends at the top of the current beat. A running
+// player is already reaching into the next stride before that key.
+// Roll the ball forward and down with the reaching arm, then let the
+// original downhill stroke take over before the next floor contact.
+export function createCarryPush(b:Body){
+  let last=-Infinity,power=0,release=0,reach=0;
+  return (s:MatchState,p:PlayerState,local:Vector3,dt:number,init:boolean)=>{
+    const t=p.actionPhase,a=p.actionId;
+    const cross=a===A.Crossover_L||a===A.Crossover_R;
+    const carry=cross&&(p.pose==='OB_Carry11_L'||p.pose==='OB_Carry11_R')&&t>.71;
+    if(init||dt<=0||dt>.055||Math.abs(s.live-last-dt)>.001||s.paused||s.freeze){
+      power=release=reach=0;
+    }
+    last=s.live;
+    if(carry||power>0&&a===A.Dribble&&t>=.45&&t<.95&&!p.pose.startsWith('Carry_')){
+      const speed=Math.hypot(p.vx,p.vy);
+      if(carry)power=Math.max(power,smooth((speed-1.12)/2.1));
+      const move=smooth((speed-.55)/1.25)*power;
+      const u=carry?t-1:t-.5;
+      reach=.17*move*smooth((u+.27)/.36)*(1-smooth((u-.12)/.29));
+      release=.205*move*smooth((u+.182)/.356)*(1-smooth((u-.18)/.319));
+    }else{
+      power=0;
+      // A new split can take the descending ball before the next low.
+      // Keep the first push instead of lifting it back to the old pocket.
+      if(!cross||!p.pose.startsWith('OB_Between_')||t>=.40)reach=release=0;
+    }
+    if(!reach&&!release)return;
+    const lead=cross&&!carry?1-smooth(t/.4):1;
+    local.x+=lead*reach*p.faceX/b.unit;
+    local.z+=lead*reach*p.faceY/b.unit;
+    local.y-=lead*release/b.unit;
+  };
+}
+
 export function quickPocket(p:PlayerState,local:Vector3,across:Vector3,hand:Side,unit:number){
   if(crossTrack(p.pose)!==quickCross||p.actionFlags||p.stun||p.air||p.down)return;
   const t=p.actionPhase;
@@ -599,10 +634,14 @@ export function createQuickFollow(b:Body){
     // A second button can arrive while the first driving step is still
     // loaded. Carry the fold into that setup instead of standing up.
     const repeat=take&&!p.actionFlags&&p.actionPhase<.27&&age<.343;
+    // A won step can meet the block on its way into a backdown.
+    // Unfold over the first outside bounce instead of dropping the tail.
+    const post=p.actionId===A.PostBackDown&&s.phase===P.Carry&&age<.343&&
+      !s.oop&&!s.ultimate&&!s.blocked&&hand===drive;
     const pass=s.phase===P.Pass&&p.actionAge<.2&&age<.343&&
       (p.actionId===A.PassBounce||p.actionId===A.PassChest||p.actionId===A.PassLob);
     if(init||dt<=0||dt>.045||s.freeze||s.paused||s.stop||p.down||p.air||p.stun||
-       s.owner!==p.index||!(quick||repeat||pass||dribble)){
+       s.owner!==p.index||!(quick||repeat||pass||post||dribble)){
       age=Infinity;
       return pose;
     }
@@ -615,7 +654,7 @@ export function createQuickFollow(b:Body){
     // The reference drives for another half second from the low. Only
     // thirteen ticks of that belong to the old action. Keep the chest
     // over the accelerating step as the ordinary dribble takes control.
-    const enter=pass?smooth(p.actionAge/.183):repeat?smooth(p.actionPhase/.235):0;
+    const enter=post?smooth(p.actionAge/.154):pass?smooth(p.actionAge/.183):repeat?smooth(p.actionPhase/.235):0;
     const w=quick?smooth((p.actionPhase-.79)/.105):smooth((.343-age)/.241)*(1-enter);
     if(!w)return pose;
     const out=result??=rest(b);
@@ -656,6 +695,76 @@ export function createQuickFollow(b:Body){
     return out;
   };
 }
+// The driving step after Quick can feed a held pass, scoop or jumper.
+// Transfer the low lean over the receiving feet, catching up to the
+// command's real hand before it leaves. Its release and flight own time.
+export function createQuickTake(b:Body){
+  let age=Infinity,elapsed=0,order=-1;
+  let start:Pose|undefined,result:Pose|undefined;
+  const pocket=v(),carried=v();
+  return (s:MatchState,p:PlayerState,frame:{pose:Pose,origin:Vector3,ball:Vector3,contact:boolean,guided:boolean},
+          dt:number,init:boolean)=>{
+    if(init||dt<=0||dt>.045||s.phase!==P.Carry||s.owner!==p.index||s.stop||s.freeze||s.paused||
+       s.oop||s.blocked||s.ultimate||p.stun||p.air||p.down||p.z>.04||!frame.contact||frame.guided){
+      age=Infinity;order=-1;return;
+    }
+    const a=p.actionId,{pose,origin}=frame;
+    if((a===A.Crossover_L||a===A.Crossover_R)&&crossTrack(p.pose)===quickCross&&
+       p.actionPhase>.79&&!p.actionFlags){
+      age=elapsed=0;order=-1;return;
+    }
+    if(a===A.Dribble&&age<.24){
+      age+=dt;
+      const src=start??=rest(b);
+      for(let i=0;i<pose.length;i++){
+        src[i].at.copy(pose[i].at);
+        src[i].rotation.copy(pose[i].rotation);
+      }
+      pocket.copy(frame.ball).sub(origin);
+      order=-1;return;
+    }
+    const pass=a===A.PassChest;
+    if(!start||!(pass||a===A.ScoopLayup||a===A.ShotGather)){
+      age=Infinity;order=-1;return;
+    }
+    if(age>0&&age<.24&&p.actionAge<=dt+.001&&
+       start[Joint.Head].at.distanceTo(pose[Joint.Head].at)*b.unit>.265){
+      order=p.actionSerial;elapsed=0;
+    }
+    age=Infinity;
+    if(order!==p.actionSerial)return;
+    elapsed+=dt;
+    const weight=1-smooth(elapsed/(pass?.083:.113));
+    if(!weight){order=-1;return;}
+    const gripWeight=1-smooth(elapsed/(pass?.05:.067));
+    const out=result??=rest(b),prior=start;
+    for(let i=0;i<pose.length;i++){
+      out[i].at.copy(pose[i].at);out[i].rotation.copy(pose[i].rotation);
+    }
+    const loc=(j:number,w=weight)=>pose[j].at.clone().lerp(prior[j].at,w);
+    const turn=(j:number,w=weight)=>pose[j].rotation.clone().slerp(prior[j].rotation,w);
+    const chest=turn(Joint.Chest);
+    torso(out,loc(Joint.Hip),turn(Joint.Hip),chest,turn(Joint.Head));
+    for(const side of sides){
+      const j=legJoint(side),a=armJoint(side),shoe=pose[j+2];
+      const hip=along(out[Joint.Hip],side*b.hip,0);
+      reach(out,j,hip,shoe.at,loc(j+1).sub(hip),hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(shoe.rotation));
+      const root=loc(a),hand=loc(a+2,gripWeight);
+      const tip=reach(out,a,root,hand,loc(a+1).sub(root),armLength,foreLength,v(1).applyQuaternion(chest));
+      const shift=tip.sub(hand);
+      const place=(k:number)=>{
+        out[k].at.copy(loc(k,gripWeight)).add(shift);
+        out[k].rotation.copy(turn(k,gripWeight));
+      };
+      place(a+2);place(a+3);
+      const first=digitIndex(side,0);
+      for(let n=first;n<first+19;n++)place(n);
+    }
+    frame.pose=out;
+    if(gripWeight)frame.ball=carried.copy(frame.ball).sub(origin).lerp(pocket,gripWeight).add(origin);
+  };
+}
+
 // Keep the receiving pocket outside the loaded shoulder until the chest
 // rises. Turning into a diagonal drive must not spin the ball through the
 // neck. Keep the bounce and the normal carry on either side of this catch.
@@ -1095,6 +1204,24 @@ export function createCrossFlight(b:Body){
         centre.set(p.faceX,0,p.faceY);
         out.addScaledVector(centre,travel*(.726-forward)/unit);
         out.y=Math.max(r,mix(ball.y,s.ballZ/unit,smooth((.216-beat)/.035)));
+        return out;
+      }
+    }
+    // During the upright crossover the live socket switches sides at
+    // impact. Follow one path through the free part of the stroke even
+    // when another player is close enough to hide the ball.
+    if((p.pose==='OB_Carry11_L'||p.pose==='OB_Carry11_R')&&!s.freeze&&!s.paused){
+      const t=p.actionPhase-.5,elapsed=Math.abs(t);
+      if(elapsed<.225){
+        const u=clamp(elapsed/.151),weight=1-smooth((elapsed-.088)/.096);
+        direction.set(p.faceY,0,-p.faceX);
+        centre.subVectors(ball,origin);
+        const width=Math.sign(lane)*.374*Math.sin(u*Math.PI*.5);
+        out.copy(ball).addScaledVector(direction,weight*(width/unit-centre.dot(direction)));
+        direction.set(p.faceX,0,p.faceY);
+        out.addScaledVector(direction,weight*(.49/unit-centre.dot(direction)));
+        const y=Math.max(s.ballZ,r*unit);
+        out.y=mix(ball.y,y/unit,1-smooth((elapsed-.155)/.07));
         return out;
       }
     }
