@@ -1,8 +1,8 @@
 import {
-  BackSide, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, Object3D,
-  PlaneGeometry, RepeatWrapping, SphereGeometry, SRGBColorSpace,
+  BufferGeometry, CanvasTexture, Float32BufferAttribute, DoubleSide, Group, Mesh, MeshBasicMaterial, Object3D,
+  PlaneGeometry, RepeatWrapping, SRGBColorSpace, type Texture,
 } from 'three';
-import { addFan, fanBank } from './arenaFans';
+import { addFan, fanBank, type Artwork } from './arenaFans';
 import { Scenery } from './outdoorDetail';
 
 const ink = 0x232036, red = 0xc73d32, blue = 0x315396, orange = 0xf58029;
@@ -20,49 +20,58 @@ function sheet(w:number, h:number, draw:(ctx:CanvasRenderingContext2D)=>void) {
   return map;
 }
 
-// The horizon faces the transfer berth. Broken horizontal brush marks carry
-// the same light down to water level even under the high sideline camera.
-function seascape(root:Object3D, random:Random) {
-  const sky=sheet(4096,2048,c=>{
-    const wash=c.createLinearGradient(0,620,0,1040);
-    ['#503978','#9a5489','#de6991','#ff947a','#ffbe69'].forEach((color,i)=>wash.addColorStop(i/4,color));
-    c.fillStyle=wash; c.fillRect(0,0,4096,2048);
-    const glow=c.createRadialGradient(1055,1002,15,1055,1002,350);
-    glow.addColorStop(0,'#fff2b7'); glow.addColorStop(.23,'#ffae57'); glow.addColorStop(1,'#ff805500');
-    c.fillStyle=glow; c.fillRect(690,640,720,720);
-    for(let i=0;i<490;i++){
-      const x=random()*4096,y=560+random()*448,r=3+random()*(1024-y)*.105;
-      for(let j=0;j<15;j++){
-        const u=x+j*r*.67,v=y+Math.sin(j*.5)*r*.25,a=r*(.2+random());
-        for(const k of [1,0]){
-          c.fillStyle=k?'#ffb074aa':y<800?'#87508a':'#d36a85';
-          c.beginPath(); c.ellipse(u,v+k*a*.21,a*1.7,a*.62,0,0,tau); c.fill();
-        }
-      }
-    }
-    c.fillStyle='#fff9cc'; c.beginPath(); c.arc(1055,995,21,0,tau); c.fill();
-    for(const k of [0,1]){
-      c.fillStyle=k?'#70476d':'#b76376'; c.beginPath(); c.moveTo(0,1100);
-      for(let x=0;x<=4140;x+=22)c.lineTo(x,1017+k*9-12*Math.sin(x*.025)-random()*10);
-      c.lineTo(4140,1100); c.fill();
-    }
-  });
-  const dome=new Mesh(new SphereGeometry(162,96,48),new MeshBasicMaterial({map:sky,side:BackSide}));
-  dome.rotation.y=Math.PI-.09;
-  root.add(dome);
-  const sea=sheet(2048,2048,c=>{
-    const g=c.createLinearGradient(0,0,0,2048);
-    ['#ff9779','#ab6683','#484577','#453662'].forEach((t,i)=>g.addColorStop(i/3,t));
-    c.fillStyle=g; c.fillRect(0,0,2048,2048);
-    for(let i=0;i<37000;i++){
-      const x=random()*2048,y=random()*2048;
-      const sparkle=Math.abs(x-1055)<random()**2*(63+y*.065) && y<1000;
-      c.fillStyle=sparkle?(i%2?'#fff8cb':'#ffb159'):['#ed879976','#342f6166','#fbbe9e85','#46376a99'][i%4];
-      c.fillRect(x,y,2+random()*32,1+random()*3);
-    }
-  });
-  const water=new Mesh(new PlaneGeometry(246,246),new MeshBasicMaterial({map:sea}));
-  water.rotation.x=-Math.PI/2; water.position.y=-1.15; root.add(water);
+// Keep a physical scale for the sun. The arc occupied by the sunset
+// painting is its aspect ratio times the painted height. The second
+// painting wraps around the other shore and meets it behind the stacks.
+function seascape(root:Object3D, map:Texture, terminal:Texture) {
+  const backdrop=new PlaneGeometry(1,1,192,4);
+  const {position,uv}=backdrop.attributes;
+  const radius=36, span=2.16, height=radius*span/2.6;
+  for(let i=0;i<position.count;i++){
+    const angle=uv.getX(i)*tau;
+    const v=[.04,.38,.69,1,1.6][Math.round(uv.getY(i)*4)];
+    const horizon=1.62-1.99*Math.sin(angle)**2;
+    position.setXYZ(i,radius*Math.sin(angle),horizon+(v-.38)*height,-radius*Math.cos(angle));
+    uv.setXY(i,angle,v);
+  }
+  const paint=new MeshBasicMaterial({map,side:DoubleSide,toneMapped:false});
+  paint.onBeforeCompile=shader=>{
+    shader.uniforms.terminal={value:terminal};
+    shader.fragmentShader='uniform sampler2D terminal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      float azimuth = vMapUv.x;
+      float a = azimuth > 3.14159265 ? azimuth - 6.28318531 : azimuth;
+      float other = smoothstep(.97,1.08,abs(a));
+      vec4 sunset = texture2D(map,vec2(.5+a/2.16,vMapUv.y));
+      // Shift the distant mast and boom off the two shot clocks. Keep
+      // both blends fixed by tapering the offset before the joins.
+      float shift = .026 * smoothstep(1.08,1.37,abs(a));
+      vec4 quay = texture2D(terminal,vec2((azimuth-.97)/4.34318531+shift,vMapUv.y));
+      vec4 sky = mix(sunset,quay,other);
+      diffuseColor *= mix(sky,vec4(.138,.059,.278,1.),smoothstep(.84,1.,vMapUv.y));
+    `);
+  };
+  const sky=new Mesh(backdrop,paint);
+  sky.name='Dockyard · West terminal to east shipping lane';
+  root.add(sky);
+
+  // The actual water sits below the quay. Use only the lower reflection
+  // strip, with a denser ripple scale in the narrow slip by the fence.
+  const water=new PlaneGeometry(80,80);
+  const tex=water.attributes.uv;
+  for(let i=0;i<tex.count;i++)tex.setXY(i,tex.getX(i)*.94+.005,tex.getY(i)*.34+.007);
+  const surface=new Mesh(water,new MeshBasicMaterial({map,toneMapped:false}));
+  surface.rotation.x=-Math.PI/2;
+  surface.position.y=-1.15;
+  root.add(surface);
+  const slip=new PlaneGeometry(9.78,7.4);
+  const channel=slip.attributes.uv;
+  for(let j=0;j<channel.count;j++){
+    channel.setXY(j,.36+.28*channel.getX(j),.095+.245*channel.getY(j));
+  }
+  const reflection=new Mesh(slip,surface.material);
+  reflection.rotation.x=-Math.PI/2;
+  reflection.position.set(5.45,-.86,-15.7);
+  root.add(reflection);
 }
 
 function yard(group:Group) {
@@ -101,29 +110,15 @@ function freight(s:Scenery,x:number,y:number,z:number,color:number,door=false) {
       for(let i=0;i<4;i++)s.put(u+sign*.09,body,z-.42-i*.54,.052,2.29,.047,steel);
     }
   }
-  if(door)for(const a of [-1,1]){
-    const u=x+a*(w/2+.049);
-    for(let j=0;j<23;j++){
-      const b=back+.17+j*.26;
-      s.put(u,body,b,.016,2.32,.021,ink);
-      s.put(u,body,b+.06,.018,2.29,.018,0xffae75);
-    }
-    for(const v of [y+.077,y+2.5])s.put(u,v,z-d/2,.06,.08,d,ink);
-  }
   if(!door)for(let i=0;i<23;i++){
-    const a=x-2.85+i*.258;
-    s.put(a,body,z+.026,.127,2.34,.093,color);
-    s.put(a-.061,body,z+.076,.029,2.31,.009,0x3f2536);
-    s.put(a+.06,body,z+.075,.014,2.29,.008,0xffaf79);
-    s.put(a,y+2.57,z-1.21,.132,.048,2.32,color);
-    const h=s.random()**4*.55;
-    if(h>.06)s.put(a-.053,y+2.44-h/2,z+.078,.022,h,.011,rust);
+    s.put(x-2.85+i*.258,y+2.57,z-1.21,.132,.048,2.32,color);
   }
   for(const v of [y+.075,y+2.49]){
     s.put(x,v,z+.04,w-.28,.13,.12,color);
     s.put(x,v+.064,z+.102,w-.32,.022,.01,0xffae70);
     s.put(x,v-.075,z+.089,w-.32,.034,.02,ink);
   }
+  if(!door)return;
   const label=x+w/2-(door?.54:.68);
   for(let j=0;j<4;j++)s.put(label,y+2.16-.071*j,z+.111,j===0?.34:.19,.029,.01,light);
   s.put(label,y+1.36,z+.11,.22,.16,.02,gold);
@@ -131,44 +126,45 @@ function freight(s:Scenery,x:number,y:number,z:number,color:number,door=false) {
 }
 
 
-// Salt stains, broken stencil paint and shadow under the roof binding.
-// Draw once per pigment and reuse the map across all visible long walls.
-function patina(random:Random) {
-  return [red,blue,orange].map((_,i)=>{
-    const map=sheet(768,320,c=>{
-      const edge=c.createLinearGradient(0,0,0,320);
-      edge.addColorStop(0,'#2a122bcc'); edge.addColorStop(.08,'#311b3633');
-      edge.addColorStop(.44,'#29133200'); edge.addColorStop(1,'#21152c88');
-      c.fillStyle=edge; c.fillRect(0,0,768,320);
-      c.save(); c.translate(118,75); c.fillStyle='#fff1d8bb';
-      for(let j=0;j<3;j++){
-        c.beginPath();
-        c.moveTo(0,18*j); c.lineTo(57,18*j); c.lineTo(42,18*j+12); c.lineTo(0,18*j+12); c.fill();
-      }
-      c.font='900 58px Arial'; c.fillText(['PORT 06','NORTH','PACIFIC'][i],68,47);
-      c.restore();
-      for(let j=0;j<2250;j++){
-        const x=random()*768,y=random()**3*320;
-        c.fillStyle=j%2?'#42142855':'#ffd3a933';
-        c.fillRect(x,j%3?y:320-y,.7+random()*3,random()**6*21+1);
-      }
-      for(let j=0;j<23;j++){
-        const x=14+j*33.1;
-        c.fillStyle='#26132f50'; c.fillRect(x,0,5,320);
-        c.fillStyle='#ffd0a653'; c.fillRect(x+16,0,2,308);
-      }
-    });
-    return new MeshBasicMaterial({map,transparent:true,depthWrite:false});
-  });
+// One batch per cutaway. Sample inside each painted stripe and fold
+// the sheet over the ribs so oblique views retain corrugated silhouettes.
+class Cladding {
+  private xyz:number[]=[];
+  private uv:number[]=[];
+  private triangles:number[]=[];
+
+  wall(x:number,y:number,z:number,color:number,turn=0) {
+    const v=([orange,red,blue].indexOf(color)+.5)/3;
+    const first=this.xyz.length/3;
+    for(let j=0;j<=23*4;j++){
+      const p=j/(23*4);
+      const u=(p-.5)*6.05;
+      const d=j%4===0||j%4===3?.058:.106;
+      const a=x+(turn?turn*d:u), b=z+(turn?-turn*u:d);
+      this.xyz.push(a,y+.021,b,a,y+2.55,b);
+      this.uv.push(.006+p*.988,v-.161,.006+p*.988,v+.161);
+      const k=first+2*j;
+      if(j)this.triangles.push(k-2,k,k+1,k-2,k+1,k-1);
+    }
+  }
+
+  mount(group:Group,map:Texture) {
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',new Float32BufferAttribute(this.xyz,3));
+    geo.setAttribute('uv',new Float32BufferAttribute(this.uv,2));
+    geo.setIndex(this.triangles);
+    const mesh=new Mesh(geo,new MeshBasicMaterial({map,side:DoubleSide,toneMapped:false}));
+    mesh.name='Dockyard · enamel and salt on fluted steel';
+    group.add(mesh);
+  }
 }
-function tier(random:Random, paint:MeshBasicMaterial[],group:Group,s:Scenery,x:number,z:number,colors:number[],seats:number,door=false){
+
+function tier(random:Random, paint:Cladding,group:Group,s:Scenery,x:number,z:number,colors:number[],seats:number,door=false){
   colors.forEach((c,i)=>{
     freight(s,x,i*2.58,z,c,door);
-    if(!door){
-      const wall=new Mesh(new PlaneGeometry(5.79,2.29),paint[[red,blue,orange].indexOf(c)]);
-      wall.position.set(x,i*2.58+1.29,z+.08);
-      group.add(wall);
-    }
+    if(door){
+      for(const side of [-1,1])paint.wall(x+side*1.22,i*2.58,z-3.04,c,side);
+    }else paint.wall(x,i*2.58,z,c);
   });
   const top=colors.length*2.58;
   const start=Math.floor(random()*10);
@@ -181,7 +177,7 @@ function tier(random:Random, paint:MeshBasicMaterial[],group:Group,s:Scenery,x:n
   }
 }
 
-function gantry(s:Scenery) {
+function gantry(s:Scenery,paint:Cladding) {
   // The entire hoist travels on the separate quay, beyond the public rail.
   const z=-21.7, beam=11.25;
   for(const side of [-1,1]){
@@ -233,11 +229,12 @@ function gantry(s:Scenery) {
   s.put(x,8.81,z,6.18,.24,2.53,orange);
   for(let i=0;i<19;i++)s.beam(x-3+i*.32,8.7,z+1.28,x-2.85+i*.32,8.91,z+1.28,.096,ink);
   freight(s,x,6.09,z+1.22,blue);
+  paint.wall(x,6.09,z+1.22,blue);
 }
 
 // A stepped superstructure, raked bow, pilot house, radar and antennae.
-function vessel(s:Scenery,x:number,z:number,tug:boolean){
-  const k=tug?.31:.84;
+function tugboat(s:Scenery,x:number,z:number){
+  const k=.27;
   const box=(u:number,v:number,w:number,h:number,d:number,c:number,offset=0)=>
     s.put(x+k*u,-1.13+k*v,z+k*offset,w*k,h*k,d*k,c);
   for(let i=0;i<6;i++)box(-i*.26,.32+i*.61,29+i*.79,.65,7+i*.18,i===0?red:ink);
@@ -248,24 +245,20 @@ function vessel(s:Scenery,x:number,z:number,tug:boolean){
     box(-1.53,4.74,32.65,.106,.115,ink,sign*3.94);
     for(let j=0;j<20;j++){
       box(-17.5+j*1.67,4.24,.085,1,.102,ink,sign*3.94);
-      if(tug&&j%2===1){
+      if(j%2===1){
         box(-17.5+j*1.67,2.51,1.34,1.74,.53,ink,sign*4.05);
         box(-17.5+j*1.67,2.53,.66,.83,.58,steel,sign*4.08);
       }
     }
   }
-  if(tug){
+  {
     for(const j of [3,7,11]){
       box(j,4.37,3.77,1,4.5,rust);
       box(j,4.89,3.72,.16,4.44,orange);
     }
     box(-13,4.6,1.6,1.33,4,ink);
   }
-  const bridge=tug?-4:8;
-  if(!tug)for(let i=0;i<5;i++)for(let j=0;j<(i===1?2:3);j++){
-    box(-15+i*4.37,4.38+j*1.44,4.3,1.36,6.9,[red,blue,orange,rust][(i*3+j)%4]);
-    for(let r=0;r<9;r++)box(-16.85+i*4.37+r*.46,4.38+j*1.44,.1,1.32,.08,ink,3.46);
-  }
+  const bridge=-4;
   box(bridge,6.39,5,5.57,5.4,0xffceb1);
   box(bridge,9.6,6.3,1.71,6.55,light);
   box(bridge,10.53,6.67,.2,6.82,ink);
@@ -286,26 +279,10 @@ function vessel(s:Scenery,x:number,z:number,tug:boolean){
   for(let i=0;i<24;i++)box(15+s.random()*9,.15,1+s.random()*6,.06,.23,light,s.random()*7-3.5);
 }
 
-function port(s:Scenery) {
-  gantry(s);
-  vessel(s,28,-59,false);
-  vessel(s,5.5,-34,true);
-  for(const sign of [-1,1]){
-    s.put(sign*11.6+3,.009,-21, .18,.046,5.8,steel);
-    s.put(sign*46,0,-65,54,1.7,8,steel);
-    for(let i=0;i<4;i++){
-      const x=sign*(24+i*12),z=-64-i%2*2;
-      for(const a of [-1,1]){
-        s.put(x+a*2.2,6,z,.58,12,.71,steel);
-        s.beam(x+a*2.2,3,z,x-a*2.2,9,z,.23,steel);
-        s.beam(x+a*1.7,12,z,x-sign*3.4,20,z,.14,ink);
-      }
-      s.put(x,11,z,10,1.53,3.2,steel);
-      s.beam(x,11,z,x-sign*8,18,z,.43,steel);
-      s.beam(x-sign*3.4,20,z,x-sign*8,18,z,.13,ink);
-      s.put(x-sign*8,13,z,.07,10,.07,ink);
-    }
-  }
+function port(s:Scenery,paint:Cladding) {
+  gantry(s,paint);
+  tugboat(s,8,-29);
+  for(const sign of [-1,1])s.put(sign*11.6+3,.009,-21,.18,.046,5.8,steel);
 }
 
 function lights(s:Scenery,x:number,z:number) {
@@ -358,11 +335,11 @@ function perimeter(group:Group,s:Scenery,half:number,random:Random) {
   for(let i=-Math.floor(half);i<=half;i++)s.put(i,-.007,-1.81,.55,.009,.12,gold);
 }
 
-export function buildVenue(root:Object3D):void {
+export function buildVenue(root:Object3D, art:Artwork):void {
   let seed=4309;
   const random=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
-  seascape(root,random);
-  const paint=patina(random);
+  seascape(root,art.get('dockyard-backdrop')!,art.get('dockyard-terminal')!);
+  const steelMap=art.get('dockyard-steel')!;
   const dock=new Group();
   root.add(dock);
   const ground=yard(dock);
@@ -413,11 +390,11 @@ export function buildVenue(root:Object3D):void {
     dock.add(mesh);
     ground.put((l+r)/2,-.63,(a+b)/2,r-l,1.22,b-a,0x44384d);
   };
-  slab(-24,24,-12,22); slab(-24,24,-24,-18);
-  slab(-24,.56,-18,-12); slab(8.4,24,-18,-12);
-  for(const z of [-12,-18]){
-    ground.put(4.48,.034,z,7.97,.122,.2,ink);
-    for(let j=0;j<16;j++){
+  slab(-24,24,-12,22); slab(-24,24,-24,-19.4);
+  slab(-24,.56,-19.4,-12); slab(10.34,24,-19.4,-12);
+  for(const z of [-12,-19.4]){
+    ground.put(5.45,.034,z,9.88,.122,.2,ink);
+    for(let j=0;j<20;j++){
       ground.put(.75+j*.49,.101,z,.27,.023,.212,gold);
       if(j%4===0){
         ground.put(.75+j*.49,.18,z,.26,.37,.27,ink,'round');
@@ -425,15 +402,17 @@ export function buildVenue(root:Object3D):void {
       }
     }
   }
-  for(const x of [.55,8.43]){
-    ground.put(x,.045,-15,.24,.14,6,ink);
-    for(let j=0;j<7;j++)ground.put(x,.124,-12.46-j*.84,.25,.028,.46,orange);
+  for(const x of [.55,10.35]){
+    ground.put(x,.045,-15.7,.24,.14,7.4,ink);
+    for(let j=0;j<9;j++)ground.put(x,.124,-12.46-j*.84,.25,.028,.46,orange);
   }
   ground.finish();
 
   const berth=fanBank(root,'z',-18);
   const portWorks=yard(berth);
-  port(portWorks);
+  const hoist=new Cladding();
+  port(portWorks,hoist);
+  hoist.mount(berth,steelMap);
   portWorks.finish();
   for(const sign of [-1,1]){
     for(const end of [false,true]){
@@ -442,31 +421,31 @@ export function buildVenue(root:Object3D):void {
       group.position.set(end?sign*distance:0,0,end?0:sign*distance);
       group.rotation.y=end?-sign*Math.PI/2:sign>0?Math.PI:0;
       const s=yard(group);
+      const paint=new Cladding();
       perimeter(group,s,end?9.05:14.6,random);
       if(end){
         for(const k of [-1,1]){
-          tier(random,paint,group,s,k*6.15,-2.64,k===sign?[blue,orange,red]:sign>0?[red,blue]:[blue,red],k===sign?4:3);
+          if(sign===1&&k===-1){
+            tier(random,paint,group,s,-7.53,-2.64,[red,blue],3);
+            tier(random,paint,group,s,-8.71,-5.18,[blue,red,orange],0);
+            lights(s,-8.34,-2.14);
+            continue;
+          }
+          tier(random,paint,group,s,k*6.15,-2.64,k===sign?(sign>0?[blue,orange,red]:[red,blue]):sign>0?[red,blue]:[orange,red,blue],k===sign?4:3);
           tier(random,paint,group,s,k*7.45,-5.13,[red,blue,orange,blue],0);
           tier(random,paint,group,s,k*4.29,-5.17,[blue,red,orange],2,true);
           lights(s,k*8.34,-2.14);
         }
-        if(sign===1)tier(random,paint,group,s,-1.67,-3.42,[orange],2,true);
-        else tier(random,paint,group,s,1.89,-4.35,[blue],1,true);
-        const tug=new Group();
-        tug.position.set(0,0,-21);
-        tug.rotation.y=sign*.27;
-        group.add(tug);
-        const boat=yard(tug);
-        vessel(boat,sign===1?7:-9,0,true);
-        vessel(boat,sign*22,-36,false);
-        boat.finish();
+        if(sign===1)tier(random,paint,group,s,-3.13,-3.42,[orange],2,true);
+        else tier(random,paint,group,s,1.89,-4.35,[red],1,true);
+
       }else{
         tier(random,paint,group,s,-11.35,-2.58,[blue,orange],4);
         tier(random,paint,group,s,-11.37,-5.1,[orange,red,blue],0);
         tier(random,paint,group,s,-7,-2.61,[red,blue],2,true);
         tier(random,paint,group,s,-2.66,-2.63,[red],3);
-        tier(random,paint,group,s,12.91,-2.62,[orange,blue],2,true);
-        tier(random,paint,group,s,9.79,-4.17,[red],2,true);
+        tier(random,paint,group,s,14.15,-2.62,[orange,blue],2,true);
+        tier(random,paint,group,s,11.62,-2.62,[red],2,true);
         if(sign>0){
           tier(random,paint,group,s,5.42,-2.57,[blue,red],5);
           tier(random,paint,group,s,1.53,-5.21,[orange,blue,red],0);
@@ -479,6 +458,7 @@ export function buildVenue(root:Object3D):void {
         s.put(i,.34,-8.99,.17,.69,.18,ink);
         s.put(i,.66,-8.99,.19,.12,.2,orange);
       }
+      paint.mount(group,steelMap);
       s.finish();
     }
   }
