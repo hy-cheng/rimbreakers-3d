@@ -91,7 +91,7 @@ class Lot {
   }
 }
 
-// Three arcs put the villa and blue porch at opposite ends. Feather the
+// Three repeats put the villa and blue porch at opposite ends. Feather the
 // overlap through the clouds and the split tree before building mipmaps.
 function skyline(root:Object3D,art:Artwork) {
   const image=art.get('nightstore-backdrop')!.image as HTMLImageElement;
@@ -106,13 +106,42 @@ function skyline(root:Object3D,art:Artwork) {
   edge.fillStyle=blend; edge.fillRect(0,0,overlap,h);
   c.drawImage(edge.canvas,0,0);
   const sky=new Lot(), cap=new Lot();
-  const pos=(i:number,y:number):P=>[31*Math.sin((i/96-.5)*tau),y,-31*Math.cos((i/96-.5)*tau)];
+  // Keep the house fronts on one straight block parallel to the lot fence.
+  // Turn between houses beyond the lot corners, then meet the existing sky.
+  const arc=(i:number,y:number):P=>[31*Math.sin((i/96-.5)*tau),y,-31*Math.cos((i/96-.5)*tau)];
+  const pos=(i:number,y:number):P=>{
+    if(i<=56 || i>=88) return arc(i,y);
+    if(i>=60 && i<=85) return [26.5,y,(i-72)*2];
+    const [corner,end]=i<60?[60,56]:[85,88];
+    const [x,,z]=arc(end,y), t=(i-corner)/(end-corner);
+    return [26.5*(1-t)+x*t,y,(corner-72)*2*(1-t)+z*t];
+  };
+  // Keep the distant hillside and clouds level across all four corners.
   for(let i=0;i<96;i++){
     const u=(i%32)/32;
-    sky.face(pos(i,-.48),pos(i+1,-.48),pos(i+1,20.7),pos(i,20.7),0xffffff,.8,u,u+1/32);
+    sky.face(pos(i,-15),pos(i+1,-15),pos(i+1,20.7),pos(i,20.7),0xffffff,.8,u,u+1/32);
     cap.face(pos(i,20.7),pos(i+1,20.7),[0,42,0],[0,42,0],0x10052c);
   }
   sky.mount(root,'illuminated hillside',texture(c)).material.side=FrontSide;
+  // Keep the villa and porches confined to the end fence. Fade into the
+  // hills above the roofs and beyond the last trees.
+  const homes=paper(Math.round(w*25/32),h);
+  homes.drawImage(c.canvas,-w*28/32,0);
+  homes.drawImage(c.canvas,w*4/32,0);
+  homes.globalCompositeOperation='destination-in';
+  const width=homes.canvas.width;
+  const ends=homes.createLinearGradient(0,0,width,0);
+  ends.addColorStop(0,'#fff0'); ends.addColorStop(.07,'#fff');
+  ends.addColorStop(.93,'#fff'); ends.addColorStop(1,'#fff0');
+  const roofs=homes.createLinearGradient(0,h*.32,0,h*.56);
+  roofs.addColorStop(0,'#fff0'); roofs.addColorStop(1,'#fff');
+  for(const mask of [ends,roofs]){
+    homes.fillStyle=mask;
+    homes.fillRect(0,0,width,h);
+  }
+  const villas=new Lot();
+  villas.face([26.4,-.48,-24],[26.4,-.48,26],[26.4,20.7,26],[26.4,20.7,-24],0xffffff,.8);
+  villas.mount(root,'residential end',texture(homes),true).material.side=FrontSide;
   cap.mount(root,'midnight zenith').material.side=FrontSide;
   const moon=paper(128,128);
   wash(moon,64,64,64,64,'#d39cff8f');
@@ -532,6 +561,38 @@ function street(root:Object3D,r:Rand,art:Artwork) {
   streaks.mount(root,'post shadows',falloff,true);
 }
 
+// The market faces back across the timber fence and cuts away with it.
+function market(root:Object3D,art:Artwork) {
+  const group=courtsideSection(root,'z',19);
+  const trim=new Lot(), displays=new Lot(), fascia=new Lot();
+  trim.box(0,2.85,24,27,5.7,4,0x513852);
+  trim.box(0,5.76,24,27.38,.18,4.38,0x241b37);
+  for(const x of [-8,0,8]){
+    displays.face([x+3.82,.8,21.96],[x-3.82,.8,21.96],[x-3.82,3.93,21.96],[x+3.82,3.93,21.96],
+      0xffffff,.68,x===0?.316:0,x===0?.777:1);
+    for(let i=-2;i<=2;i++) trim.box(x+i*1.53,2.37,21.88,.083,3.18,.13,ink);
+    trim.box(x,3.56,21.84,7.75,.09,.12,steel);
+    trim.box(x,3.86,21.79,7.65,.07,.16,cream);
+  }
+  for(const x of [-12,-4,4,12]){
+    trim.box(x,2.05,21.82,.43,4.1,.46,0xb58077);
+    trim.box(x,3.85,21.64,.58,.18,.63,0xe4ae93);
+  }
+  trim.box(0,4.16,21.4,27.32,.35,1.62,0x125155);
+  trim.box(0,4.23,20.56,27.36,.075,.09,0x77ffe0);
+  trim.box(0,5.41,21.89,27.06,.07,.14,0x38cfbd);
+  const sign=paper(1024,160);
+  sign.fillStyle='#102e3a'; sign.fillRect(0,0,1024,160);
+  sign.font='italic 900 118px Arial, sans-serif'; sign.textAlign='center';
+  sign.shadowColor='#22f4be'; sign.shadowBlur=20; sign.fillStyle='#dbfff3';
+  sign.fillText('FRESH MART',512,121);
+  trim.box(0,5.23,21.45,12.35,2,.58,0x206769);
+  fascia.face([6,4.31,21.14],[-6,4.31,21.14],[-6,6.15,21.14],[6,6.15,21.14],0xffffff);
+  trim.mount(group,'market canopy and windows');
+  displays.mount(group,'market shelves',art.get('nightstore-stock')!);
+  fascia.mount(group,'market sign',texture(sign));
+}
+
 function district(root:Object3D,r:Rand) {
   for(let edge=0;edge<3;edge++){
     const m=new Lot(), distance=edge%2?23:19;
@@ -567,6 +628,7 @@ export function buildVenue(root:Object3D,art:Artwork):void {
   traffic(root,r);
   street(root,r,art);
   district(root,r);
+  market(root,art);
   gardens(root,r);
 }
 
@@ -590,6 +652,20 @@ function gardens(root:Object3D,r:Rand) {
       for(let j=0;j<3;j++){
         const a=j*tau/3+r()*.4,u=w*Math.cos(a),v=w*Math.sin(a);
         b.face([x-u,y-w,z-v],[x+u,y-w,z+v],[x+u,y+w,z+v],[x-u,y+w,z-v],color);
+      }
+    }
+    // Screen both ends of the residential row beyond the lot corners.
+    // Fixed offsets preserve the existing garden and palm layout.
+    if(edge===1) for(const side of sides){
+      const x=side<0?-23.3:21.5;
+      for(const offset of [-1.2,1.2]){
+        const z=25.1+offset*.36;
+        m.pipe([x+offset,0,z],[x+offset,5.6,z],.22,0x20172e,.12);
+        for(let j=0;j<6;j++){
+          const a=side*2.3+j*2.4+offset;
+          tuft(x+offset+Math.cos(a)*.79,2.3+j*.88,z+Math.sin(a)*.6,
+            1.98+.21*Math.cos(a),[0x222440,0x182338,0x29324b][j%3]);
+        }
       }
     }
     for(let i=-3;i<=3;i++){
