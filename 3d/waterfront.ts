@@ -2,7 +2,7 @@ import { CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, type Object3D,
   PlaneGeometry, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three';
 import { Facades } from './facades';
 import { courtsideSection } from './courtside';
-import { addFan } from './arenaFans';
+import { addFan, type Artwork } from './arenaFans';
 
 type Point = [number, number, number];
 type Roll = () => number;
@@ -60,77 +60,44 @@ function sky(root:Object3D,roll:Roll) {
   for(let i=0;i<48;i++){
     horizon.quad(edge(i,-9),edge(i+1,-9),edge(i+1,56),edge(i,56),white,1,
       [i%16/16,0,(i%16+1)/16,1]);
+    // Close the sky above the wide lens using the texture's zenith colour.
+    horizon.quad(edge(i,56),edge(i+1,56),[0,112,0],[0,112,0],white,1,[0,0,0,0]);
   }
-  horizon.mount(root,'Waterfront · mauve cirrus',texture(c));
+  horizon.mount(root,'Waterfront Ã‚Â· mauve cirrus',texture(c));
 }
 
-// Window bays are drawn at several scales. Cool reflections run vertically
-// across several storeys while each occupied room lights independently.
-function glazing(roll:Roll) {
-  const c=paper(1024,1024);
-  for(let k=0;k<4;k++){
-    const left=k*256;
-    c.fillStyle=['#203460','#403b64','#355a90','#302b4d'][k];
-    c.fillRect(left,0,256,1024);
-    for(let i=0;i<16;i++){
-      const x=left+16*i;
-      c.fillStyle=roll()<.4?'#8acfff37':'#0b133b40';
-      c.fillRect(x,0,16,1024);
-      for(let j=0;j<48;j++){
-        const y=j*1024/48;
-        c.fillStyle='#121c41';
-        c.fillRect(x,y,16,k===3?20:18);
-        c.fillStyle=roll()<.31?['#fff4ce','#ffb480','#97cfff','#fff9ea'][Math.floor(4*roll())]:
-          ['#344971','#516698','#252c51','#304575'][Math.floor(4*roll())];
-        c.fillRect(x+2,y+3,12,12);
-        c.fillStyle='#12143466';
-        c.fillRect(x+2,y+9,12,6);
-        if(k===3) c.fillRect(x+7,y+3,2,13);
-      }
-    }
-  }
-  return texture(c);
-}
-
-function skyline(root:Object3D,roll:Roll) {
-  const walls=new Facades(),trim=new District();
-  function tower(x:number,z:number,w:number,d:number,h:number,k:number,spire=false){
-    const taper=spire?.58:1;
-    const corners=(s:number,y:number):Point[]=>[
-      [x-w*s/2,y,z-d*s/2],[x+w*s/2,y,z-d*s/2],
-      [x+w*s/2,y,z+d*s/2],[x-w*s/2,y,z+d*s/2]];
-    const bottom=corners(1,-1.5),top=corners(taper,h);
-    for(let i=0;i<4;i++){
-      const j=(i+1)%4;
-      walls.quad(bottom[i],bottom[j],top[j],top[i],white,[.74,.88,1.24,.93][i],
-        [k/4,0,k/4+Math.min(.25,(i%2?d:w)*.12),Math.min(1,(h+1.5)*.113)]);
-      trim.pipe(bottom[i],top[i],spire?.023:.012,spire?0x87ccff:0x21284b);
-      if(spire) trim.pipe(bottom[j],top[i],.014,0x87cfff);
-    }
-    trim.block(x,h,z,w*taper+.04,.09,d*taper+.04,0x28274b);
-    trim.block(x,h+.09,z,w*taper*.85,.13,d*taper*.85,0x606186);
-    trim.block(x,h+.19,z,w*taper*.63,.08,d*taper*.67,0x232747);
-    if(spire || roll()<.27){
-      const y=h+(spire?1.13:.46);
-      trim.pipe([x,h,z],[x,y,z],.028,0x4b5683,.012);
-      trim.block(x,y,z,.055,.066,.055,0xff7985);
-    }
-  }
+// Fade the open ends of the two paintings into the same sky and bay.
+// The skyline is beyond the promenade but inside the ship tracks, so the
+// edge of each painting must stay clear of the moving camera's sightline.
+function skyline(root:Object3D,art:Artwork) {
   for(const s of [-1,1]){
-    let z=-36;
-    while(z<13){
-      const w=1+roll()*3;
-      tower(s*(41+roll()*6),z,w,w,1.1+roll()*(z>7?2.3:6),1);
-      z+=w+.28;
-    }
-    for(const [u,v,w,h,k] of [[32,-18,4,9,0],[29,-13,3.6,6.4,2],[33,-9,2.7,4.7,1],
-      [34,-5,3.7,7.3,0],[30,-1.9,1.5,3.6,1],[34,1.7,1.76,4.45,2],
-      [36,5.3,2.1,3.95,0],[30,7.1,1.4,2.95,1],[35,9.6,1.28,2.58,2]])
-      tower(s*u,v,w,w,h,k,s===1&&v===1.7);
+    const downtown=s>0;
+    const map=art.get(downtown?'waterfront-backdrop':'waterfront-terminal')!;
+    const c=paper(512,256);
+    const horizontal=c.createLinearGradient(0,0,512,0);
+    horizontal.addColorStop(0,'black');
+    horizontal.addColorStop(downtown?.045:.16,'white');
+    horizontal.addColorStop(downtown?.76:.95,'white');
+    horizontal.addColorStop(1,'black');
+    c.fillStyle=horizontal;
+    c.fillRect(0,0,512,256);
+    const vertical=c.createLinearGradient(0,0,0,256);
+    vertical.addColorStop(0,'black');
+    vertical.addColorStop(.105,'white');
+    vertical.addColorStop(.88,'white');
+    vertical.addColorStop(1,'black');
+    c.globalCompositeOperation='multiply';
+    c.fillStyle=vertical;
+    c.fillRect(0,0,512,256);
+    const alphaMap=new CanvasTexture(c.canvas);
+    const panel=new Mesh(new PlaneGeometry(27,4.95),new MeshBasicMaterial({
+      map,alphaMap,transparent:true,depthWrite:false,toneMapped:false,
+    }));
+    panel.rotation.y=-s*Math.PI/2;
+    panel.position.set(s*23.7,downtown?1.74:2.03,-1);
+    panel.name=downtown?'Waterfront Â· glass spire':'Waterfront Â· ferry terminal';
+    root.add(panel);
   }
-  for(let x=-35;x<35;x+=3.6) tower(x,-30-roll()*6,3.35,3,4+roll()*9,Math.floor(roll()*3));
-  walls.mount(root,'Waterfront · financial district',glazing(roll));
-  trim.mount(root,'Waterfront · setbacks, seams and beacons');
 }
 
 function harbour(root:Object3D,roll:Roll) {
@@ -139,6 +106,7 @@ function harbour(root:Object3D,roll:Roll) {
   const gradient=c.createLinearGradient(0,0,0,1024);
   gradient.addColorStop(0,'#c590ce');
   gradient.addColorStop(.55,'#5265b5');
+  gradient.addColorStop(.78,'#8769b4');
   gradient.addColorStop(.91,'#2e69ae');
   gradient.addColorStop(1,'#173b75');
   c.fillStyle=gradient;
@@ -147,6 +115,13 @@ function harbour(root:Object3D,roll:Roll) {
     const x=roll()*2048,y=roll()*1024;
     c.fillStyle=['#abdfff60','#13295769','#ef96d961','#39509d88'][n%4];
     c.fillRect(x,y,.6+roll()*22,.32+roll()*1.1);
+  }
+  for(let j=0;j<3100;j++){
+    const x=roll()*2048,y=788+roll()*220;
+    const sheen=Math.sin(x*.026+y*.035);
+    if(sheen<.18) continue;
+    c.fillStyle=j%3?'#fe94cd73':'#ffd0ac8a';
+    c.fillRect(x,y,roll()*21,sheen*1.27);
   }
   for(const s of [-1,1]){
     const x=s*46,z=26;
@@ -173,8 +148,11 @@ function harbour(root:Object3D,roll:Roll) {
     }
   }
   water.quad([-160,-.98,12],[160,-.98,12],[160,-.98,160],[-160,-.98,160],white,1,[0,0,1,1]);
-  water.mount(root,'Waterfront · harbour and reflected running lights',texture(c));
-  boats.mount(root,'Waterfront · coastal freighters');
+  // Wrap the bay behind both shorelines. Sampling the same edge at the
+  // join keeps the horizon continuous when the camera looks downcourt.
+  water.quad([-160,-.98,-160],[160,-.98,-160],[160,-.98,12],[-160,-.98,12],white,1,[0,1,1,0]);
+  water.mount(root,'Waterfront Ã‚Â· harbour and reflected running lights',texture(c));
+  boats.mount(root,'Waterfront Ã‚Â· coastal freighters');
 }
 
 function promenade(root:Object3D,roll:Roll) {
@@ -229,11 +207,11 @@ function promenade(root:Object3D,roll:Roll) {
   }
   const ground=new Facades();
   ground.quad([-34,-.026,12.5],[34,-.026,12.5],[34,-.026,-23.5],[-34,-.026,-23.5],white,1,[0,0,1,1]);
-  ground.mount(root,'Waterfront · pavers and pools of lamplight',texture(c));
+  ground.mount(root,'Waterfront Ã‚Â· pavers and pools of lamplight',texture(c));
   const pier=new District();
   pier.block(0,-.68,-12.5,110,1.3,50,0x39364d);
   pier.block(0,-.22,12.36,46,.41,.31,0xa698aa);
-  pier.mount(root,'Waterfront · granite seawall');
+  pier.mount(root,'Waterfront Ã‚Â· granite seawall');
 }
 
 function leaves(roll:Roll) {
@@ -301,7 +279,7 @@ function enclosure(group:Object3D,p:District,across:boolean,s:number,wire:MeshBa
   const uv=plane.getAttribute('uv');
   for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*half*11,uv.getY(i)*11);
   const chain=new Mesh(plane,wire);
-  chain.name='Waterfront · black chain link';
+  chain.name='Waterfront Ã‚Â· black chain link';
   chain.position.set(...at(0,h/2));
   if(across) chain.rotation.y=Math.PI/2;
   group.add(chain);
@@ -347,11 +325,11 @@ function lantern(p:District,x:number,s:number) {
   p.block(x,4.86,z-1.09*s,.32,.044,.63,0xfff6de);
 }
 
-export function buildVenue(root:Object3D):void {
+export function buildVenue(root:Object3D,art:Artwork):void {
   let seed=40695;
   const roll=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
   sky(root,roll);
-  skyline(root,roll);
+  skyline(root,art);
   harbour(root,roll);
   promenade(root,roll);
   const wire=meshWire(),map=leaves(roll);
@@ -396,7 +374,7 @@ export function buildVenue(root:Object3D):void {
               p.block(x+dx,.47,11.86+dz,.033,.44,.033,iron);
           }
         } else {
-          esplanade(group,p,roll);
+          esplanade(group,p,art);
           terrace(p,b,roll);
           for(const x of [-18,-11,-5,2,9,16]) garden(p,b,x,-13.6,1.39+roll()*.52,roll);
           for(let x=-20;x<=20;x+=2){
@@ -407,9 +385,9 @@ export function buildVenue(root:Object3D):void {
           }
         }
       }
-      p.mount(group,'Waterfront · promenade fittings');
+      p.mount(group,'Waterfront Ã‚Â· promenade fittings');
       if(across||s<0){
-        const foliage=b.mount(group,'Waterfront · honey locust and hedge',map);
+        const foliage=b.mount(group,'Waterfront Ã‚Â· honey locust and hedge',map);
         foliage.material.alphaTest=.34;
         foliage.material.alphaToCoverage=true;
       }
@@ -417,63 +395,39 @@ export function buildVenue(root:Object3D):void {
   }
 }
 
-// Stepped masonry waterfront apartments with projecting bay windows,
-// recessed shopfronts, canvas awnings and railings on the roof terraces.
-function esplanade(group:Object3D,p:District,roll:Roll) {
-  const glazing=new Facades();
-  const c=paper(256,256);
-  const g=c.createLinearGradient(0,0,0,256);
-  g.addColorStop(0,'#fff7ea');
-  g.addColorStop(.48,'#ffb66e');
-  g.addColorStop(1,'#935071');
-  c.fillStyle=g;
-  c.fillRect(0,0,256,256);
-  for(let i=0;i<26;i++){
-    c.fillStyle=i%2?'#4626513b':'#fffad447';
-    c.fillRect(roll()*256,0,roll()*26,256);
-    c.fillStyle='#301f3f99';
-    c.fillRect(roll()*256,200+roll()*44,roll()*52,56);
-  }
-  for(let j=-3;j<=3;j++){
-    const x=j*7.2,z=-16.8-roll()*2,h=5.6+Math.floor(roll()*3)*2.57;
-    const stone=[0x5b5367,0x675165,0x414361][(j+3)%3];
-    p.block(x,h/2,z-3,7.17,h,6,stone);
-    p.block(x,h,z-3,7.33,.24,6.44,iron);
-    p.block(x,h+.13,z-3,7.32,.061,6.45,0xa88591);
-    p.block(x-.81,h+.48,z-2,2.7,.79,2.1,0x3d3858);
-    for(let i=-5;i<=5;i++) p.block(x+i*.66,h+.48,z,.037,.86,.049,iron);
-    p.block(x,h+.88,z,6.66,.054,.062,iron);
-    for(const i of [-1,0,1]){
-      const u=x+i*2.25;
-      const v=z+(i===0?.38:.11);
-      p.block(u,h/2,v-.26,2.17,h-.24,.58,stone);
-      for(let y=.28;y<h-1.67;y+=2.57){
-        p.block(u,y+.92,v+.06,1.96,2.05,.14,iron);
-        if(y<1||roll()<.58)
-          glazing.quad([u-.86,y,v+.14],[u+.86,y,v+.14],[u+.86,y+1.8,v+.14],
-            [u-.86,y+1.8,v+.14],white,.58+roll()*.65,[0,0,1,1]);
-        else p.block(u,y+.91,v+.14,1.74,1.81,.025,0x404e78);
-        for(const dx of [-.46,.46]) p.block(u+dx,y+.9,v+.17,.048,1.88,.055,iron);
-        p.block(u,y+1.32,v+.17,1.86,.082,.05,iron);
-        p.block(u,y-.04,v+.15,2.05,.12,.32,0x948093);
-      }
+// Follow the jambs and fabric folds in the painted row. The same pixels
+// travel over each projecting awning, its valance and the recessed shop.
+function esplanade(group:Object3D,p:District,art:Artwork) {
+  const row=new Facades();
+  const jambs=[0,340,657,923,1291,1640,1911,2172];
+  const fabrics=[[5,252],[370,636],[661,917],[934,1170],[1298,1549],[1651,1840],[1925,2166]];
+  for(let i=0;i<7;i++){
+    const l=jambs[i],r=jambs[i+1],z=[-17.1,-17.6,-16.92,-17.34,-17.76,-16.97,-17.32][i];
+    const h=[10.6,11.2,10.7,11.8,11.1,10.6,11.22][i];
+    const x=(u:number)=>u*48/2172-24;
+    const y=(v:number)=>(724-v)*h/724;
+    const [a,b]=fabrics[i];
+    function front(u:number,v:number,left:number,right:number,top=z,base=z){
+      row.quad([x(left),y(v),base],[x(right),y(v),base],
+        [x(right),y(u),top],[x(left),y(u),top],white,.85,[left/2172,u/724,right/2172,v/724]);
     }
-    for(let i=0;i<16;i++){
-      const u=x-3.36+i*.42;
-      const cloth=(i%2?[0x5483a2,0xc06c64,0x347a7c]:[0x334975,0xffdfc8,0x266066])[(j+3)%3];
-      if(j===-1||j===2){
-        if(i===0){
-          p.block(x,2.63,z+.8,6.88,.19,1.24,iron);
-          p.block(x,2.53,z+1.31,6.53,.056,.08,0xffcfaa);
-        }
-        continue;
-      }
-      p.quad([u,2.29,z+1.48],[u+.42,2.29,z+1.48],
-        [u+.42,2.78,z+.45],[u,2.78,z+.45],cloth);
-      p.block(u+.21,2.19,z+1.48,.419,.2,.03,cloth);
+    const mid=(x(l)+x(r))/2,w=x(r)-x(l);
+    p.block(mid,h/2,z-2.53,w,h,5,0x594563);
+    p.block(mid,h,z-2.46,w+.07,.16,5.14,iron);
+    p.block(mid,h+.48,z-2.46,w*.47,.9,2.04,0x454063);
+    front(0,724,l,a);
+    front(0,724,b,r);
+    front(0,491,a,b);
+    front(491,538,a,b,z,z+.93);
+    front(538,553,a,b,z+.93,z+.93);
+    front(553,724,a,b);
+    for(const u of [a,b]){
+      p.quad([x(u),y(491),z],[x(u),y(538),z+.93],
+        [x(u),y(553),z+.93],[x(u),y(553),z],iron);
     }
+    p.block((x(a)+x(b))/2,y(553),z+.46,x(b)-x(a),.028,.92,0x604251);
   }
-  glazing.mount(group,'Waterfront · lit apartments and cafe windows',texture(c));
+  row.mount(group,'Waterfront Â· painted cafe awnings, doors and lofts',art.get('waterfront-shops')!);
 }
 
 function blossoms(p:District,x:number,z:number,roll:Roll) {
@@ -545,11 +499,11 @@ function endGarden(p:District,b:Facades,s:number,roll:Roll) {
   p.block(s*18.44,.16,0,1.6,.36,21.4,0x695768);
   for(const x of [17.64,19.24]) p.block(s*x,.37,0,.16,.18,21.4,0xb299a0);
   for(let z=-10.2;z<10.6;z+=.46){
-    hedge(b,s*(18.21+.45*roll()),z,.83+roll()*.52,roll);
-    if(s<0) hedge(b,s*18.92,z,1.03,roll);
+    hedge(b,s*(18.21+.45*roll()),z,.55+roll()*.34,roll);
+    if(s<0) hedge(b,s*18.92,z,.61,roll);
   }
-  for(const z of s>0?[-9,-6.6,-3.8,1.4,6.1,8.7]:[-9.6,-5.1,-1.2,3.8,9.4]){
-    garden(p,b,18.5*s,z,(s>0?.73:.92)+roll()*.33,roll);
+  for(const z of s>0?[-10,-8.7,8.7]:[-10.5,2.7,9.4]){
+    garden(p,b,18.5*s,z,(s>0?.47:.49)+roll()*.33,roll);
   }
   for(const z of [-8,-4,4,8]) pathLight(p,s*17.21,z,s>0?.54:1.58);
   for(const z of [-6,6]){
