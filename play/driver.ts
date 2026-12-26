@@ -4,7 +4,7 @@ import { createRunLean, createNaturalGait, createSendSupport, createSupportExit,
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
-import { createDriveHandoff } from './actions/driveHandoff';
+import { createDriveHandoff, createTransferStep } from './actions/driveHandoff';
 import { createLiftStep } from './actions/liftStep';
 import { createPullStep } from './actions/pullStep';
 import { createEarlyJumper } from './actions/earlyJumper';
@@ -946,6 +946,8 @@ function createCarrySwing(b:Body){
   const out=rest(b),last=v(),delta=v();
   const tracks=sides.map(()=>({at:v(),angle:0,held:false,departure:false,release:v(),yaw:0,settle:0,tip:v()}));
   let effort=0,bearing=0,velocity=0,cycle=0;
+  const sleeve=v(),cuffAt=v(),swing=v(),returning=v();
+  let off:Side|0=0,turnIn=1;
   const stride=(a:number,b:number,t:number)=>mix(a,b,smooth(t));
   return (origin:Vector3,phase:number,yaw:number,dt:number,init:boolean,
     eligible:boolean,until:number,room:number)=>{
@@ -959,6 +961,7 @@ function createCarrySwing(b:Body){
     const was=effort;
     effort=!eligible||reset?0:effort+clamp(target-effort,-dt*7.5,dt*6);
     if(!effort){
+      off=0;turnIn=1;
       for(const f of tracks){f.held=false;f.departure=false;f.settle=0;}
       return;
     }
@@ -974,7 +977,7 @@ function createCarrySwing(b:Body){
     const duty=Math.min(.552,40.5/length);
     const fade=smooth((until-.026)/.228);
     const weight=smooth(effort)*fade;
-    function sample(pose:Pose,freeSide:Side|0,freeWeight:number){
+    function sample(pose:Pose,freeSide:Side|0,freeWeight:number,height:number){
     for(let n=0;n<pose.length;n++){
       out[n].at.copy(pose[n].at);out[n].rotation.copy(pose[n].rotation);
     }
@@ -1061,7 +1064,28 @@ function createCarrySwing(b:Body){
       const cuff=point.clone().addScaledVector(arrive,foreLength);
       chain(out,j,shoulder,point,cuff,left);
       carryPalm(out,freeSide,cuff,new Quaternion().setFromUnitVectors(lower,arrive));
-    }
+      // The low bounce changes hands before the ball is back in reach.
+      // Finish a large off-arm swing through that exchange.
+      const side:Side=freeSide<0?1:-1,k=armJoint(side),take=out[k].at;
+      if(off===side){
+        const gap=swing.copy(take).add(sleeve).add(cuffAt).distanceTo(out[k+2].at)*b.unit;
+        if(gap>.22&&height<.48){
+          swing.copy(sleeve);returning.copy(cuffAt);turnIn=0;
+        }else turnIn=1;
+      }
+      if(turnIn<1){
+        turnIn=clamp(turnIn+dt/.086);
+        const w=(1-smooth(turnIn))*smooth((.65-height)/.27);
+        const elbow=out[k+1].at.clone().sub(take).lerp(swing,w).setLength(armLength).add(take);
+        const blade=out[k+2].at.clone().sub(out[k+1].at);
+        const end=blade.clone().lerp(returning,w).setLength(foreLength);
+        const change=new Quaternion().setFromUnitVectors(blade.normalize(),end.clone().normalize());
+        end.add(elbow);
+        chain(out,k,take,elbow,end,left);
+        carryPalm(out,side,end,change);
+      }
+      off=freeSide;sleeve.subVectors(point,shoulder);cuffAt.subVectors(cuff,point);
+    }else{off=0;turnIn=1;}
     return out;
     }
     return {cycle,weight,sample,duty};
@@ -1097,7 +1121,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let guideSide:Side=1;
   const highPocket=createHighPocket();
   const carrySwing=createCarrySwing(b);
-  const driveHandoff=createDriveHandoff(b);
+  const driveHandoff=createDriveHandoff(b),transferStep=createTransferStep(b);
   const earlyJumper=createEarlyJumper(b);
   const liftStep=createLiftStep(b);
   const pullStep=createPullStep(b,carryPalm);
@@ -2623,7 +2647,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     exitStep=pulling||!!(preparingPull&&freeCarry);
     lastQuiet=quiet;
     wasLoose=used;
-    if(runningStep)frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line);
+    if(runningStep)frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit);
     driving?.feet(frame.pose,origin);
     crossing?.feet(frame.pose,origin,across,forward);
     driveHandoff(s,p,frame.pose,origin,dt,init,!!runningStep);
@@ -2689,6 +2713,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       }
     }
     runLine(frame.pose,travel,speed,lineStep,dt,init);
+    transferStep(frame.pose,a,dt,!init&&holding&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&!s.freeze&&!s.stop&&
+      !s.paused&&!s.ultimate&&!s.oop&&!s.blocked&&s.phase===P.Carry);
     pressureStep.cross(frame.pose,origin,dt,a,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&!fall.active&&
       !s.stop&&!s.paused&&!s.freeze&&!s.ultimate&&!s.oop&&s.phase===P.Carry&&!iversonStep&&!ordinary);
     runLean(frame.pose,speed,travel,dt,!!(!init&&travelling&&!guard&&a>=A.Walk&&a<=A.Sprint&&

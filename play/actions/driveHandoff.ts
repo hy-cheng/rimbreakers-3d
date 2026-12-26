@@ -1,7 +1,7 @@
 import type {Vector3} from 'three';
 import {EWebAction as A,PlayPhase as P,type MatchState,type PlayerState} from '../../../../src/sim/types';
 import {ankleY,clamp,hipY,Joint,kneeY,legJoint,mix,smooth,v} from '../../../../src/render/toon/mesh';
-import {place,reach,rest,yawPitch,type Pose} from '../../../../src/render/toon/rig';
+import {chain,place,reach,rest,yawPitch,type Pose} from '../../../../src/render/toon/rig';
 import {blendPose} from '../../../../src/render/toon/bridge';
 import {sides,type Body} from '../../../../src/render/toon/roster';
 import {soleHeight} from '../../../../src/render/toon/shoes';
@@ -36,6 +36,37 @@ function crossRecovery(b:Body){
     if(age>=span){span=0;return;}
     const next=blendPose(split,pose,smooth(age/span));
     for(let j=0;j<next.length;j++)place(pose,j,next[j].at,next[j].rotation);
+  };
+}
+
+// A crossover can finish with a low diagonal knee even though the new
+// stride already aims at the lane. Rotate about the hip-to-shoe line so
+// the push and the opposite footfall both keep their measured positions.
+export function createTransferStep(b:Body){
+  const legs=sides.map(side=>({j:legJoint(side),pole:v(),turn:0}));
+  const axis=v(),knee=v(),normal=v(),rotate=v();
+  let loaded=false,age=1;
+  return (pose:Pose,a:number,dt:number,active:boolean)=>{
+    if(!active||dt<=0||dt>.05){loaded=false;age=1;return;}
+    const cross=a===A.Crossover_L||a===A.Crossover_R;
+    const start=loaded&&a===A.Dribble;
+    loaded=cross;
+    if(!cross&&!start&&(a!==A.Dribble||age>=1)){age=1;return;}
+    age=cross?1:clamp((start?0:age)+dt/.099);
+    for(const leg of legs){
+      const j=leg.j,hip=pose[j].at,foot=pose[j+2];
+      axis.subVectors(foot.at,hip).normalize();
+      knee.subVectors(pose[j+1].at,hip);
+      normal.copy(knee).addScaledVector(axis,-axis.dot(knee));
+      if(cross){leg.pole.copy(normal);continue;}
+      if(start){
+        const angle=Math.atan2(axis.dot(rotate.crossVectors(normal,leg.pole)),normal.dot(leg.pole));
+        leg.turn=Math.min(normal.length(),leg.pole.length())*b.unit*Math.abs(angle)>.14?angle:0;
+      }
+      if(!leg.turn||age>=1)continue;
+      knee.applyAxisAngle(axis,leg.turn*(1-smooth(age))).add(hip);
+      chain(pose,j,hip,knee,foot.at,v(1).applyQuaternion(foot.rotation));
+    }
   };
 }
 

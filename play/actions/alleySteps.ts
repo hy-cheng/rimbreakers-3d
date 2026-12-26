@@ -40,21 +40,94 @@ export function createAlleySteps(){
   const waiting=new Map<number,RunIn>();
   let run:ReturnType<typeof alleySteps>;
   let launch:{feet:Shoe[];hip:Vector3;last:number}|undefined;
-  function reset(){waiting.clear();run=launch=undefined;}
-  function apply(s:MatchState,actors:Actor[]){
-    const player=s.players[s.owner];
-    if(s.phase!==P.Dunk||!player||player.actionId!==A.Dunk_AlleyOop||s.blocked||s.stop||s.ultimate){
-      run=launch=undefined;
-      if(s.phase!==P.Carry||s.stop||s.ultimate){waiting.clear();return;}
-      for(const p of s.players){
+  let rising:{feet:Shoe[];hip:Vector3;time:number;slot:number;lift:number}|undefined;
+  function reset(){waiting.clear();run=launch=rising=undefined;}
+  // Take the final planted support after the screener and off-ball passes.
+  function remember(s:MatchState,actors:Actor[]){
+    // A cut interrupted just as the toe leaves must receive the same
+    // extended shoe, even though the default airborne pose is crouched.
+    if(!s.stop){
+      rising=undefined;
+      const p=s.players[s.owner];
+      if(s.phase===P.Dunk&&p?.actionId===A.Dunk_AlleyOop&&p.z>0&&p.z<.29&&(s.playElapsed??0)<(s.dunkCatch??0)){
+        const {b,frame:f}=actors[s.owner];
+        if(f)rising={feet:shoes(b,f),hip:world(f.pose[0].at,f,b),time:s.live,slot:s.owner,lift:p.z};
+      }
+    }
+    if(s.phase!==P.Carry||s.stop||s.ultimate){waiting.clear();return;}
+    for(const p of s.players){
         if(p.team!==s.team||p.index===s.owner||p.down||p.stun||
           Math.hypot((p.team?-1:1)*(s.courtLen/2-s.rimInset)-p.x,p.y)>8)continue;
         const {b,frame:f}=actors[p.index];
         if(!f)continue;
         const centre=v(p.x,0,p.y),old=waiting.get(p.index);
+        if(old?.at===s.live)continue;
         const motion=old&&s.live-old.at<.07?centre.clone().sub(old.centre):v();
         waiting.set(p.index,{at:s.live,action:p.actionId,centre,hip:world(f.pose[0].at,f,b),feet:shoes(b,f),motion});
+    }
+  }
+  function apply(s:MatchState,actors:Actor[]){
+    const player=s.players[s.owner];
+    // An awarded interception can catch the runner half a stride from
+    // the post. Land the leading shoe, then let the other leg take the
+    // last step under the hips before the contact reaction takes over.
+    const stop=s.stop;
+    if(rising&&stop?.kind==='catch'&&!stop.shot&&stop.victim===rising.slot&&
+       stop.actor===stop.receiver&&s.live>rising.time&&s.live-rising.time<stop.hit+.14){
+      const {b,frame:f}=actors[rising.slot],age=s.live-rising.time;
+      if(!f||f.contact)return;
+      const feet=shoes(b,f),from=rising.feet,post=from[0].lift<from[1].lift?0:1;
+      const hip=world(f.pose[0].at,f,b),release=step(stop.hit,stop.hit+.123,age);
+      const plant=step(0,.165,age),load=.069*Math.sin(Math.PI*step(.032,.267,age));
+      const height=rising.hip.y-(rising.lift+.027)*plant-load;
+      f.pose=fresh(f.pose);
+      for(const joint of f.pose)joint.at.y+=(height-hip.y)*(1-release)/b.unit;
+      for(const [i,foot] of feet.entries()){
+        const old=from[i],down=i===post;
+        const travel=down?step(.133,.293,age):step(0,.162,age);
+        const transfer=down?step(.117,.297,age):step(0,.154,age);
+        foot.at.lerp(old.at,1-travel);
+        foot.yaw+=wrap(old.yaw-foot.yaw)*(1-transfer);
+        foot.pitch=mix(old.pitch,foot.pitch,transfer);
+        const rise=down?old.lift*(1-step(0,.057,age))+.096*Math.sin(Math.PI*travel):old.lift*(1-transfer);
+        foot.at.y=soleHeight(foot.pitch)*b.unit+mix(rise,foot.lift,release);
       }
+      legs(b,f,feet);
+      return;
+    }
+    if(launch&&run&&player&&run.slot===s.owner&&player.actionId===A.Dunk_AlleyOop&&
+       stop?.kind==='block'&&!stop.shot&&stop.victim===s.owner&&
+       s.phase===P.Dunk&&!player.z&&(s.playElapsed??0)<(s.dunkTakeoff??0)){
+      const {b,frame:f}=actors[s.owner],age=s.live-launch.last;
+      if(!f||f.contact||age<0||age>=Math.min(.283,stop.hit-.022))return;
+      const before=launch.feet,feet=shoes(b,f),hip=world(f.pose[0].at,f,b);
+      const size=b.height*.5,post=before[0].lift<before[1].lift?0:1;
+      const swing=1-post,travel=horizontal(feet[swing].at,before[swing].at);
+      const land=clamp(.052+travel/7.85,.084,.172);
+      const advance=step(0,.138,age),dip=step(.008,.101,age)*(1-step(.101,.245,age));
+      const target=launch.hip.clone().lerp(hip,advance);
+      target.y-=.058*size*dip;
+      for(const [i,foot] of feet.entries()){
+        const shoe=before[i],load=i===post;
+        const delay=load?land-.015:0;
+        const elapsed=step(delay,load?land+.105:land,age);
+        const pivot=horizontal(foot.at,shoe.at);
+        const hop=clamp((pivot-.04)*.25,0,.126)*Math.sin(Math.PI*elapsed);
+        const hang=load?1-step(0,.053,age):1-elapsed;
+        const lift=shoe.lift*hang+foot.lift*elapsed+hop*(1-clamp(shoe.lift/.22));
+        foot.at.lerp(shoe.at,1-elapsed);
+        foot.pitch=mix(shoe.pitch,foot.pitch,load?step(0,.055,age):elapsed);
+        foot.yaw+=wrap(shoe.yaw-foot.yaw)*(1-elapsed);
+        foot.at.y=soleHeight(foot.pitch)*b.unit+lift;
+      }
+      const shift=target.sub(hip).multiplyScalar(1/b.unit);
+      f.pose=fresh(f.pose);
+      for(const k of f.pose)k.at.add(shift);
+      legs(b,f,feet);
+      return;
+    }
+    if(s.phase!==P.Dunk||!player||player.actionId!==A.Dunk_AlleyOop||s.blocked||s.stop||s.ultimate){
+      run=launch=undefined;
       return;
     }
     const age=s.playElapsed??player.actionAge,take=s.dunkTakeoff??0;
@@ -149,5 +222,5 @@ export function createAlleySteps(){
     legs(b,f,feet);
     launch={feet:shoes(b,f),hip,last:s.live};
   }
-  return {apply,reset};
+  return {apply,remember,reset};
 }

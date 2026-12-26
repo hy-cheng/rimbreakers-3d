@@ -15,7 +15,8 @@ type Settle=Brake&{post:number;land:number;settle:number};
 // with the other leg. The command and the next takeoff keep their clocks.
 export function createSetGather(){
   let brake:Brake|undefined,load:Settle|undefined;
-  function reset(){brake=load=undefined;}
+  let spring:{slot:number;time:number;feet:Shoe[];hip:Vector3;lane:Vector3;free:number;plant:Vector3}|undefined;
+  function reset(){brake=load=spring=undefined;}
   function apply(s:MatchState,actors:Actor[]){
     const p=s.players[s.owner],a=actors[s.owner],f=a?.frame;
     if(!p||!f||s.stop||s.ultimate||s.blocked||s.oop||s.rimHit||p.down||p.stun)return reset();
@@ -23,6 +24,45 @@ export function createSetGather(){
     const low=act===A.Dribble&&s.phase===P.Carry&&!p.z&&Math.hypot(p.vx,p.vy)<2.5;
     const take=act===A.ShotGather&&s.phase===P.Carry&&Math.abs(p.actionSpan-.15)<.003;
     const next=s.phase===P.Dunk&&act>=A.Dunk_OneHand&&act<=A.Dunk_Windmill;
+    // A grounded swing can catch both feet behind the waist after
+    // braking. Carry one short last step into a single loaded rise.
+    const age=s.playElapsed??0,launch=s.dunkTakeoff??0;
+    if(next&&s.dunkClip==='Power_Breakaway_Swing'&&!p.z&&age<launch){
+      const hip=world(f.pose[Joint.Hip].at,f,b),feet=shoes(b,f),size=b.height/2;
+      if(!spring&&age>.042&&age<.079&&launch-age>.138){
+        const lane=v((p.team?-1:1)*(s.courtLen/2-s.rimInset)-hip.x,0,-hip.z);
+        const speed=lane.length()/Math.max(.1,(s.playDuration??.9)-age);
+        lane.normalize();
+        const forward=feet.map(h=>h.at.clone().sub(hip).dot(lane));
+        if(feet.every(h=>h.lift<.013)&&Math.max(...forward)<-.055*size&&speed>1.85){
+          const free=forward[0]<forward[1]?0:1;
+          const plant=hip.clone().addScaledVector(lane,speed*(launch-age-.016)-.07*size)
+            .addScaledVector(v(lane.z,0,-lane.x),sides[free]*.238*size);
+          spring={slot:p.index,time:age,feet,hip,lane,free,plant};
+        }
+      }
+      if(spring&&spring.slot===p.index&&age>=spring.time){
+        const {time,plant,free,lane}=spring;
+        const end=launch-.016,land=end-.048;
+        const stepIn=step(time,land,age),toe=step(time+.024,land+.013,age);
+        const release=step(land-.012,end,age);
+        const swing=feet[free],loaded=feet[1-free];
+        const before=spring.feet[free],post=spring.feet[1-free];
+        swing.at.copy(before.at).lerp(plant,stepIn);
+        swing.pitch*=1-stepIn;
+        swing.yaw=before.yaw+wrap(swing.yaw-before.yaw)*stepIn;
+        swing.at.y=soleHeight(swing.pitch)*b.unit+.085*size*Math.sin(Math.PI*stepIn);
+        loaded.at.lerp(post.at.clone().addScaledVector(lane,.08*size*toe),1-release);
+        loaded.pitch=mix(.53*toe,loaded.pitch,release);
+        loaded.at.y=soleHeight(loaded.pitch)*b.unit+loaded.lift*release+.039*size*Math.sin(Math.PI*release);
+        const u=clamp((age-time)/(end-time));
+        const dip=.068*size*Math.sin(Math.PI*u)**2;
+        const target=spring.hip.y+.011*size*u-dip;
+        f.pose=fresh(f.pose);
+        settle(b,f,feet,target-hip.y,1,new Quaternion());
+        return;
+      }
+    }else spring=undefined;
     if(low){
       load=undefined;
       const distance=Math.hypot((p.team?-1:1)*(s.courtLen/2-s.rimInset)-p.x,p.y);

@@ -186,6 +186,13 @@ export function createRimHands(b:Body){
       }
       // Bring the two-hand gather around the face before takeoff.
       // The ball and wrists make room while the feet bear weight.
+      if(draw&&take==='PD1A04'){
+        // Lift the paired cup over the brow while the chest advances.
+        // Waiting for the last wrist roll pulls the body back from the rim.
+        const high=step(-20,-9)*(1-step(-9,-6));
+        const height=centre.y+.28/u;
+        socket.y+=Math.max(0,height-socket.y)*high;
+      }
       const headToBall=socket.clone().sub(head).sub(away);
       if(draw&&t<-23){
         if(sweep===undefined||t<=-51)sweep=Math.atan2(headToBall.z,end*headToBall.x);
@@ -196,6 +203,20 @@ export function createRimHands(b:Body){
         if(take==='PD1A04')headToBall.lerp(target,offer);
         else headToBall.x+=end*Math.max(0,span-end*headToBall.x)*offer;
         socket.copy(head).add(away).add(headToBall);
+      }
+      if(take==='pd2-f0000'&&t<-12){
+        // Fold the low scoop on the near side while it comes up through
+        // the cords' height. Extend over the ring once the wrists are high.
+        const rise=(socket.y-centre.y)*u;
+        const inside=1-smooth((Math.abs(socket.z-centre.z)*u-.10)/.49);
+        const outside=.36+.08*smooth((rise+.55)/.49);
+        const hold=smooth((rise+1.44)/.89)*(1-step(-19,-12));
+        const waist=pose[Joint.Hip].at;
+        const range=Math.hypot(centre.x-waist.x-away.x,centre.z-waist.z-away.z)*u;
+        const close=1-smooth((range-.90)/.10);
+        const fold=Math.max(0,outside/u+end*(socket.x-centre.x))*inside*hold*close;
+        socket.x-=end*fold;
+        headToBall.x-=end*fold;
       }
       const space=.347/u;
       if(headToBall.length()<space){
