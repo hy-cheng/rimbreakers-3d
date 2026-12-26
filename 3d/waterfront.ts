@@ -567,6 +567,35 @@ function terrace(p:District,b:Facades,roll:Roll) {
   }
 }
 
+// The granite garden wall shares the quay's stone, warmed along the coping
+// by the last light over the bay. Keep the canopy low beside the water.
+function downtownGarden(p:District,b:Facades,roll:Roll) {
+  const stone=[0x958597,0x81788d,0x887d8d,0x998697,0x847d91];
+  p.block(17.66,1.19,0,.4,2.42,21.6,0x443951);
+  for(let row=0;row<7;row++){
+    const y=.18+row*.32;
+    for(let j=0;j<23;j++){
+      const left=Math.max(-10.8,j-10.8-(row%2)*.5);
+      const right=Math.min(10.8,j-9.8-(row%2)*.5);
+      if(right-left<.1) continue;
+      const x=17.437-roll()*.013;
+      p.block(x,y,(left+right)*.5,.06,.302,right-left-.022,
+        stone[Math.floor(roll()*stone.length)],.83+.045*row);
+    }
+  }
+  p.block(17.64,.16,0,.58,.34,21.64,0x554c64);
+  p.block(17.64,2.34,0,.58,.08,21.64,0x625061);
+  p.block(17.64,2.45,0,.66,.14,21.66,0xe4bda8);
+  for(const z of [-10.6,-7,-3.5,0,3.5,7,10.6]){
+    p.block(17.65,1.31,z,.69,2.63,.52,0xb39999);
+    p.block(17.65,2.52,z,.75,.14,.6,0x786176);
+    p.block(17.65,2.66,z,.83,.15,.7,0xffd7b2);
+  }
+  for(const [x,z,r] of [[19.68,-9,1.38],[20,-6.4,1.04],[20.48,-4.2,.94],
+    [20.14,-1.6,.86],[19.94,.89,1.05],[19.96,3.6,1.34],[19.42,6.28,1.21],
+    [19.48,8.72,1.06],[18.87,10.05,.82]]) garden(p,b,x,z,r,roll);
+}
+
 function endGarden(p:District,b:Facades,s:number,roll:Roll) {
   p.block(s*18.44,.16,0,1.6,.36,21.4,0x695768);
   for(const x of [17.64,19.24]) p.block(s*x,.37,0,.16,.18,21.4,0xb299a0);
@@ -574,9 +603,8 @@ function endGarden(p:District,b:Facades,s:number,roll:Roll) {
     hedge(b,s*(18.21+.45*roll()),z,.55+roll()*.34,roll);
     if(s<0) hedge(b,s*18.92,z,.61,roll);
   }
-  for(const z of s>0?[-10,-8.7,8.7]:[-10.5,2.7,9.4]){
-    garden(p,b,18.5*s,z,(s>0?.47:.49)+roll()*.33,roll);
-  }
+  if(s>0) downtownGarden(p,b,roll);
+  else for(const z of [-10.5,2.7,9.4]) garden(p,b,-18.5,z,.49+roll()*.33,roll);
   for(const z of [-8,-4,4,8]) pathLight(p,s*17.21,z,s>0?.54:1.58);
   for(let i=0;i<11;i++) {
     const z=i*2-10;
