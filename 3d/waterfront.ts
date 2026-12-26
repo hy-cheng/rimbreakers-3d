@@ -50,9 +50,15 @@ function sky(root:Object3D,roll:Roll) {
     for(let j=0;j<35;j++){
       const dx=roll()*170;
       c.fillStyle=j%3?'#ffc8dc20':'#574ba627';
-      c.beginPath();
-      c.ellipse(x+dx,y+roll()*13-dx*.12,3+roll()*64,.4+roll()*3,-.11,0,tau);
-      c.fill();
+      // Continue each brushstroke across the horizontal texture wrap.
+      const u=(x+dx)%c.canvas.width,v=y+roll()*13-dx*.12;
+      const radius=3+roll()*64,height=.4+roll()*3;
+      for(const cx of [u,u-c.canvas.width,u+c.canvas.width]){
+        if(cx+radius<0 || cx-radius>c.canvas.width) continue;
+        c.beginPath();
+        c.ellipse(cx,v,radius,height,-.11,0,tau);
+        c.fill();
+      }
     }
   }
   const horizon=new Facades();
@@ -63,7 +69,9 @@ function sky(root:Object3D,roll:Roll) {
     // Close the sky above the wide lens using the texture's zenith colour.
     horizon.quad(edge(i,56),edge(i+1,56),[0,112,0],[0,112,0],white,1,[0,0,0,0]);
   }
-  horizon.mount(root,'Waterfront Ã‚Â· mauve cirrus',texture(c));
+  const clouds=texture(c);
+  clouds.wrapS=RepeatWrapping;
+  horizon.mount(root,'Waterfront · mauve cirrus',clouds);
 }
 
 // Fade the open ends of the two paintings into the same sky and bay.
@@ -95,7 +103,7 @@ function skyline(root:Object3D,art:Artwork) {
     }));
     panel.rotation.y=-s*Math.PI/2;
     panel.position.set(s*23.7,downtown?1.74:2.03,-1);
-    panel.name=downtown?'Waterfront Â· glass spire':'Waterfront Â· ferry terminal';
+    panel.name=downtown?'Waterfront · glass spire':'Waterfront · ferry terminal';
     root.add(panel);
   }
 }
@@ -151,8 +159,8 @@ function harbour(root:Object3D,roll:Roll) {
   // Wrap the bay behind both shorelines. Sampling the same edge at the
   // join keeps the horizon continuous when the camera looks downcourt.
   water.quad([-160,-.98,-160],[160,-.98,-160],[160,-.98,12],[-160,-.98,12],white,1,[0,1,1,0]);
-  water.mount(root,'Waterfront Ã‚Â· harbour and reflected running lights',texture(c));
-  boats.mount(root,'Waterfront Ã‚Â· coastal freighters');
+  water.mount(root,'Waterfront · harbour and reflected running lights',texture(c));
+  boats.mount(root,'Waterfront · coastal freighters');
 }
 
 function promenade(root:Object3D,roll:Roll) {
@@ -187,7 +195,6 @@ function promenade(root:Object3D,roll:Roll) {
     for(let x=-21;x<=21;x+=1) pool(x,s*9.65,1.48,.94,'#1517339c');
     for(let z=-12;z<=12;z++) pool(s*15.32,z,1.48,1.25,'#15193594');
     for(const x of [-9,9]) pool(x,s*9.75,3,2,'#ffcca4ac');
-    for(const x of [-12,-6,0,6,12]) pool(x,s*10.35,1.95,.67,'#1d1a32e8');
   }
   for(let x=-20;x<=20;x+=4) pool(x,11.86,1.25,1.56,'#ffcb8df5');
   for(let x=-29;x<=29;x++){
@@ -203,15 +210,14 @@ function promenade(root:Object3D,roll:Roll) {
   for(const s of [-1,1]){
     for(let z=-11;z<=11;z++) pool(s*18.44,z,2.38,1.95,'#161832ab');
     for(const z of [-8,-4,4,8]) pool(s*17.21,z,1.49,1.62,'#ffca90e3');
-    for(const z of [-6,6]) pool(s*16.88,z,.78,1.95,'#16132fcc');
   }
   const ground=new Facades();
   ground.quad([-34,-.026,12.5],[34,-.026,12.5],[34,-.026,-23.5],[-34,-.026,-23.5],white,1,[0,0,1,1]);
-  ground.mount(root,'Waterfront Ã‚Â· pavers and pools of lamplight',texture(c));
+  ground.mount(root,'Waterfront · pavers and pools of lamplight',texture(c));
   const pier=new District();
   pier.block(0,-.68,-12.5,110,1.3,50,0x39364d);
   pier.block(0,-.22,12.36,46,.41,.31,0xa698aa);
-  pier.mount(root,'Waterfront Ã‚Â· granite seawall');
+  pier.mount(root,'Waterfront · granite seawall');
 }
 
 function leaves(roll:Roll) {
@@ -279,7 +285,7 @@ function enclosure(group:Object3D,p:District,across:boolean,s:number,wire:MeshBa
   const uv=plane.getAttribute('uv');
   for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*half*11,uv.getY(i)*11);
   const chain=new Mesh(plane,wire);
-  chain.name='Waterfront Ã‚Â· black chain link';
+  chain.name='Waterfront · black chain link';
   chain.position.set(...at(0,h/2));
   if(across) chain.rotation.y=Math.PI/2;
   group.add(chain);
@@ -293,20 +299,57 @@ function enclosure(group:Object3D,p:District,across:boolean,s:number,wire:MeshBa
   for(const y of [.06,h]) p.pipe(at(-half,y),at(half,y),.037);
 }
 
-function seating(p:District,x:number,s:number) {
-  const z=s*10.38;
-  for(const k of [-1,1]){
-    const u=x+k*.91;
-    p.pipe([u,0,z-.24*s],[u,.46,z-.17*s],.045);
-    p.pipe([u,0,z+.2*s],[u,1.02,z+.32*s],.04);
-    p.pipe([u,.42,z-.24*s],[u,.42,z+.24*s],.052);
-    p.pipe([u,.42,z-.17*s],[u,.7,z-.15*s],.024);
-    p.pipe([u,.7,z-.15*s],[u,.7,z+.28*s],.028);
+// Keep all the contact shadows in the same cutaway section as their fans.
+function footfall() {
+  const c=paper(128,128);
+  const g=c.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,'#10132aeb');
+  g.addColorStop(.38,'#111631a6');
+  g.addColorStop(1,'#16182a00');
+  c.fillStyle=g;
+  c.fillRect(0,0,128,128);
+  return texture(c);
+}
+
+function standing(group:Object3D,across:boolean,s:number,shade:CanvasTexture) {
+  // Independent seeds keep crowd changes from reshuffling the trees.
+  let seed=31973+(across?1937:0)+s*9323;
+  const roll=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  const shadows=new Facades(),recent:number[]=[];
+  const yaw=across?-s*Math.PI/2:s>0?Math.PI:0;
+  function place(u:number,back:boolean) {
+    const v=s*((across?14.63:9.07)+(back?.99+roll()*.42:.29+roll()*.17));
+    const x=across?v:u,z=across?u:v;
+    let id:number;
+    do { id=Math.floor(20*roll()); } while(recent.includes(id));
+    recent.push(id);
+    if(recent.length>14) recent.shift();
+    const high=id>=10 && [0,4,6,8].includes(id%10);
+    const height=(high?1.9:1.61)+roll()*.23;
+    addFan(group,id<10?'park-crowd':'block-crowd',id%10,x,-.025,z,
+      yaw+(roll()-.5)*.38,height,back?.78:.94,roll()<.5,back?0xd1dcff:0xffefee);
+    const dx=across?.36:.51,dz=across?.51:.36,y=-.019;
+    shadows.quad([x-dx,y,z+dz],[x+dx,y,z+dz],[x+dx,y,z-dz],[x-dx,y,z-dz],
+      white,1,[0,0,1,1]);
   }
-  for(let i=0;i<4;i++) {
-    p.block(x,.485,z+(.132*i-.19)*s,2.41,.055,.116,i%2?0xb96a46:0xd58952);
-    p.block(x,.603+i*.119,z+(.24+i*.019)*s,2.41,.105,.05,i%2?0xcd7649:0xaa5e45);
+  // Leave a passage behind the hoop support and gaps around the four lights.
+  const spans=across?[[-8.46,-1.42],[1.42,8.46]]:[[-14.04,-9.53],[-8.42,8.42],[9.53,14.04]];
+  for(const [lo,hi] of spans){
+    let u=lo+roll()*.21;
+    while(u<=hi){
+      const n=2+Math.floor(roll()*5);
+      for(let j=0;j<n && u<=hi;j++){
+        place(u,false);
+        if(roll()<.37 && u+.42<hi) place(u+.32+roll()*.1,true);
+        u+=.71+roll()*.14;
+      }
+      u+=.18+roll()*.36;
+    }
   }
+  const mesh=shadows.mount(group,'Waterfront ? crowd contact shadows',shade);
+  mesh.material.transparent=true;
+  mesh.material.depthWrite=false;
+  mesh.material.forceSinglePass=true;
 }
 
 function lantern(p:District,x:number,s:number) {
@@ -332,36 +375,17 @@ export function buildVenue(root:Object3D,art:Artwork):void {
   skyline(root,art);
   harbour(root,roll);
   promenade(root,roll);
-  const wire=meshWire(),map=leaves(roll);
+  const wire=meshWire(),map=leaves(roll),shade=footfall();
   for(const s of [-1,1]){
     for(const across of [true,false]){
       const group=courtsideSection(root,across?'x':'z',s*(across?14.63:9.07));
       const p=new District(),b=new Facades();
       enclosure(group,p,across,s,wire);
+      standing(group,across,s,shade);
       if(across){
         endGarden(p,b,s,roll);
-        for(let i=0;i<16;i++){
-          const z=(i-7.5)*.98;
-          if(Math.abs(z)<1.55) continue;
-          addFan(group,i%3?'park-crowd':'block-crowd',(i*7)%10,s*(15.3+roll()*.3),0,z,
-            -s*Math.PI/2,1.67+.21*roll(),.85,i%2===0,0xe1e3ff);
-        }
       } else {
         for(const x of [-9,9]) lantern(p,x,s);
-        let n=0;
-        for(const x of [-12,-6,0,6,12]){
-          seating(p,x,s);
-          for(const dx of [-.74,0,.74]){
-            if(roll()<.24) continue;
-            addFan(group,'stoop-seats',(n++*7)%10,x+dx,.02,s*10.29,s>0?Math.PI:0,
-              1.34+roll()*.08,.91,roll()<.5,0xffedeb);
-          }
-          for(const dx of [-2.19,-1.46,1.55,2.27]){
-            if(roll()<.17) continue;
-            addFan(group,n%2?'park-crowd':'block-crowd',(n++*3)%10,x+dx,0,s*(9.55+roll()*.32),
-              s>0?Math.PI:0,1.65+roll()*.24,.87,roll()<.5,0xebeaff);
-          }
-        }
         if(s>0){
           for(const y of [.34,.71,1.06]) p.pipe([-23,y,12.22],[23,y,12.22],.033);
           for(let x=-22;x<=22;x+=2){
@@ -385,9 +409,9 @@ export function buildVenue(root:Object3D,art:Artwork):void {
           }
         }
       }
-      p.mount(group,'Waterfront Ã‚Â· promenade fittings');
+      p.mount(group,'Waterfront · promenade fittings');
       if(across||s<0){
-        const foliage=b.mount(group,'Waterfront Ã‚Â· honey locust and hedge',map);
+        const foliage=b.mount(group,'Waterfront · honey locust and hedge',map);
         foliage.material.alphaTest=.34;
         foliage.material.alphaToCoverage=true;
       }
@@ -427,7 +451,7 @@ function esplanade(group:Object3D,p:District,art:Artwork) {
     }
     p.block((x(a)+x(b))/2,y(553),z+.46,x(b)-x(a),.028,.92,0x604251);
   }
-  row.mount(group,'Waterfront Â· painted cafe awnings, doors and lofts',art.get('waterfront-shops')!);
+  row.mount(group,'Waterfront · painted cafe awnings, doors and lofts',art.get('waterfront-shops')!);
 }
 
 function blossoms(p:District,x:number,z:number,roll:Roll) {
@@ -476,22 +500,13 @@ function terrace(p:District,b:Facades,roll:Roll) {
     pathLight(p,x+1.15,-12.98,1.92);
   }
   for(let x=-21;x<=21;x+=5.3){
-    // Sidewalk tables, pedestal bases, paired bent steel chairs.
+    // Standing-height cafe tables beyond the tree line.
     const z=-15.04;
     p.pipe([x,0,z],[x,.1,z],.28);
-    p.pipe([x,0,z],[x,.73,z],.054);
-    p.pipe([x,.7,z],[x,.77,z],.48,0x975547);
-    p.pipe([x,.77,z],[x,.79,z],.48,0xf4baa0,0);
-    p.block(x,.88,z,.14,.2,.14,0xffefd3);
-    for(const s of [-1,1]){
-      const u=x+.75*s;
-      for(const d of [-.21,.21]){
-        p.pipe([u+.17*s,0,z+d],[u+.22*s,.93,z+d],.025);
-        p.pipe([u-.19*s,0,z+d],[u-.18*s,.47,z+d],.025);
-      }
-      p.block(u,.45,z,.45,.074,.48,0xbe7252);
-      p.block(u+.21*s,.81,z,.048,.156,.47,0xc47d56);
-    }
+    p.pipe([x,0,z],[x,1.04,z],.054);
+    p.pipe([x,1.02,z],[x,1.09,z],.48,0x975547);
+    p.pipe([x,1.09,z],[x,1.11,z],.48,0xf4baa0,0);
+    p.block(x,1.21,z,.14,.2,.14,0xffefd3);
   }
 }
 
@@ -506,10 +521,6 @@ function endGarden(p:District,b:Facades,s:number,roll:Roll) {
     garden(p,b,18.5*s,z,(s>0?.47:.49)+roll()*.33,roll);
   }
   for(const z of [-8,-4,4,8]) pathLight(p,s*17.21,z,s>0?.54:1.58);
-  for(const z of [-6,6]){
-    for(let i=0;i<4;i++) p.block(s*(16.64+i*.13),.49,z,.115,.065,2.5,0xd08959);
-    for(const dz of [-.88,.88]) p.block(s*16.86,.22,z+dz,.45,.47,.12,iron);
-  }
   for(let i=0;i<11;i++) {
     const z=i*2-10;
     p.block(s*20.71,.19,z,.22,.48,1.98,0x9b8394);
