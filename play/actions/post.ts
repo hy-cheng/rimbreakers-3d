@@ -42,7 +42,8 @@ function ease(t:number) {
 // The returned side is anatomical (+1 left). Both guard IDs can have
 // actionSide zero and Closeout can hold at phase 1 throughout the bump.
 export function postGuardCue(s:MatchState, p:PlayerState) {
-  if ((p.actionId !== A.GuardStance && p.actionId !== A.Closeout) ||
+  if (!((p.actionId >= A.GuardStance && p.actionId <= A.Contest) ||
+        (p.actionId >= A.Idle && p.actionId <= A.Jog)) ||
       s.phase !== PlayPhase.Carry || s.stop || s.ultimate || s.oop || s.blocked ||
       p.reach || p.stun || p.down || p.air || p.z > .04) return;
   const h = s.players[s.owner];

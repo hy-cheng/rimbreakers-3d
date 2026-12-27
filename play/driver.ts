@@ -1,7 +1,11 @@
+import { createPostPower } from './actions/postPower';
+import { createDragEntry, dragShot } from './actions/dragShot';
+import { createCatchSwing } from './actions/catchSwing';
+import { createRetreatPlant } from './actions/retreatPlant';
 import { createPressureStep } from './actions/pressureStep';
-import { createSlowCut } from './actions/slowCut';
+import { createIdleHandle, createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
-import { createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
+import { createForwardDrive, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
@@ -1073,7 +1077,7 @@ function createCarrySwing(b:Body){
     const duty=Math.min(.552,40.5/length);
     const fade=smooth((until-.026)/.228);
     const weight=smooth(effort)*fade;
-    function sample(pose:Pose,freeSide:Side|0,freeWeight:number,height:number){
+    function sample(pose:Pose,freeSide:Side|0,freeWeight:number,height:number,legWeight=weight){
     for(let n=0;n<pose.length;n++){
       out[n].at.copy(pose[n].at);out[n].rotation.copy(pose[n].rotation);
     }
@@ -1134,10 +1138,10 @@ function createCarrySwing(b:Body){
       }
       const toe=v(0,0,1).applyQuaternion(inShoe.rotation);
       const rawPitch=-Math.asin(clamp(toe.y,-1,1)),rawAngle=Math.atan2(toe.x,toe.z);
-      const heading=rawAngle+wrap(f.angle-rawAngle)*weight;
-      pitch=mix(rawPitch,pitch,weight);
-      goal.lerp(inShoe.at,1-weight);
-      goal.y=soleHeight(pitch)+mix(inShoe.at.y-soleHeight(rawPitch),lift,weight);
+      const heading=rawAngle+wrap(f.angle-rawAngle)*legWeight;
+      pitch=mix(rawPitch,pitch,legWeight);
+      goal.lerp(inShoe.at,1-legWeight);
+      goal.y=soleHeight(pitch)+mix(inShoe.at.y-soleHeight(rawPitch),lift,legWeight);
       const pole=yawPitch(heading);
       const ankle=reach(out,leg,socket,goal,v(0,0,1).applyQuaternion(pole),
         hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(pole));
@@ -1208,10 +1212,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const supportExit=createSupportExit(b);
   const drivePost=createDrivePost(b),runLine=createRunLine(b);
   const runLean=createRunLean();
+  const forwardDrive=createForwardDrive();
   const freeGait=createFreeGait(b,naturalGait.free,naturalGait.brake,naturalGait.swings);
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
   const frame={pose,origin,ball,redirectY:Infinity,openStep:false,clearance:v(),contact:false,guided:false,speed:0,turn:0,lift:0,expression,inertia:undefined as Inertia|undefined};
+  let quickSteps=5,wasLaunching=false;
   let prev=-Infinity,id='',yaw=0,phase=0,height=0,lean=0,twist=0,look=0,roll=0,base=0;
   let hand:Side=-1,receive=-Infinity;
   let hookSide:Side=1,hookSerial=-1;
@@ -1258,12 +1264,18 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const transport=boundedTurn();
   const recover=createRecovery(b),stabilize=createPlant(b),turnSpin=createPivot(b);
   const hesitation28=createHesitation();
+  const idleHandle=createIdleHandle(b);
   const slowCut=createSlowCut(b),leanOut=v();
   const shieldLoad=createShieldLoad(b);
   const turnOut=v();
   let returnAge=1,shieldAge=1;
   const containDrive=createContainDrive(b);
   const triple150=createTriple150();
+  const retreatPlant=createRetreatPlant(b);
+  const dragEntry=createDragEntry();
+  const catchSwing=createCatchSwing();
+  let catchLoad=0;
+  const postPower=createPostPower();
   const threatStride=createThreatStride();
   const impact=createPowerImpact(b);
   const relayCatch=createRelayCatch();
@@ -1314,8 +1326,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const strong=smooth((approach-1.1)/2.35);
     const guard=response.groundedRead||(a>=A.GuardStance && a<=A.Closeout)||a===A.DenyStance||
       (action==='guard' && !(a>=A.Jog && a<=A.Sprint && approach>1.65));
+    const drag=dragShot(p,s.owner===p.index&&s.phase===P.Carry&&!s.stop&&!s.ultimate&&!s.oop&&!p.down&&!p.stun);
     const stepShot=a===A.StepBack&&p.actionSpan>=1;
-    const retreat=a===A.StepBack||(a===A.Crossover_L||a===A.Crossover_R)&&p.actionSpan<.45?stepMotion(s,p,a===A.StepBack&&p.actionSpan<1?priorPose:pose,origin,init,cue,hand):undefined;
+    const retreat=a===A.StepBack||!drag&&(a===A.Crossover_L||a===A.Crossover_R)&&p.actionSpan<.45?stepMotion(s,p,a===A.StepBack&&p.actionSpan<1?priorPose:pose,origin,init,cue,hand):undefined;
     frame.openStep=!!retreat&&a===A.StepBack;
     const euro=a===A.EuroStep,spin=a===A.Spin_CW||a===A.Spin_CCW;
     const shoot=stepShot||euro||(a>=A.ShotGather && a<=A.Dunk_AlleyOop) ||
@@ -1389,6 +1402,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     yaw=init?face:yaw+clamp(turn*ease(22),-dt*7.35,dt*7.35);
     const forward=v(Math.sin(yaw),0,Math.cos(yaw)),across=v(forward.z,0,-forward.x);
     const dir=(u:number,y:number,d:number)=>v(0,y).addScaledVector(across,u).addScaledVector(forward,d);
+    const idle=idleHandle(s,p,dt,init,local,across,forward);
     const lane=local.x*Math.cos(face)-local.z*Math.sin(face);
     const support=take?.front.ballHand??m?.pose?.ballHand;
     if(init){receive=-Infinity;wing=shooting=false;}
@@ -1477,6 +1491,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if((hookPose.active||euro||a===A.ScoopLayup||a===A.Dunk_AlleyOop)&&p.actionSide&&
        !(p.actionFlags&F.Ultimate))hand=p.actionSide<0?1:-1;
     if(ordinary)hand=ordinary.hand;
+    if(drag)hand=drag.hand;
     if(hookPose.active){
       // The live shoulders turn later than the simulation facing.
       // Latch during the pivot, while both hands are still gathering.
@@ -1531,7 +1546,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       (!transfer && (intake || catchWeight>.18)) || (inbound && p.actionPhase>.10) ||
       (!dribble && peel<1 && (!!(p.actionFlags&F.TwoHanded) ||
       support==='both' || gathering || hookPose.active || euro || stepShot || a===A.Putback || (!shoot && Math.abs(lane)<6)));
-    const both=sharing&&(!ordinary||ordinary.f<3.15);
+    const faceSwing=catchSwing(p,wing?reachSide:hand,s.live,init,!!(holding&&s.phase===P.Carry&&!down&&!jump&&
+      !p.air&&!p.stun&&!s.ultimate&&!s.oop&&!prePass&&!stripped));
+    const both=drag?drag.both:!!faceSwing||sharing&&(!ordinary||ordinary.f<3.15);
     // As the stride grows the contact part of the cycle shortens. A fixed
     // half-stride would drag the ankle eighty units behind a fast athlete.
     const travelAngle=wrap(travel-yaw);
@@ -1550,7 +1567,16 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const crowded=1-smooth((nearest-1.1)/1.1);
     const cadence=floorAction?Math.max(.087*smooth((speed-1.9)/1.36)*(1-smooth((speed-4.1)/1.9)),
       .26*crowded*smooth((speed-.21)/1.04)*(1-smooth((speed-2.5)/2.1))):0;
-    const span=(52+pace*129)*(1-cadence);
+    // Use shorter steps out of the plant. Lengthen them by distance
+    // travelled, leaving the upper-body dribble clock untouched.
+    const launching=floorAction&&a>=A.Walk&&a<=A.Sprint&&p.sprinting&&!guard;
+    if(!wasLaunching||init)quickSteps=launching&&speed<3.4?0:5;
+    wasLaunching=launching;
+    const quick=launching?1-smooth((quickSteps-1.2)/3.5):0;
+    const pickup=smooth((speed-1.7)/1.7);
+    const launchRate=1+.26*quick*pickup;
+    const span=(52+pace*129)*(1-cadence)/launchRate;
+    quickSteps=Math.min(5,quickSteps+2*Math.min(dist,dt*560)/span);
     const duty=Math.min(.54,(43-16*cross)/span);
     phase=init?(m?.runPhase??0):phase+tau*Math.min(dist,dt*560)/span;
     const stride=Math.cos(phase+(.5-duty)*Math.PI);
@@ -1756,7 +1782,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         planted,init||dt<=0?0:dist*unit/dt,turn,init,p,s) : undefined;
     // Keep the keyed shoulder lean independent of the support and gaze.
     const ribYaw=base+hand*hookPose.twist+(retreat?.twist??0)+chestOffset+clamp(twist+gesture.twist,-.69,.69),ribPitch=hookPose.pitch+(retreat?.pitch??0)+mix(lean,-.065,room)+gesture.pitch+helpLoad*Math.max(0,.40-lean-gesture.pitch),ribRoll=hand*hookPose.roll+(retreat?.roll??0)+clamp(roll+gesture.roll,-.39,.39);
-    const chest=yawPitch(ribYaw,ribPitch,ribRoll);
+    const power=postPower(s,p,dt,init);
+    const chest=yawPitch(ribYaw+power.turn,ribPitch+power.pitch,ribRoll+power.roll);
     const followPlay=marked?markBearing:holding?0:wrap(Math.atan2(local.x,local.z)-yaw);
     const glance=clamp(mix(followPlay,receiveBearing,catchTurn),-1.49,1.49);
     const scan=outlet?mix(glance,outlet.eyes,outlet.pull):glance;
@@ -1767,12 +1794,15 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const gaze=yawPitch(eyes+glanceLead+(ordinary?.eyes??0),mix(holding?(shoot?-.19:.035):-glanceY*.78,-.98,fall.eyes),.24*roll);
     const hip=dir(1.1*run*stride,0,mix(-lean*4.2,-5,fall.seat));
     let hipTop=height+jump-hookPose.sink;
+    hip.addScaledVector(forward,power.depth).addScaledVector(across,power.lateral);
+    hipTop-=power.drop;
     if(retreat)hipTop+=retreat.hip(hip);
     const split=euroRange(s,p,hand,across,forward,origin,jump,init);
     if(split)hipTop+=split.load(hip);
     if(ordinary)hipTop-=ordinary.drop;
     if(hesitationLoad28)hipTop=mix(hipTop,hesitationLoad28.hip,hesitationLoad28.weight);
     const slow=slowCut(s,p,hand,speed,init,dt,!!bounce&&!prePass&&!down&&!jump&&!earlyGrip&&!intake&&!tipping&&!meet&&!catchWeight&&!stripped,across,forward,feet);
+    const walkSplit=slow&&'exitSide' in slow&&slow.automatic?slow.exitSide:0;
     if(slow){
       leanOut.copy(hip);
       hipTop+=slow.load(hip);
@@ -1801,8 +1831,14 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       returnAge+=dt;
       hip.addScaledVector(leanOut,Math.max(0,1-returnAge/.067));
     }else returnAge=shieldAge=1;
+    if(idle){
+      const {side,w}=idle;
+      hip.addScaledVector(across,side*5*w);
+      hipTop-=(6-1.5*Math.abs(side))*w;
+      chest.copy(yawPitch(ribYaw+.12*side*w,ribPitch+.12*w,ribRoll-.065*side*w));
+    }
     const driving=attackStep(carrySpeed,yaw,dt,init,movingBall&&openCarry&&!slow&&!ordinary);
-    const crossing=crossStride(p,movingBall,!!bounce&&!prePass&&!jump&&!down&&!intake&&!stripped&&
+    const crossing=crossStride(p,movingBall,!drag&&!!bounce&&!prePass&&!jump&&!down&&!intake&&!stripped&&
       s.phase===P.Carry&&!s.stop&&!s.ultimate&&!p.actionFlags,dt,init);
     // A slow redirect can replace the first drive on the very next
     // sample. Carry the existing bend into the new weight shift.
@@ -1826,6 +1862,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       hipTop-=Math.max(0,4.4*brakeLoad-(driving?.drop??0));
     }
     brakeStep.body(hip,chest,brakeLoad);
+    hipTop-=retreatPlant.sample(p.vx,p.vy,p.faceX,p.faceY,dt,!!(!init&&movingBall&&!slow&&!crossing?.pitch&&
+      !s.freeze&&!s.stop&&!s.paused&&!guard&&!jump&&strideSpace>1.12),chest);
     const loadSide=feet[0].rise>1.5?1:feet[1].rise>1.5?-1:0;
     // Keep the screen's offer and opening step. Once travelling,
     // both feet take support from the same running cycle. Layering
@@ -1837,18 +1875,34 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const fromScreen=leavingScreen&&!directExit?
       smooth((screenTravelTime-.111)/.091)*smooth((speed-.92)/1.13):0;
     const passPost=a===A.PassChest&&!init&&!down&&jump<.2&&run<.15?deliveryPivot(s,p,b,pose,feet,dt):undefined;
-    const threatStep=threatStride(p,hand,dir,hip,dt,(drop,pitch)=>{
+    let gatherBlend=1;
+    const threatStep=threatStride(p,hand,dir,hip,dt,(drop,pitch,blend=1)=>{
+      gatherBlend=blend;
       hipTop-=drop;
       chest.copy(yawPitch(ribYaw,ribPitch+pitch,ribRoll));
     },init,holding&&s.phase===P.Carry&&
       !down&&!jump&&!p.air&&!s.ultimate&&!s.oop&&!p.stun);
-    const stoppedCross=!retreat&&(a===A.Crossover_L||a===A.Crossover_R)&&bounce&&speed<.12&&
+    // An immediate dribble takes the ball at once. Unload the hips
+    // over the first bounce instead of standing up on the handoff tick.
+    catchLoad=faceSwing?.drop??(!init&&movingBall&&a===A.Dribble?Math.max(0,catchLoad-95*dt):0);
+    hipTop-=catchLoad;
+    if(faceSwing){
+      chest.copy(yawPitch(ribYaw+faceSwing.turn,ribPitch+faceSwing.pitch,ribRoll+faceSwing.roll));
+    }
+    if(drag){
+      hipTop-=drag.drop;
+      hip.addScaledVector(across,drag.shift);
+      chest.copy(yawPitch(ribYaw+drag.turn,ribPitch+drag.pitch,ribRoll+drag.roll));
+    }
+    const stoppedCross=!drag&&!retreat&&(a===A.Crossover_L||a===A.Crossover_R)&&bounce&&speed<.12&&
       !prePass&&!down&&!jump&&!earlyGrip&&!intake&&!tipping&&!meet&&!catchWeight&&!stripped&&
       s.phase===P.Carry&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked&&!p.actionFlags&&hand*lane*unit>.06?
       crossStep(s,p,feet,origin,hand,frame.speed,init,dt,cue?.next===A.Dribble?cue.until:undefined):undefined;
-    const iversonStep=quickExit(p,feet,origin,lateralAxis,hand,a===A.Dribble,
+    const iversonStep=!drag&&quickExit(p,feet,origin,lateralAxis,hand,a===A.Dribble,
       !init&&holding&&!down&&!jump&&!p.air&&!p.stun&&(a===A.Dribble||!p.actionFlags)&&!s.ultimate&&!s.oop&&
       !s.stop&&s.phase===P.Carry&&speed<.12,dt);
+    const jabbing=a===A.TT_Jab_L||a===A.TT_Jab_R;
+    const wideBase=!!idle||!!faceSwing||holding&&(a===A.TT_Hold||jabbing);
     for(const side of sides) {
       const fi=side===1?1:0,f=feet[fi];
       const u=(phase/tau+(side>0?0:.5)+1)%1;
@@ -1873,13 +1927,21 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         goal.lerp(dir(side*11.6,0,side*2+2),collect);
         footLift=mix(footLift,1.8,collect);
       }
-      if(threatStep)footLift=threatStep(side,goal,footLift);
+      if(idle){
+        const step=smooth((idle.age-(side>0?.13:0))/.13);
+        goal.lerp(dir(side*21,0,side*idle.lead*14),step);
+        footLift=footLift*(1-idle.w)+16*step*(1-step);
+      }
+      if(threatStep&&!faceSwing)footLift=threatStep(side,goal,footLift,f.at);
+      if(faceSwing)footLift=faceSwing.step(side,goal,footLift,dir,wrap(face-yaw));
       if(stoppedCross)footLift=stoppedCross(side,goal,footLift);
       if(slow)footLift=slow.step(side,goal,footLift);
       if(iversonStep)footLift=iversonStep(side,goal);
+      if(drag)footLift=drag.step(side,goal,footLift,dir);
+      if(power.stance)goal.lerp(dir(side*power.width,0,side*power.split),power.stance);
       if(down)footLift=fall.place(fi,origin,goal);
       const pitch=mix(footLift*.023+.22*air+.085*side*air,-.86,heel);
-      const angle=base+side*(.13-.06*run);
+      const angle=base+side*(.13-.06*run+(wideBase?.18:0));
       if(init)f.planted=false;
       const lock=jump<.2 && footLift<.28 && (!down||fall.plant);
       const anchor=v(side*b.hip,0).applyQuaternion(pelvis).add(hip);
@@ -1908,7 +1970,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(loading&&slow.waiting&&lock&&f.planted&&horizontal<26&&acrossPin>5.35)
         f.angle+=clamp(swivel,-5*dt,5*dt);
       const steady=loading&&horizontal<29&&acrossPin>3.6&&Math.abs(wrap(angle-f.angle))<.48;
-      const hold=lock && f.planted && (steady ||
+      // Rotate on the loaded foot while the opposite knee opens.
+      const pivot=wideBase&&horizontal<39&&acrossPin>5.35;
+      if(pivot&&lock&&f.planted)f.angle+=clamp(swivel,-6*dt,6*dt);
+      const hold=lock && f.planted && (steady || pivot ||
         horizontal<26 && (acrossPin>5.35 || f.blockPush) && Math.abs(swivel)<.27);
       // Allow the trailing knee to unlock over the forefoot before the
       // planted shoe reaches the limit of the airborne stride.
@@ -1976,7 +2041,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     }
     const check=pressureStep.stand(s,p,dt,!init&&!p.stun&&!down&&!jump&&!p.air&&!p.z&&!inStride&&
       !fall.active&&!s.stop&&!s.paused&&!s.freeze&&!s.ultimate&&!s.oop&&s.phase===P.Carry&&
-      (!holding||a===A.BallProtect||movingBall)&&!ordinary&&!iversonStep&&!stoppedCross&&!retreat&&!split&&!(slow&&'pressure' in slow),
+      !idle&&(!holding||a===A.BallProtect||movingBall)&&!ordinary&&!iversonStep&&!stoppedCross&&!retreat&&!split&&!(slow&&'pressure' in slow),
       hip,feet,naturalGait.toe,speed,base,hand);
     if(check){
       hipTop-=check.load;
@@ -2135,6 +2200,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(bounce&&!both&&!prePass&&!intake&&!earlyGrip&&!catchWeight&&!stripped&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked)
         quickPocket(p,local,across,hand,unit);
       triple?.pocket(local,pose[Joint.Chest].at,chest,hand,prePass,previousSocket);
+      faceSwing?.pocket(local,pose[Joint.Chest].at,chest);
       if(previousContact&&holding)retreat?.gather(local,previousSocket);
       if(reboundHold)local.addScaledVector(forward,4.75*reboundHold);
       if(bounce&&holding&&!both&&!prePass&&!earlyGrip&&!intake&&!catchWeight&&!stripped&&!down&&!jump&&
@@ -2226,7 +2292,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         const root=along(pose[Joint.Chest],hand*b.shoulder,shoulderY-72);
         local.sub(root).clampLength(0,armLength+foreLength+6.3).add(root);
       }
+      drag?.pocket(local,previousSocket,dir,r);
       previousSocket.copy(local);
+      retreatPlant.pocket(local,hand,r);
       ball.copy(local).add(origin);
     }
     for(const side of sides){
@@ -2721,8 +2789,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(wing&&meet>0){passOffset=until;passBlend=weight;}
       // A wing catch can run straight into a live dribble. End the
       // two-hand fold with the catch so it cannot lift the first bounce.
-      const foldWeight=driveIn?Math.min(weight,catchWeight):weight;
-      rise(pose,clock,foldWeight,yaw,setShot||released?hand:reachSide,jump,local,frame.contact?1:0,r,
+      const foldWeight=driveIn?Math.min(weight,catchWeight):weight*(1-(faceSwing?.weight??0));
+      rise(pose,clock,foldWeight*gatherBlend,yaw,setShot||released?hand:reachSide,jump,local,frame.contact?1:0,r,
         setShot&&(!wing||(cue?.release??0)>.61)?cue?.release:undefined,
         setShot?(ball,clock)=>fitBall.avoid(s,p,ball,clock):undefined,openRelease,p.hold,p.actionSpan);
     }
@@ -2780,19 +2848,19 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         !prePass&&!anticipate&&!meet&&!intake&&!tipping&&!stripped&&!earlyGrip&&!catchWeight&&
         !inStride&&!fall.active&&!jump&&!down&&!guard&&!shoot&&!block&&!board),local,r);
     frame.lift=(jump+origin.y)*.018;
-    if(!retreat&&(a===A.Crossover_L||a===A.Crossover_R)&&bounce&&frame.contact&&!both&&
+    if(!drag&&!retreat&&(a===A.Crossover_L||a===A.Crossover_R)&&bounce&&frame.contact&&!both&&
         !prePass&&!earlyGrip&&!intake&&!tipping&&!anticipate&&!meet&&!catchWeight&&!stripped&&!down&&
         s.phase===P.Carry&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked&&!p.actionFlags)
       frame.pose=crossFit(s,p,pose,local,r,hand,lane*unit,yaw,dt,init,crossEntry,cue?(cue.until??1):undefined);
     frame.pose=quickFollow(s,p,frame.pose,yaw,dt,init,
-      dribble&&!!bounce&&frame.contact&&!both&&!prePass&&!down&&!jump&&!earlyGrip&&!intake&&
+      !drag&&dribble&&!!bounce&&frame.contact&&!both&&!prePass&&!down&&!jump&&!earlyGrip&&!intake&&
       !tipping&&!meet&&!catchWeight&&!stripped&&s.phase===P.Carry&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked,hand);
-    if(!retreat&&(a===A.Crossover_L||a===A.Crossover_R)&&bounce&&frame.contact&&!both&&!frame.guided&&speed<.12&&
+    if(!drag&&!retreat&&(a===A.Crossover_L||a===A.Crossover_R)&&bounce&&frame.contact&&!both&&!frame.guided&&speed<.12&&
         !prePass&&!down&&!jump&&!earlyGrip&&!intake&&!tipping&&!anticipate&&!meet&&!catchWeight&&!stripped&&
         s.phase===P.Carry&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked&&!p.actionFlags&&hand*lane*unit>.06)
       frame.pose=crossPost(s,p,frame.pose,origin,hand,previousDribble,init,dt);
     previousDribble=a===A.Dribble&&!!bounce&&s.owner===p.index&&s.phase===P.Carry&&pace>.14;
-    if(!retreat&&(a===A.Crossover_L||a===A.Crossover_R)&&bounce&&frame.contact&&!both&&!frame.guided&&
+    if(!drag&&!retreat&&(a===A.Crossover_L||a===A.Crossover_R)&&bounce&&frame.contact&&!both&&!frame.guided&&
         !prePass&&!earlyGrip&&!intake&&!tipping&&!anticipate&&!meet&&!catchWeight&&!stripped&&!down&&
         s.phase===P.Carry&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked&&!p.actionFlags)
       frame.ball=crossFlight(s,p,frame.pose,ball,origin,r,hand,lane*unit,init,previousSocket);
@@ -2800,7 +2868,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const freeAction=a===A.Dribble||a===A.Hesitation||a===A.BallProtect||crossDribble||spin||
       (a===A.StepBack&&!stepShot&&(!retreat||p.actionPhase>.61));
     const lateCatch=a===A.CatchBall&&p.actionPhase>.61&&!both;
-    const freeCarry=holding&&s.phase===P.Carry&&!s.ultimate&&!s.stop&&!s.blocked&&!s.oop&&
+    const freeCarry=!drag&&holding&&s.phase===P.Carry&&!s.ultimate&&!s.stop&&!s.blocked&&!s.oop&&
       !tipping&&!stripped&&!earlyGrip&&!guard&&!block&&!board&&!fall.active&&!down&&!shoot&&
       ((freeAction&&!anticipate&&!intake&&!meet&&!catchWeight&&(!both||prePass>0))||lateCatch);
     const quiet:Side=hand>0?-1:1;
@@ -2853,7 +2921,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     exitStep=pulling||!!(preparingPull&&freeCarry);
     lastQuiet=quiet;
     wasLoose=used;
-    if(runningStep)frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit);
+    if(runningStep){
+      frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit,runningStep.weight);
+    }
     driving?.feet(frame.pose,origin);
     crossing?.feet(frame.pose,origin,across,forward);
     driveHandoff(s,p,frame.pose,origin,dt,init,!!runningStep);
@@ -2868,7 +2938,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(exchanging){
         let space=2.2;
         for(const q of s.players)if(q.team!==p.team)space=Math.min(space,Math.hypot(q.x-p.x,q.y-p.y));
-        if(!slow?.automatic&&space>1.5)transferLane(p,frame.pose,ball,origin,hand,lane,r,unit,transferPhase,smooth((space-1.5)/.7));
+        if(!idle&&!slow?.automatic&&space>1.5)transferLane(p,frame.pose,ball,origin,hand,lane,r,unit,transferPhase,smooth((space-1.5)/.7));
       }
     }
     quickCatch(p,frame.pose,frame.ball,origin,hand,r,dt,
@@ -2891,7 +2961,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       a===A.Contest&&p.actionPartner===s.owner||
       s.freeze>0&&a===A.Walk&&s.owner!==p.index&&speed<.5);
     supportExit(frame.pose,origin,dt,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&(!inStride||a===A.CatchBall||a===A.Dribble)&&!fall.active&&!s.stop&&!s.paused&&(!s.freeze||bracing)&&
-      (travelling||bracing||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
+      !faceSwing&&(travelling||bracing||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
         a===A.ScreenSet||a===A.CatchBall||a===A.CallForBall||a===A.Idle||a===A.PassChest||a===A.PassBounce),
       a,guard,speed,travelAngle,naturalGait.free[0]>.1&&naturalGait.free[1]>.1,
       s.phase===P.Shot&&a===A.Closeout&&!s.blocked,
@@ -2901,12 +2971,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const relay=a===A.UltimateTell&&s.phase===P.Tell&&p.index===s.owner&&
       p.actionPartner>=0&&p.actionPartner!==p.index&&s.caller===p.index&&speed<.12;
     sendSupport(frame.pose,origin,dt,!!(travelling&&(movingBall&&runningStep&&runningStep.weight>.1&&!slow||
-      (a===A.Walk||a===A.Jog)&&p.index===s.owner&&speed<.6)||a===A.CatchBall&&!p.air&&!down&&!jump&&!p.stun),
+      (a===A.Walk||a===A.Jog)&&p.index===s.owner&&speed<.6)||!faceSwing&&a===A.CatchBall&&!p.air&&!down&&!jump&&!p.stun),
       !!(!init&&!down&&!jump&&!p.air&&!p.stun&&!p.z&&!s.stop&&!s.paused&&!s.freeze&&!s.blocked&&!s.oop&&!s.ultimate&&
         (relay||(a===A.PassChest||a===A.PassBounce)&&!(p.actionFlags&(F.Airborne|F.Ultimate|F.Signature)))),
       a===A.Dribble&&p.index===s.owner&&speed>.52&&speed<3.15&&!p.crossAge&&!p.air&&!down&&!jump&&!p.stun);
     drivePost(frame.pose,origin,dt,!init&&!down&&!p.air&&!p.z&&!p.stun&&!fall.active&&!s.stop&&!s.freeze&&!s.paused&&
-      (a===A.CatchBall||a===A.Dribble||a>=A.Jog&&a<=A.Sprint||a===A.Dunk_AlleyOop),a,speed,!!travelling);
+      (!faceSwing&&a===A.CatchBall||a===A.Dribble||a>=A.Jog&&a<=A.Sprint||a===A.Dunk_AlleyOop),a,speed,!!travelling);
     // A weak-side runner can still be playing a defensive upper-body key.
     // Only narrow an advancing step with room for a normal heel recovery.
     const chasing=a===A.DenyStance||a===A.Closeout||a===A.Contest;
@@ -2951,8 +3021,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         }
       }
     }
-    runLean(frame.pose,speed,travel,dt,!!(!init&&travelling&&!guard&&a>=A.Walk&&a<=A.Sprint&&
-      !frame.contact&&!frame.guided&&!holding&&s.owner!==p.index&&p.actionPartner<0),p.sprinting,nearest);
+    const sprintCarry=movingBall&&!slow&&!drag&&!crossing?.pitch;
+    const sprintFree=a>=A.Walk&&a<=A.Sprint&&!frame.contact&&!frame.guided&&!holding&&s.owner!==p.index&&p.actionPartner<0;
+    const advancing=!init&&travelling&&!guard&&!s.ultimate;
+    const {thrust,surge}=forwardDrive(speed,Math.cos(face-travel),dt,!!(advancing&&(sprintCarry||sprintFree)),p.sprinting,phase,naturalGait.planted());
+    const recoverLean=!init&&a===A.Closeout&&!frame.contact&&!frame.guided;
+    runLean(frame.pose,speed,travel,dt,advancing&&sprintFree,p.sprinting,nearest,thrust,surge,recoverLean);
     frame.turn=mix(frame.turn,init?0:clamp(turn,-1,1),ease(16));
     expression.focus=mix(expression.focus,guard||holding||block?.76:.34,ease(12));
     expression.effort=mix(expression.effort,clamp(.62*pace+.39*air+(down?.6:0)),ease(15));
@@ -3000,8 +3074,76 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     boardExit=holding&&a===A.ReboundGrab;
     quickTake(s,p,frame,dt,init);
     postStroke=partialPost?undefined:postBounce(s,p,frame,hand,r,unit);
-    naturalGait.finishSwing(frame.pose,dt,init);
+    // The bounce has already been solved. Drive the shoulders into the
+    // outgoing lane and reconnect the elbows to those same hand targets.
+    if(sprintCarry&&thrust){
+      const chain=frame.pose,hip=chain[Joint.Hip].at;
+      const spine=chain[Joint.Head].at.clone().sub(hip).normalize();
+      const target=v(Math.sin(travel),1/Math.tan(.44+.58*surge),Math.cos(travel)).normalize();
+      const blend=surge<0?Math.min(1,thrust*10):thrust;
+      const tilt=yawPitch(0).slerp(yawPitch(0).setFromUnitVectors(spine,target),blend);
+      for(let j=Joint.Spine;j<=Joint.Head;j++){
+        chain[j].at.sub(hip).applyQuaternion(tilt).add(hip);
+        if(j!==Joint.Head)chain[j].rotation.premultiply(tilt);
+      }
+      for(const side of sides){
+        const j=armJoint(side),wrist=chain[j+2].at;
+        const shoulder=chain[j].at.clone().sub(hip).applyQuaternion(tilt).add(hip);
+        // Carry the free swing with its shoulder. As either hand nears
+        // the ball, keep the original wrist and solve only the elbow.
+        // Measure across the floor so a descending bounce never releases
+        // the handling arm into a free swing at the bottom of the dribble.
+        const gap=Math.hypot(wrist.x+origin.x-frame.ball.x,wrist.z+origin.z-frame.ball.z)*unit;
+        const free=smooth((gap-.26)/.22);
+        const goal=wrist.clone().addScaledVector(shoulder.clone().sub(chain[j].at),free);
+        const pole=chain[j+1].at.clone().sub(chain[j].at);
+        const cuff=reach(chain,j,shoulder,goal,pole,armLength,foreLength,across);
+        if(cuff.distanceToSquared(wrist)>1e-8)carryPalm(chain,side,cuff,yawPitch(0));
+      }
+    }
+    if(thrust){
+      // Nod along the player's own sightline, preserving the court scan.
+      const head=frame.pose[Joint.Head].rotation;
+      const look=v(0,0,1).applyQuaternion(head);
+      const pitch=Math.asin(clamp(-look.y,-1,1));
+      const axis=v(look.z,0,-look.x).normalize();
+      head.premultiply(yawPitch(0).setFromAxisAngle(axis,thrust*(.045+.16*Math.max(0,surge)-pitch)));
+    }
+    naturalGait.finishSwing(frame.pose,dt,init,thrust);
+    naturalGait.driveStep(frame.pose,origin,thrust,recoverLean||sprintFree||sprintCarry,dt);
     brakeStep.plant(frame.pose,origin);
+    retreatPlant.finish(frame.pose,origin);
+    dragEntry(frame.pose,origin,drag?p.actionPhase:-1,dt,init);
+    // Carry the free ball with the moving player. A rotating pelvis
+    // can pull the bounce backwards during a long opening step.
+    // The stationary exchange below keeps its fixed stagger instead.
+    if(walkSplit){
+      const t=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
+      const w=smooth((t+.32)/.11)*(1-smooth((t-.17)/.13));
+      const rel=frame.ball.clone().sub(origin);
+      const x=walkSplit*(t<0?.50*t:.46*clamp(t/.20));
+      const z=t<0?.055-1.15*t:.055-.07*smooth(t/.10)+.31*smooth((t-.10)/.18);
+      frame.ball.addScaledVector(across,w*(x/unit-rel.dot(across)));
+      frame.ball.addScaledVector(forward,w*(z/unit-rel.dot(forward)));
+      if(t>.22)transferLane(p,frame.pose,frame.ball,origin,hand,lane,r,unit,t,smooth((t-.22)/.065));
+    }
+    if(idle){
+      const t=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
+      const weight=smooth((.30-Math.abs(t))/.15)*idle.w;
+      if(weight){
+        const centre=frame.pose[Joint.Hip].at.clone().add(origin);
+        const rel=frame.ball.clone().sub(centre);
+        const through=idle.lead,cross=idle.from;
+        const lateral=frame.pose[Joint.LThigh].at.clone().sub(frame.pose[Joint.RThigh].at).setY(0).normalize();
+        const ahead=v(-lateral.z,0,lateral.x);
+        const feetMid=frame.pose[legJoint(1)+2].at.clone().lerp(frame.pose[legJoint(-1)+2].at,.5);
+        const offset=clamp(feetMid.sub(frame.pose[Joint.Hip].at).dot(lateral)*unit,-.10,.10);
+        const x=-cross*.56*clamp(t/.19,-1,1)+offset*(1-smooth(Math.abs(t)/.12));
+        const z=.06-.38*clamp(through*x/.24,-1,1)+.48*smooth((through*x-.17)/.39);
+        frame.ball.addScaledVector(lateral,weight*(x/unit-rel.dot(lateral)));
+        frame.ball.addScaledVector(ahead,weight*(z/unit-rel.dot(ahead)));
+      }
+    }
     return frame;
   }
   return {sample,reset};

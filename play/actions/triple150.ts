@@ -72,18 +72,22 @@ function preparation(p:PlayerState,next:{action:number,until:number}|undefined,b
 // The rig's +X is the athlete's left. Action side is signed oppositely.
 // Work in pose units only. The ordinary solver still pins each landing.
 export function createThreatStride(){
+  const jabStart=v(),jabHip=v(),stance=[v(),v()];
+  let jabSide=0,jabLoad=0;
   let previous=-1,exit=-1,loaded=0,driveSide=0,elapsed=0;
   return (p:PlayerState,hand:number,dir:(x:number,y:number,z:number)=>Vector3,
-          hip:Vector3,dt:number,load:(drop:number,pitch:number)=>void,
+          hip:Vector3,dt:number,load:(drop:number,pitch:number,blend?:number)=>void,
           init:boolean,eligible:boolean)=>{
     const a=p.actionId,t=p.actionPhase;
     const interrupted=!eligible||!!(p.actionFlags&(F.ContactActive|F.ReleasePassed));
     if(init||interrupted){
       previous=exit=-1;
+      jabSide=0;
       loaded=0;
     }
     if(interrupted)return;
     if(a!==previous){
+      if(previous!==A.TT_Jab_L&&previous!==A.TT_Jab_R)jabSide=0;
       elapsed=0;
       if(previous!==A.TT_Go_L&&previous!==A.TT_Go_R)driveSide=0;
       exit=previous>=A.TT_Hold&&previous<=A.TT_Go_R?a:-1;
@@ -120,7 +124,7 @@ export function createThreatStride(){
       if(loaded===1)return;
       return (side:number,goal:Vector3,lift:number)=>{
         if(side!==lead)return lift;
-        goal.lerp(dir(side*16,0,8),loaded);
+        goal.lerp(dir(side*29,0,12),loaded);
         return 5*arc(loaded);
       };
     }
@@ -128,11 +132,31 @@ export function createThreatStride(){
     if(jab){
       const out=smooth((t-.045)/.33),back=smooth((t-.54)/.38);
       const reach=out-back,weight=smooth((t-.16)/.32)-smooth((t-.55)/.31);
-      hip.add(dir(lead*(9*weight-3*arc(out)),0,6*weight));
-      return (side:number,goal:Vector3,lift:number)=>{
+      hip.add(dir(lead*(11*weight-3*arc(out)),0,7*weight));
+      jabSide=lead;
+      jabLoad=reach;
+      jabHip.copy(hip);
+      load(7*reach,.12*weight);
+      return (side:number,goal:Vector3,lift:number,at:Vector3)=>{
         if(side!==lead)return lift;
-        goal.lerp(dir(side*30,0,19),reach);
+        // Start and recover at the actual stance, even after a wide catch.
+        if(!elapsed)jabStart.copy(at).setY(0);
+        goal.copy(jabStart).lerp(dir(side*39,0,23),reach);
         return 7*arc(out)+6*arc(back);
+      };
+    }
+    // A shot can interrupt the widest part of a jab. Bring the free
+    // foot in first and carry the loaded hip through the gather.
+    if(shot&&jabSide&&jabLoad>.2&&elapsed<.21){
+      const u=smooth(elapsed/.20);
+      hip.lerp(jabHip,1-u);
+      load(10.6*jabLoad*(1-u),.12*jabLoad*(1-u),smooth((elapsed-.085)/.125));
+      return (side:number,goal:Vector3,_lift:number,at:Vector3)=>{
+        const start=stance[side===1?1:0];
+        if(!elapsed)start.copy(at).setY(0);
+        const step=smooth((elapsed-(side===jabSide?0:.10))/.12);
+        goal.copy(start).lerp(dir(side*9,0,side*3),step);
+        return 4*arc(step);
       };
     }
     if(go){
