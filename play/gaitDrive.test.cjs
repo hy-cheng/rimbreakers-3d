@@ -29,12 +29,13 @@ for(const id of ['mina','malik'])for(const sign of [-1,1]){
       p[Joint.RFoot].at.set(-5,ankleY,7*sign);
       return p;
     }
-    for(const speed of [.8,5.4]){
+    let jogExtension;
+    for(const speed of [.8,3,5.4]){
       const gait=createNaturalGait(b);
       for(let tick=0;tick<12;tick++){
         const p=pose(),step={cycle:.40,duty:.2,weight:1};
         origin.z+=sign*speed*dt/b.unit;
-        gait.sample(p,origin,0,.2,speed,0,dt,false,true,false,step,[],true,true,false);
+        gait.sample(p,origin,0,.2,speed,0,dt,false,true,false,step,[],true,speed>5,false);
         const at=j=>p[j].at;
         const left=at(Joint.LFoot).clone(),right=at(Joint.RFoot).clone();
         gait.finishSwing(p,dt,false);
@@ -43,6 +44,8 @@ for(const id of ['mina','malik'])for(const sign of [-1,1]){
         else if(tick===11){
           const knee=at(Joint.LShin);
           assert.ok(knee.z*sign < -6);
+          if(speed===3)jogExtension=knee.z;
+          else assert.ok(Math.abs(knee.z-jogExtension)<.1,'full extension already present at the jog');
           assert.ok(Math.abs(knee.distanceTo(at(Joint.LThigh))-(hipY-kneeY))<1e-6);
           assert.ok(Math.abs(knee.distanceTo(at(Joint.LFoot))-(kneeY-ankleY))<1e-6);
         }
