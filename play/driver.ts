@@ -5,7 +5,7 @@ import { createRetreatPlant } from './actions/retreatPlant';
 import { createPressureStep } from './actions/pressureStep';
 import { createIdleHandle, createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
-import { createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
+import { createForwardDrive, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
@@ -1212,10 +1212,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const supportExit=createSupportExit(b);
   const drivePost=createDrivePost(b),runLine=createRunLine(b);
   const runLean=createRunLean();
+  const forwardDrive=createForwardDrive();
   const freeGait=createFreeGait(b,naturalGait.free,naturalGait.brake,naturalGait.swings);
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
   const frame={pose,origin,ball,redirectY:Infinity,openStep:false,clearance:v(),contact:false,guided:false,speed:0,turn:0,lift:0,expression,inertia:undefined as Inertia|undefined};
+  let quickSteps=5,wasLaunching=false;
   let prev=-Infinity,id='',yaw=0,phase=0,height=0,lean=0,twist=0,look=0,roll=0,base=0;
   let hand:Side=-1,receive=-Infinity;
   let hookSide:Side=1,hookSerial=-1;
@@ -1565,7 +1567,16 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const crowded=1-smooth((nearest-1.1)/1.1);
     const cadence=floorAction?Math.max(.087*smooth((speed-1.9)/1.36)*(1-smooth((speed-4.1)/1.9)),
       .26*crowded*smooth((speed-.21)/1.04)*(1-smooth((speed-2.5)/2.1))):0;
-    const span=(52+pace*129)*(1-cadence);
+    // Use shorter steps out of the plant. Lengthen them by distance
+    // travelled, leaving the upper-body dribble clock untouched.
+    const launching=floorAction&&a>=A.Walk&&a<=A.Sprint&&p.sprinting&&!guard;
+    if(!wasLaunching||init)quickSteps=launching&&speed<3.4?0:5;
+    wasLaunching=launching;
+    const quick=launching?1-smooth((quickSteps-1.2)/3.5):0;
+    const pickup=smooth((speed-1.7)/1.7);
+    const launchRate=1+.26*quick*pickup;
+    const span=(52+pace*129)*(1-cadence)/launchRate;
+    quickSteps=Math.min(5,quickSteps+2*Math.min(dist,dt*560)/span);
     const duty=Math.min(.54,(43-16*cross)/span);
     phase=init?(m?.runPhase??0):phase+tau*Math.min(dist,dt*560)/span;
     const stride=Math.cos(phase+(.5-duty)*Math.PI);
@@ -3010,8 +3021,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         }
       }
     }
-    runLean(frame.pose,speed,travel,dt,!!(!init&&travelling&&!guard&&a>=A.Walk&&a<=A.Sprint&&
-      !frame.contact&&!frame.guided&&!holding&&s.owner!==p.index&&p.actionPartner<0),p.sprinting,nearest);
+    const sprintCarry=movingBall&&!slow&&!drag&&!crossing?.pitch;
+    const sprintFree=a>=A.Walk&&a<=A.Sprint&&!frame.contact&&!frame.guided&&!holding&&s.owner!==p.index&&p.actionPartner<0;
+    const advancing=!init&&travelling&&!guard&&!s.ultimate;
+    const {thrust,surge}=forwardDrive(speed,Math.cos(face-travel),dt,!!(advancing&&(sprintCarry||sprintFree)),p.sprinting,phase,naturalGait.planted());
+    const recoverLean=!init&&a===A.Closeout&&!frame.contact&&!frame.guided;
+    runLean(frame.pose,speed,travel,dt,advancing&&sprintFree,p.sprinting,nearest,thrust,surge,recoverLean);
     frame.turn=mix(frame.turn,init?0:clamp(turn,-1,1),ease(16));
     expression.focus=mix(expression.focus,guard||holding||block?.76:.34,ease(12));
     expression.effort=mix(expression.effort,clamp(.62*pace+.39*air+(down?.6:0)),ease(15));
@@ -3059,7 +3074,43 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     boardExit=holding&&a===A.ReboundGrab;
     quickTake(s,p,frame,dt,init);
     postStroke=partialPost?undefined:postBounce(s,p,frame,hand,r,unit);
-    naturalGait.finishSwing(frame.pose,dt,init);
+    // The bounce has already been solved. Drive the shoulders into the
+    // outgoing lane and reconnect the elbows to those same hand targets.
+    if(sprintCarry&&thrust){
+      const chain=frame.pose,hip=chain[Joint.Hip].at;
+      const spine=chain[Joint.Head].at.clone().sub(hip).normalize();
+      const target=v(Math.sin(travel),1/Math.tan(.44+.58*surge),Math.cos(travel)).normalize();
+      const blend=surge<0?Math.min(1,thrust*10):thrust;
+      const tilt=yawPitch(0).slerp(yawPitch(0).setFromUnitVectors(spine,target),blend);
+      for(let j=Joint.Spine;j<=Joint.Head;j++){
+        chain[j].at.sub(hip).applyQuaternion(tilt).add(hip);
+        if(j!==Joint.Head)chain[j].rotation.premultiply(tilt);
+      }
+      for(const side of sides){
+        const j=armJoint(side),wrist=chain[j+2].at;
+        const shoulder=chain[j].at.clone().sub(hip).applyQuaternion(tilt).add(hip);
+        // Carry the free swing with its shoulder. As either hand nears
+        // the ball, keep the original wrist and solve only the elbow.
+        // Measure across the floor so a descending bounce never releases
+        // the handling arm into a free swing at the bottom of the dribble.
+        const gap=Math.hypot(wrist.x+origin.x-frame.ball.x,wrist.z+origin.z-frame.ball.z)*unit;
+        const free=smooth((gap-.26)/.22);
+        const goal=wrist.clone().addScaledVector(shoulder.clone().sub(chain[j].at),free);
+        const pole=chain[j+1].at.clone().sub(chain[j].at);
+        const cuff=reach(chain,j,shoulder,goal,pole,armLength,foreLength,across);
+        if(cuff.distanceToSquared(wrist)>1e-8)carryPalm(chain,side,cuff,yawPitch(0));
+      }
+    }
+    if(thrust){
+      // Nod along the player's own sightline, preserving the court scan.
+      const head=frame.pose[Joint.Head].rotation;
+      const look=v(0,0,1).applyQuaternion(head);
+      const pitch=Math.asin(clamp(-look.y,-1,1));
+      const axis=v(look.z,0,-look.x).normalize();
+      head.premultiply(yawPitch(0).setFromAxisAngle(axis,thrust*(.045+.16*Math.max(0,surge)-pitch)));
+    }
+    naturalGait.finishSwing(frame.pose,dt,init,thrust);
+    naturalGait.driveStep(frame.pose,origin,thrust,recoverLean||sprintFree||sprintCarry,dt);
     brakeStep.plant(frame.pose,origin);
     retreatPlant.finish(frame.pose,origin);
     dragEntry(frame.pose,origin,drag?p.actionPhase:-1,dt,init);
