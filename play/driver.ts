@@ -1,3 +1,4 @@
+import { createCrossedFall } from './actions/crossedFall';
 import { createShotCombos } from './actions/shotCombos';
 import { createOrbital } from './actions/orbital';
 import { createPostPower } from './actions/postPower';
@@ -1276,7 +1277,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const reactionCue=createReaction(),accent=createEnsemble(),releasePose=createGatherRelease();
   const readOpen=createOpenFlow();
   let scoringHand:Side=-1;
-  const rise=riseTrack(b),orbital=createOrbital(b),combo=createShotCombos(b);
+  const rise=riseTrack(b),orbital=createOrbital(b),combo=createShotCombos(b),fallOver=createCrossedFall(b);
   const rockShot=createShotRoll(b);
   let openRelease=0;
   const transport=boundedTurn();
@@ -3410,6 +3411,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       !frame.guided&&!p.stun&&!p.down&&!s.stop&&!s.freeze&&!s.ultimate&&!s.oop&&!s.blocked),radius);
     orbital(s,p,frame,face,r,init);
     combo(s,p,frame,face,r,init);
+    fallOver(s,p,frame,face,init);
     return frame;
   }
   return {sample,reset};
