@@ -5,7 +5,7 @@ import {
 import { addFan, type FanSheet } from './arenaFans';
 import { dressBowlFloor, type BowlId } from './bowlArtFloor';
 import { dressBowlCorners, entranceSide } from './bowlCorners';
-import { sunPortico, lowerWaves } from './solsticeTrim';
+import { lowerWaves } from './solsticeTrim';
 import { Gallery, undercroft } from './bowlGallery';
 import { finalsEntrance, finalsHall } from './finalsHall';
 import { upperLevel } from './bowlUpper';
@@ -234,6 +234,13 @@ function tunnelLight(node: Mesh, id: BowlId, led: Color) {
         }
         float pool = (1.-smoothstep(.1,2.1,depth))*(1.-smoothstep(.0,1.74,edge));
         portal += (backlight*.152 + jamb*.053)*pool;
+        ${id==='finals' ? '' : `
+        // Satin lining between the dark reveals. The top edge catches
+        // the strip lights, with the strongest reflection on the near wall.
+        float lining = smoothstep(1.67,1.73,edge)*step(.03,door.y)*step(door.y,3.18);
+        float highlight = exp(-5.*abs(door.y-2.67+.08*depth));
+        portal += lining*(jamb*(.032+.12*highlight)+backlight*.078)*(.45+.55*band);
+        `}
         outgoingLight = portal;
         #include <opaque_fragment>
       `);
@@ -416,7 +423,18 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
         }
       }
     });
-    eachModule(stands, 'Tunnel', m => {
+    if (id !== 'finals') eachModule(stands, 'Tunnel', m => {
+      // Keep the reflective passage and a plain pair of doors in the shade.
+      for (const side of [-1,1]) {
+        fittings.place(m,side*.782,1.438,-5.9,1.518,2.876,.067,0,pad);
+        fittings.place(m,side*.782,1.996,-5.85,.598,.434,.04,0,upholstery);
+        fittings.place(m,side*.782,1.245,-5.836,1.143,.054,.057,0,steel);
+        fittings.place(m,side*1.69,.176,-3,.072,.352,5.988,0,steel);
+        for (let i=0; i<4; i++)
+          fittings.place(m,side*1.703,1.604,-.82-1.52*i,.073,3.18,.036,0,pad);
+      }
+    });
+    else eachModule(stands, 'Tunnel', m => {
       // The media level above the entrance is also visible side-on in
       // a Broadcast corner pan. Give the full passage a ceiling, both
       // return walls, a raised floor and risers for the crew beyond.
@@ -433,9 +451,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
         fittings.place(m,0,3.771+.232*j,-2.464-.991*j,5.23,.041,.892,0,pad);
       }
       gallery.portal(m);
-      if (id==='solstice') sunPortico(gallery);
-      else if (id==='finals') finalsEntrance(gallery);
-      else gallery.lettering(0,3.348,.19,3.36,.508,'GAMETIME','#e7f9ff','#08152c');
+      finalsEntrance(gallery);
       fittings.place(m, 0,3.348,.048, 5.392,.603,.169,0,pad);
       panels.place(m, 0,3.348,.14, 5.29,.543,1);
       fittings.place(m, 0,3.98,-.08, 5.39,.043,.043,0,steel);
@@ -449,40 +465,25 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
       // Bring the lintel forward of the concrete, with nested frames
       // stepping back into the passage and a pair of recessed service doors.
       fittings.place(m, 0,2.961,.065, 5.36,.19,.51,0,steel);
-      fittings.place(m, 0,2.861,.078, 3.5,.053,.42,0,finals ? warm : cool);
+      fittings.place(m, 0,2.861,.078, 3.5,.053,.42,0,warm);
       for (const side of [-1,1]) {
         fittings.place(m, side*2.219,1.46,.072, .94,2.92,.27,0,pad);
         fittings.place(m, side*2.219,.216,.148, .96,.432,.4,0,steel);
-        if (game) {
-          // Blue glass fins over a satin-black surround.
-          for (let j = 0; j < 4; j++) {
-            const y = .745+j*.527;
-            fittings.place(m,side*2.208,y,.207,.878,.423,.12,0,upholstery,-side*.28);
-            fittings.place(m,side*2.204,y+.103,.292,.846,.113,.05,0,j===1 ? cool : warm,-side*.28);
-          }
-        } else if (finals) {
-          // Fluted brass jambs with a stepped crown.
-          for (let j = 0; j < 3; j++) {
-            const h = 2.42-j*.28;
-            fittings.place(m, side*(1.874+j*.238),.43+h*.5,.22-j*.038,
-              .148,h,.27,0,j === 0 ? trim : upholstery);
-            fittings.place(m, side*(1.874+j*.238),.37+h,.365-j*.038,.148,.1,.04,0,warm);
-          }
-        } else {
-          // Sunset-coloured fins project further at the top of the opening.
-          for (let j = 0; j < 6; j++) {
-            fittings.place(m, side*2.206,.712+j*.349,.212+j*.016,.78,.155,.156+j*.032,
-              0,j < 2 ? trim : j < 4 ? upholstery : warm,side*.19);
-          }
+        // Fluted brass jambs with a stepped crown.
+        for (let j = 0; j < 3; j++) {
+          const h = 2.42-j*.28;
+          fittings.place(m, side*(1.874+j*.238),.43+h*.5,.22-j*.038,
+            .148,h,.27,0,j === 0 ? trim : upholstery);
+          fittings.place(m, side*(1.874+j*.238),.37+h,.365-j*.038,.148,.1,.04,0,warm);
         }
         for (let j = 0; j < 4; j++) {
           const z = .133-j*1.53;
-          const edge = j === 0 ? houseLed : finals ? trim : cool;
+          const edge = j === 0 ? houseLed : trim;
           fittings.place(m, side*1.664,1.433,z, .152,2.866,.26,0,steel);
           fittings.place(m, side*1.57,1.203,z, .044,2.36,.139,0,edge);
           fittings.place(m, side*1.34,2.61,z, .817,.159,.267,0,steel,-side*Math.PI/4);
           fittings.place(m, side*1.292,2.55,z, .71,.055,.146,0,edge,-side*Math.PI/4);
-          fittings.place(m, side*1.605,.213,z-.75, .082,.071,1.42,0,finals ? trim : warm);
+          fittings.place(m, side*1.605,.213,z-.75, .082,.071,1.42,0,trim);
         }
         fittings.place(m, side*.536,1.19,-5.86, 1.032,2.38,.096,0,steel);
         fittings.place(m, side*.536,1.151,-5.793, .935,2.302,.05,0,recess);

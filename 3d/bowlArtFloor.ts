@@ -41,7 +41,7 @@ const varnish = (id: BowlId) => `
   float facet = abs(mod((lower.x < lower.y ? ledRay.y : ledRay.x)+2.7,5.4)-2.7);
   float strip = 1.-smoothstep(.55,2.7,facet);
   float glass = (1.-smoothstep(.06,3.1,abs(start-2.15))) * (.41+.59*strip);
-  float bounce = .085*rail + .115*portal + .067*scorer;
+  float bounce = .085*rail + ${id==='finals' ? '.115*portal + ' : ''}.067*scorer;
   float foot = length((q-vec2(13.38,0.))*vec2(.8,1.03));
   vec2 edgeLight = smoothstep(vec2(7.6,4.4),vec2(14.9,10.1),q);
   float apron = max(edgeLight.x,edgeLight.y);
