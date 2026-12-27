@@ -29,7 +29,7 @@ function groundMaps() {
   // A few large limbs fan out from each crown. Keep broad openings in the
   // canopy and smaller shafts of sunlight between individual sprays.
   for (const [x, z, rx, rz, tilt, opacity] of [
-    [-6.9, 1.2, 6.8, 4.1, -.52, .26], [-9.1, -6.7, 4.2, 3, -.6, .31],
+    [-6.9, 6.8, 6.8, 3.1, -.52, .2], [-9.1, -6.7, 4.2, 3, -.6, .31],
     [-15.9, 6.5, 2.8, 5.8, .27, .28], [10.9, -3.8, 5.6, 4.1, .52, .3],
     [15.3, 7.1, 3.3, 5.4, -.44, .21], [19.3, -6.2, 5.2, 2.8, .28, .18],
     [-28.7, 5.4, 3.1, 6.7, -.49, .18], [-31.4, -5.2, 5.7, 3.5, .39, .22],
@@ -60,7 +60,7 @@ function groundMaps() {
   // Overlapping branches carry the shade from the verge across the keys.
   // The gaps between them leave pools of light near centre court.
   for (const [x, z, rx, rz, angle, strength] of [
-    [-6.6, -1.3, 7.5, 4.6, -.48, .65], [-3.8, 2.5, 6.6, 2.4, .58, .42],
+    [-6.6, -1.3, 7.5, 4.6, -.48, .38], [-3.8, 2.5, 6.6, 2.4, .58, .29],
     [-12.4, -4.7, 5.1, 2.8, .26, .45], [-15.9, 3.9, 6.1, 2.2, 1.13, .36],
     [6.7, -1.2, 8.3, 3.8, -.77, .53], [10.5, 2.4, 5.1, 3.5, .44, .46],
     [1.3, -6.5, 5.7, 2.3, -.46, .26],
@@ -280,7 +280,13 @@ export function finishCarsbrookSurface(root: Object3D): void {
       seen.add(m);
       return;
     }
-    const road = m.name === 'Road' || m.name === 'Paint_Coral';
+    // The GLB already has continuous asphalt beneath both keys and the
+    // apron. Leave only the separate line meshes over that surface.
+    if (m.name === 'Paint_Coral') {
+      node.visible = false;
+      return;
+    }
+    const road = m.name === 'Road';
     const line = m.name === 'Paint_Ink' || m.name === 'Paint_Ivory';
     const grass = m.name === 'Lawn';
     if (!road && !line && !grass && m.name !== 'Pave' && m.name !== 'Curb') return;
