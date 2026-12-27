@@ -212,7 +212,7 @@ export function createPassBlock(){
 // A defender can be denying a cutter just as a second defender closes.
 // Only anticipate a pass through the occupied lane. These are off-ball
 // corrections, applied after both performances have been sampled.
-type Denial = {move:Vector3;feet:Vector3[];arms:Quaternion[];released:number;shield:boolean;share:number};
+type Denial = {move:Vector3;feet:Vector3[];last?:Vector3[];arms:Quaternion[];released:number;shield:boolean;share:number};
 
 function tuckInsideArm(pose:Frame['pose'],arm:Joint,shift:Vector3,unit:number,turns:Quaternion[],start:number,dt:number,denying:boolean,sweep?:Vector3[]){
   const shoulder=pose[arm].at;
@@ -265,8 +265,12 @@ export function createDenyRoom(){
       return !p.z&&!p.down&&!p.stun&&!!f&&!f.guided&&!f.contact&&i!==s.owner;
     };
     for(const p of s.players){
-      if(p.actionId!==A.DenyStance&&p.actionId!==A.Walk&&!offsets.size)continue;
       const i=p.index,handler=s.players[s.owner];
+      const waiting=handler&&p.team!==handler.team&&(p.actionId===A.Idle||p.actionId===A.Walk);
+      const beaten=handler&&p.team!==handler.team&&p.actionPartner===s.owner&&
+        (p.actionId===A.DefenderBite||p.actionId===A.DefenderRecover)&&
+        (handler.actionId===A.TT_Go_L||handler.actionId===A.TT_Go_R||handler.actionId===A.Dribble);
+      if(!waiting&&!beaten&&p.actionId!==A.DenyStance&&p.actionId!==A.Contest&&!offsets.size)continue;
       const cross=handler&&(handler.actionId===A.Crossover_L||handler.actionId===A.Crossover_R);
       // The on-ball defender can arrive next to the denying guard
       // as the handler drives into a crossover. Make room for the
@@ -284,8 +288,16 @@ export function createDenyRoom(){
         const same=p.team===q.team;
         const held=!!pair&&!same&&(q.actionId===A.Idle||q.actionId===A.Cut);
         const meeting=(p.actionId===A.DenyStance||!!help&&same)&&(mobile(q.actionId)||held)&&(same||p.actionPartner===j);
-        const shield=pair?.shield??(!!help&&j===s.owner);
-        if(!meeting&&!pair&&!shield)continue;
+        // Two retreating defenders can arrive shoulder to shoulder.
+        // Let the moving one step around the guard already set there.
+        const gather=waiting&&same&&
+          (q.actionId===A.Idle||mobile(q.actionId))&&q.actionId!==A.Closeout&&
+          !offsets.has(j*s.players.length+i);
+        // A floater's high knee and throwing arm need a little room.
+        // Only the grounded defender gives way as the shooter rises.
+        const finish=!same&&p.actionId===A.Contest&&p.actionPartner===j&&q.actionId===A.Floater;
+        const shield=pair?.shield??((!!help||beaten)&&j===s.owner||finish);
+        if(!meeting&&!pair&&!shield&&!gather)continue;
         const active=clear(i)&&(shield||clear(j));
         if(!active&&!pair)continue;
         const x=p.x-q.x,z=p.y-q.y,gap=Math.hypot(x,z);
@@ -294,14 +306,22 @@ export function createDenyRoom(){
         const closing=(dx*x+dz*z)/gap;
         const room=smooth((1.07-gap+clamp(.098*closing,0,.52))/.375);
         const contest=same&&p.actionId===A.Contest&&q.actionId===A.Contest;
-        const until=contest?p.actionSpan-p.actionAge:1;
+        const until=contest?p.actionSpan-p.actionAge:finish?.116+.164*smooth((q.z-.28)/.26):1;
         let amount=0;
         if(active&&same&&(meeting||contest))amount=.22*room*smooth((until-.089)/.149);
+        if(active&&gather&&!meeting)amount=.175*room;
         // Keep the space once the cutter has braked. Releasing it on
         // the first slow tick snaps the knees back into each other.
         if(active&&!same&&meeting)amount=(.12+.022*smooth((closing-2)/3))*room;
         if(shield){
           const pocket=(actors[i].b.unit+actors[j].b.unit)*23.5;
+          if(active&&finish)amount=clamp(.973-gap,0,.248)*smooth((q.z-.09)/.32);
+          // Give the recovering defender space to turn past the leading
+          // shoulder on a jab. The handler keeps the whole driving line.
+          if(active&&beaten&&j===s.owner){
+            const turn=.199+.172*smooth((.84-gap)/.19);
+            amount=clamp(pocket+.13-gap+clamp(.055*closing,0,.095),0,turn);
+          }
           const guarding=p.actionId===A.Walk||p.actionId===A.DenyStance||p.actionId===A.Contest;
           if(active&&j===s.owner&&guarding&&(cross||q.actionId===A.ShotGather||q.actionId===A.Dribble))
             amount=clamp(pocket-gap+.055,0,q.actionId===A.Dribble?.105:.48);
@@ -311,7 +331,10 @@ export function createDenyRoom(){
           const crowded=same||s.players.some(a=>a.index!==i&&p.team===a.team&&Math.hypot(a.x-p.x,a.y-p.y)<1);
           if(same){
             // A helper is cutting across a nearly stationary teammate.
-            if(q.actionId!==A.Closeout||Math.hypot(p.vx,p.vy)>1.36||Math.hypot(q.vx,q.vy)<(help?.76:1.8)||gap>.76||
+            if(gather&&!meeting){
+              if(Math.hypot(p.vx,p.vy)>1.12||closing<2.56||gap>1.18||
+                 Math.hypot(x-.143*dx,z-.143*dz)>.63)continue;
+            }else if(q.actionId!==A.Closeout||Math.hypot(p.vx,p.vy)>1.36||Math.hypot(q.vx,q.vy)<(help?.76:1.8)||gap>.76||
               !help&&Math.abs(x*dz-z*dx)<gap*1.5)continue;
           }else if(!shield){
             if(q.actionId<A.Jog||q.actionId>A.Sprint||closing<4.6||p.actionAge<.042)continue;
@@ -337,7 +360,9 @@ export function createDenyRoom(){
             target.addScaledVector(tangent,amount*.26*away);
           }
         }
-        shift.add(target.sub(shift).multiplyScalar(1-Math.exp(-37*dt)).clampLength(0,(shield?3.2:same?1.73:amount?2.65:1.08)*dt));
+        const recoiling=shield&&p.actionId===A.Stun&&!p.z&&!p.down&&!!actors[i].frame;
+        const rate=recoiling?1.06:shield?3.2:same?1.73:amount?2.65:1.08;
+        shift.add(target.sub(shift).multiplyScalar(1-Math.exp(-37*dt)).clampLength(0,rate*dt));
         pair.released=amount?0:pair.released+dt;
         if(shift.lengthSq()<1e-6&&pair.feet.every(d=>d.lengthSq()<1e-5)){offsets.delete(id);continue;}
         // Give more of the adjustment to the helper when the mark is close.
@@ -350,13 +375,17 @@ export function createDenyRoom(){
           // A catch can interrupt a cut before this pair has separated.
           // Unwind the lateral correction through the next support
           // instead of putting the receiver straight back on the root.
-          const player=s.players[k],hold=!clear(k);
+          const player=s.players[k];
+          // The jab can stun a defender mid-turn. Carry the existing
+          // separation into that recoil instead of snapping to the root.
+          const hold=!recoiling&&!clear(k);
           if(hold&&(!actors[k].frame||player.z||player.down||player.stun)){
             pair.feet[first].set(0,0,0);
             pair.feet[first+1].set(0,0,0);
             continue;
           }
           const a=actors[k],f=a.frame!,u=a.b.unit;
+          if(beaten&&shield)pair.last??=[v(),v()];
           const move=shift.clone().multiplyScalar((k===i?1-.54*pressure:-1-.47*pressure)/u);
           const origin=f.origin.clone().add(move);
           const pose=f.pose.map(q=>({at:q.at.clone(),rotation:q.rotation.clone()}));
@@ -369,18 +398,25 @@ export function createDenyRoom(){
             const free=smooth((low-.008)/.052);
             const outside=shoe.at.clone().sub(pose[Joint.Hip].at).dot(move.clone().normalize())*u;
             const near=same?smooth((.12-outside)/.31):1;
-            const aim=move.clone().multiplyScalar((same?1.32:shield?1.2:1)*near*smooth((until-.12)/.152));
+            const aim=move.clone().multiplyScalar((same?1.32:finish?.92:shield?1.2:1)*near*smooth((until-.12)/.152));
             const release=smooth((pair.released-.62-(leg===Joint.RThigh?.16:0))/.14);
             const resetHeight=Math.min(.065,carry.length()*u*.75)*Math.sin(Math.PI*release);
             const follow=1-Math.exp(-dt*53*Math.max(free,release));
             carry.add(aim.sub(carry).multiplyScalar(follow).clampLength(0,dt*3.4/u));
             const goal=shoe.at.clone().add(carry).sub(move);
             goal.y+=resetHeight/u;
+            const last=pair.last?.[leg===Joint.LThigh?1:0];
+            if(recoiling&&last&&player.actionAge<.14){
+              const lift=goal.y;
+              goal.add(origin).sub(last).clampLength(0,dt*9.8/u).add(last).sub(origin);
+              goal.y=lift;
+            }
             const axis=v(1,0,0).applyQuaternion(shoe.rotation);
             const ray=shoe.at.clone().sub(root).normalize();
             const bend=pose[leg+1].at.clone().sub(root);
             bend.addScaledVector(ray,-bend.dot(ray));
             shoe.at.copy(reach(pose,leg,root,goal,bend,hipY-kneeY,kneeY-ankleY,axis));
+            last?.copy(shoe.at).add(origin);
           }
           if(hold){
             // Keep the grip in world space. Bend the elbow first and
@@ -431,7 +467,8 @@ export function createContestLaunch(){
       if(!f||p.stun||p.down||f.contact||f.guided){loads.delete(i);continue;}
       const speed=Math.hypot(p.vx,p.vy);
       const movingHelp=(p.actionId===A.GuardShuffleL||p.actionId===A.GuardShuffleR||p.actionId===A.Jog)&&speed>2.55;
-      if((p.actionId===A.Contest||p.actionId===A.Closeout||movingHelp)&&!p.z){
+      const closing=p.actionId===A.Contest||p.actionId===A.Closeout||movingHelp;
+      if(closing&&!p.z){
         const previous=loads.get(i);
         const feet=[Joint.RFoot,Joint.LFoot].map(j=>{
           const q=f.pose[j],rotation=q.rotation.clone();
@@ -449,6 +486,25 @@ export function createContestLaunch(){
       const load=loads.get(i);
       if(!load)continue;
       const age=s.live-load.time;
+      // The replay sampler interpolates elevation before changing the
+      // action. Let the legs start extending on that partial tick but
+      // preserve the last real tread contact for the block itself.
+      if(!load.span&&closing&&!p.air&&p.z>0&&age>0&&age<.017){
+        const pose=f.pose.map(q=>({at:q.at.clone(),rotation:q.rotation.clone()}));
+        const rise=(pose[Joint.Hip].at.y+f.origin.y)*u-load.hip;
+        const origin=f.origin.clone();
+        origin.y-=clamp(rise-age*7.1,0,p.z)/u;
+        for(const {j,at,pole,rotation} of load.feet){
+          const shoe=pose[j],root=pose[j-2].at;
+          shoe.rotation.copy(rotation);
+          const goal=at.clone().sub(origin);
+          goal.y+=Math.min(p.z,age*2.15)/u;
+          const axis=v(1,0,0).applyQuaternion(rotation);
+          shoe.at.copy(reach(pose,j-2,root,goal,pole,hipY-kneeY,kneeY-ankleY,axis));
+        }
+        actor.frame={...f,pose,origin};
+        continue;
+      }
       const target=s.players[p.actionPartner]?.actionId;
       if(p.actionId!==A.Block||!p.z||age<=0||age>(load.rise?.16:.14)||!target||
         !(target>=A.ShotGather&&target<=A.Putback||target>=A.PassChest&&target<=A.PassLob)){

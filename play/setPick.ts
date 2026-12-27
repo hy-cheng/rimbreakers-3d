@@ -60,7 +60,7 @@ function screen(b:Body){
   let pivot=false,brake:Side|0=0,check=Infinity,replant=Infinity,recovering:Side=1,toeOff=-Infinity;
   let opening:Side|0=0,opened=-Infinity;
   let unfold=-Infinity;
-  let catchPost:{leg:number;point:Vector3;since:number;release:number;turn?:Quaternion}|undefined;
+  let catchPost:{leg:number;point:Vector3;since:number;release:number;turn?:Quaternion;support?:Vector3}|undefined;
   const save=(pose:Pose)=>{
     for(let j=0;j<=Joint.LPalm;j++)place(memory,j,pose[j].at,pose[j].rotation);
   };
@@ -115,9 +115,25 @@ function screen(b:Body){
       const ready=height(raw,other)*b.unit<.014;
       const lift=catchPost.turn?ready&&height(raw,j)*b.unit>.017||now-since>.17:
         ready||now-since>.21||goal.distanceTo(foot)*b.unit>.32;
-      if(lift&&catchPost.release===Infinity)catchPost.release=now;
+      if(lift&&catchPost.release===Infinity){
+        catchPost.release=now;
+        if(ready&&catchPost.turn)catchPost.support=raw[other].at.clone().add(origin);
+      }
       const weight=1-smooth((now-catchPost.release)/.092);
       if(weight>0){
+        // During a direct receipt, one side of the new stance may
+        // already call for a second step. Pivot on the shoe that took
+        // the first step until the other one finishes the short turn.
+        if(catchPost.support){
+          const support=raw[other],socket=raw[other-2].at;
+          const to=catchPost.support.clone().sub(origin);
+          to.y=support.at.y-height(raw,other);
+          const keep=smooth(weight/.6);
+          if(to.distanceToSquared(support.at)*b.unit**2<.34**2){
+            to.lerp(support.at,1-keep);
+            support.at.copy(reach(raw,other-2,socket,to,forward(support.rotation),hipY-kneeY,kneeY-ankleY,v(1,0,0).applyQuaternion(support.rotation)));
+          }else catchPost.support=undefined;
+        }
         const rise=height(raw,j);
         if(catchPost.turn){
           const pivot=1-.63*smooth((now-since)/.18);
@@ -465,7 +481,11 @@ function clearPick(){
       };
       point.copy(head).add(f.origin).multiplyScalar(b.unit);
       let need=(setting?.406:.354)-distance(Joint.Head);
-      if(roll)need=Math.max(need,.395-Math.min(distance(Joint.RArm),distance(Joint.LArm)));
+      if(roll||setting&&(a===A.Closeout||a===A.Contest)){
+        // A shorter defender can run under the screener's chin.
+        // See the near shoulder before the switch to closeout.
+        need=Math.max(need,(roll?.395:.375)-Math.min(distance(Joint.RArm),distance(Joint.LArm)));
+      }
       if(a===A.Closeout){
         // Slip a taller defender's leading shoulder past a smaller
         // runner, even when their heads are at different heights.

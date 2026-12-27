@@ -1290,7 +1290,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const retreatPlant=createRetreatPlant(b);
   const dragEntry=createDragEntry();
   const catchSwing=createCatchSwing();
-  let strideHold=0,catchLoad=0,catchAge=Infinity;
+  let strideHold=0,catchLoad=0,catchAge=Infinity,settleHeight=Infinity;
   const postPower=createPostPower();
   const threatStride=createThreatStride();
   const impact=createPowerImpact(b);
@@ -2093,6 +2093,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       hipTop-=check.load;
       chest.multiply(yawPitch(0,check.lean));
     }
+    // The arriving step can hand off to a narrower standing key.
+    // Settle on the receiving leg before letting the hips rise.
+    const settleLow=(a===A.CatchBall||a===A.GuardStance&&speed<.45)&&!jump&&!p.air&&!p.z&&!p.down&&!p.stun;
+    if(settleLow&&!init&&dt>0&&dt<=.05&&speed<1.35)
+      hipTop=Math.min(hipTop,settleHeight+(a===A.GuardStance?1.24:.84)*dt/unit);
+    settleHeight=settleLow?hipTop:Infinity;
     hip.y=hipTop;
     const triple=triple150(p,next,both,holding && s.phase===P.Carry && !down && !jump && !p.air && !s.ultimate && !s.oop,init);
     if(triple)hip.y-=triple.drop;
@@ -3335,6 +3341,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       a===A.CatchBall||recovering||a===A.Dribble&&movingBall&&speed<.2&&!walkSplit&&!idle;
     strideTransfer(frame.pose,origin,dt,grounded||bracing&&a===A.Walk,{
       running:strideActive,heading:travel,driving:kneeDrive,speed,braking:checkingBrake||brakeLoad>.05,
+      settling:a>=A.Walk&&a<=A.Sprint||a===A.Dribble&&!walkSplit&&!idle&&!drag&&!retreat||
+        !!faceSwing||a>=A.GuardStance&&a<=A.Contest||a===A.DenyStance,
+      shuffling:a>=A.GuardStance&&a<=A.Closeout,
       setting:setting&&p.actionAge<.072,afterPass:releasedPass,
       throwing:a>=A.PassChest&&a<=A.PassLob,passFollow:a>=A.Idle&&a<=A.Sprint,
       catching:a===A.CatchBall,dribbling:a===A.Dribble,pickup:a===A.ShotGather&&p.actionAge<.13,
@@ -3345,7 +3354,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         sprintCarry&&!walkSplit&&Math.abs(Math.sin(travelAngle))>.72
     });
     const finishApproach=a===A.ShotGather||a>=A.Layup_L&&a<=A.ScoopLayup;
-    if(grounded&&speed>.62&&(a>=A.Walk&&a<=A.Contest||finishApproach||
+    if(grounded&&speed>.62&&(a>=A.Walk&&a<=A.Contest||a===A.CatchBall||finishApproach||
       sprintCarry||sprintFree||changeHand||recoverLean||ripExit||pursuitRun))
       softPush(frame.pose,b,travel,speed);
     if(faceSwing||catchAge<.15){

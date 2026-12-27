@@ -196,7 +196,8 @@ test('drive rises over five steps and settles on braking or closeout',async()=>{
       if(surge>peak){peak=surge;peakAt=i*dt;}
       if(i*dt>.39)assert.ok(surge<=last,'rise after the first drive without a second dip');
       last=surge;
-      if(i*dt>=1.3){assert.equal(surge,0);assert.ok(lead<0);}
+      if(i*dt>=.74&&i*dt<.8)assert.ok(surge>0&&surge<.24,'already rising by step three');
+      if(i*dt>=1.05){assert.equal(surge,0,'settle after four steps');assert.ok(lead<0);}
       if(i*dt<.1)assert.ok(weight<.3);
     }
     assert.ok(peakAt>.25&&peakAt<.39,'peak before the runner is at full stride');
@@ -980,7 +981,12 @@ test('a direct screen pass loads the other leg before moving the mark',async()=>
       assert.ok(Math.abs(foot.z-post.z)<.004,'neither the pass nor ownership teleports the planted foot');
     }
     let finish;
-    for(let i=0;i*dt<.15;i++)finish=step(A.CatchBall,target,.046,0);
+    for(let i=0;i*dt<.15;i++){
+      finish=step(A.CatchBall,target,.046,i?.038:0);
+      const {at,rotation}=actor.frame.pose[other];
+      const pitch=-Math.asin(new Vector3(0,0,1).applyQuaternion(rotation).y);
+      if(i*dt<.036)assert.ok((at.y-soleHeight(pitch))*u<.006,'turn over the receiving shoe');
+    }
     assert.ok(Math.abs(finish.z-target)<.003,'once the heel rises the foot can step through');
   }
 });
@@ -2066,5 +2072,191 @@ test('finish a loaded braking step as the gap closes, with the rear heel already
     const at=pose(0,-.50,.12),next=pose(dt,-.67,.021);
     assert.ok((next.z-at.z)*sign>0,'do not reverse the free heel');
     assert.ok((next.y-soleHeight(.67))*u>.074,'no second tap');
+  }
+});
+
+test('a slow catch or stop turns over one shoe while the other one steps',async()=>{
+  const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
+  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const rate of [30,60,120])for(const receive of [true,false]){
+    const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
+    const post=sign>0?Joint.RFoot:Joint.LFoot,swing=sign>0?Joint.LFoot:Joint.RFoot;
+    function draw(n){
+      const pose=rest(b),t=n/rate;
+      for(const j of [post,swing]){
+        const side=j===Joint.LFoot?1:-1;
+        pose[j-2].at.set(side*4,38,0);
+        pose[j-1].at.set(side*5,22,8);
+        pose[j].at.set(side*7,soleHeight(0),0);
+        if(n>0){
+          pose[j].at.z=(j===post?-.087:.22)/u;
+          pose[j].at.y+=(j===post?.045:.09)/u;
+        }
+      }
+      const catching=receive&&n>0&&t<=.05;
+      transfer(pose,origin,1/rate,true,{running:n===0,heading:0,driving:false,
+        catching,dribbling:n>0&&!catching,settling:!receive,speed:n?1:2.1});
+      return pose;
+    }
+    const planted=draw(0)[post].at;
+    let lift=0;
+    for(let n=1;n/rate<=.12;n++){
+      const pose=draw(n);
+      assert.ok(pose[post].at.distanceTo(planted)*u<.012,'preserve the support through the turn');
+      lift=Math.max(lift,(pose[swing].at.y-soleHeight(0))*u);
+    }
+    assert.ok(lift>.067,'leave the free leg enough room to come around');
+  }
+});
+
+test('a partial tick between a closeout and a block preserves the plant',async()=>{
+  const {createContestLaunch,rest,Joint,Vector3,gameAthlete,soleHeight,A}=await rig;
+  for(const id of ['mina','malik'])for(const sign of [-1,1]){
+    const b=gameAthlete(id),u=b.unit,foot=sign>0?Joint.LFoot:Joint.RFoot;
+    function sample(parts){
+      const contest=createContestLaunch(),actors=[{b},{b}];
+      const p={index:0,team:0,actionPartner:1,vx:sign*4.3,vy:0,air:false};
+      const q={index:1,team:1,actionId:A.ShotGather,z:0};
+      let out;
+      for(let n=0;n<=parts;n++){
+        const f=n/parts,pose=rest(b);
+        p.actionId=n===parts?A.Block:A.Closeout;
+        p.z=f*.16;
+        for(const j of [Joint.RFoot,Joint.LFoot]){
+          const side=j===Joint.LFoot?1:-1;
+          pose[j-2].at.set(5*side,37,0);
+          pose[j-1].at.set(6*side,23,8);
+          pose[j].at.set(7*side,soleHeight(0)+(j===foot?0:.13)/u,j===foot?5:-9);
+        }
+        actors[0].frame={pose,origin:new Vector3(sign*f*.086/u,p.z/u,0)};
+        contest.apply({live:1+f/60,players:[p,q]},actors);
+        const frame=actors[0].frame;
+        out=frame.pose[foot].at.clone().add(frame.origin).multiplyScalar(u);
+        if(n<parts)assert.ok(out.y-soleHeight(0)*u<.042,'extend through the shoe before leaving the floor');
+      }
+      return out;
+    }
+    const single=sample(1);
+    for(const parts of [2,4])assert.ok(sample(parts).distanceTo(single)<.003);
+  }
+});
+
+test('a retreating teammate only makes room for a closing path, and leaves the handler alone',async()=>{
+  const {createDenyRoom,rest,Vector3,gameAthlete,A}=await rig;
+  for(const sign of [-1,1])for(const id of ['mina','malik']){
+    const room=createDenyRoom();
+    const p={index:0,team:0,actionId:A.Idle,x:0,y:0,vx:0,vy:0};
+    const q={index:1,team:0,actionId:A.Jog,x:sign*.77,y:0,vx:sign*4,vy:0};
+    const handler={index:2,team:1,actionId:A.Dribble,x:3,y:0,vx:0,vy:0};
+    const players=[p,q,handler],actors=[id,id==='mina'?'malik':'mina',id].map(key=>({b:gameAthlete(key)}));
+    let live=1;
+    function sample(){
+      const raw=actors.map(({b},i)=>({pose:rest(b),origin:new Vector3(players[i].x/b.unit,0,0)}));
+      for(const [i,a] of actors.entries())a.frame=raw[i];
+      room.apply({players,live,owner:2},actors);
+      live+=1/60;
+      assert.equal(actors[2].frame,raw[2]);
+      return (raw[0].origin.x-actors[0].frame.origin.x)*sign*actors[0].b.unit;
+    }
+    sample();
+    assert.equal(Math.abs(sample()),0,'leaving');
+    q.vx*=-1;
+    q.vy=6;
+    assert.equal(Math.abs(sample()),0,'passing wide');
+    q.vy=0;
+    for(let i=0;i<6;i++)sample();
+    assert.ok(sample()>.1,'clear the other guard');
+    room.reset();
+    handler.team=0;
+    sample();
+    assert.equal(Math.abs(sample()),0,'no adjustment on offense');
+  }
+});
+
+test('the grounded contest yields to a rising floater without moving the finish',async()=>{
+  const {createDenyRoom,rest,Vector3,gameAthlete,A}=await rig;
+  for(const sign of [-1,1])for(const id of ['mina','malik']){
+    const room=createDenyRoom();
+    const p={index:0,team:0,actionId:A.Contest,actionPartner:1,x:0,y:0,vx:0,vy:0,z:0};
+    const q={index:1,team:1,actionId:A.Floater,x:sign*.71,y:0,vx:0,vy:0,z:0};
+    const players=[p,q],actors=[id,id==='mina'?'malik':'mina'].map(key=>({b:gameAthlete(key)}));
+    let live=1;
+    function sample(){
+      const raw=actors.map(({b},i)=>({pose:rest(b),origin:new Vector3(players[i].x/b.unit,players[i].z/b.unit,0)}));
+      for(const [i,a] of actors.entries())a.frame=raw[i];
+      room.apply({players,live,owner:1},actors);
+      live+=1/60;
+      assert.equal(actors[1].frame,raw[1]);
+      return Math.abs(actors[0].frame.origin.x)*actors[0].b.unit;
+    }
+    sample();
+    assert.equal(sample(),0);
+    for(let i=1;i<=9;i++){q.z=i*.06;sample();}
+    assert.ok(sample()>.165);
+    p.z=.1;
+    assert.equal(sample(),0,'the live block takes over');
+  }
+});
+
+
+test('a lateral bump can carry the hips at zero listed speed',async()=>{
+  const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight,ankleY,hipY}=await rig;
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120,1/240]){
+    const b=gameAthlete(id),u=b.unit,step=createStrideTransfer(b),origin=new Vector3();
+    const front=side>0?Joint.LFoot:Joint.RFoot,back=side>0?Joint.RFoot:Joint.LFoot;
+    let lift=0,landed=Infinity,left=false;
+    for(let i=0;i*dt<.21;i++){
+      const t=i*dt,pose=rest(b);
+      origin.x=side*Math.min(.44,t*3.86)/u;
+      for(const j of [front,back]){
+        const sign=j===Joint.LFoot?1:-1;
+        pose[j-2].at.set(sign*5,ankleY+.814*(hipY-ankleY),0);
+        pose[j-1].at.set(sign*10,23,8);
+        const target=j===front?.22:-.31-Math.min(.075,t*2.3);
+        pose[j].at.set(side*target/u,soleHeight(0),0);
+      }
+      step(pose,origin,dt,true,{speed:0,settling:true,running:true,driving:false,heading:0,dribbling:true});
+      const low=j=>{
+        const axis=new Vector3(0,0,1).applyQuaternion(pose[j].rotation);
+        return (pose[j].at.y-soleHeight(-Math.asin(axis.y)))*u;
+      };
+      const a=low(front),bLow=low(back);
+      assert.ok(Math.min(a,bLow)<.017,'keep a supporting shoe');
+      if(a>.024)left=true;
+      if(left&&a<.01)landed=Math.min(landed,t);
+      lift=Math.max(lift,bLow);
+    }
+    assert.ok(landed<.11&&lift>.025,'take weight before the rear leg runs out of reach');
+  }
+});
+
+test('a first dribble can start before the wide catch foot comes down',async()=>{
+  const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+    const b=gameAthlete(id),u=b.unit,step=createStrideTransfer(b),origin=new Vector3();
+    const front=side>0?Joint.LFoot:Joint.RFoot,back=side>0?Joint.RFoot:Joint.LFoot;
+    function draw(n){
+      const pose=rest(b);
+      for(const j of [front,back]){
+        const sign=j===Joint.LFoot?1:-1;
+        pose[j-2].at.set(sign*5,38,0);
+        pose[j-1].at.set(sign*7,22,10);
+        const height=n?.08:j===front?.092:0;
+        pose[j].at.set(sign*(n?.14:.32)/u,soleHeight(0)+height/u,(j===front?.23:-.23)/u);
+      }
+      step(pose,origin,dt,true,{speed:1.6,running:true,driving:false,heading:0,
+        receiving:n===0?undefined:n===1?'plant':'follow'});
+      return pose;
+    }
+    const mark=draw(0)[back].at.clone();
+    let landed=false,free=false;
+    for(let i=1;i*dt<.15;i++){
+      origin.z+=1.6*dt/u;
+      const pose=draw(i);
+      if(!landed)assert.ok(pose[back].at.clone().add(origin).distanceTo(mark)*u<.01);
+      const low=j=>(pose[j].at.y-soleHeight(0))*u;
+      if(low(front)<.01)landed=true;
+      if(landed&&low(back)>.03)free=true;
+    }
+    assert.ok(free,'drive off the new contact');
   }
 });
