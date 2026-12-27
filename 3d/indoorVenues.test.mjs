@@ -46,6 +46,28 @@ function checkGeometry(root) {
   });
 }
 
+function checkPassage(root,bank,portal) {
+  root.updateMatrixWorld(true);
+  const meshes=[];
+  root.traverseVisible(node=>{if(node.isMesh) meshes.push(node)});
+  for (const end of [-1,1]) {
+    const gate=portal(end,bank), turn=-bank*end;
+    function trace(x,z,u,v,h) {
+      const a=new Vector3(x,h,z).applyMatrix4(gate);
+      const delta=new Vector3(u,h,v).applyMatrix4(gate).sub(a);
+      const distance=delta.length();
+      return new Raycaster(a,delta.normalize(),.01,distance-.01).intersectObjects(meshes,false)[0]?.object.name;
+    }
+    for(const h of [.12,1.4,2.24]) for(const offset of [-.52,0,.52]) {
+      assert.equal(trace(offset,1.4,offset,-8.55,h),undefined);
+      assert.equal(trace(0,-8.55+offset,turn*4.1,-8.55+offset,h),undefined);
+    }
+    // The waiting player must stay out of sight until they round the bend.
+    assert.equal(trace(0,-3.5,turn*4,-8.55,1.65),'Players passage concrete');
+    assert.equal(trace(0,1.4,0,-10,1.65),'Players passage concrete');
+  }
+}
+
 function checkGallery(id,root) {
   const stands = root.getObjectByName('Stands');
   const seats = stands.getObjectByName('Seats');
@@ -74,6 +96,7 @@ function checkGallery(id,root) {
     const bank = entrySide>0 ? root.getObjectByName('BroadcastCutawayStands') : stands;
     const tunnel = bank.getObjectByName(name);
     assert.equal(tunnel.count,2);
+    assert.equal(tunnel.visible,id==='finals');
     const ends=[];
     for (let i=0;i<2;i++) {
       tunnel.getMatrixAt(i,m);
@@ -215,6 +238,11 @@ function checkCutaway(root,cam,cut) {
   const shader = {...ShaderLib.basic,uniforms:{}};
   material.onBeforeCompile(shader);
   const {value:coverage} = shader.uniforms.bowlCut;
+  if(root.getObjectByName('Players passage concrete')) {
+    cam.lens.position.set(19,1.65,13);
+    cut(cam);
+    assert.deepEqual(coverage.toArray(),[0,0,0,0]);
+  }
   assert.match(shader.vertexShader,/bankView = vec3/);
   assert.match(shader.fragmentShader,/sampleAt < hidden/);
   for (const side of [-1,1]) {
@@ -238,6 +266,7 @@ function checkCutaway(root,cam,cut) {
 }
 
 try {
+  const { portal } = await import('./bowlCorners.ts');
   const { layoutGallery } = await import('./bowlLayout.ts');
   const { detailBowl } = await import('./bowlDetail.ts');
   const { loadVenueArt, mountFans } = await import('./arenaFans.ts');
@@ -252,6 +281,7 @@ try {
       layoutGallery(root,id);
       detailBowl(root,id);
       checkGallery(id,root);
+      if(id!=='finals') checkPassage(root,id==='gametime'?1:-1,portal);
     } else detailVenue(root,id,undefined,art.get('summer-park'));
     const update = mountFans(root,id,art);
     const cam={lens:new PerspectiveCamera(),getCameraMode:()=>'2k'};

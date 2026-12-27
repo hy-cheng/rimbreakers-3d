@@ -5,6 +5,7 @@ import {
 import { addFan, type FanSheet } from './arenaFans';
 import { dressBowlFloor, type BowlId } from './bowlArtFloor';
 import { dressBowlCorners, entranceSide } from './bowlCorners';
+import { dressPassages } from './bowlPassage';
 import { lowerWaves } from './solsticeTrim';
 import { Gallery, undercroft } from './bowlGallery';
 import { finalsEntrance, finalsHall } from './finalsHall';
@@ -214,7 +215,7 @@ function tunnelLight(node: Mesh, id: BowlId, led: Color) {
   material.customProgramCacheKey = () => id + ':entry';
   material.onBeforeCompile = shader => {
     shader.uniforms.jamb = {value:led};
-    shader.uniforms.backlight = {value: new Color(id==='solstice' ? 0x9e4bf7 : id==='gametime' ? 0x54b8ff : 0x648dff)};
+    shader.uniforms.backlight = {value: new Color(0x648dff)};
     const varying = 'varying vec3 door;\n';
     shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\ndoor = position;');
@@ -234,20 +235,13 @@ function tunnelLight(node: Mesh, id: BowlId, led: Color) {
         }
         float pool = (1.-smoothstep(.1,2.1,depth))*(1.-smoothstep(.0,1.74,edge));
         portal += (backlight*.152 + jamb*.053)*pool;
-        ${id==='finals' ? '' : `
-        // Satin lining between the dark reveals. The top edge catches
-        // the strip lights, with the strongest reflection on the near wall.
-        float lining = smoothstep(1.67,1.73,edge)*step(.03,door.y)*step(door.y,3.18);
-        float highlight = exp(-5.*abs(door.y-2.67+.08*depth));
-        portal += lining*(jamb*(.032+.12*highlight)+backlight*.078)*(.45+.55*band);
-        `}
         outgoingLight = portal;
         #include <opaque_fragment>
       `);
   };
 }
 
-export function detailBowl(root: Object3D, id: string, accent?: Color): void {
+export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?: HTMLImageElement[]): void {
   if (id !== 'finals' && id !== 'gametime' && id !== 'solstice') return;
   const finals = id !== 'solstice';
   const game = id === 'gametime';
@@ -307,7 +301,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
       mat.emissive.copy(warm).multiplyScalar(mat.name === 'Gold' ? .33 : mat.name === 'Flag' ? .078 : .61);
       if (mat.name === 'Flag') mat.color.lerp(steel,.41);
     }
-    if (node.name.startsWith('Tunnel') && (mat.name === 'SA_Ink' || mat.name === 'SA_Cast')) {
+    if (id === 'finals' && node.name.startsWith('Tunnel') && (mat.name === 'SA_Ink' || mat.name === 'SA_Cast')) {
       tunnelLight(node,id,houseLed);
     }
     if (!finals && mat instanceof MeshStandardMaterial) solsticeFinish(node, mat, accent);
@@ -423,18 +417,8 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
         }
       }
     });
-    if (id !== 'finals') eachModule(stands, 'Tunnel', m => {
-      // Keep the reflective passage and a plain pair of doors in the shade.
-      for (const side of [-1,1]) {
-        fittings.place(m,side*.782,1.438,-5.9,1.518,2.876,.067,0,pad);
-        fittings.place(m,side*.782,1.996,-5.85,.598,.434,.04,0,upholstery);
-        fittings.place(m,side*.782,1.245,-5.836,1.143,.054,.057,0,steel);
-        fittings.place(m,side*1.69,.176,-3,.072,.352,5.988,0,steel);
-        for (let i=0; i<4; i++)
-          fittings.place(m,side*1.703,1.604,-.82-1.52*i,.073,3.18,.036,0,pad);
-      }
-    });
-    else eachModule(stands, 'Tunnel', m => {
+    if (id !== 'finals' && near === (entrySide > 0)) dressPassages(gallery,entryArt);
+    if (id === 'finals') eachModule(stands, 'Tunnel', m => {
       // The media level above the entrance is also visible side-on in
       // a Broadcast corner pan. Give the full passage a ceiling, both
       // return walls, a raised floor and risers for the crew beyond.
