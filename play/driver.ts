@@ -1271,6 +1271,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const retreatPlant=createRetreatPlant(b);
   const dragEntry=createDragEntry();
   const catchSwing=createCatchSwing();
+  let catchLoad=0;
   const postPower=createPostPower();
   const threatStride=createThreatStride();
   const impact=createPowerImpact(b);
@@ -1854,13 +1855,18 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const fromScreen=leavingScreen&&!directExit?
       smooth((screenTravelTime-.111)/.091)*smooth((speed-.92)/1.13):0;
     const passPost=a===A.PassChest&&!init&&!down&&jump<.2&&run<.15?deliveryPivot(s,p,b,pose,feet,dt):undefined;
-    const threatStep=threatStride(p,hand,dir,hip,dt,(drop,pitch)=>{
+    let gatherBlend=1;
+    const threatStep=threatStride(p,hand,dir,hip,dt,(drop,pitch,blend=1)=>{
+      gatherBlend=blend;
       hipTop-=drop;
       chest.copy(yawPitch(ribYaw,ribPitch+pitch,ribRoll));
     },init,holding&&s.phase===P.Carry&&
       !down&&!jump&&!p.air&&!s.ultimate&&!s.oop&&!p.stun);
+    // An immediate dribble takes the ball at once. Unload the hips
+    // over the first bounce instead of standing up on the handoff tick.
+    catchLoad=faceSwing?.drop??(!init&&movingBall&&a===A.Dribble?Math.max(0,catchLoad-95*dt):0);
+    hipTop-=catchLoad;
     if(faceSwing){
-      hipTop-=faceSwing.drop;
       chest.copy(yawPitch(ribYaw+faceSwing.turn,ribPitch+faceSwing.pitch,ribRoll+faceSwing.roll));
     }
     if(drag){
@@ -1875,6 +1881,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const iversonStep=!drag&&quickExit(p,feet,origin,lateralAxis,hand,a===A.Dribble,
       !init&&holding&&!down&&!jump&&!p.air&&!p.stun&&(a===A.Dribble||!p.actionFlags)&&!s.ultimate&&!s.oop&&
       !s.stop&&s.phase===P.Carry&&speed<.12,dt);
+    const jabbing=a===A.TT_Jab_L||a===A.TT_Jab_R;
+    const wideBase=!!faceSwing||holding&&(a===A.TT_Hold||jabbing);
     for(const side of sides) {
       const fi=side===1?1:0,f=feet[fi];
       const u=(phase/tau+(side>0?0:.5)+1)%1;
@@ -1899,8 +1907,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         goal.lerp(dir(side*11.6,0,side*2+2),collect);
         footLift=mix(footLift,1.8,collect);
       }
-      if(threatStep)footLift=threatStep(side,goal,footLift);
-      if(faceSwing)footLift=faceSwing.step(side,goal,footLift,dir);
+      if(threatStep&&!faceSwing)footLift=threatStep(side,goal,footLift,f.at);
+      if(faceSwing)footLift=faceSwing.step(side,goal,footLift,dir,wrap(face-yaw));
       if(stoppedCross)footLift=stoppedCross(side,goal,footLift);
       if(slow)footLift=slow.step(side,goal,footLift);
       if(iversonStep)footLift=iversonStep(side,goal);
@@ -1908,7 +1916,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(power.stance)goal.lerp(dir(side*power.width,0,side*power.split),power.stance);
       if(down)footLift=fall.place(fi,origin,goal);
       const pitch=mix(footLift*.023+.22*air+.085*side*air,-.86,heel);
-      const angle=base+side*(.13-.06*run);
+      const angle=base+side*(.13-.06*run+(wideBase?.18:0));
       if(init)f.planted=false;
       const lock=jump<.2 && footLift<.28 && (!down||fall.plant);
       const anchor=v(side*b.hip,0).applyQuaternion(pelvis).add(hip);
@@ -1937,7 +1945,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(loading&&slow.waiting&&lock&&f.planted&&horizontal<26&&acrossPin>5.35)
         f.angle+=clamp(swivel,-5*dt,5*dt);
       const steady=loading&&horizontal<29&&acrossPin>3.6&&Math.abs(wrap(angle-f.angle))<.48;
-      const hold=lock && f.planted && (steady ||
+      // Rotate on the loaded foot while the opposite knee opens.
+      const pivot=wideBase&&horizontal<39&&acrossPin>5.35;
+      if(pivot&&lock&&f.planted)f.angle+=clamp(swivel,-6*dt,6*dt);
+      const hold=lock && f.planted && (steady || pivot ||
         horizontal<26 && (acrossPin>5.35 || f.blockPush) && Math.abs(swivel)<.27);
       // Allow the trailing knee to unlock over the forefoot before the
       // planted shoe reaches the limit of the airborne stride.
@@ -2754,7 +2765,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       // A wing catch can run straight into a live dribble. End the
       // two-hand fold with the catch so it cannot lift the first bounce.
       const foldWeight=driveIn?Math.min(weight,catchWeight):weight*(1-(faceSwing?.weight??0));
-      rise(pose,clock,foldWeight,yaw,setShot||released?hand:reachSide,jump,local,frame.contact?1:0,r,
+      rise(pose,clock,foldWeight*gatherBlend,yaw,setShot||released?hand:reachSide,jump,local,frame.contact?1:0,r,
         setShot&&(!wing||(cue?.release??0)>.61)?cue?.release:undefined,
         setShot?(ball,clock)=>fitBall.avoid(s,p,ball,clock):undefined,openRelease,p.hold,p.actionSpan);
     }
@@ -2923,7 +2934,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       a===A.Contest&&p.actionPartner===s.owner||
       s.freeze>0&&a===A.Walk&&s.owner!==p.index&&speed<.5);
     supportExit(frame.pose,origin,dt,!init&&!p.air&&!p.z&&!p.stun&&!jump&&!down&&(!inStride||a===A.CatchBall||a===A.Dribble)&&!fall.active&&!s.stop&&!s.paused&&(!s.freeze||bracing)&&
-      (travelling||bracing||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
+      !faceSwing&&(travelling||bracing||inStride&&a===A.Dribble||a===A.Swipe||a===A.StealWhiff||a===A.DefenderBite||
         a===A.ScreenSet||a===A.CatchBall||a===A.CallForBall||a===A.Idle||a===A.PassChest||a===A.PassBounce),
       a,guard,speed,travelAngle,naturalGait.free[0]>.1&&naturalGait.free[1]>.1,
       s.phase===P.Shot&&a===A.Closeout&&!s.blocked,
@@ -2933,12 +2944,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const relay=a===A.UltimateTell&&s.phase===P.Tell&&p.index===s.owner&&
       p.actionPartner>=0&&p.actionPartner!==p.index&&s.caller===p.index&&speed<.12;
     sendSupport(frame.pose,origin,dt,!!(travelling&&(movingBall&&runningStep&&runningStep.weight>.1&&!slow||
-      (a===A.Walk||a===A.Jog)&&p.index===s.owner&&speed<.6)||a===A.CatchBall&&!p.air&&!down&&!jump&&!p.stun),
+      (a===A.Walk||a===A.Jog)&&p.index===s.owner&&speed<.6)||!faceSwing&&a===A.CatchBall&&!p.air&&!down&&!jump&&!p.stun),
       !!(!init&&!down&&!jump&&!p.air&&!p.stun&&!p.z&&!s.stop&&!s.paused&&!s.freeze&&!s.blocked&&!s.oop&&!s.ultimate&&
         (relay||(a===A.PassChest||a===A.PassBounce)&&!(p.actionFlags&(F.Airborne|F.Ultimate|F.Signature)))),
       a===A.Dribble&&p.index===s.owner&&speed>.52&&speed<3.15&&!p.crossAge&&!p.air&&!down&&!jump&&!p.stun);
     drivePost(frame.pose,origin,dt,!init&&!down&&!p.air&&!p.z&&!p.stun&&!fall.active&&!s.stop&&!s.freeze&&!s.paused&&
-      (a===A.CatchBall||a===A.Dribble||a>=A.Jog&&a<=A.Sprint||a===A.Dunk_AlleyOop),a,speed,!!travelling);
+      (!faceSwing&&a===A.CatchBall||a===A.Dribble||a>=A.Jog&&a<=A.Sprint||a===A.Dunk_AlleyOop),a,speed,!!travelling);
     // A weak-side runner can still be playing a defensive upper-body key.
     // Only narrow an advancing step with room for a normal heel recovery.
     const chasing=a===A.DenyStance||a===A.Closeout||a===A.Contest;

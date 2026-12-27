@@ -4,6 +4,7 @@ const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({
   stdin:{resolveDir:__dirname,contents:`
     export {Euler,Quaternion,Vector3} from 'three';
+    export {createThreatStride} from './actions/triple150';
     export {createCatchSwing} from './actions/catchSwing';
     export {EWebAction as A} from '../../sim/types';
     export {profiles} from '../../playerProfiles';
@@ -39,15 +40,20 @@ for(const id of ['mina','malik'])for(const side of [-1,1]){
     for(let tick=0;tick<=48;tick++){
       const p={actionId:tick<10?A.CatchBall:A.TT_Hold,catchIntent:tick<20?3:0};
       const swing=sample(p,tick<10?side:-side,tick/60,tick===0,true);
-      if(tick>=27){assert.equal(swing,undefined);continue;}
+      if(tick>=33){assert.equal(swing,undefined);continue;}
       const chest=new Quaternion().setFromEuler(new Euler(swing.pitch,swing.turn,swing.roll,'YXZ'));
       const centre=v(0,72-swing.drop,0),local=v(11.8*side,-9.2,15.4).applyQuaternion(chest).add(centre);
       swing.pocket(local,centre,chest);
       ball.push(local);
-      assert.equal(swing.step(side,v(),0,v),0);
+      const rear=v();
+      const rise=swing.step(side,rear,0,v);
+      if(tick>=6)assert.equal(rise,0);
       const foot=v(-10*side,0,0);
       lift.push(swing.step(-side,foot,0,v));
-      if(tick===14)assert.ok(foot.x*side<=-19);
+      if(tick>=15){
+        assert.ok((rear.x-foot.x)*side>=58);
+        assert.ok(foot.z-rear.z>=16);
+      }
       if(swing.weight>.9)for(const arm of [-1,1]){
         const shoulder=v(arm*b.shoulder,shoulderY-72,0).applyQuaternion(chest).add(centre);
         const normal=v(-arm,.02,.4).normalize(),fingers=v(.24*arm,.42,1).normalize();
@@ -57,8 +63,52 @@ for(const id of ['mina','malik'])for(const side of [-1,1]){
         assert.ok(reach<armLength+foreLength+1,`tick ${tick} arm ${arm} reach ${reach}`);
       }
     }
-    assert.ok(ball[7].x*side>9&&ball[18].x*side<-8&&ball[26].x*side>10);
-    assert.ok(ball[13].y<ball[0].y-16);
-    assert.ok(Math.max(...lift)>3.5&&lift[14]===0);
+    assert.ok(ball[5].x*side>7&&ball[18].x*side<-8&&ball[32].x*side>10);
+    assert.ok(ball[10].y<ball[0].y-13&&ball[10].y<ball[18].y-5);
+    assert.ok(Math.max(...lift)>3.5&&lift[15]===0);
   });
 }
+
+for(const side of [-1,1])test('jab opens from and returns to wide catch '+side,async()=>{
+  const {A,Vector3,createThreatStride}=await rig;
+  const stride=createThreatStride(),v=(...args)=>new Vector3(...args);
+  const start=v(side*29,0,12),foot=start.clone();
+  for(let i=0;i<=24;i++){
+    const hip=v(),p={actionId:side===1?A.TT_Jab_L:A.TT_Jab_R,actionSide:-side,actionPhase:i/24};
+    const step=stride(p,side,v,hip,1/60,()=>{},!i,true);
+    const goal=v(),pivot=v(-side*27,0,-5);
+    assert.equal(step(-side,pivot,0,pivot),0);
+    assert.deepEqual(pivot,v(-side*27,0,-5));
+    const lift=step(side,goal,0,foot);
+    assert.ok(goal.x*side>=29&&goal.z>=12);
+    if(i===11){
+      assert.equal(lift,0);
+      assert.ok(goal.x*side>=39&&goal.z>=23&&hip.x*side>9);
+    }
+    foot.copy(goal);
+  }
+  assert.deepEqual(foot,start);
+});
+
+for(const side of [-1,1])test('gather keeps pivot while the jab foot returns '+side,async()=>{
+  const {A,Vector3,createThreatStride}=await rig;
+  const stride=createThreatStride(),v=(...args)=>new Vector3(...args);
+  const jab={actionId:side===1?A.TT_Jab_L:A.TT_Jab_R,actionSide:-side,actionPhase:.45};
+  const shot={actionId:A.ShotGather,shotCue:1};
+  const foot=v(side*39,0,23),post=v(-side*27,0,-5);
+  stride(jab,side,v,v(),1/60,()=>{},true,true)(side,v(),0,foot);
+  for(let tick=0;tick<13;tick++){
+    let blend=1;
+    const step=stride(shot,side,v,v(),1/60,(_drop,_pitch,w)=>blend=w,false,true);
+    const lead=v(),pivot=v();
+    step(side,lead,0,foot);
+    step(-side,pivot,0,post);
+    if(tick===0)assert.deepEqual(lead,foot);
+    if(tick<6){
+      assert.deepEqual(pivot,post);
+      assert.equal(blend,0);
+    }
+    if(tick===6)assert.ok(lead.x*side<12);
+    if(tick===12)assert.ok(blend>.97&&pivot.x*side>-12);
+  }
+});
