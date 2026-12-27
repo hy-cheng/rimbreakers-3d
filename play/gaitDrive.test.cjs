@@ -102,7 +102,7 @@ test('drive rises over five steps and settles on braking or closeout',async()=>{
     const ahead=new Vector3(Math.sin(heading),0,Math.cos(heading));
     const yaw=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),heading);
     let phase=0;
-    function sample(speed,alignment,sprint,closing=false){
+    function sample(speed,alignment,sprint,closing=false,contact=true){
       const pose=Array.from({length:19},()=>({at:new Vector3(),rotation:yaw.clone()}));
       const at=j=>pose[j].at;
       at(Joint.Head).set(0,34,12).applyQuaternion(yaw);
@@ -110,26 +110,34 @@ test('drive rises over five steps and settles on braking or closeout',async()=>{
       at(Joint.LShin).set(-3,-18,-12).applyQuaternion(yaw);
       at(Joint.LFoot).set(-4,-39,-29).applyQuaternion(yaw);
       const planted=at(Joint.LFoot).clone();
-      const {thrust:weight,surge}=effort(speed,alignment,dt,!closing,sprint,phase);
+      const {thrust:weight,surge}=effort(speed,alignment,dt,!closing,sprint,phase,contact);
       lean(pose,speed,heading,dt,!closing,sprint,3,weight,surge,closing);
       assert.deepEqual(at(Joint.LFoot),planted);
       return [weight,at(Joint.Head).dot(ahead)-at(Joint.RShin).dot(ahead),surge];
     }
     assert.equal(sample(3,1,false)[0],0);
+    // A swinging lead leg must not trigger the shoulder drop.
+    for(let i=0;i<Math.round(.3/dt);i++){
+      const [,lead,surge]=sample(6,1,true,false,false);
+      assert.ok(lead<0);
+      assert.equal(surge,-.35);
+    }
+    sample(1,1,false,true);
     for(let i=1;i<=Math.round(2/dt);i++){
       phase=i*dt*4*Math.PI;
       const [weight,lead,surge]=sample(Math.min(6,3+i*dt*15),1,true);
       if(i*dt>=.35)assert.equal(weight,1);
-      if(i*dt>=.35&&i*dt<.5)assert.ok(lead>5);
+      if(i*dt<.2)assert.ok(surge<0);
+      if(i*dt>=.57&&i*dt<.67)assert.ok(lead>2);
       if(i*dt>=1.3){assert.equal(surge,0);assert.ok(lead<0);}
       if(i*dt<.1)assert.ok(weight<.3);
     }
     for(let i=1;i<=Math.round(.45/dt);i++)sample(Math.max(1,6-i*dt*15),1,false);
     assert.equal(sample(1,1,false)[0],0);
-    for(const alignment of [0,-1])assert.deepEqual(effort(6,alignment,dt,true,true,phase),{thrust:0,surge:0});
-    assert.deepEqual(effort(6,1,dt,false,true,phase),{thrust:0,surge:0});
+    for(const alignment of [0,-1])assert.deepEqual(effort(6,alignment,dt,true,true,phase,true),{thrust:0,surge:0});
+    assert.deepEqual(effort(6,1,dt,false,true,phase,true),{thrust:0,surge:0});
     for(let i=0;i<Math.round(.5/dt);i++)sample(6,1,true);
-    assert.ok(sample(6,1,true,true)[1]>3);
+    assert.ok(sample(6,1,true,true)[1]>0);
     for(let i=0;i<Math.round(.5/dt);i++)sample(6,1,true,true);
     assert.ok(sample(6,1,true,true)[1]<-7);
   }

@@ -88,7 +88,7 @@ export function createNaturalGait(b:Body){
     push+=dt;
     if(impulse>0&&push<=.086){
       // Project less than one shoe ahead of the hip at the next strike.
-      const space=clamp(.245+.195*speed,.26,sprinting?.40:.64)/b.unit;
+      const space=clamp(.245+.195*speed,.26,sprinting?.295:.64)/b.unit;
       const f=shoes[first].stance;
       const lead=space-((f.x-origin.x)*drive.x+(f.z-origin.z)*drive.z);
       landing.copy(f).addScaledVector(drive,Math.max(0,lead));
@@ -293,7 +293,7 @@ export function createNaturalGait(b:Body){
           const plant=(1-smooth((push-.26)/.20));
           pad.copy(f.stance).lerp(landing,smooth(t));
           const advance=pad.sub(goal).dot(drive);
-          if(advance>0){
+          if(advance>0||sprinting){
             const release=smooth((lift-.05)/3)*smooth((push-.205)/.11);
             goal.addScaledVector(drive,advance*impulse*mix(1,plant,release));
           }
@@ -402,23 +402,25 @@ export function createNaturalGait(b:Body){
         if(goal.y-soleHeight(pitch)<.4)f.exit.setScalar(0);
         goal.add(f.exit);
       }else if(!f.pinned){
-        const load=weight*smooth((u-.55)/.21);
-        const back=Math.max(0,depth-5);
+        // Bring the knee through first. The ankle stays on the hip side
+        // of the knee until the leg is pushing back against the court.
+        const load=Math.min(1,weight*3)*smooth((u-.55)/.15);
+        const back=Math.max(0,depth+1.5);
         goal.addScaledVector(pushLine,-load*back);
-        goal.y+=load*8*(1-smooth((u-.75)/.15));
+        goal.y+=load*9*(1-smooth((u-.73)/.16));
         if(u>=.89&&depth> -8&&load>.6){
           f.strike.copy(goal).add(origin);
           f.pinned=true;
         }
       }
-      let tip=pitch;
+      let tip=late&&!exiting?mix(pitch,.46,Math.min(1,weight*3)*smooth((u-.55)/.17)*(1-smooth((u-.78)/.12))):pitch;
       if(f.pinned){
         pad.subVectors(f.strike,origin);
         const behind=lead.subVectors(hip,pad).dot(pushLine);
         const release=late?0:smooth(u/.21);
         // Follow the toe roll into flight without a second heel strike.
         pad.addScaledVector(pushLine,Math.max(0,behind-31));
-        const pin=weight*(1-release);
+        const pin=Math.min(1,weight*3)*(1-release);
         tip=mix(pitch,.14+.66*smooth((behind-4)/26),pin);
         pad.y=soleHeight(tip)+7*smooth((behind-18)/17);
         goal.lerp(pad,pin);
@@ -426,13 +428,20 @@ export function createNaturalGait(b:Body){
         if(release>=1)f.pinned=false;
       }
       if(!exiting&&!f.pinned&&late)f.exit.subVectors(goal,shoe.at);
-      const aim=yawPitch(yaw);
+      const steer=exiting?0:Math.min(1,weight*3)*(late?smooth((u-.49)/.25):1-smooth(u/.21));
+      const heading=yaw+wrap(Math.atan2(pushLine.x,pushLine.z)-yaw)*steer;
+      const aim=yawPitch(heading);
       const foot=reach(pose,j,hip,goal,axis.set(0,0,1).applyQuaternion(aim),
         hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(aim));
-      place(pose,j+2,foot,yawPitch(yaw,tip));
+      place(pose,j+2,foot,yawPitch(heading,tip));
     }
   }
-  return {free,swings,sample,brake,post,roll,toe,finishSwing,driveStep};
+  // The opening carry has its own transfer before the alternating cycle.
+  // A free runner starts loading at the first actual strike.
+  function planted(){
+    return prior&&((push>=.178&&push<.26&&shoes[first].low<.6)||shoes.some(f=>f.pinned));
+  }
+  return {free,swings,sample,brake,post,roll,toe,finishSwing,driveStep,planted};
 }
 
 // The pass owns its clock on the first input. Let the incoming dribbling
@@ -1063,28 +1072,33 @@ export function createDrivePost(b:Body){
 // Load on the acceleration beat, then sustain the line at cruising speed.
 // Heading is relative to travel so a retreat never inherits a forward dive.
 export function createForwardDrive(){
-  let previous=0,load=0,start=0;
+  let previous=0,load=0,start=0,press=0;
   const result={thrust:0,surge:0};
-  return (speed:number,alignment:number,dt:number,active:boolean,sprinting:boolean,phase:number)=>{
+  return (speed:number,alignment:number,dt:number,active:boolean,sprinting:boolean,phase:number,planted:boolean)=>{
     const acceleration=(speed-previous)/Math.max(.001,dt);
     previous=speed;
     if(!active||dt<=0||dt>.05){
       start=phase;
-      result.thrust=result.surge=load=0;
+      result.thrust=result.surge=load=press=0;
       return result;
     }
     const launch=smooth((acceleration-2)/6)*smooth((speed-.1)/.95);
     const stride=smooth((speed-3.1)/1.75);
     const forward=smooth((alignment-.42)/.42)*smooth((acceleration+6)/5);
     const target=Math.max(sprinting?launch:0,stride)*forward;
-    if(!load)start=phase;
+    if(!load)press=0;
     load+=clamp(target-load,-dt*7,dt*3.25);
     if(load<.001)load=0;
     // One half-cycle per footfall. Rise with the distance clock so a
     // longer stride does not run out of the launch at the smaller cadence.
+    // Keep leg timing independent of the longer shoulder transfer.
+    if(!press)start=phase;
+    if(load&&(press||planted))press=clamp(press+dt*1.625);
     const steps=clamp((phase-start)/Math.PI/5);
     result.thrust=smooth(load);
-    result.surge=load?1-steps:0;
+    // Start from the ready stance. A negative correction cancels
+    // the underlying run pose while the lead leg is still in the air.
+    result.surge=load?mix(-.35,1-steps,smooth(press)):0;
     return result;
   };
 }
@@ -1108,11 +1122,11 @@ export function createRunLean(){
     const pitch=Math.atan2(x*offset.x+z*offset.z,offset.y);
     const face=axis.set(0,0,1).applyQuaternion(pose[Joint.Chest].rotation);
     const reach=smooth((x*face.x+z*face.z+.53)/.97);
-    const effort=open&&turbo?smooth((change-1.4)/8)*smooth((speed-.62)/1.68)*smooth((room-1.1)/.55):0;
-    const goal=Math.max(effort*reach*clamp(.565-pitch,0,.297),
-      drive*reach*clamp(.46+.56*surge-pitch,0,.77));
+    const effort=open&&turbo&&!drive?smooth((change-1.4)/8)*smooth((speed-.62)/1.68)*smooth((room-1.1)/.55):0;
+    const goal=drive?reach*clamp(.42+.58*surge-pitch,-.45,.77)*
+      (surge<0?Math.min(1,drive*5):drive):effort*reach*clamp(.565-pitch,0,.297);
     angle=mix(angle,goal,1-Math.exp(-(drive?42:goal>angle?25:15)*dt));
-    if(angle<.001){angle=0;return;}
+    if(Math.abs(angle)<.001){angle=0;return;}
     axis.set(z,0,-x);
     turn.setFromAxisAngle(axis,angle);
     gaze.setFromAxisAngle(axis,.18*angle);
