@@ -506,11 +506,14 @@ function selector() {
   const select = document.createElement('select');
   select.setAttribute('aria-label', 'Arena');
   for (const [id, name] of venues) select.add(new Option(name, id));
-  const scheduled = document.getElementById('arena-slot')?.dataset.venue;
+  const slot = document.getElementById('arena-slot');
+  const quickplay = slot?.hasAttribute('data-quickplay');
+  if (quickplay) for (const [id, name] of Object.entries(previewCourts)) select.add(new Option(name, id));
+  const scheduled = slot?.dataset.venue;
   if (scheduled && venues.some(([id]) => id === scheduled)) select.value = scheduled;
   const requested = new URLSearchParams(location.search).get('arena');
   if (requested && isPreviewCourt(requested)) {
-    select.add(new Option(previewCourts[requested], requested));
+    if (!quickplay) select.add(new Option(previewCourts[requested], requested));
     select.value = requested;
   }
   select.addEventListener('keydown', event => event.stopPropagation());

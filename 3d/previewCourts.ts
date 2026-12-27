@@ -1,4 +1,4 @@
-// Explicit QA selections only. Live rotation and campaign scheduling use venues.mjs.
+// Quickplay and explicit QA selections only. Live rotation and campaign scheduling use venues.mjs.
 export const previewCourts = {
   platform: 'Platform',
   nightstore: 'Night Store',

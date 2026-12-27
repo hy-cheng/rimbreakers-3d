@@ -10,7 +10,7 @@ const titles = ['BUCKET  +2', 'SLAM  +2', 'SPLASH!', 'REJECTED!', 'ALLEY-OOP!',
 const slams = ['BOOM!', 'THROWDOWN!', 'HAMMER TIME!', 'KA-POW!', 'SLAM DUNK!',
   'RIM ROCKER!', 'SLAM!', 'JAM!', 'KABOOM!', 'SKY HIGH!'] as const;
 const sweatDuration = .6;
-const speechDuration = .85;
+const speechDuration = (label: string) => label === 'SCREEN!' ? 2.85 : .85;
 // Simulation notices also feed audio and replays. Only authored cues get a player label.
 function playerCue(label: string, player: number) {
   switch (label) {
@@ -75,11 +75,11 @@ export class ActionAlerts {
       this.speech = undefined;
     }
     const call = this.speech;
-    if (call && ((call.age += dt) >= speechDuration || s.phase === PlayPhase.Inbound ||
+    if (call && ((call.age += dt) >= speechDuration(call.label) || s.phase === PlayPhase.Inbound ||
         s.phase === PlayPhase.Final || (call.label === 'SCREEN!' &&
         (s.owner !== call.player || s.phase !== PlayPhase.Carry)))) this.speech = undefined;
     const defender = s.interiorSwitch ?? -1;
-    if (defender >= 0 && defender !== prev.interiorSwitch && s.players[defender]?.team === 1 - s.team &&
+    if (this.speech?.label !== 'SCREEN!' && defender >= 0 && defender !== prev.interiorSwitch && s.players[defender]?.team === 1 - s.team &&
         (s.phase === PlayPhase.Carry || s.phase === PlayPhase.Pass))
       this.speech = { player: defender, label: 'SWITCH!', age: 0 };
 
@@ -504,8 +504,8 @@ export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, not
       const scale = k * pop, dx = anchor.x - x;
       const tail = clamp(dx / scale * .55, -27, 27);
       const tipX = (dx - Math.sign(dx) * Math.min(Math.abs(dx), 9 * size)) / scale;
-      const tipY = (anchor.y - y - 11 * size) / scale;
-      if (tipY < 19 || tipY > 85) { c.restore(); return; }
+      // Crowding can lift the bubble. Limit the tail, never blink the call off.
+      const tipY = clamp((anchor.y - y - 11 * size) / scale, 19, 85);
       c.beginPath();
       c.moveTo(tail+8, 18);
       c.bezierCurveTo(46, 18, 56, 12, 56, 0);
@@ -538,7 +538,10 @@ export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, not
     const a = cam.project(p.x, p.y, p.z);
     const size = a.scale * actorScale(p);
     const fall = knockdown(p, s) ? clamp((p.actionPhase - .09) / .19) * clamp((.95 - p.actionPhase) / .15) : 0;
-    text(a, label, age, color, size, (104 - 49 * fall) * size, second);
+    // A missing head sample must not move a speech bubble down to the feet.
+    const lift = (104 - 49 * fall) * size;
+    if (alerts.speech?.label === label) text({ ...a, y: a.y - lift }, label, age, color, size);
+    else text(a, label, age, color, size, lift, second);
   }
   // Mark the crossing point without duplicating the referee banner.
   const b = alerts.bounds;
@@ -596,7 +599,7 @@ export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, not
   if (zip && s.human < 0) over(zip.passer, 'ZIP!', zip.age, lime);
   const bubble = alerts.speech;
   if (bubble && !s.players[bubble.player]?.down)
-    over(bubble.player, bubble.label, bubble.age * lifetime / speechDuration, '#FFFFFF');
+    over(bubble.player, bubble.label, bubble.age * lifetime / speechDuration(bubble.label), '#FFFFFF');
   if (alerts.winded.size) drawExhaustion(c, w, h, s, notices);
   if (s.human < 0 || s.paused || s.phase === PlayPhase.Final) return;
   const cue = alerts.cue;
