@@ -729,6 +729,7 @@ class ArenaScene {
         release(scene);
         return;
       }
+      this.renderer.localClippingEnabled = isPreviewCourt(id);
       this.root = scene;
       this.scene.add(scene);
       if (id === 'solstice') layoutSolstice(scene);

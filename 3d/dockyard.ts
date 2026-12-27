@@ -1,8 +1,10 @@
 import {
   BufferGeometry, CanvasTexture, Float32BufferAttribute, DoubleSide, Group, Mesh, MeshBasicMaterial, Object3D,
-  PlaneGeometry, RepeatWrapping, SRGBColorSpace, type Texture,
+  InstancedBufferAttribute, InstancedMesh, type Material, PlaneGeometry, RepeatWrapping, SRGBColorSpace, type Texture,
 } from 'three';
 import { addFan, fanBank, type Artwork } from './arenaFans';
+import { dockPickup } from './dockPickup';
+import { dockShips } from './dockShips';
 import { Scenery } from './outdoorDetail';
 
 const ink = 0x232036, red = 0xc73d32, blue = 0x315396, orange = 0xf58029;
@@ -20,18 +22,16 @@ function sheet(w:number, h:number, draw:(ctx:CanvasRenderingContext2D)=>void) {
   return map;
 }
 
-// Keep a physical scale for the sun. The arc occupied by the sunset
-// painting is its aspect ratio times the painted height. The second
-// painting wraps around the other shore and meets it behind the stacks.
+// The far shore meets the water beyond the 3D vessels and piers. Scale
+// the painting to the circumference so the setting sun stays circular.
 function seascape(root:Object3D, map:Texture, terminal:Texture) {
   const backdrop=new PlaneGeometry(1,1,192,4);
   const {position,uv}=backdrop.attributes;
-  const radius=36, span=2.16, height=radius*span/2.6;
+  const radius=96, span=2.16, height=radius*span/2.6;
   for(let i=0;i<position.count;i++){
     const angle=uv.getX(i)*tau;
     const v=[.04,.38,.69,1,1.6][Math.round(uv.getY(i)*4)];
-    const horizon=1.62-1.99*Math.sin(angle)**2;
-    position.setXYZ(i,radius*Math.sin(angle),horizon+(v-.38)*height,-radius*Math.cos(angle));
+    position.setXYZ(i,radius*Math.sin(angle),-1.15+(v-.385)*height,-radius*Math.cos(angle));
     uv.setXY(i,angle,v);
   }
   const paint=new MeshBasicMaterial({map,side:DoubleSide,toneMapped:false});
@@ -40,12 +40,19 @@ function seascape(root:Object3D, map:Texture, terminal:Texture) {
     shader.fragmentShader='uniform sampler2D terminal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       float azimuth = vMapUv.x;
       float a = azimuth > 3.14159265 ? azimuth - 6.28318531 : azimuth;
-      float other = smoothstep(.97,1.08,abs(a));
+      // Join the empty stretches of coast before either painted ship.
+      // The freighter and launch now sit on the water in 3D.
+      // Join the buildings in a narrow gap between stacks. Above the
+      // roofs a broader blend carries the cloud streaks across the join.
+      float clouds = smoothstep(.438,.55,vMapUv.y);
+      float rise = mix(smoothstep(.261,.279,a),smoothstep(.04,.356,a),clouds);
+      float other = rise + smoothstep(.97,1.08,-a);
       vec4 sunset = texture2D(map,vec2(.5+a/2.16,vMapUv.y));
-      // Shift the distant mast and boom off the two shot clocks. Keep
-      // both blends fixed by tapering the offset before the joins.
-      float shift = .026 * smoothstep(1.08,1.37,abs(a));
-      vec4 quay = texture2D(terminal,vec2((azimuth-.97)/4.34318531+shift,vMapUv.y));
+      float east = .2545 + (azimuth-.27)*.152;
+      float west = (azimuth-.97)/4.34318531 + .026 * smoothstep(1.08,1.37,abs(a));
+      float blend = smoothstep(2.,3.9,azimuth);
+      float v = vMapUv.y + .21*(vMapUv.y-.385)*(1.-clouds)*(1.-blend);
+      vec4 quay = texture2D(terminal,vec2(mix(east,west,blend),v));
       vec4 sky = mix(sunset,quay,other);
       diffuseColor *= mix(sky,vec4(.138,.059,.278,1.),smoothstep(.84,1.,vMapUv.y));
     `);
@@ -54,28 +61,31 @@ function seascape(root:Object3D, map:Texture, terminal:Texture) {
   sky.name='Dockyard · West terminal to east shipping lane';
   root.add(sky);
 
-  // The actual water sits below the quay. Use only the lower reflection
-  // strip, with a denser ripple scale in the narrow slip by the fence.
-  const water=new PlaneGeometry(80,80);
-  const tex=water.attributes.uv;
-  for(let i=0;i<tex.count;i++)tex.setXY(i,tex.getX(i)*.94+.005,tex.getY(i)*.34+.007);
-  const surface=new Mesh(water,new MeshBasicMaterial({map,toneMapped:false}));
+  // The narrow sun path runs along the channel, turning into violet
+  // harbour water round the point. Keep both sets of ripples in world space.
+  const sea=new MeshBasicMaterial({map,toneMapped:false});
+  sea.onBeforeCompile=shader=>{
+    shader.uniforms.terminal={value:terminal};
+    shader.fragmentShader='uniform sampler2D terminal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec2 p = vMapUv-.5;
+      float r = length(p);
+      float v = .016 + .34 * smoothstep(.082,.51,r);
+      float light = smoothstep(.31,.68,p.y/max(.01,r));
+      float path = .5 + .478*p.x/max(.185,r);
+      vec4 sun = texture2D(map,vec2(path,v));
+      vec4 bay = texture2D(terminal,vec2(.5-.95*p.y,v));
+      diffuseColor *= mix(bay,sun,light);
+    `);
+  };
+  const surface=new Mesh(new PlaneGeometry(2*radius,2*radius),sea);
+  surface.name='Dockyard · open water';
   surface.rotation.x=-Math.PI/2;
   surface.position.y=-1.15;
   root.add(surface);
-  const slip=new PlaneGeometry(9.78,7.4);
-  const channel=slip.attributes.uv;
-  for(let j=0;j<channel.count;j++){
-    channel.setXY(j,.36+.28*channel.getX(j),.095+.245*channel.getY(j));
-  }
-  const reflection=new Mesh(slip,surface.material);
-  reflection.rotation.x=-Math.PI/2;
-  reflection.position.set(5.45,-.86,-15.7);
-  root.add(reflection);
 }
 
-function yard(group:Group) {
-  return new Scenery(group,{value:0},0xf09281,`
+function yard(group:Group,haze=0xf09281) {
+  return new Scenery(group,{value:0},haze,`
     if (lit < .5) {
       float rim = max(dot(n,normalize(vec3(.85,.45,-.44))),0.);
       surface *= vec3(1.06,.88,.94);
@@ -85,7 +95,7 @@ function yard(group:Group) {
   `);
 }
 
-function freight(s:Scenery,x:number,y:number,z:number,color:number,door=false) {
+function freight(s:Pick<Scenery,'put'>,x:number,y:number,z:number,color:number,door=false) {
   // z is the court-facing lip. Short ends have two locking bars per door.
   const w=door?2.44:6.08,d=door?6.08:2.44;
   const body=y+1.29,back=z-d;
@@ -133,11 +143,13 @@ class Cladding {
   private uv:number[]=[];
   private triangles:number[]=[];
 
-  wall(x:number,y:number,z:number,color:number,turn=0) {
+  get vertices(){return this.xyz.length/3;}
+
+  wall(x:number,y:number,z:number,color:number,turn=0,ribs=23) {
     const v=([orange,red,blue].indexOf(color)+.5)/3;
     const first=this.xyz.length/3;
-    for(let j=0;j<=23*4;j++){
-      const p=j/(23*4);
+    for(let j=0;j<=ribs*4;j++){
+      const p=.5+(j/4-ribs/2)/23;
       const u=(p-.5)*6.05;
       const d=j%4===0||j%4===3?.058:.106;
       const a=x+(turn?turn*d:u), b=z+(turn?-turn*u:d);
@@ -159,13 +171,63 @@ class Cladding {
   }
 }
 
-function tier(paint:Cladding,s:Scenery,x:number,z:number,colors:number[],door=false){
-  colors.forEach((c,i)=>{
-    freight(s,x,i*2.58,z,c,door);
-    if(door){
-      for(const side of [-1,1])paint.wall(x+side*1.22,i*2.58,z-3.04,c,side);
-    }else paint.wall(x,i*2.58,z,c);
-  });
+// The turning camera clears stacks one at a time. Use one anchor for
+// the box, ribs and door hardware of each stack so a cut can never
+// expose the inside of a container. Retain two draws for the whole row.
+function freightRow(group:Group) {
+  const row=new Group();
+  const boxes=yard(row), paint=new Cladding();
+  const solids:number[]=[], panels:number[]=[];
+  function tier(x:number,z:number,colors:number[],door=false,openSide=0) {
+    const center=z-(door?3.04:1.22);
+    const s:Pick<Scenery,'put'>={
+      put(...args) {
+        solids.push(x,center);
+        boxes.put(...args);
+      }
+    };
+    colors.forEach((c,i)=>{
+      freight(s,x,i*2.58,z,c,door);
+      if(door){
+        for(const side of [-1,1])paint.wall(x+side*1.22,i*2.58,z-3.04,c,side);
+      }else paint.wall(x,i*2.58,z,c);
+      // The ends exposed by the loading aisle need short, fully returned
+      // corrugations and castings, at the same pitch as the long sheet.
+      if(openSide){
+        const end=x+openSide*3.04,y=i*2.58;
+        paint.wall(end,y,z-1.22,c,openSide,9);
+        s.put(end,y+1.29,z-2.39,.21,2.55,.128,c);
+        for(const v of [y+.087,y+2.494]){
+          s.put(end+openSide*.086,v,z-1.22,.13,.139,2.42,c);
+          s.put(end+openSide*.15,v-.061,z-1.22,.019,.029,2.22,ink);
+          for(const a of [z-.08,z-2.36])s.put(end+openSide*.12,v,a,.12,.17,.175,ink);
+        }
+      }
+    });
+    while(panels.length<paint.vertices*2)panels.push(x,center);
+  }
+
+  function mount(map:Texture) {
+    boxes.finish();
+    paint.mount(row,map);
+    for(const mesh of row.children) {
+      if(!(mesh instanceof Mesh)) continue;
+      const anchors=mesh instanceof InstancedMesh
+        ? new InstancedBufferAttribute(new Float32Array(solids),2)
+        : new Float32BufferAttribute(panels,2);
+      mesh.geometry.setAttribute('stackCenter',anchors);
+      const material:Material=mesh.material;
+      material.onBeforeCompile=shader=>{
+        shader.vertexShader='attribute vec2 stackCenter;\n'+shader.vertexShader.replace(
+          '#include <clipping_planes_vertex>',`
+            #if NUM_CLIPPING_PLANES > 0
+              vClipPosition = -(modelViewMatrix * vec4(stackCenter.x,0.,stackCenter.y,1.)).xyz;
+            #endif`);
+      };
+    }
+    group.add(row);
+  }
+  return {tier,mount};
 }
 
 function gantry(s:Scenery,paint:Cladding) {
@@ -367,9 +429,8 @@ export function buildVenue(root:Object3D, art:Artwork):void {
   const steelMap=art.get('dockyard-steel')!;
   const dock=new Group();
   root.add(dock);
-  const ground=yard(dock);
-  // A narrow inlet between the spectator apron and the transfer quay
-  // exposes the water in Broadcast without moving the playing boundary.
+  const ground=yard(dock,0x603c65);
+  // One continuous apron from the spectator lanes to the transfer quay.
   const concrete=sheet(2048,2048,c=>{
     c.fillStyle='#65576a'; c.fillRect(0,0,2048,2048);
     for(let i=0;i<12;i++)for(let j=0;j<12;j++){
@@ -386,6 +447,11 @@ export function buildVenue(root:Object3D, art:Artwork):void {
       c.fillRect(random()*2048,random()*2048,1+random()**5*16,1+random()*3);
     }
     for(const b of [555,1430]){
+      c.save();
+      if(b===555){
+        // Stop the safety stripe at either side of the service bay.
+        c.beginPath(); c.rect(0,0,1040,2048); c.rect(1460,0,588,2048); c.clip();
+      }
       c.fillStyle='#302437'; c.fillRect(0,b,2048,34);
       for(let i=0;i<52;i++){
         c.fillStyle='#fdd102'; c.beginPath();
@@ -399,38 +465,23 @@ export function buildVenue(root:Object3D, art:Artwork):void {
           c.fillStyle='#786779'; c.fillRect(93+i*205+j*5.4,b+52,2,18);
         }
       }
+      c.restore();
     }
+    c.fillStyle='#f5c192aa';
+    for(const y of [459,638])c.fillRect(1172,y,264,4);
+    c.fillRect(1172,459,4,182);
     for(let i=0;i<16000;i++){
       c.fillStyle='#4b384c55';
       c.fillRect(random()*2048,random()*2048,2+random()*6,1+random()*3);
     }
   });
-  const paving=new MeshBasicMaterial({map:concrete});
-  const slab=(l:number,r:number,a:number,b:number)=>{
-    const plane=new PlaneGeometry(r-l,b-a);
-    const uv=plane.attributes.uv;
-    for(let j=0;j<4;j++)uv.setXY(j,(l+24+uv.getX(j)*(r-l))/48,(22-b+uv.getY(j)*(b-a))/48);
-    const mesh=new Mesh(plane,paving);
-    mesh.rotation.x=-Math.PI/2; mesh.position.set((l+r)/2,-.016,(b+a)/2);
-    dock.add(mesh);
-    ground.put((l+r)/2,-.63,(a+b)/2,r-l,1.22,b-a,0x44384d);
-  };
-  slab(-24,24,-12,22); slab(-24,24,-24,-19.4);
-  slab(-24,.56,-19.4,-12); slab(10.34,24,-19.4,-12);
-  for(const z of [-12,-19.4]){
-    ground.put(5.45,.034,z,9.88,.122,.2,ink);
-    for(let j=0;j<20;j++){
-      ground.put(.75+j*.49,.101,z,.27,.023,.212,gold);
-      if(j%4===0){
-        ground.put(.75+j*.49,.18,z,.26,.37,.27,ink,'round');
-        ground.put(.75+j*.49,.38,z,.41,.086,.41,steel,'round');
-      }
-    }
-  }
-  for(const x of [.55,10.35]){
-    ground.put(x,.045,-15.7,.24,.14,7.4,ink);
-    for(let j=0;j<9;j++)ground.put(x,.124,-12.46-j*.84,.25,.028,.46,orange);
-  }
+  const apron=new PlaneGeometry(48,46);
+  concrete.repeat.y=46/48;
+  const paving=new Mesh(apron,new MeshBasicMaterial({map:concrete}));
+  paving.rotation.x=-Math.PI/2; paving.position.set(0,-.016,-1);
+  dock.add(paving);
+  ground.put(0,-.63,-1,48,1.22,46,0x44384d);
+  dockShips(ground);
   ground.finish();
 
   const berth=fanBank(root,'z',-18);
@@ -446,53 +497,46 @@ export function buildVenue(root:Object3D, art:Artwork):void {
       group.position.set(end?sign*distance:0,0,end?0:sign*distance);
       group.rotation.y=end?-sign*Math.PI/2:sign>0?Math.PI:0;
       const s=yard(group);
-      const paint=new Cladding();
+      const {tier,mount}=freightRow(group);
       perimeter(root,end,sign,random);
       if(end){
         for(const k of [-1,1]){
-          if(sign===1&&k===-1){
-            tier(paint,s,-7.53,-2.64,[red,blue]);
-            tier(paint,s,-8.71,-5.18,[blue,red,orange]);
-            lights(s,-8.34,-2.14);
-            continue;
-          }
-          tier(paint,s,k*6.15,-2.64,k===sign?(sign>0?[blue,orange,red]:[red,blue]):sign>0?[red,blue]:[orange,red,blue]);
-          tier(paint,s,k*7.45,-5.13,[red,blue,orange,blue]);
-          tier(paint,s,k*4.29,-5.17,[blue,red,orange],true);
           lights(s,k*8.34,-2.14);
+          // Leave the ship-side loading lane open from the corner to the basket.
+          if(sign===1&&k===-1)continue;
+          tier(k*6.15,-2.64,k===sign?(sign>0?[blue,orange,red]:[red,blue]):sign>0?[red,blue]:[orange,red,blue],false,sign>0?-1:0);
+          tier(k*7.45,-5.13,[red,blue,orange,blue]);
+          tier(k*4.29,-5.17,[blue,red,orange],true);
         }
-        // Only the ship end has a sightline down a loading aisle. Back
-        // the opposite basket with steel, staggered behind its front row.
-        if(sign===1){
-          tier(paint,s,-3.13,-3.42,[orange,blue],true);
-        }else{
-          tier(paint,s,0,-3.2,[orange,blue]);
-          tier(paint,s,0,-5.86,[red,orange,blue]);
+        if(sign===-1){
+          tier(0,-3.2,[orange,blue]);
+          tier(0,-5.86,[red,orange,blue]);
         }
         // Wrap the four corners with cross-stacked freight. The inner
         // stacks overlap the ends of the rear row in perspective.
         for(const k of [-1,1]){
-          tier(paint,s,k*12.42,-2.86,k===sign?[red,orange]:[blue,red,orange]);
-          tier(paint,s,k*13.66,-5.62,k===sign?[blue,red,blue]:[orange,blue]);
+          const open=sign>0&&k<0?1:0;
+          tier(k*12.42,-2.86,k===sign?[red,orange]:[blue,red,orange],false,open);
+          tier(k*13.66,-5.62,k===sign?[blue,red,blue]:[orange,blue],false,open);
         }
 
       }else{
-        tier(paint,s,-11.35,-2.58,[blue,orange]);
-        tier(paint,s,-11.37,-5.1,[orange,red,blue]);
-        tier(paint,s,-7,-2.61,[red,blue],true);
-        tier(paint,s,-2.66,-2.63,[red]);
-        tier(paint,s,14.15,-2.62,[orange,blue],true);
-        tier(paint,s,11.62,-2.62,[red],true);
+        tier(-11.35,-2.58,[blue,orange]);
+        tier(-11.37,-5.1,[orange,red,blue]);
+        tier(-7,-2.61,[red,blue],true);
+        tier(-2.66,-2.63,[red]);
+        tier(14.15,-2.62,[orange,blue],true);
+        tier(11.62,-2.62,[red],true);
         if(sign>0){
-          tier(paint,s,5.42,-2.57,[blue,red]);
-          tier(paint,s,1.53,-5.21,[orange,blue,red]);
-          tier(paint,s,-4.65,-5.21,[blue,red]);
+          tier(5.42,-2.57,[blue,red]);
+          tier(1.53,-5.21,[orange,blue,red]);
+          tier(-4.65,-5.21,[blue,red]);
           // Seal off the landward side beyond the truck lanes.
-          tier(paint,s,-13.8,-9.52,[red,blue,orange]);
-          tier(paint,s,-7.63,-9.52,[blue,orange]);
-          tier(paint,s,7.54,-9.52,[red,orange,blue]);
-          tier(paint,s,13.71,-9.52,[orange,red]);
-        }
+          tier(-13.8,-9.52,[red,blue,orange]);
+          tier(-7.63,-9.52,[blue,orange]);
+          tier(7.54,-9.52,[red,orange,blue]);
+          tier(13.71,-9.52,[orange,red]);
+        }else dockPickup(s,6.65,distance-13.08);
         for(const k of [-1,1])lights(s,k*13.43,-1.93);
       }
       s.put(0,.57,-8.99,2*(end?9:14.5),.073,.084,ink);
@@ -500,7 +544,7 @@ export function buildVenue(root:Object3D, art:Artwork):void {
         s.put(i,.34,-8.99,.17,.69,.18,ink);
         s.put(i,.66,-8.99,.19,.12,.2,orange);
       }
-      paint.mount(group,steelMap);
+      mount(steelMap);
       s.finish();
     }
   }

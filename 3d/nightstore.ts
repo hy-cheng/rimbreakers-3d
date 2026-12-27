@@ -1,98 +1,18 @@
-import {
-  BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, FrontSide, Mesh,
-  MeshBasicMaterial, Object3D, PlaneGeometry, SRGBColorSpace, type Texture, Vector3,
-} from 'three';
+import { Color, FrontSide, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry } from 'three';
+import { Lot, paper, texture, wash, type P } from './nightMesh';
+import { boulevard } from './nightStreet';
+import { nightVillas } from './nightVillas';
 import { gold } from '../2d/ink';
 import { courtsideSection } from './courtside';
 import { addFan, type Artwork } from './arenaFans';
 
-type P = [number,number,number];
 type Rand = () => number;
-type Paper = CanvasRenderingContext2D;
 const ink = 0x151427, steel = 0x595670, cream = 0xffebca;
 const yellow = parseInt(gold.slice(1),16), tau = 2*Math.PI;
 const sides = [-1,1];
 
-function paper(w:number,h:number) {
-  const c=document.createElement('canvas');
-  c.width=w; c.height=h;
-  return c.getContext('2d')!;
-}
-
-function texture(c:Paper) {
-  const map=new CanvasTexture(c.canvas);
-  map.colorSpace=SRGBColorSpace;
-  map.anisotropy=4;
-  return map;
-}
-
-function wash(c:Paper,x:number,y:number,w:number,h:number,color:string) {
-  c.save(); c.translate(x,y); c.scale(w,h);
-  const g=c.createRadialGradient(0,0,0,0,0,1);
-  g.addColorStop(0,color); g.addColorStop(1,color.slice(0,7)+'00');
-  c.fillStyle=g; c.fillRect(-1,-1,2,2); c.restore();
-}
-
-// Combine static paint by camera cutaway plane. The highlights are baked
-// into the facets to keep the cool street and warm windows independent.
-class Lot {
-  xyz:number[]=[];
-  rgb:number[]=[];
-  uv:number[]=[];
-  indices:number[]=[];
-  tint=new Color();
-
-  face(a:P,b:P,c:P,d:P,color:number,value=1,u=0,v=1) {
-    const k=this.xyz.length/3;
-    this.xyz.push(...a,...b,...c,...d);
-    this.indices.push(k,k+1,k+2,k,k+2,k+3);
-    this.uv.push(u,0,v,0,v,1,u,1);
-    this.tint.setHex(color).multiplyScalar(value);
-    for(let i=0;i<4;i++) this.tint.toArray(this.rgb,this.rgb.length);
-  }
-
-  box(x:number,y:number,z:number,w:number,h:number,d:number,color:number) {
-    const a=x-w/2,b=x+w/2,l=y-h/2,t=y+h/2,f=z+d/2,r=z-d/2;
-    this.face([a,l,f],[b,l,f],[b,t,f],[a,t,f],color);
-    this.face([a,l,r],[b,l,r],[b,t,r],[a,t,r],color,.58);
-    this.face([a,l,r],[a,l,f],[a,t,f],[a,t,r],color,.78);
-    this.face([b,l,r],[b,l,f],[b,t,f],[b,t,r],color,.46);
-    this.face([a,t,r],[b,t,r],[b,t,f],[a,t,f],color,1.38);
-    this.face([a,l,r],[b,l,r],[b,l,f],[a,l,f],color,.32);
-  }
-
-  pipe(a:P,b:P,r:number,color:number,end=r,n=7) {
-    const axis=new Vector3(...b).sub(new Vector3(...a)).normalize();
-    const u=(Math.abs(axis.y)>.95?new Vector3(1,0,0):new Vector3(0,1,0)).cross(axis).normalize();
-    const v=new Vector3().crossVectors(axis,u);
-    const p=(o:P,s:number,i:number):P=>{
-      const h=s*Math.cos(i*tau/n),k=s*Math.sin(i*tau/n);
-      return [o[0]+h*u.x+k*v.x,o[1]+h*u.y+k*v.y,o[2]+h*u.z+k*v.z];
-    };
-    for(let i=0;i<n;i++){
-      this.face(p(a,r,i),p(a,r,i+1),p(b,end,i+1),p(b,end,i),color,
-        [.48,.35,.65,1,1.6,1,.7][Math.floor(7*i/n)]);
-      this.face(b,p(b,end,i),p(b,end,i+1),b,color,1.26);
-    }
-  }
-
-  mount(root:Object3D,name:string,map?:Texture,blend=false) {
-    const g=new BufferGeometry();
-    g.setAttribute('position',new Float32BufferAttribute(this.xyz,3));
-    g.setAttribute('color',new Float32BufferAttribute(this.rgb,3));
-    if(map) g.setAttribute('uv',new Float32BufferAttribute(this.uv,2));
-    g.setIndex(this.indices);
-    const mesh=new Mesh(g,new MeshBasicMaterial({vertexColors:true,side:DoubleSide,map:map??null,
-      transparent:blend,depthWrite:!blend,alphaTest:map && !blend ? .4 : 0}));
-    mesh.material.forceSinglePass=true;
-    mesh.name='Night Store / '+name;
-    root.add(mesh);
-    return mesh;
-  }
-}
-
-// Three repeats put the villa and blue porch at opposite ends. Feather the
-// overlap through the clouds and the split tree before building mipmaps.
+// Feather the cloud seam before building mipmaps, then take only sky
+// and distant hills. The houses and shop rows are separate street models.
 function skyline(root:Object3D,art:Artwork) {
   const image=art.get('nightstore-backdrop')!.image as HTMLImageElement;
   const overlap=Math.round(image.width*.039), w=image.width-overlap, h=image.height;
@@ -106,42 +26,14 @@ function skyline(root:Object3D,art:Artwork) {
   edge.fillStyle=blend; edge.fillRect(0,0,overlap,h);
   c.drawImage(edge.canvas,0,0);
   const sky=new Lot(), cap=new Lot();
-  // Keep the house fronts on one straight block parallel to the lot fence.
-  // Turn between houses beyond the lot corners, then meet the existing sky.
-  const arc=(i:number,y:number):P=>[31*Math.sin((i/96-.5)*tau),y,-31*Math.cos((i/96-.5)*tau)];
-  const pos=(i:number,y:number):P=>{
-    if(i<=56 || i>=88) return arc(i,y);
-    if(i>=60 && i<=85) return [26.5,y,(i-72)*2];
-    const [corner,end]=i<60?[60,56]:[85,88];
-    const [x,,z]=arc(end,y), t=(i-corner)/(end-corner);
-    return [26.5*(1-t)+x*t,y,(corner-72)*2*(1-t)+z*t];
-  };
-  // Keep the distant hillside and clouds level across all four corners.
+  const pos=(i:number,y:number):P=>[162*Math.sin((i/96-.5)*tau),y,-162*Math.cos((i/96-.5)*tau)];
   for(let i=0;i<96;i++){
     const u=(i%32)/32;
-    sky.face(pos(i,-15),pos(i+1,-15),pos(i+1,20.7),pos(i,20.7),0xffffff,.8,u,u+1/32);
-    cap.face(pos(i,20.7),pos(i+1,20.7),[0,42,0],[0,42,0],0x10052c);
+    sky.face(pos(i,-8),pos(i+1,-8),pos(i+1,90),pos(i,90),0xffffff,.8,u,u+1/32,0,.581);
+    cap.face(pos(i,90),pos(i+1,90),[0,133,0],[0,133,0],0x10052c);
   }
-  sky.mount(root,'illuminated hillside',texture(c)).material.side=FrontSide;
-  // Keep the villa and porches confined to the end fence. Fade into the
-  // hills above the roofs and beyond the last trees.
-  const homes=paper(Math.round(w*25/32),h);
-  homes.drawImage(c.canvas,-w*28/32,0);
-  homes.drawImage(c.canvas,w*4/32,0);
-  homes.globalCompositeOperation='destination-in';
-  const width=homes.canvas.width;
-  const ends=homes.createLinearGradient(0,0,width,0);
-  ends.addColorStop(0,'#fff0'); ends.addColorStop(.07,'#fff');
-  ends.addColorStop(.93,'#fff'); ends.addColorStop(1,'#fff0');
-  const roofs=homes.createLinearGradient(0,h*.32,0,h*.56);
-  roofs.addColorStop(0,'#fff0'); roofs.addColorStop(1,'#fff');
-  for(const mask of [ends,roofs]){
-    homes.fillStyle=mask;
-    homes.fillRect(0,0,width,h);
-  }
-  const villas=new Lot();
-  villas.face([26.4,-.48,-24],[26.4,-.48,26],[26.4,20.7,26],[26.4,20.7,-24],0xffffff,.8);
-  villas.mount(root,'residential end',texture(homes),true).material.side=FrontSide;
+  cap.face([-156,-.24,-156],[-156,-.24,156],[156,-.24,156],[156,-.24,-156],0x1a1426);
+  sky.mount(root,'distant hills',texture(c)).material.side=FrontSide;
   cap.mount(root,'midnight zenith').material.side=FrontSide;
   const moon=paper(128,128);
   wash(moon,64,64,64,64,'#d39cff8f');
@@ -149,14 +41,14 @@ function skyline(root:Object3D,art:Artwork) {
   moon.globalCompositeOperation='destination-out';
   moon.beginPath(); moon.arc(56,58,22,0,tau); moon.fill();
   const crescent=new Lot();
-  crescent.face([1,10,-30],[4,10,-30],[4,13,-30],[1,13,-30],0xffffff);
+  crescent.face([6,29,-146],[20,29,-146],[20,43,-146],[6,43,-146],0xffffff);
   crescent.mount(root,'crescent',texture(moon),true);
 }
 
 const barrier=[-14.1,-8.45,-3.2,2.93,8.02,13.41];
 
-// The continuous concrete is supplied by cityFloor. Keep paint and parked
-// car contact on a transparent decal, clear of the basketball markings.
+// Keep the parking paint on the apron. Low car roofs and wheel shadows
+// stay in the world and pass naturally under the turning camera.
 function parking(root:Object3D) {
   const c=paper(2048,1536);
   c.translate(1024,768); c.scale(32,32);
@@ -164,30 +56,15 @@ function parking(root:Object3D) {
     const z=i*2.85;
     c.fillStyle='#cdc6bd91'; c.fillRect(16,z-1.47,5.7,.095);
     if(i===6)c.fillRect(16,z+1.38,5.7,.095);
-    if(occupied(i)){
-      wash(c,19,z,4,1.89,'#0a0718fa');
-      wash(c,19,z,3.15,1.68,'#080518ff');
-      c.fillStyle='#0c081abb'; c.fillRect(16.96,z-.985,4.08,1.97);
-    }
-  }
-  for(const z of barrier){
-    wash(c,-16.16,z,1.64,3.42,'#090515ff');
-    c.fillStyle='#0a081acb'; c.fillRect(-17.13,z-2.03,1.94,4.06);
   }
   for(let i=-5;i<=5;i++){
     c.fillStyle='#c3bfc084'; c.fillRect(i*2.85-1.43,12,.095,5.6);
-    if(i%3!==0){
-      wash(c,i*2.85,15,1.83,4,'#0a0718fa');
-      c.fillStyle='#0c081acb'; c.fillRect(i*2.85-1,12.84,2,4.32);
-    }
   }
   for(const s of sides){
     for(const x of [9.48,12.82]){
       c.save(); c.translate(x*s,-14.22); c.rotate(-s*.28);
       c.fillStyle='#cdc6bd91'; c.fillRect(-1.46,-2.78,.091,5.56);
       c.fillRect(1.37,-2.78,.091,5.56);
-      wash(c,0,0,1.71,3.87,'#080519ff');
-      c.fillStyle='#0c081aba'; c.fillRect(-1,-2.12,2,4.24);
       c.restore();
     }
   }
@@ -205,7 +82,7 @@ function occupied(i:number) {
 
 // Sculpt the body in longitudinal sections. Rotate the completed paint,
 // including the wheel spokes and mirrors, together into the parking bay.
-function car(m:Lot,x:number,z:number,yaw:number,color:number,wagon:boolean) {
+function car(m:Lot,shade:Lot,x:number,z:number,yaw:number,color:number,wagon:boolean) {
   const start=m.xyz.length;
   const style=Math.abs(Math.round(x*3+z*7))%3;
   const roof=wagon?1.67:[1.32,1.49,1.39][style], rear=wagon?1.76:[.73,1.46,1.03][style];
@@ -280,9 +157,11 @@ function car(m:Lot,x:number,z:number,yaw:number,color:number,wagon:boolean) {
     }
   }
   const c=Math.cos(yaw),s=Math.sin(yaw);
+  const length=wagon?1.06:[.97,.88,1.01][style];
+  const p=(a:number,b:number):P=>[x+c*a*length-s*b,-.002,z+s*a*length+c*b];
+  shade.face(p(-3.5,-1.79),p(3.5,-1.79),p(3.5,1.79),p(-3.5,1.79),0xffffff);
   for(let i=start;i<m.xyz.length;i+=3){
     const a=m.xyz[i],b=m.xyz[i+2];
-    const length=wagon?1.06:[.97,.88,1.01][style];
     m.xyz[i]=x+c*a*length-s*b; m.xyz[i+2]=z+s*a*length+c*b;
     const light=(.76-.25*a/2.3)*(z<0?1:.74);
     m.rgb[i]*=light; m.rgb[i+1]*=light; m.rgb[i+2]*=light*1.17;
@@ -290,93 +169,36 @@ function car(m:Lot,x:number,z:number,yaw:number,color:number,wagon:boolean) {
 }
 
 function traffic(root:Object3D,r:Rand) {
+  const c=paper(192,96);
+  wash(c,96,48,96,48,'#0a0718ff');
+  c.fillStyle='#090618ce'; c.beginPath(); c.roundRect(37,22,118,52,11); c.fill();
+  const map=texture(c);
   const colors=[0x92203d,0x88798b,0x30457d,0x553c62,0xae775d,0x302d42,0x56617a,0xbeb5bc];
   for(const s of sides){
-    const m=new Lot();
-    car(m,9.48*s,-14.22,-Math.PI/2-s*.28,s===1?0xbf2549:0xa57560,false);
-    car(m,12.82*s,-14.22,-Math.PI/2-s*.28,s===1?0x554c72:0xabacbb,true);
+    const m=new Lot(), contact=new Lot();
+    car(m,contact,9.48*s,-14.22,-Math.PI/2-s*.28,s===1?0xbf2549:0xa57560,false);
+    car(m,contact,12.82*s,-14.22,-Math.PI/2-s*.28,s===1?0x554c72:0xabacbb,true);
     if(s<0){
       for(const [j,z] of barrier.entries()){
-        car(m,-16.16,z,Math.PI/2+(j%3===1?Math.PI:0)+.034*Math.sin(j),
+        car(m,contact,-16.16,z,Math.PI/2+(j%3===1?Math.PI:0)+.034*Math.sin(j),
           [0x453a74,0x345a86,0xb0a6bf,0xb4244e,0x544883,0x97654b][j],j===1||j===4);
       }
     } else for(let i=-6;i<=6;i++){
       const z=i*2.85;
       m.box(16*s,.05,z,.19,.15,1.65,0x918290);
-      if(occupied(i))car(m,(18.72+r()*.55)*s,z+r()*.24-.12,
+      if(occupied(i))car(m,contact,(18.72+r()*.55)*s,z+r()*.24-.12,
         (s>0?0:Math.PI)+(i%4===2?Math.PI:0)+r()*.11-.055,
         colors[(i+9+s*2)%8],(i+s)%3===0);
     }
-    m.mount(courtsideSection(root,'x',s*15.7),'parked sedans and wagons');
+    m.mount(root,'parked sedans and wagons');
+    contact.mount(root,'wheel shadows',map,true);
   }
-  const back=new Lot();
-  for(let i=-5;i<=5;i++)if(i%3!==0)car(back,i*2.85,15,Math.PI/2,colors[(i+5)%8],i%2===0);
-  back.mount(courtsideSection(root,'z',11.9),'reverse row');
+  const back=new Lot(), shade=new Lot();
+  for(let i=-5;i<=5;i++)if(i%3!==0)car(back,shade,i*2.85,15,Math.PI/2,colors[(i+5)%8],i%2===0);
+  back.mount(root,'reverse row');
+  shade.mount(root,'reverse row shadows',map,true);
 }
 
-
-// At the west end the parallel cars guard the lot. The road climbs
-// slightly to the opposite sidewalk, keeping its lane paint in sight.
-function boulevard(root:Object3D,art:Artwork) {
-  const row=courtsideSection(root,'x',-17.5);
-  const road=new Lot(), shops=new Lot(), trim=new Lot();
-  const c=paper(2048,512);
-  c.fillStyle='#211f35'; c.fillRect(0,0,2048,512);
-  for(const s of sides){
-    wash(c,1024+s*397,102,495,320,s===1?'#fc846452':'#5be8ff4b');
-    wash(c,1024+s*690,261,343,318,'#e0d7fe4d');
-  }
-  for(const y of [37,470]){
-    c.fillStyle='#cfc9d8'; c.fillRect(0,y,2048,6);
-  }
-  c.fillStyle=gold;
-  for(const y of [248,260])c.fillRect(0,y,2048,5);
-  for(const x of [498,1440]){
-    c.fillStyle='#29273e'; c.fillRect(x-18,0,148,512);
-    c.fillStyle='#eee0d9';
-    for(let i=0;i<10;i++)c.fillRect(x,i*49+19,113,27);
-    c.fillRect(x-44,9,12,231); c.fillRect(x+146,272,12,231);
-  }
-  for(let i=0;i<37000;i++){
-    c.fillStyle=i%2?'#958cb02d':'#100c2051';
-    c.fillRect((i*197.13)%2048,(i*i*13.23)%512,2,1.7);
-  }
-  road.face([-17.5,0,-24],[-17.5,0,24],[-25.5,.48,24],[-25.5,.48,-24],0xffffff);
-  road.mount(row,'two lane street and crosswalks',texture(c));
-  for(let i=-14;i<14;i++){
-    const z=i*1.5+.75;
-    trim.box(-26.61,.29,z,2.21,.614,1.492,i%2?0x756980:0x70647c);
-    trim.box(-25.54,.53,z,.19,.19,1.485,Math.abs(z)>7&&Math.abs(z)<12?0xb74251:0xa19aaa);
-    trim.box(-17.39,.034,z,.211,.105,1.487,0x8b7f90);
-  }
-  const cuts=[0,.253,.518,.757,1];
-  for(let i=0;i<4;i++){
-    const a=cuts[i],b=cuts[i+1],lo=22*a-11,hi=22*b-11;
-    const x=-27.58-(i%2)*.24,h=[6.11,5.62,5.87,6.19][i];
-    shops.face([x,.59,lo],[x,.59,hi],[x,h,hi],[x,h,lo],0xffffff,.77,a,b);
-    trim.box(x-.94,h/2,(lo+hi)/2,1.84,h-.18,hi-lo,0x302339);
-    trim.box(x-.17,h,(lo+hi)/2,.52,.1,hi-lo,0x634058);
-    trim.box(x+.031,.63,(lo+hi)/2,.09,.13,hi-lo,ink);
-    trim.box(x+.02,h/2,lo,.133,h,.092,ink);
-  }
-  shops.mount(row,'laundromat, garages and late diner',art.get('nightstore-street')!);
-  for(const s of sides){
-    const z=s*8.14;
-    trim.pipe([-25.91,.6,z],[-25.91,5.53,z],.098,steel,.058);
-    trim.pipe([-25.91,5.35,z],[-24.56,5.92,z],.055,steel);
-    trim.box(-24.31,5.91,z,.72,.139,.36,ink);
-    trim.box(-24.31,5.821,z,.62,.055,.31,cream);
-    trim.box(-25.81,3.38,z,.271,.967,.424,ink);
-    for(let j=0;j<3;j++){
-      const y=3.68-j*.295;
-      trim.pipe([-25.68,y,z],[-25.617,y,z],.127,j===0?0xff3954:0x3f3643,.12,10);
-      trim.box(-25.615,y+.124,z,.206,.033,.29,ink);
-    }
-    trim.box(-25.88,4.39,z+.61,.092,.367,1.48,0x125155);
-    trim.box(-25.82,4.39,z+.61,.034,.06,.97,0xb2dcd3);
-  }
-  trim.mount(row,'sidewalk, signals and storefront reveals');
-}
 
 function shop(root:Object3D,r:Rand,halo:Lot,art:Artwork) {
   const m=new Lot(), stock=new Lot(), walls=new Lot();
@@ -623,6 +445,7 @@ export function buildVenue(root:Object3D,art:Artwork):void {
   let seed=696216562;
   const r=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
   skyline(root,art);
+  nightVillas(root,art);
   parking(root);
   boulevard(root,art);
   traffic(root,r);
@@ -669,7 +492,7 @@ function gardens(root:Object3D,r:Rand) {
       }
     }
     for(let i=-3;i<=3;i++){
-      const x=i*5.87+r()*2,z=distance+.67;
+      const x=Math.min(edge===2?16.2:Infinity,i*5.87+r()*2),z=distance+.67;
       if(Math.abs(i)<2)continue;
       if(i%3===0){
         const h=7+r()*3;
