@@ -152,7 +152,18 @@ function checkGallery(id,root) {
   }
 }
 
+function countSeated(root,match) {
+  let count=0;
+  for(const mesh of root.getObjectsByProperty('name','Spectators bleachers')) {
+    const p=mesh.geometry.attributes.position;
+    for(let i=0;i<p.count;i+=4) if(match(p.getX(i),p.getY(i),p.getZ(i))) count++;
+  }
+  return count;
+}
+
 function checkGym(root,cam,update) {
+  assert.equal(countSeated(root,(x,y)=>y<.01 && Math.abs(Math.abs(x)-14.54)<.01),32);
+  assert.equal(countSeated(root,(x,y,z)=>y<.01 && Math.abs(x)>10 && Math.abs(z+9.25)<.01),12);
   const end=root.getObjectByName('Retro Gym / training room');
   const lobby=root.getObjectByName('Retro Gym / trophy lobby');
   // The wide turn sees past the end walls. Probe the indexed floor,
@@ -203,6 +214,9 @@ function checkGym(root,cam,update) {
 }
 
 function checkClub(root,cam,update) {
+  for(const side of [-1,1]) {
+    assert.equal(countSeated(root,(x,y,z)=>side*z>9 && Math.abs(y-.191)<.01 && Math.abs(x)>4),28);
+  }
   // The 21:9 baseline turn cut through the original grille and cone faces.
   root.updateMatrixWorld(true);
   const lining=root.getObjectByName('Underground / duct linings, pipework and glazed brick');
@@ -293,7 +307,7 @@ try {
       if(id!=='finals') checkPassage(root,id==='gametime'?1:-1,portal);
     } else detailVenue(root,id,undefined,art.get('summer-park'));
     const update = mountFans(root,id,art);
-    if (id==='gametime' || id==='finals') {
+    if (bowl) {
       assert.equal(root.getObjectByName('Spectators press'),undefined);
       const rows=[0,0,0,0];
       root.traverse(node=>{
@@ -309,7 +323,8 @@ try {
           }
         }
       });
-      assert.deepEqual(rows,id==='gametime'?[18,18,30,36]:[18,18,26,26],id+' courtside rows');
+      const expected={gametime:[18,18,30,36],finals:[18,18,26,26],solstice:[18,18,10,26]};
+      assert.deepEqual(rows,expected[id],id+' courtside rows');
     }
     const cam={lens:new PerspectiveCamera(),getCameraMode:()=>'2k'};
     if (bowl) checkCutaway(root,cam,mountBowlSightlines(root,id));

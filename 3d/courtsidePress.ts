@@ -249,70 +249,36 @@ function scorerTable(bank:Object3D,frame:Facades,panels:Facades,shade:Facades,
   }
 }
 
-// A compact court camera on a floor plate. The lens hood and the glass
-// have their own depth, so the lens reads during an end-to-end orbit.
-function remoteCamera(frame:Facades,x:number,led:number) {
-  frame.block(x,.045,-.025,.41,.097,.431,black);
-  frame.block(x,.104,-.025,.25,.057,.226,iron);
-  frame.block(x,.226,-.083,.349,.202,.36,0x222d38);
-  frame.block(x,.308,-.117,.282,.096,.279,iron);
-  frame.block(x,.383,-.148,.192,.06,.136,black);
-  frame.block(x,.334,.035,.098,.035,.027,led);
-  for (const s of sides) frame.block(x+s*.179,.223,-.102,.036,.15,.164,0x415061);
-  const p = (a:number,r:number,z:number):Point => [x+r*Math.cos(a),.232+r*Math.sin(a),z];
-  for (let i=0; i<10; i++) {
-    const a = i*Math.PI/5, b=(i+1)*Math.PI/5;
-    const tube = (r:number,u:number,z:number,v:number,color:number) =>
-      frame.quad(p(a,r,z),p(b,r,z),p(b,u,v),p(a,u,v),color,.86+.27*Math.sin(a));
-    tube(.081,.081,.091,.22,iron);
-    tube(.086,.086,.18,.21,nickel);
-    tube(.087,.12,.21,.335,black);
-    tube(.12,.084,.335,.333,0x384353);
-    tube(.084,.07,.333,.281,black);
-    tube(.07,0,.281,.281,0x193760);
-  }
-  frame.block(x-.031,.256,.289,.039,.023,.008,0x76a5ba);
-}
-
-function kitCase(frame:Facades,x:number,club:number) {
-  frame.block(x,.129,-.111,.536,.267,.368,0x19222e);
-  frame.block(x,.263,-.111,.548,.072,.379,iron);
-  frame.block(x,.222,.076,.484,.041,.022,club);
-  frame.block(x,.333,-.124,.218,.029,.05,black);
-  for (const s of sides) {
-    frame.block(x+s*.092,.317,-.124,.032,.058,.051,black);
-    frame.block(x+s*.185,.226,.088,.064,.094,.028,nickel);
-    frame.block(x+s*.254,.126,.062,.031,.211,.048,0x3a485a);
-  }
-}
-
-function endPress(root:Object3D,id:Venue,side:number,map:Texture,accent?:Color) {
+// Match the folding chairs on the long sidelines. The feet, seat and
+// contact shadow must all leave together when play changes ends.
+function endSeats(root:Object3D,id:Venue,side:number,map:Texture,accent?:Color) {
   const bank = fanBank(root,'x',side*13.5);
-  bank.name = 'Courtside · baseline press ' + side;
-  bank.position.x = side*14.2;
+  bank.name = 'Courtside · baseline seats ' + side;
+  bank.position.x = side*14.52;
   bank.rotation.y = -side*Math.PI/2;
-  const gear = new Facades(), shade = new Facades();
-  const { panel, light, cast } = finishes[id];
-  // Two people per wing, one seated and one kneeling. Leave the central
-  // stanchion, both sides of the backboard and the crossing lane clear.
-  const crews = side>0 ? [[1,0],[4,9]] : [[5,2],[6,7]];
-  for (const [i,wing] of sides.entries()) {
-    for (const [j,index] of crews[i].entries()) {
-      const x = wing*(j===0 ? 1.935 : 2.997);
-      const z = j===0 ? .041 : -.086;
-      const height = [1,5,7,9].includes(index) ? 1.098 : .981;
-      addFan(bank,'press',index,x,.002,z,-wing*(.37+.13*j),height,.85,
-        (wing>0)!==(index===5),cast);
-      contact(shade,x,z,1.22,.966);
+  const chairs = new Facades(), shade = new Facades();
+  const { panel, cast } = finishes[id];
+  const fabric = accent ? new Color(panel).lerp(accent,.18).getHex() : panel;
+  for (const wing of sides) {
+    // An aisle at 4.32 m splits each wing. Stop the east bank short of
+    // the diagonal entrance on the negative world-Z side.
+    const count = side>0 && wing<0 ? 6 : 9;
+    for(let i=0;i<count;i++) {
+      const x=wing*(i<4 ? 1.60+i*.69 : 5.21+(i-4)*.69);
+      chairs.block(x,.558,-.264,.58,.498,.098,fabric);
+      chairs.block(x,.368,-.113,.58,.101,.37,fabric);
+      for(const leg of sides) {
+        chairs.block(x+leg*.213,.17,-.108,.042,.34,.042,iron);
+        chairs.block(x+leg*.213,.023,-.108,.05,.046,.45,iron);
+      }
+      const index=(i*3+5+2*wing+side)%10;
+      const sheet=(i+wing*side+2)%3===0 ? 'curbside' : 'bleachers';
+      addFan(bank,sheet,index,x,.009,.102,-wing*.21,
+        1.26+.021*((index+wing+2)%6),.82,wing>0,cast);
+      contact(shade,x,.015,1.04,.93);
     }
-    const x = wing*3.86;
-    contact(shade,x,-.024,.866,.845);
-    if (wing===side) {
-      remoteCamera(gear,x,light);
-      cord(gear,.004,x,-.152,x-wing*.65,-.46,-wing*.117);
-    } else kitCase(gear,x,accent?.getHex() ?? panel);
   }
-  gear.mount(bank,'Courtside · floor cameras and media cases');
+  chairs.mount(bank,'Courtside · padded baseline chairs');
   mountContacts(bank,shade,map);
 }
 
@@ -323,7 +289,7 @@ export function courtsidePress(root:Object3D,id:Venue,accent?:Color):void {
   const frame = new Facades(), panels = new Facades(), shade = new Facades();
   for (const side of sides) {
     scorerTable(sideline,frame,panels,shade,id,side,accent);
-    endPress(root,id,side,map,accent);
+    endSeats(root,id,side,map,accent);
   }
   frame.mount(sideline,'Courtside · desks, controls and microphones');
   panels.mount(sideline,'Courtside · LED panels',lightbox(id));

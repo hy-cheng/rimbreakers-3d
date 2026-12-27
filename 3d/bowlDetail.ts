@@ -484,7 +484,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?
 
     upperLevel(gallery,near);
     if (id==='solstice') lowerWaves(gallery,near);
-    if (finals) {
+    {
       // Each bank owns its chairs, fans and shadows so cutaways clear all three.
       function row(m: Matrix4, start: number, count: number, step: number) {
         gallery.portal(m);
@@ -504,9 +504,18 @@ export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?
       }
       const sideline=new Matrix4().makeRotationY(near?Math.PI:0).setPosition(0,0,near?9.94:-9.94);
       for(const side of [-1,1]) {
-        const start=game ? (near ? .64 : 3.48) : near ? 4.16 : 5.24;
-        const count=Math.floor(((near?12.4:13.65)-start)/.68)+1;
-        row(sideline,side*start,count,side*.68);
+        if (id==='solstice') {
+          // Fill the gaps between the wave boards. The opposite bank has
+          // team benches, coolers and a scorer's desk instead of open seats.
+          if (near) {
+            row(sideline,side*.37,6,side*.65);
+            row(sideline,side*9.35,7,side*.68);
+          } else row(sideline,side*9.34,5,side*.68);
+        } else {
+          const start=game ? (near ? .64 : 3.48) : near ? 4.16 : 5.24;
+          const count=Math.floor(((near?12.4:13.65)-start)/.68)+1;
+          row(sideline,side*start,count,side*.68);
+        }
         if(!near) {
           const end=new Matrix4().makeRotationY(-side*Math.PI*.5).setPosition(side*15.26,0,0);
           // Break at the basket support and leave the diagonal walkout clear.
@@ -516,30 +525,6 @@ export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?
     }
     if (id==='finals') finalsHall(gallery,near);
     if (!near) {
-      // The photographers are seated or kneeling on the apron. Turn their
-      // lenses inwards on each wing, including during a possession change.
-      if (!finals) for (const end of [-1,1]) {
-        const m = new Matrix4().makeRotationY(-end*Math.PI*.5).setPosition(end*15.11,0,0);
-        for (const wing of [-1,1]) {
-          // Leave a direct path from the angled portal to the apron.
-          const shift = wing*end === entrySide ? 2.8 : 0;
-          for (let i = 0; i < 4; i++) {
-            const x = wing*(5.52-shift+.93*i);
-            const photo = pick('press');
-            const turn = -wing*(.39+random()*.38);
-            const h = [1,5,7,9].includes(photo) ? 1.11 : .975;
-            shadows.place(m,x,.009,.275,1.36,1,1.19);
-            paintFan(m,x,.012,.28,turn,'press',photo,h+.1*random(),.88,0xffffff,
-              (wing > 0) !== (photo === 5));
-          }
-          // At a diagonal entrance the whole lid must stay on the press
-          // side of the 6.82 m cutaway. Leave room for the last camera.
-          const cabinet = wing*(shift ? 6.4 : 9.53);
-          fittings.place(m, cabinet,.342,-.02, shift ? .75 : .798,.684,.542,0,pad);
-          fittings.place(m, cabinet,.697,-.02, shift ? .78 : .825,.084,.577,0,steel);
-          fittings.place(m, cabinet,.523,.262, .707,.038,.018,0,warm);
-        }
-      }
       if (finals) {
         // Suspend the exposed lamp banks in cases under a cross-truss.
         for (const y of [7.87,8.22]) {
@@ -584,8 +569,6 @@ export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?
             fittings.place(identity, side*4.496+offset,.734,-9.756,.107,.246,.107,0,steel);
             fittings.place(identity, side*4.496+offset,.884,-9.756,.061,.055,.061,0,piping);
           }
-          fittings.place(identity, side*11.075,.446,-9.853, 3.10,.892,.443,0,pad);
-          panels.place(identity, side*11.075,.462,-9.619,3.046,.783,1);
         }
       }
     }

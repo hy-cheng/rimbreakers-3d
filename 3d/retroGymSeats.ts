@@ -244,7 +244,17 @@ export function gymSeats(s: Stage, atlas:Texture, wine:number, club:boolean) {
   const table = fanBank(s.group,'z',-9.83);
   s.shadow(0,-.02,.02,6,1.36);
   for (const side of sides) {
-    addFan(table,'press',side===1?6:3,side*.52,.42,-9.97,0,1.14,.85,side>0,0xffecd6);
+    addFan(table,'bleachers',side===1?6:3,side*.52,.282,-9.97,0,1.27,.85,side>0,0xffecd6);
+    const row=side*11.84;
+    add(row,.428,-.059,4.2,.094,.436,oak);
+    add(row,.354,-.059,4.16,.061,.284,wine);
+    for(const u of [-1.74,0,1.74]) add(row+u,.18,-.059,.11,.36,.327,iron);
+    for(let i=0;i<6;i++) {
+      const x=row+side*(i-2.5)*.69;
+      addFan(table,'bleachers',(3*i+4+side)%10,x,.002,-9.25,-side*.24,
+        1.27+.055*Math.cos(x*3),.89,i%2===0,0xffebdf);
+      s.shadow(x,-.009,.25,1,.88,table);
+    }
     s.shadow(side*7,-.02,-.17,5,1.14,table);
     for(let i=0;i<3;++i) {
       const x = side*(6.18 + .68*i);
