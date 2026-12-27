@@ -65,7 +65,8 @@ export function createShotCombos(b:Body){
   const pins=sides.map(()=>({point:v(),locked:false}));
   const plants=sides.map(()=>({point:v(),locked:false}));
   let previous=-1;
-  const incoming=v();
+  const incoming=v(),launch=v();
+  let loaded=false;
   let carried=false;
   return function apply(s:MatchState,p:PlayerState,frame:Frame,face:number,r:number,init:boolean){
     const index=shotComboNames.findIndex(n=>n===p.ultName);
@@ -79,6 +80,7 @@ export function createShotCombos(b:Body){
     const f=p.actionAge*30;
     if(!Number.isFinite(f)||f<0||f>78)return;
     if(init||previous<0||f<previous||f-previous>2){
+      loaded=false;
       offset.set(0,0,0);
       for(const pin of [...pins,...plants])pin.locked=false;
     }
@@ -254,6 +256,34 @@ export function createShotCombos(b:Body){
         }
       }
       if(f>=48&&held){frame.contact=true;frame.guided=false;}
+    }
+    // Shammgod takes off from the left leg. Keep the ankle in court
+    // space through extension, then let the trailing shoe leave with the jump.
+    if(index===1&&f>=29&&f<68){
+      const axis=yawPitch(face),hip=frame.pose[Joint.Hip];
+      const lift=smooth((f-38)/12),push=smooth((f-46)/7);
+      const air=smooth((f-51)/7),recover=smooth((f-59)/9);
+      if(!loaded&&f>=36){
+        launch.copy(v(10,soleHeight(0),13).applyQuaternion(axis)).add(origin);
+        loaded=true;
+      }
+      for(const side of sides){
+        const leg=legJoint(side),shoe=frame.pose[leg+2],left=side===1;
+        const w=(left?smooth((f-29)/6):smooth((f-37)/4))*(1-recover);
+        if(!w)continue;
+        const pitch=left?.44*push:.55*lift;
+        const foot=shoe.rotation.clone().slerp(yawPitch(face+side*.16,pitch),w);
+        const target=left?v(10,soleHeight(0)+8*Math.sin(Math.PI*clamp((f-29)/7)),13).applyQuaternion(axis)
+          :v(-13,soleHeight(pitch)+lift*17+p.z/unit,-6+lift*19).applyQuaternion(axis);
+        if(left&&loaded){
+          target.copy(launch).sub(origin);
+          target.y=soleHeight(pitch);
+          target.lerp(v(12,soleHeight(pitch)+p.z/unit+3,10).applyQuaternion(axis),air);
+        }
+        const ankle=reach(frame.pose,leg,along(hip,side*b.hip,0),shoe.at.clone().lerp(target,w),
+          v(side*.28,0,1).applyQuaternion(axis),hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(foot));
+        place(frame.pose,leg+2,ankle,foot);
+      }
     }
     if(held){
       frame.ball.copy(center).add(origin);

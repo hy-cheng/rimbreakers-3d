@@ -34,7 +34,11 @@ for(const id of ['mina_takahashi','malik']){
           if(i===20)assert.ok(!f.contact&&f.ball.z>50&&f.ball.x>45,'throw beyond the stride');
           if(i===44)assert.ok(f.pose[10].at.distanceTo(f.ball)<15&&f.pose[17].at.distanceTo(f.ball)>50,'opposite hand takes over');
           const hip=f.pose[0].at;
-          if(i===72)catchHip=hip.clone();
+          const left=f.pose[14].at,right=f.pose[7].at;
+          if(i===72){catchHip=hip.clone();plant=left.clone();}
+          if(i>=72&&i<=102)assert.ok(Math.hypot(left.x-plant.x,left.z-plant.z)*u<.01,'left launch slides at '+i);
+          if(i>=84&&i<=110)assert.ok(right.y>9,'extra right step at '+i);
+          if(i===100)assert.ok(right.y-left.y>12,'drive the free knee');
           if(i===88)assert.ok(catchHip.y-hip.y>5&&catchHip.x-hip.x>4,'load the exit leg through the catch');
           if(i>88&&i<=108)assert.ok(hip.y>lastHip,'continuous rise at '+i);
           lastHip=hip.y;
