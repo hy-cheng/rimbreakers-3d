@@ -30,7 +30,7 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       f.sole=Math.max(0,shoe.at.y-soleHeight(f.pitch));
     }
   }
-  return (s:MatchState,p:PlayerState,pose:Pose,origin:Vector3,ball:Vector3,contact:boolean,dt:number,init:boolean,
+  const apply=(s:MatchState,p:PlayerState,pose:Pose,origin:Vector3,ball:Vector3,contact:boolean,dt:number,init:boolean,
           feet:{pin:Vector3;at:Vector3;pitch:number;angle:number;rise:number;planted:boolean}[])=>{
     const a=p.actionId;
     if(init||dt<=0||dt>.05||s.stop||s.freeze||s.paused||s.ultimate||s.oop||s.blocked||
@@ -43,8 +43,8 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       speed=along.length();
       along.normalize();
       if(speed<=2.55||p.air){entering=active=false;return;}
-      position(pose,origin);
       receiving=a===A.CatchBall;
+      if(receiving)position(pose,origin);
       if(receiving&&(Math.min(...shoes.map(f=>f.sole))*unit>.025||
          Math.max(...shoes.map(f=>f.sole))*unit<.06)){entering=active=false;return;}
       let closest=Infinity;
@@ -197,7 +197,7 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       const pole=arm.bend.clone().lerp(axis.subVectors(pose[j+1].at,shoulder),q);
       axis.set(1,0,0).applyQuaternion(pose[Joint.Chest].rotation);
       const wrist=reach(pose,j,shoulder,at,pole,armLength,foreLength,axis);
-      const delta=arm.turn.clone().slerp(w.rotation,q).multiply(w.rotation.clone().invert());
+      const delta=arm.turn.clone().slerp(w.rotation,q).multiply(prior.copy(w.rotation).invert());
       carryPalm(pose,side,wrist,delta);
     }
     for(const side of sides){
@@ -208,6 +208,19 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       if(checking&&seconds<=f.land&&seconds>.045){
         at.copy(shoe.at).add(origin).sub(f.target).setY(0);
         f.target.add(at.clampLength(0,.135/unit));
+      }
+      // If the brake stops short of the projected landing and a
+      // shoe already has a stationary takeoff mark, step onto it.
+      // Sliding there under load would erase the plant.
+      if(load&&!receiving&&shoes[0].height*unit>.045&&shoes[1].height*unit>.045&&seconds<f.land-.009){
+        at.copy(shoe.at).sub(shift).add(origin).setY(0);
+        const pace=axis.subVectors(at,f.last).setY(0).length()*unit/dt;
+        f.last.copy(at);
+        at.sub(f.target).setY(0);
+        if(seconds>dt&&pace<(lead?2.5:2.85)&&at.dot(along)*unit<-.105&&at.length()*unit<.31){
+          const blend=lead?.56:1;
+          f.target.add(at.multiplyScalar(blend).clampLength(0,dt*4.1/unit));
+        }
       }
       const span=f.land-f.wait,t=clamp((seconds-f.wait)/span),u=smooth(t);
       const arch=Math.sin(Math.PI*t);
@@ -249,4 +262,69 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
     }
     return load;
   };
+  // A last dribble may have a lifted heel or a corrected plant after
+  // the running pass. Carry the shoe the player saw into the gather.
+  const drop=v(),toss=v(),lateral=v(),delta=new Quaternion(),prior=new Quaternion();
+  const waiting=sides.map(()=>({at:v(),pole:v(),turn:new Quaternion()}));
+  let down=0,air=-1,fall=0,up=0,dribbling=false;
+  function finish(p:PlayerState,pose:Pose,origin:Vector3,ball:Vector3,dt:number,live:boolean,radius:number){
+    if(p.actionId===A.Dribble&&entering&&!receiving)position(pose,origin);
+    // The command can land between a free downward push and impact.
+    // Finish that last bounce and let it come up to the open hands.
+    // A ball still under the palm can go straight into the pocket.
+    if(!live||dt<=0||dt>.05){dribbling=false;down=0;air=-1;return;}
+    if(p.actionId===A.Dribble){
+      air=-1;
+      const speed=dribbling?(drop.y-ball.y)*unit/dt:0;
+      dribbling=true;
+      down=0;
+      if(speed>1&&ball.y*unit<.78&&ball.y*unit>radius+.025){
+        let gap=Infinity;
+        for(const side of sides){
+          const arm=armJoint(side),w=pose[arm+2],f=waiting[side>0?1:0];
+          f.at.copy(w.at);
+          f.turn.copy(w.rotation);
+          f.pole.subVectors(pose[arm+1].at,pose[arm].at);
+          gap=Math.min(gap,axis.copy(w.at).add(origin).distanceTo(ball)*unit);
+        }
+        if(gap>.35){
+          toss.subVectors(ball,drop).setY(0).multiplyScalar(1/dt).clampLength(0,4/unit);
+          down=speed;
+        }
+      }
+      drop.copy(ball);
+      return;
+    }
+    const pick=p.actionId===A.ShotGather&&p.shotCue===1&&!p.lay&&p.actionSpan>.35;
+    if(dribbling&&down&&pick&&ball.y>drop.y){
+      const travel=(drop.y*unit-radius)/Math.max(4.1,down);
+      fall=dt*Math.max(1,Math.round(Math.min(.104,travel)/dt));
+      air=0;
+      // Even a quick release needs the last return back in the pocket.
+      up=clamp((pose[Joint.Hip].at.y*unit+.34)/11,.108,.116);
+    }
+    dribbling=false;
+    if(air<0)return;
+    air+=dt;
+    if(!pick&&p.actionId!==A.PumpFake||air>=fall+up){air=-1;return;}
+    const u=clamp((air-fall)/up),q=clamp(air/fall);
+    const rise=1-(1-u)*(1-u*.195);
+    at.copy(drop).addScaledVector(toss,fall*q);
+    at.y=mix(drop.y,radius/unit,q);
+    const height=mix(at.y,ball.y,rise);
+    ball.lerp(at,1-smooth(.23*q+.77*u));
+    ball.y=height;
+    const take=smooth((u-.02)/.86);
+    if(take===1)return;
+    for(const side of sides){
+      const j=armJoint(side),w=pose[j+2],f=waiting[side>0?1:0];
+      at.copy(f.at).lerp(w.at,take);
+      axis.subVectors(pose[j+1].at,pose[j].at).lerp(f.pole,1-take);
+      lateral.set(1,0,0).applyQuaternion(pose[Joint.Chest].rotation);
+      const wrist=reach(pose,j,pose[j].at,at,axis,armLength,foreLength,lateral);
+      delta.copy(f.turn).slerp(w.rotation,take).multiply(prior.copy(w.rotation).invert());
+      carryPalm(pose,side,wrist,delta);
+    }
+  }
+  return {apply,finish};
 }

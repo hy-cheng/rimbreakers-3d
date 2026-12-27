@@ -456,10 +456,119 @@ function pushOut(s:MatchState,p:PlayerState,b:Body,f:OpenFrame,world:Vector3,tou
   return true;
 }
 
+// A controller pass may be released on the very next sample, with the
+// player still swinging the guide arm backward. Continue the dribbling
+// hand into a push. Keep the free arm short of the two-hand set position.
+// PassFlow B–E and C12 F8–20. The gameplay clock still owns the ball.
+type RunPass={
+  time:number;serial:number;side:Side;age:number;low:boolean;
+  hands:{from:Vector3;pole:Vector3;normal:Vector3;fingers:Vector3}[];
+};
+const running=new WeakMap<OpenActor,RunPass>();
+
+// The cast is reused when seeking or restarting a replay.
+export function resetDelivery(actors:readonly OpenActor[]){
+  for(const actor of actors){
+    running.delete(actor);
+    touches.delete(actor);
+  }
+}
+
+function runPass(s:MatchState,p:PlayerState,actor:OpenActor,f:OpenFrame,world:Vector3){
+  const old=running.get(actor),{pose,origin}=f,{unit}=actor.b;
+  if(!old&&p.actionId!==A.Dribble)return false;
+  const dt=old?s.live-old.time:0;
+  if(old&&dt===0&&p.actionSerial===old.serial)return old.age>=0;
+  running.delete(actor);
+  if(s.human!==p.team||s.team!==p.team||s.stop||s.paused||s.freeze||s.blocked||s.oop||s.ultimate||
+     p.air||p.stun||p.down||p.z||f.guided||p.actionFlags&(F.Airborne|F.Signature|F.Ultimate))return false;
+  const ball=world.clone().multiplyScalar(1/unit).sub(origin);
+  if(p.actionId===A.Dribble){
+    if(!f.contact||p.index!==s.owner||p.crossAge||s.phase!==P.Carry||Math.hypot(p.vx,p.vy)<1.75)return false;
+    const side=pose[Joint.RPalm].at.distanceToSquared(ball)<pose[Joint.LPalm].at.distanceToSquared(ball)?-1:1;
+    const hands=old?.hands??sides.map(()=>({from:v(),pole:v(),normal:v(),fingers:v()}));
+    for(const side of sides){
+      const j=armJoint(side),w=pose[j+2],h=hands[side>0?1:0];
+      h.from.copy(w.at).add(origin);
+      h.pole.subVectors(pose[j+1].at,pose[j].at).normalize();
+      h.normal.set(0,0,1).applyQuaternion(w.rotation);
+      h.fingers.set(0,-1,0).applyQuaternion(w.rotation);
+    }
+    running.set(actor,{time:s.live,serial:p.actionSerial,age:-1,side,hands,low:world.y<.79});
+    return false;
+  }
+  const to=s.players[p.actionPartner];
+  if(!old||dt<=0||dt>.043||p.actionId!==A.PassChest||(p.pose!=='OB_Pass_Chest'&&p.pose!=='OB_Pass_Baseball')||
+      !to||to===p||to.team!==p.team)return false;
+  if(old.age<0){
+    if(p.actionAge>.05||Math.hypot(p.vx,p.vy)>.32)return false;
+    old.serial=p.actionSerial;old.age=0;
+  }
+  if(old.serial!==p.actionSerial)return false;
+  if(f.contact)old.low=false;
+  else old.age+=dt;
+  const age=old.age,weight=1-smooth((age-.11)/.197);
+  if(!weight)return false;
+  const aim=v(to.x-p.x,0,to.y-p.y).normalize();
+  const span=armLength+foreLength;
+  for(const side of sides){
+    const h=old.hands[side>0?1:0],j=armJoint(side),root=pose[j].at;
+    const active=old.side===side;
+    if(active&&p.pose==='OB_Pass_Baseball'){
+      if(age>=.091)continue;
+      // The overhead outlet already has its throwing hand fitted to
+      // the ball. Take that reach around the shoulder on the same side.
+      const wrist=pose[j+2].at,target=pose[j+1].at.clone().sub(root).normalize();
+      const bend=h.pole.clone().lerp(target,smooth((age+.006)/.097));
+      const goal=wrist.clone();
+      if(f.contact){
+        // Meet the returning bounce before the overhead windup,
+        // keeping all the fitted fingers with the moving wrist.
+        const lane=ball.clone().sub(wrist),gap=lane.length()*unit;
+        goal.add(lane.clampLength(0,clamp(gap-.21,0,.089)*(1-smooth((gap-.31)/.18))/unit));
+        const prev=h.from.clone().sub(origin);
+        goal.sub(prev).clampLength(0,dt*12/unit).add(prev);
+      }
+      const shift=reach(pose,j,root,goal,bend,armLength,foreLength,v(1).applyQuaternion(pose[Joint.Chest].rotation)).sub(wrist);
+      wrist.add(shift);
+      pose[j+3].at.add(shift);
+      for(let i=digitIndex(side,0);i<digitIndex(side,4)+3;i++)pose[i].at.add(shift);
+      h.from.copy(wrist).add(origin);
+      continue;
+    }
+    const out=v(aim.z,0,-aim.x).multiplyScalar(side);
+    const extend=clamp(age/(active?.130:.159)),t=smooth(extend);
+    const from=h.from.clone().sub(origin);
+    const end=root.clone().addScaledVector(aim,span*(active?.91:.55)).addScaledVector(out,span*(active?.15:.34));
+    end.y-=span*(active?.15:.64);
+    const target=from.clone().lerp(end,mix(extend,t,.48));
+    const quick=old.low&&active&&age<=dt;
+    if(quick){
+      target.copy(from).sub(ball).setLength(.174/unit).add(ball);
+    }
+    if(f.contact){
+      const load=ball.clone().addScaledVector(aim,-.105/unit).addScaledVector(out,.115/unit);
+      load.y+=clamp((from.y-ball.y)*.41,-.04/unit,.106/unit);
+      if(active)target.copy(load);
+      else if(p.pose==='OB_Pass_Chest')target.lerp(load,.28);
+    }
+    const bend=h.pole.clone().lerp(out.clone().multiplyScalar(.65).setY(-.8).addScaledVector(aim,-.4),t);
+    const fingers=h.fingers.clone().lerp(aim.clone().addScaledVector(out,.18).setY(-.16-.6*t),t);
+    const normal=h.normal.clone().lerp(out.clone().negate().setY(-.28-.6*t),t);
+    const travel=target.sub(from).clampLength(0,(f.contact?dt:age)*(active?12:8)/unit);
+    openArm(pose,side,weight,from.add(travel),fingers,normal,bend,{center:ball,radius:gameBallRadius/unit});
+    if(f.contact||quick)h.from.copy(pose[j+2].at).add(origin);
+  }
+  old.time=s.live;
+  running.set(actor,old);
+  return true;
+}
+
 export function applyDelivery(s:MatchState,actors:OpenActor[],world:Vector3){
   for(const p of s.players){
     const actor=actors[p.index],{frame,b}=actor,touch=touches.get(actor);
-    if(!frame){touches.delete(actor);continue;}
+    if(!frame){running.delete(actor);touches.delete(actor);continue;}
+    if(runPass(s,p,actor,frame,world)){touches.delete(actor);continue;}
     // The driver returns the same pose on a same-time redraw. Consume
     // history once. A seek, interruption or next action drops the chain.
     if(touch&&touch.time===s.live&&touch.serial===p.actionSerial)continue;

@@ -6,7 +6,7 @@ const {outputFiles}=buildSync({
     export {Euler,Quaternion,Vector3} from 'three';
     export {createThreatStride} from './actions/triple150';
     export {createCatchSwing} from './actions/catchSwing';
-    export {EWebAction as A} from '../../sim/types';
+    export {EWebAction as A,WebActionFlags as F} from '../../sim/types';
     export {profiles} from '../../playerProfiles';
     export {gameAthlete,gameBallRadius} from './size';
     export {armLength,foreLength,shoulderY} from '../toon/mesh';
@@ -110,5 +110,44 @@ for(const side of [-1,1])test('gather keeps pivot while the jab foot returns '+s
     }
     if(tick===6)assert.ok(lead.x*side<12);
     if(tick===12)assert.ok(blend>.97&&pivot.x*side>-12);
+  }
+});
+
+for(const side of [-1,1])test('first bounce keeps the rip stride until release '+side,async()=>{
+  const {A,F,Vector3,createThreatStride}=await rig;
+  const v=(...args)=>new Vector3(...args);
+  const go={actionId:side===1?A.TT_Go_L:A.TT_Go_R,actionSide:-side,actionPhase:1};
+  const bounce={actionId:A.Dribble,actionPhase:.37,actionFlags:F.Loop|F.ContactActive};
+  for(const end of [{...bounce,actionFlags:F.ReleasePassed},{actionId:A.PassChest},{actionId:A.ShotGather}]){
+    const stride=createThreatStride();
+    stride(go,side,v,v(),1/60,()=>{},true,true);
+    for(let tick=0;tick<10;tick++){
+      const hip=v();
+      const step=stride(tick<8?{...bounce,actionFlags:F.Loop}:bounce,side,v,hip,1/60,()=>{},false,true);
+      assert.equal(typeof step,'function');
+      assert.ok(hip.z>0,'the hips continue forward as the hand meets the ball');
+    }
+    const hip=v();
+    assert.equal(stride(end,side,v,hip,1/60,()=>{},false,true),undefined);
+    assert.equal(hip.z,0);
+  }
+});
+
+test('the rip leaves the wide support on its court mark until the other shoe loads',async()=>{
+  const {A,Vector3,createThreatStride}=await rig;
+  const v=(...args)=>new Vector3(...args);
+  for(const side of [-1,1]){
+    const stride=createThreatStride(),foot=v(28*side,0,19),post=v(-31*side,0,-6);
+    const p={actionId:side>0?A.TT_Go_L:A.TT_Go_R,actionSide:-side};
+    const origin=v(15,0,-42),mark=foot.clone().add(origin);
+    for(let i=0;i<7;i++){
+      const goal=v(),behind=v();
+      const step=stride({...p,actionPhase:i/14},side,v,v(),1/60,()=>{},i===0,true,origin);
+      assert.equal(step(side,goal,0,foot),0);
+      assert.deepEqual(goal.add(origin),mark);
+      const rise=step(-side,behind,0,post);
+      if(i===3)assert.ok(rise>4);
+      origin.z+=1;
+    }
   }
 });

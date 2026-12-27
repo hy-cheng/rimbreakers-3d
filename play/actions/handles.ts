@@ -134,11 +134,11 @@ export function createHesitation(){
   };
 }
 
-import type { Vector3 } from 'three';
+import type { Quaternion, Vector3 } from 'three';
 import { EWebAction as A, PlayPhase as P, type MatchState, type PlayerState } from '../../../../src/sim/types';
 import { Joint, armJoint, legJoint, ankleY, hipY, kneeY, armLength, foreLength, shoulderY,
   v, mix, clamp, smooth, digitIndex } from '../../../../src/render/toon/mesh';
-import { rest, along, reach, torso, grip, yawPitch, type Pose } from '../../../../src/render/toon/rig';
+import { rest, chain, along, reach, torso, grip, yawPitch, type Pose } from '../../../../src/render/toon/rig';
 import { sides, type Body, type Side } from '../../../../src/render/toon/roster';
 import { soleHeight } from '../../../../src/render/toon/shoes';
 
@@ -296,6 +296,341 @@ function crossTrack(clip:string){
   if(/^OB_Carry(?:08|09|11)_[LR]$/.test(clip))return carryCross;
 }
 
+// The live bounce can start during the low face-up swing. Follow
+// its descent as the outside hand pushes off. A held catch keeps
+// its two-handed grip until the player makes a choice.
+export function createCatchRelease(b:Body,
+    carryPalm:(pose:Pose,side:Side,to:Vector3,delta:Quaternion)=>void){
+  const unit=b.unit,forward=v(),across=v(),reachTo=v(),pole=v(),relative=v();
+  const wrist=v();
+  let previous=0,following=false,throwing:Side=1,followTime=0;
+  return (s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,origin:Vector3,dt:number,
+          live:boolean,swing:boolean,radius:number)=>{
+    const catching=p.actionId===A.CatchBall&&swing&&p.catchIntent===3;
+    const z=Math.max(radius,s.ballZ);
+    if(following&&live&&dt>0&&dt<=.05&&p.actionId===A.ShotGather&&p.shotCue===1&&previous<.58&&z>previous){
+      // A pull-up can start on the rise. Keep the first gathering
+      // key from sending a just-rebounding ball down a second time.
+      ball.y=Math.max(ball.y,Math.min(z,previous+dt*6.65)/unit);
+    }
+    if(!live||dt<=0||dt>.05||!catching&&p.actionId!==A.Dribble){
+      previous=followTime=0;following=false;
+      return;
+    }
+    if(catching&&!following&&p.actionAge>.17&&z<.946&&previous-z>dt*1.18){
+      throwing=p.actionSide>0?-1:1;
+      followTime=0;following=true;
+    }
+    const falling=previous>z;
+    previous=catching||following?z:0;
+    if(!following)return;
+    if(!catching&&(!falling&&z>.59||p.crossAge)){
+      following=false;
+      return;
+    }
+    const press=catching?smooth((.96-z)/.49):smooth((.59-z)/.23);
+    const delta=Math.max(0,ball.y-z/unit)*press;
+    const j=armJoint(throwing),root=pose[j].at;
+    across.set(p.faceY,0,-p.faceX);
+    if(!catching){
+      ball.y-=delta;
+      if(followTime>0){
+        const delay=smooth(followTime/.064);
+        reachTo.copy(pose[j+2].at).lerp(wrist,delay);
+        pole.subVectors(pose[j+1].at,root);
+        const tip=reach(pose,j,root,reachTo,pole,armLength,foreLength,across);
+        carryPalm(pose,throwing,tip,yawPitch(0).setFromAxisAngle(across,.39*delay));
+        followTime=Math.max(0,followTime-dt);
+      }
+      return;
+    }
+    if(!delta)return;
+    forward.set(p.faceX,0,p.faceY);
+    relative.subVectors(ball,origin).sub(pose[Joint.Hip].at);
+    const lane=(s.ballX-p.x)*p.faceY-(s.ballY-p.y)*p.faceX;
+    const side=clamp(lane-across.dot(relative)*unit,-.18,.18);
+    const send=clamp(.61-forward.dot(relative)*unit,0,.104);
+    ball.addScaledVector(forward,send*press/unit).addScaledVector(across,.55*side*press/unit);
+    ball.y-=delta;
+    reachTo.copy(pose[j+2].at).addScaledVector(forward,.84*send*press/unit);
+    reachTo.y-=clamp(delta*unit-.12,0,.28)*.77/unit;
+    pole.subVectors(pose[j+1].at,root);
+    const tip=reach(pose,j,root,reachTo,pole,armLength,foreLength,across);
+    carryPalm(pose,throwing,tip,yawPitch(0).setFromAxisAngle(across,.39*press));
+    wrist.copy(tip);
+    followTime=.052*press;
+  };
+}
+
+// Finish the driven bounce against the fitted stride. A high leading
+// knee can enter the dribble after the original socket has been solved.
+// Carry the nearby hand through the same arc, preserving the bounce clock.
+export function createDriveLane(b:Body,
+    carryPalm:(pose:Pose,side:Side,to:Vector3,delta:Quaternion)=>void){
+  const unit=b.unit,sendLine=v();
+  const front=v(),left=v(),centre=v(),shift=v(),pole=v(),target=v();
+  let flank:Side=1,hold=0,wide=0,reachOut=0;
+  const shoulderTurn=sides.map(()=>({upper:v(),lower:v(),gap:0}));
+  function finishSwing(pose:Pose,ball:Vector3,origin:Vector3,dt:number,returning:boolean){
+    for(const [i,side] of sides.entries()){
+      const previous=shoulderTurn[i],a=armJoint(side);
+      const root=pose[a].at,elbow=pose[a+1].at,wrist=pose[a+2].at;
+      const upper=elbow.clone().sub(root),lower=wrist.clone().sub(elbow);
+      const gap=centre.copy(wrist).add(origin).distanceTo(ball)*unit;
+      // The other arm finishes the catch as the dribble begins.
+      // Keep its angular travel continuous without delaying the ball.
+      if(returning&&gap>.375&&previous.gap>.39){
+        const swing=(from:Vector3,to:Vector3)=>{
+          const q=yawPitch(0).setFromUnitVectors(from.clone().normalize(),to.clone().normalize());
+          return from.clone().applyQuaternion(yawPitch(0).rotateTowards(q,dt*11)).setLength(to.length());
+        };
+        const first=swing(previous.upper,upper),second=swing(previous.lower,lower);
+        if(first.distanceToSquared(upper)+second.distanceToSquared(lower)>1e-6){
+          const end=first.clone().add(root),tip=second.clone().add(end);
+          const turn=yawPitch(0).setFromUnitVectors(lower.normalize(),second.clone().normalize());
+          chain(pose,a,root,end,tip,v(1,0,0).applyQuaternion(pose[a].rotation));
+          carryPalm(pose,side,tip,turn);
+          upper.copy(first);lower.copy(second);
+        }
+      }
+      previous.gap=gap;previous.upper.copy(upper);previous.lower.copy(lower);
+    }
+  }
+  let pocketRoom=0,catchReturn=0,ripTime=0,arc=0,through=0,pickupWidth=0,coverHeight=0;
+  return (p:PlayerState,pose:Pose,ball:Vector3,origin:Vector3,hand:Side,dt:number,
+      active:boolean,spin:boolean,liveHeight=Infinity)=>{
+    const a=p.actionId,t=p.actionPhase;
+    if(!active){
+      hold=wide=reachOut=pocketRoom=catchReturn=ripTime=arc=through=pickupWidth=coverHeight=0;
+      return;
+    }
+    const jab=a===A.TT_Jab_L||a===A.TT_Jab_R,rip=a===A.TT_Go_L||a===A.TT_Go_R;
+    const pickup=a===A.Floater&&p.actionAge<.093;
+    const scoop=a===A.ScoopLayup&&p.actionAge<.13;
+    const taking=a===A.CatchBall&&!p.catchIntent&&t>.61&&liveHeight<1.24;
+    catchReturn=dt<=0||dt>.05?0:taking?.185:a===A.Dribble&&!p.crossAge?Math.max(0,catchReturn-dt):0;
+    if(catchReturn){
+      finishSwing(pose,ball,origin,dt,!taking);
+      // The first throw can already be descending during the catch.
+      // Send it around the raised knee, then finish on the game clock.
+      if(liveHeight<1.14&&ball.y*unit>liveHeight+.001){
+        front.set(p.faceX,0,p.faceY);left.set(front.z,0,-front.x);
+        centre.subVectors(ball,origin);
+        pole.subVectors(centre,pose[Joint.Hip].at);
+        const press=smooth((1.14-liveHeight)/.93);
+        const knee=Math.max(front.dot(pose[Joint.LShin].at),front.dot(pose[Joint.RShin].at))-front.dot(pose[Joint.Hip].at);
+        const line=front.dot(pole)*unit;
+        const enter=smooth((line+.41)/.46)*smooth((ball.y*unit-liveHeight)/.19);
+        const lead=clamp(Math.max(.51,knee*unit+.275)-line,0,.64)*smooth((1.047-liveHeight)/.41)*enter;
+        const drop=Math.max(0,ball.y*unit-liveHeight)*press;
+        shift.copy(front).multiplyScalar(lead/unit);
+        shift.y=-drop/unit;
+        for(const side of sides){
+          const arm=armJoint(side),wrist=pose[arm+2].at,root=pose[arm].at;
+          const send=1-smooth((centre.distanceTo(wrist)*unit-.203)/.279);
+          if(!send||shift.lengthSq()<1e-7)continue;
+          target.copy(wrist).addScaledVector(shift,.76*send);
+          pole.subVectors(pose[arm+1].at,root);
+          const tip=reach(pose,arm,root,target,pole,armLength,foreLength,left);
+          carryPalm(pose,side,tip,yawPitch(0));
+        }
+        ball.add(shift);
+      }
+    }
+    const switchHand=a===A.Crossover_L||a===A.Crossover_R;
+    const track=switchHand?crossTrack(p.pose):undefined;
+    const cross=switchHand&&(p.crossShotSide||track===quickCross);
+    const bouncing=a===A.Dribble&&!p.crossAge||a===A.Hesitation||a===A.BallProtect||track===doubleCross;
+    // The outside knee passes under the held swing or a low
+    // pull-up. Lead that knee with the ball and both hands.
+    const open=a===A.CatchBall&&p.catchIntent===3&&t>.54&&liveHeight>.95;
+    const pocket=a===A.ShotGather&&p.shotCue===1&&p.actionAge<.095&&!p.lay;
+    if(!open&&!pocket)pocketRoom=a===A.Dribble&&!p.crossAge?Math.max(0,pocketRoom-1.79*dt):0;
+    if(!cross&&!bouncing&&!taking)through=0;
+    if(!spin||t<=.68)reachOut=0;
+    if(!pickup)pickupWidth=0;
+    if(a!==A.BallProtect&&!scoop)coverHeight=0;
+    if(spin&&t>.68){hold=.26;flank=hand;}
+    else if(a===A.Dribble)hold=Math.max(0,hold-dt);
+    else hold=wide=0;
+    ripTime=rip?.177:a===A.Dribble?Math.max(0,ripTime-dt):0;
+    if(!hold&&!jab&&!ripTime&&!cross&&!bouncing&&!pickup&&!scoop&&!taking&&!open&&!pocket)return;
+    centre.subVectors(ball,origin);
+    const hip=pose[Joint.Hip].at;
+    front.set(p.faceX,0,p.faceY);
+    // Keep the release heading through impact. The live player can
+    // already be turning to take the rebound with the opposite hand.
+    if(rip)sendLine.copy(front);
+    else if(ripTime)front.lerp(sendLine,smooth((ripTime-.024)/.138)).normalize();
+    left.set(front.z,0,-front.x);
+    shift.setScalar(0);
+    if(open||pocket){
+      let advance=0;
+      for(const side of sides){
+        const knee=pose[legJoint(side)+1].at;
+        pole.subVectors(centre,knee).multiplyScalar(unit);
+        const depth=front.dot(pole),across=left.dot(pole);
+        const near=smooth((.266-Math.abs(across))/.14)*smooth((.378-Math.abs(pole.y))/.212);
+        const inside=smooth((.29-Math.hypot(across,depth))/.117);
+        const clear=clamp(.241-depth,0,open?.11:.094)*smooth((depth+.132)/.105);
+        advance=Math.max(advance,inside*near*clear);
+      }
+      const weight=open?smooth((t-.54)/.35)*smooth((liveHeight-.95)/.05):
+        smooth((.095-p.actionAge)/.05);
+      pocketRoom+=clamp(advance*weight-pocketRoom,-dt*2.84,dt*3.36);
+      shift.addScaledVector(front,pocketRoom/unit);
+    }else if(hold){
+      // The hip can turn the dribble lane faster than the wrist.
+      // Once clear of the hand the first throw out of a spin still
+      // has to make its live floor beat.
+      if(bouncing&&a===A.Dribble&&liveHeight<.77){
+        ball.y-=Math.max(0,ball.y-liveHeight/unit)*smooth((.77-liveHeight)/.46);
+        centre.y=ball.y-origin.y;
+      }
+      // Protect the ball outside the rising leg as the pivot unwinds.
+      // Finish that throw on the same side through the return bounce.
+      const knee=pose[legJoint(flank)+1].at;
+      const loading=smooth((knee.y*unit-.35)/.19)*smooth((.56+(knee.y-centre.y)*unit)/.22);
+      const radius=flank*left.dot(pole.subVectors(centre,hip))*unit;
+      const room=flank*left.dot(pole.subVectors(knee,hip))*unit+.243;
+      if(spin)wide=Math.max(wide,room*loading);
+      const send=spin?smooth((t-.738)/.152):smooth(hold/.098);
+      const aim=radius+Math.max(0,wide-radius)*send;
+      reachOut=spin&&reachOut?Math.min(aim,reachOut+dt*2.65):aim;
+      if(radius>0)shift.addScaledVector(left,flank*Math.max(0,reachOut-radius)/unit);
+    }else if(pickup){
+      // Gather a low return on the outside of the last running step.
+      // Bring the hands together as the ball clears the rising thigh.
+      const out=left.dot(pole.subVectors(centre,hip))*unit,side=out>0?1:-1;
+      const knee=pose[legJoint(side)+1].at;
+      const load=smooth((.35+(knee.y-centre.y)*unit)/.20)*smooth(Math.abs(out)/.18);
+      const near=smooth((.37-Math.abs(front.dot(pole.subVectors(knee,centre)))*unit)/.18);
+      const space=.242+side*left.dot(pole)*unit;
+      const width=Math.abs(out);
+      // A floater can gather on the other side of the body. Keep
+      // the signed lane of the returning bounce through the turn.
+      if(p.actionAge<=.035&&(!pickupWidth||side*pickupWidth>0)){
+        pickupWidth=side*Math.max(Math.abs(pickupWidth),width+clamp(space,0,.225)*load*near);
+      }
+      const lane=pickupWidth-out;
+      if(lane*pickupWidth>0){
+        const curl=smooth((.093-p.actionAge)/.075);
+        shift.addScaledVector(left,lane*curl/unit);
+        // Bring the low return around the rising thigh, then in to
+        // the chest. Let a high return clear it on its own.
+        const low=smooth((.11+(hip.y-centre.y)*unit)/.22);
+        const depth=front.dot(pole.subVectors(centre,hip))*unit;
+        shift.addScaledVector(front,clamp(.39-depth,0,.133)*low*4*curl*(1-curl)/unit);
+      }
+    }else if(jab){
+      // Swing across the braced leg with both hands still on the ball.
+      const enter=smooth((t-.053)/.31)*smooth((.94-t)/.29);
+      pole.subVectors(centre,hip);
+      const inset=left.dot(pole);
+      shift.addScaledVector(left,-.82*inset*enter);
+      shift.addScaledVector(front,Math.max(0,22.5-front.dot(pole))*enter);
+    }else if(ripTime){
+      // On the rip, send one low throw ahead of the coming step and
+      // stay in that lane through the bottom of the first bounce.
+      const send=rip?smooth((t-.08)/.45):smooth(ripTime/.152);
+      pole.subVectors(centre,hip);
+      shift.addScaledVector(front,Math.max(0,28.3+.077/unit-front.dot(pole))*send);
+      const out=left.dot(pole);
+      const pocket=clamp(24.2-Math.abs(out),0,.276/unit)*smooth((Math.abs(out)*unit-.055)/.16);
+      const outside=rip?smooth((t-.42)/.50):smooth(ripTime/.112);
+      // A change of hand can start on the floor beat. Finish the
+      // throw before following the new pocket on the way up.
+      const aim=out+Math.sign(out)*outside*pocket;
+      if(rip&&t<.35)arc=out;
+      else arc+=clamp((aim-arc)*(1-Math.exp(-dt*42)),-dt*4.45/unit,dt*4.45/unit);
+      shift.addScaledVector(left,(arc-out)*(rip?1:smooth((ripTime-.02)/.091)));
+    }else{
+      // A quick cross travels in front of the knees. A between-the-legs
+      // exchange, wrap and retreat keep their own authored lanes.
+      let need=0,clear=0;
+      for(const side of sides){
+        const knee=pose[legJoint(side)+1].at;
+        pole.subVectors(knee,centre).multiplyScalar(unit);
+        const depth=front.dot(pole),lateral=left.dot(pole);
+        if(catchReturn){
+          // Take the first bounce around the thigh while the hips
+          // turn. Keep the return clear of the shin below the knee.
+          const j=legJoint(side)+(centre.y<knee.y?1:0);
+          const a0=pose[j].at;
+          const line=target.subVectors(pose[j+1].at,a0);
+          const along=clamp(pole.subVectors(centre,a0).dot(line)/Math.max(.001,line.lengthSq()));
+          pole.copy(a0).addScaledVector(line,along).sub(centre).multiplyScalar(unit);
+          const gap=pole.length(),behind=front.dot(pole);
+          const radius=j===legJoint(side)?.254:.224;
+          const run=Math.sqrt(Math.max(0,radius*radius-gap*gap+behind*behind));
+          need=Math.max(need,(run+behind)*smooth((.31-gap)/.099)*smooth((.109-behind)/.119));
+        }
+        if(taking)continue;
+        if(scoop){
+          // The take can cross a still rising knee when the last
+          // dribble was on the outside of that leg.
+          const over=smooth((.39-Math.hypot(depth,lateral))/.22)*smooth((.30+pole.y)/.20);
+          const up=clamp(.211+pole.y,0,.144)*over*smooth((.13-p.actionAge)/.056);
+          shift.y=Math.max(shift.y,up/unit);
+        }else if(cross){
+          clear=Math.max(clear,.218-pole.length());
+          const near=smooth((.43-Math.abs(lateral))/.275)*smooth((.46-Math.abs(pole.y))/.28);
+          need=Math.max(need,(.232+depth)*near*smooth((.20-depth)/.16));
+        }else{
+          // During a hard stop the loaded knee meets the returning
+          // bounce. Allow a little more room on that front-facing arc.
+          const d=pole.length();
+          need=Math.max(need,(.232-d)*smooth((.049-depth)/.086));
+          // When the runner turns onto a rising dribble the knee can
+          // enter from the side. Leave room in the direction of the push.
+          if(a===A.Dribble&&d<.255){
+            const ahead=Math.sqrt(Math.max(0,.225**2-lateral**2-pole.y**2));
+            need=Math.max(need,(ahead+depth)*smooth((.069-depth)/.068)*smooth((.255-d)/.064));
+          }
+          if(a===A.BallProtect&&pole.y<-.04){
+            // Bring a waist-high shield over the braced thigh. The
+            // release, the dribble in flight and the floor stay untouched.
+            const cover=smooth((depth+.093)/.15)*smooth((.39-d)/.155)*smooth((-pole.y-.04)/.092);
+            shift.y=Math.max(shift.y,Math.min(.145,.295+pole.y)*cover/unit);
+          }
+        }
+      }
+      if(scoop||a===A.BallProtect){
+        coverHeight+=clamp(shift.y-coverHeight,-dt*3.55/unit,dt*4.35/unit);
+        shift.y=coverHeight;
+      }
+      const press=cross?7.35:4.65;
+      const limit=Math.min(.27,Math.max(clear,through+dt*press));
+      through=clamp(need,Math.max(0,through-dt*3.5),limit);
+      shift.addScaledVector(front,through*(cross?smooth((1-t)/.115):1)/unit);
+    }
+    // The first dribble inherits the last outside pocket.
+    if(pocketRoom&&!open&&!pocket)shift.addScaledVector(front,Math.max(0,pocketRoom/unit-shift.dot(front)));
+    if(!pickup&&shift.lengthSq()<.00001)return;
+    for(const side of sides){
+      const arm=armJoint(side),root=pose[arm].at,wrist=pose[arm+2].at;
+      const lift=Math.abs(wrist.y-centre.y)*unit;
+      const dist=Math.hypot(wrist.x-centre.x,wrist.z-centre.z)*unit;
+      const nearby=(1-smooth((dist-.18)/.18))*(1-smooth((lift-.195)/(ripTime?.585:.36)));
+      const take=nearby*(rip&&side!==hand?1-smooth(t/.278):
+        ripTime&&!rip?1-.57*smooth((lift-.15)/.23):1);
+      const guide=pickup&&pickupWidth*side<0;
+      if(!take&&!guide)continue;
+      target.copy(wrist).addScaledVector(shift,take);
+      if(guide){
+        const early=smooth(p.actionAge/.026)*smooth((.056-p.actionAge)/.032)*smooth((.62-lift)/.41);
+        const join=pole.copy(centre).add(shift).sub(target);
+        const gap=join.length()*unit;
+        target.addScaledVector(join,early*clamp((gap-.29)/Math.max(gap,.01),0,.204));
+      }
+      pole.subVectors(pose[arm+1].at,root);
+      const cuff=reach(pose,arm,root,target,pole,armLength,foreLength,left);
+      carryPalm(pose,side,cuff,yawPitch(0));
+    }
+    ball.add(shift);
+  };
+}
+
 // Monotone cubics on the measured, unequally spaced event clocks.
 function crossValues(keys:CrossTrack,t:number,out:Float64Array){
   let i=0;
@@ -413,6 +748,7 @@ export function createCrossStride(b:Body){
 
 export function createCrossover(b:Body){
   const stickPlant=createStickPlant(b);
+  const quickPost=[v(),v()];
   let resetPlant=true;
   let last=-Infinity,serial=-1,mirror=1,prior=-1,active:CrossTrack|undefined;
   let result:Pose|undefined;
@@ -441,6 +777,7 @@ export function createCrossover(b:Body){
       const reverse=take===doubleCross?t>.235&&t<.767:t>(take===quickCross?.755:.49);
       mirror=hand*(reverse?-1:1)*(take===doubleCross||take===carryCross?-1:1);
       loose.fill(0);ready=bias=0;
+      for(const post of quickPost)post.setScalar(0);
     }
     // A directed Quick can change hands on the setup pound. Take the
     // sell from its actual rebound before the feet split, including on
@@ -506,12 +843,26 @@ export function createCrossover(b:Body){
       const open=smooth((t-.304)/.25);
       const launch=smooth((t-.74)/.115);
       const amount=weight*Math.max(gather,open*smooth((.94-t)/.114));
+      const up=smooth((t-.255)/.142)*(1-smooth((t-.397)/.145));
+      const settle=smooth((t-.225)/.095)*(1-smooth((t-.817)/.09));
+      const narrow=smooth((t-.66)/.134);
+      const center=v(p.x,0,p.y).multiplyScalar(1/b.unit);
       for(const side of sides){
         const lead=side===mirror,foot=out[legJoint(side)+2].at;
         const width=lead?42-31*launch:43-13*fold-16*smooth((t-.688)/.119);
         const target=old.at.clone().addScaledVector(across,side*mix(5,width,open))
           .addScaledVector(front,lead?7*open-25*launch:-5*open-14*fold+13*launch);
-        target.y=foot.y+(lead?9*launch:0);
+        // F22-32. The outside shoe lifts into the split, then carries
+        // the fold through F42. Use the tread under each shoe when it lands.
+        const axis=v(0,0,1).applyQuaternion(out[legJoint(side)+2].rotation);
+        const ground=soleHeight(-Math.asin(clamp(axis.y,-1,1)));
+        const lift=lead?8*up+9*launch:3.7*Math.sin(Math.PI*open)+4.5*Math.sin(Math.PI*narrow);
+        target.y=mix(foot.y,ground+lift,settle);
+        const pin=quickPost[side>0?1:0];
+        if(t<.54||!pin.lengthSq())pin.copy(target).add(center);
+        const post=lead?1-smooth((t-.704)/.149):1-narrow;
+        target.x=mix(target.x,pin.x-center.x,post);
+        target.z=mix(target.z,pin.z-center.z,post);
         foot.lerp(target,amount);
       }
       hip.addScaledVector(across,mirror*(8*fold-4*split-6*weight*launch));
@@ -537,8 +888,11 @@ export function createCrossover(b:Body){
       pole.addScaledVector(axis,-pole.dot(axis)).normalize();
       if(split>0){
         const drive=side===mirror;
-        const bend=front.clone().addScaledVector(across,mirror*(drive?.62:.9*fold));
-        if(!drive)bend.y=-1.45*fold;
+        // Start unfolding the inside knee before the torso leaves the
+        // split. Leaving it folded until the waist rises snaps it around.
+        const knee=smooth((t-.555)/.10)*(1-smooth((t-.64)/.149));
+        const bend=front.clone().addScaledVector(across,mirror*(drive?.62:.9*knee));
+        if(!drive)bend.y=-1.45*knee;
         pole.lerp(bend.normalize(),split);
       }
       if(plant)pole.lerp(front.clone().addScaledVector(across,.32*side).normalize(),Math.abs(plant));
@@ -1130,7 +1484,9 @@ function wrapBehind(b:Body,s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,
   const load=smooth((t-.04)/.45)*(1-smooth((t-.49)/.43));
   const stroke=smooth((t-.32)/.36);
   const width=.43+.085*Math.sin(Math.PI*t);
-  const lateral=send*(1-2*stroke)*width/unit,depth=(.38-.80*load)/unit;
+  // Curve behind the planted ankle while the ball crosses at floor level.
+  const arc=.089*smooth((t-.28)/.16)*(1-smooth((t-.52)/.16));
+  const lateral=send*(1-2*stroke)*width/unit,depth=(.38-.80*load-arc)/unit;
   const centre=ball.clone().sub(origin);
   centre.addScaledVector(across,(lateral-centre.dot(across))*entering*(1-leaving));
   centre.addScaledVector(front,(depth-centre.dot(front))*smooth((t-.05)/.11)*(1-leaving));
