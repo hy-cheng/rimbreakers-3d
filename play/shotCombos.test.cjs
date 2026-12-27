@@ -24,12 +24,29 @@ for(const id of ['mina_takahashi','malik']){
       const q={index:1,team:1,x:0,y:1,vx:0,vy:0,z:0,faceX:0,faceY:-1,actionId:A.DefenderBite,
         actionAge:.3,actionSpan:.867,actionPhase:.35,actionPartner:0,actionFlags:F.Ultimate};
       const s={players:[p,q],owner:0,caller:0,ballX:0,ballY:.3,ballZ:1};
-      let floors=0;
+      let floors=0,wide=0,low=Infinity,plant,pull;
       for(let i=0;i<=124;i++){
         p.actionAge=i/60;p.z=Math.max(0,.7*(1-((i-124)/16)**2));
         s.ultimate=i>=45;s.phase=s.ultimate?P.Shot:P.Tell;
         const f={pose:rest(b),origin:v(),ball:v(0,1/u,.3/u),contact:false,guided:false};
         apply(s,p,f,0,gameBallRadius/u,!i);
+        if(i>=28&&i<=80){
+          const left=f.pose[14].at,right=f.pose[7].at,hip=f.pose[0].at;
+          wide=Math.max(wide,left.distanceTo(right));
+          low=Math.min(low,hip.y);
+          if(ultName==='Spin Out'&&i>=40&&i<=56){
+            plant??=left.clone();
+            assert.ok(left.distanceTo(plant)*u<.01);
+          }
+          if(ultName==='Shammgod'){
+            if(i===58)pull={x:f.ball.x,hip:hip.x};
+            if(i===64){
+              assert.ok(pull.x-f.ball.x>26);
+              assert.ok(pull.hip-hip.x>9);
+              assert.ok(left.x>hip.x+24);
+            }
+          }
+        }
         if(i===98){
           const cue=createReaction()(s,q,true,1/60,false);
           assert.equal(cue.side,ultName==='Wrong Way'?1:-1);
@@ -52,6 +69,7 @@ for(const id of ['mina_takahashi','malik']){
           assert.ok(Math.abs(gap)<.025,ultName+' '+i+' gap '+gap);
         }
       }
+      assert.ok(wide>55&&low<=30,ultName+' stance '+wide+' height '+low);
       assert.ok(floors>=2,ultName);
     }
     assert.equal(phrases.size,5);

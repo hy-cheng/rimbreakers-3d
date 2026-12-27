@@ -14,42 +14,56 @@ type Frame={pose:Pose;origin:Vector3;ball:Vector3;contact:boolean;guided:boolean
 // A zero ball height is a floor contact, regardless of body scale.
 type Key=[number,number,number,number,number,number,number,number,number,number,Side];
 const tracks:Key[][]=[
-  // tt-7575553407134534919 F1-90. Show, brake wide and wrap the outside hip.
+  // tt-7575553407134534919 F39?66, second angle F240?330.
+  // Extend the bounce past the knee. Stay low until the back knee comes through.
   [[0,21,53,16,0,47,12,0,6,13,1],[7,24,0,25,3,41,23,-11,10,16,1],
-   [13,23,56,20,5,44,15,-14,5,14,1],[20,25,0,23,4,39,26,-8,-11,15,1],
-   [26,23,51,16,6,39,24,18,12,17,1],[32,23,57,-8,2,41,17,82,5,12,1],
-   [37,-8,57,-22,-3,40,17,167,-7,12,1],[42,-23,56,3,-4,41,11,263,6,13,1],
+   [12,19,62,20,-4,47,9,-9,5,14,1],[15,23,52,24,-6,39,27,12,6,13,1],
+   [20,34,0,33,3,31,41,30,22,27,1],[23,34,31,28,7,25,45,35,22,27,1],
+   [26,30,40,21,9,24,42,48,20,25,1],[29,27,42,7,8,26,38,74,17,22,1],
+   [33,11,47,-20,-4,34,24,131,9,17,1],[37,-17,53,-17,-8,37,18,205,2,15,1],
+   [42,-23,56,3,-4,41,11,279,6,13,1],
    [47,-8,55,23,-3,39,16,340,-6,14,1],[51,6,61,22,0,40,16,360,3,12,1]],
-  // tt-7619074561384008991 F3240-3289 and tt-7573288211808783624 F21-58.
+  // tt-7619074561384008991 F3240-3305 and tt-7573288211808783624 F21-58.
   [[0,21,53,16,0,47,12,0,5,13,1],[8,24,0,23,2,43,20,-8,9,15,1],
-   [14,24,53,22,5,43,21,-13,6,14,1],[21,27,0,42,6,39,31,-17,14,16,-1],
-   [27,16,42,35,5,37,34,23,13,16,-1],[32,-7,0,30,0,36,30,13,8,18,-1],
-   [38,-28,49,17,-6,41,16,12,-10,16,-1],[44,-20,54,19,-4,42,10,9,-6,14,-1],
+   [15,22,57,18,-4,45,12,-11,6,13,1],[21,33,0,43,3,35,32,8,15,18,-1],
+   [26,37,34,34,10,28,44,46,15,23,-1],[29,36,35,31,12,26,46,57,14,24,-1],
+   [32,6,30,25,1,26,35,25,9,25,-1],[35,-27,0,32,-10,31,27,-9,2,20,-1],
+   [40,-35,46,24,-9,41,16,-14,-10,16,-1],[44,-20,54,19,-4,42,10,9,-6,14,-1],
    [51,-6,61,22,0,40,16,0,-3,12,-1]],
   // tt-7534248896424398087 F70-177, F207-332. Wrap, retreat, second retreat.
   [[0,-21,53,16,0,47,12,0,-5,13,-1],[7,-23,0,21,-3,42,19,12,-10,15,-1],
-   [14,-25,49,10,-5,41,23,-7,-10,15,-1],[20,0,0,-22,0,42,24,-13,2,12,1],
-   [25,25,48,-5,5,42,19,16,10,14,1],[29,25,54,15,4,45,12,4,7,13,1],
-   [35,24,0,21,1,39,14,-10,-9,16,1],[42,22,52,20,3,43,8,-11,8,15,1],
+   [14,-37,44,11,-8,33,32,-18,-16,19,-1],[20,-8,0,-29,-7,29,33,-15,-19,21,1],
+   [25,28,41,-7,6,32,26,16,10,14,1],[29,25,54,15,7,44,12,4,7,13,1],
+   [35,35,0,27,5,30,26,10,18,18,1],[42,22,52,20,3,43,8,-11,8,15,1],
    [46,15,55,23,1,42,12,-7,7,13,1],[51,6,61,22,0,40,16,0,3,12,1]],
   // tt-7459080835560410376 F1-277. Two splits, cross, sell the drive, stop.
   [[0,-21,53,16,0,47,12,0,-6,13,-1],[7,0,0,0,3,40,23,-19,13,17,1],
-   [13,25,46,6,6,42,19,-13,10,16,1],[19,0,0,0,-3,39,24,20,-13,17,-1],
-   [25,-23,47,6,-6,40,23,13,-9,16,-1],[30,0,0,30,1,37,30,-7,-10,17,1],
-   [35,26,47,19,5,39,30,-18,12,14,1],[41,22,0,19,4,36,23,-13,15,17,1],
+   [13,31,46,-4,6,42,19,-13,10,16,1],[19,0,0,-11,-3,39,24,20,-13,17,-1],
+   [25,-32,47,-3,-6,40,23,13,-9,16,-1],[30,0,0,38,1,37,30,-7,-10,17,1],
+   [35,40,43,26,11,30,33,16,14,26,1],[38,40,38,27,12,28,34,21,13,28,1],[41,31,0,30,0,34,22,-6,15,17,1],
    [46,19,50,21,1,41,11,-5,6,13,1],[51,6,61,22,0,40,16,0,3,12,1]],
   // tt-7385588439418195207 F81-481. Reach, pull back, throw across and chase.
   [[0,21,53,16,0,47,12,0,6,13,1],[8,0,0,0,-4,39,25,19,-14,17,-1],
-   [15,-25,47,9,-6,42,20,14,-10,16,-1],[21,-27,0,25,-6,38,27,20,-12,16,-1],
-   [27,-26,55,18,-5,45,9,18,-6,15,-1],[34,-7,0,28,-2,37,26,16,-12,17,1],
-   [40,27,48,23,6,40,23,-23,11,16,1],[46,17,54,21,4,42,12,-9,8,14,1],
+   [15,-32,47,10,-6,42,20,14,-10,16,-1],[21,-37,0,32,-8,31,36,-21,-17,21,-1],
+   [27,-32,51,13,-9,37,16,-12,-6,15,-1],[31,-35,40,20,-12,28,33,-23,-13,26,-1],[34,-3,0,34,-3,30,26,-5,-12,17,1],
+   [40,35,48,20,10,40,21,16,11,16,1],[46,17,54,21,4,42,12,-9,8,14,1],
    [51,6,61,22,0,40,16,0,3,12,1]]
 ];
 
+// Each counter has its own plant, compression and push, on the shot clock.
+// [reach begins, plant, push, feet recover, lead, half-width, stagger]
+const stops=[
+  [[12,20,28,39,1,28,24]],
+  [[17,25,29,40,1,32,16]],
+  [[10,15,20,28,-1,21,23],[29,34,36,44,1,17,21]],
+  [[29,35,38,46,1,32,14]],
+  [[24,30,32,43,-1,31,15]]
+] as const;
 const rad=Math.PI/180;
 export function createShotCombos(b:Body){
   const pose=rest(b),rise=riseTrack(b),offset=v(),unit=b.unit;
   const pins=sides.map(()=>({point:v(),locked:false}));
+  const plants=sides.map(()=>({point:v(),locked:false}));
   let previous=-1;
   const incoming=v();
   let carried=false;
@@ -66,7 +80,7 @@ export function createShotCombos(b:Body){
     if(!Number.isFinite(f)||f<0||f>78)return;
     if(init||previous<0||f<previous||f-previous>2){
       offset.set(0,0,0);
-      for(const pin of pins)pin.locked=false;
+      for(const pin of [...pins,...plants])pin.locked=false;
     }
     previous=f;
     const keys=tracks[index],shot=keys[keys.length-1][10];
@@ -80,12 +94,19 @@ export function createShotCombos(b:Body){
       const turn=key(7)*rad,pitch=key(6)*rad;
       const axis=yawPitch(face),belt=yawPitch(face+turn,pitch*.38);
       const chest=yawPitch(face+turn,pitch,-key(4)*.023);
-      const hip=v(key(4),key(5),-2).applyQuaternion(axis);
+      const stop=stops[index].find(k=>f>k[0]-2&&f<k[3]+1);
+      const jab=index===0;
+      const drive=jab?smooth((f-14)/8)*(1-smooth((f-27)/7)):0;
+      const hip=v(key(4),key(5),-2+8*drive).applyQuaternion(axis);
       torso(pose,hip,belt,chest,yawPitch(face+turn*.95+.22*Math.sin(turn),pitch*.27));
       const grounded=!a[2]||!z[2];
       const air=!a[2]?1-t:t;
       const height=grounded?mix(r,a[2]||z[2],1-air*air):key(2);
       const ball=v(key(1),height,key(3)).applyQuaternion(axis);
+      // Carry the wrap behind the planted leg before cutting across the back.
+      if(index===2&&f>14&&f<20)ball.addScaledVector(v(-1,0,-1).applyQuaternion(axis),10*Math.sin(Math.PI*t));
+      if(index===3&&f>19&&f<25)ball.addScaledVector(v(0,0,-1).applyQuaternion(axis),6*Math.sin(Math.PI*t));
+      if(index===3&&f>25&&f<30)ball.addScaledVector(v(-1,0,1).applyQuaternion(axis),7*Math.sin(Math.PI*t));
       // Begin reaching across while the ball is free, before the floor exchange.
       const send=a[2]?a[10]:keys[j-2][10];
       const receive=z[2]?z[10]:keys[j+1][10];
@@ -99,13 +120,53 @@ export function createShotCombos(b:Body){
         const swing=Math.sin(Math.PI*clamp((phase-7)/9));
         const foot=yawPitch(face+turn+side*.15,swing*.32);
         const target=v(side*key(9),soleHeight(swing*.32)+swing*7,side*key(8)).applyQuaternion(yawPitch(face+turn));
-        if(phase<=7){
+        if(index===3&&side===-1&&f>13&&f<28){
+          // Replant before the second split. A long lock here lets the
+          // moving pelvis carry the back shoe across the receiving lane.
+          const split=smooth((f-13)/5)*(1-smooth((f-23)/5));
+          const back=v(-23,soleHeight(0),-9).applyQuaternion(axis);
+          if(f>=18&&f<=23){
+            if(!pin.locked)pin.point.copy(back).add(origin);
+            pin.locked=true;
+            back.copy(pin.point).sub(origin);
+          }else pin.locked=false;
+          target.lerp(back,split);
+        }else if(phase<=7){
           if(!pin.locked)pin.point.copy(target).add(origin);
           pin.locked=true;
           target.copy(pin.point).sub(origin);
         }else if(pin.locked){
-          target.lerp(pin.point.clone().sub(origin),1-smooth((phase-7)/5));
-          if(phase>12)pin.locked=false;
+          target.lerp(pin.point.clone().sub(origin),1-smooth((phase-7)/8.5));
+          if(phase>15)pin.locked=false;
+        }
+        if(stop){
+          const anchor=plants[side===1?1:0];
+          const [start,land,push,end,plant,width,depth]=stop;
+          const front=side===plant;
+          const open=smooth((f-start)/(land-start));
+          const fold=smooth((f-land)/(push-land));
+          const release=front?push:land+1;
+          const recover=front?end:push+3;
+          const out=smooth((f-release)/(recover-release));
+          const w=smooth((f-start+2)/4)*(1-smooth((f-end+4)/5));
+          // Split into the stop. Roll the trailing shoe up as its knee
+          // folds, then drive across the planted shoe before it lifts.
+          const roll=front?.42*out:(jab?.92:.46)*fold;
+          const pitch=roll*(1-out);
+          const stride=v(side*mix(12,width,open),0,(front?1:-1)*mix(4,depth,open)).applyQuaternion(axis);
+          if(f<land)anchor.locked=false;
+          else if(!anchor.locked&&f<=release){
+            anchor.point.copy(stride).add(origin);
+            anchor.locked=true;
+          }
+          if(anchor.locked)stride.copy(anchor.point).sub(origin);
+          const step=v(side*15,0,side*6).applyQuaternion(yawPitch(face+turn));
+          stride.lerp(step,out);
+          stride.y=soleHeight(pitch)+(front?8:1)*Math.sin(Math.PI*open)+
+            (front?8:5)*Math.sin(Math.PI*out);
+          target.lerp(stride,w);
+          foot.slerp(yawPitch(face+mix(plant*(front?.62:.26),turn,out),pitch),w);
+          if(out===1)anchor.locked=false;
         }
         const sole=reach(pose,leg,along(pose[Joint.Hip],side*b.hip,0),target,
           v(side*.33,0,1).applyQuaternion(belt),hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(foot));
@@ -113,11 +174,12 @@ export function createShotCombos(b:Body){
 
         const arm=armJoint(side),shoulder=along(pose[Joint.Chest],side*b.shoulder,shoulderY-72);
         const weight=mix(send===side?1:0,receive===side?1:0,transfer);
-        const normal=v(-side*.26,-1,.18).applyQuaternion(chest).normalize();
+        const yank=index===1&&side===-1?smooth((f-20)/6)*(1-smooth((f-29)/4)):0;
+        const normal=v(-side*.26-.94*yank,-1,.18).applyQuaternion(chest).normalize();
         const fingers=v(-side*.2,-.14,1).applyQuaternion(chest).normalize();
         const aim=ball.clone().addScaledVector(normal,-r-1).addScaledVector(fingers,-3);
-        aim.y=Math.max(aim.y,hip.y+4);
-        const guard=along(pose[Joint.Chest],side*24,-7,14);
+        aim.y=Math.max(aim.y,hip.y+4-6*yank);
+        const guard=along(pose[Joint.Chest],side*(24+10*drive),-7+9*drive,14-25*drive);
         const wrist=reach(pose,arm,shoulder,guard.lerp(aim,weight),v(side,-1,-.7).applyQuaternion(chest),
           armLength,foreLength,v(1).applyQuaternion(chest));
         grip(pose,arm,wrist,fingers,normal,.15,.85,weight>.94&&wrist.distanceTo(ball)<r+7?{center:ball,radius:r}:undefined);
