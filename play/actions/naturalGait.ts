@@ -1010,17 +1010,29 @@ export function createDrivePost(b:Body){
 // Load on the acceleration beat, then sustain the line at cruising speed.
 // Heading is relative to travel so a retreat never inherits a forward dive.
 export function createForwardDrive(){
-  let previous=0,load=0;
+  let previous=0,load=0,burst=0;
+  const result={thrust:0,surge:0};
   return (speed:number,alignment:number,dt:number,active:boolean,sprinting:boolean)=>{
     const acceleration=(speed-previous)/Math.max(.001,dt);
     previous=speed;
-    if(!active||dt<=0||dt>.05)return load=0;
-    const launch=smooth((acceleration-2)/6)*smooth((speed-.5)/1.55);
+    if(!active||dt<=0||dt>.05){
+      result.thrust=result.surge=load=burst=0;
+      return result;
+    }
+    const launch=smooth((acceleration-2)/6)*smooth((speed-.1)/.95);
     const stride=smooth((speed-3.1)/1.75);
-    const target=Math.max(sprinting?launch:0,stride)*smooth((alignment-.42)/.42)*smooth((acceleration+6)/5);
-    load+=clamp(target-load,-dt*9,dt*10);
+    const forward=smooth((alignment-.42)/.42)*smooth((acceleration+6)/5);
+    const target=Math.max(sprinting?launch:0,stride)*forward;
+    load+=clamp(target-load,-dt*9,dt*8.5);
     if(load<.001)load=0;
-    return smooth(load);
+    // Keep the chin tucked and shoulders low throughout a sustained run.
+    // Speed takes over from acceleration, so there is no step-count cutoff.
+    const push=smooth((acceleration-1.5)/4)*(sprinting?1:stride);
+    const peak=Math.max(push,.78*stride)*forward;
+    burst+=clamp(peak-burst,-dt*(acceleration< -2?9:3.4),dt*10);
+    result.thrust=smooth(load);
+    result.surge=smooth(burst);
+    return result;
   };
 }
 
@@ -1030,10 +1042,12 @@ export function createForwardDrive(){
 export function createRunLean(){
   let angle=0,previous=0;
   const axis=v(),turn=yawPitch(0),gaze=yawPitch(0),offset=v();
-  return (pose:Pose,speed:number,bearing:number,dt:number,open:boolean,turbo:boolean,room:number,drive:number)=>{
+  return (pose:Pose,speed:number,bearing:number,dt:number,open:boolean,turbo:boolean,room:number,drive:number,surge:number,recover=false)=>{
     const change=(speed-previous)/Math.max(dt,.001);
     previous=speed;
-    if(!open||dt<=0||dt>.05){angle=0;return;}
+    // A runner can become the closing defender at full speed. Ease the
+    // existing lean out without starting a fresh push in the closeout.
+    if((!open&&(!recover||!angle))||dt<=0||dt>.05){angle=0;return;}
     if(!angle&&!drive&&(!turbo||change<2.5))return;
     const hip=pose[Joint.Hip].at,head=pose[Joint.Head].at;
     const x=Math.sin(bearing),z=Math.cos(bearing);
@@ -1041,9 +1055,9 @@ export function createRunLean(){
     const pitch=Math.atan2(x*offset.x+z*offset.z,offset.y);
     const face=axis.set(0,0,1).applyQuaternion(pose[Joint.Chest].rotation);
     const reach=smooth((x*face.x+z*face.z+.53)/.97);
-    const effort=turbo?smooth((change-1.4)/8)*smooth((speed-.62)/1.68)*smooth((room-1.1)/.55):0;
+    const effort=open&&turbo?smooth((change-1.4)/8)*smooth((speed-.62)/1.68)*smooth((room-1.1)/.55):0;
     const goal=Math.max(effort*reach*clamp(.565-pitch,0,.297),
-      drive*reach*clamp(.97-pitch,0,.68));
+      drive*reach*clamp(.92+.25*surge-pitch,0,.91));
     angle=mix(angle,goal,1-Math.exp(-(drive?42:goal>angle?25:15)*dt));
     if(angle<.001){angle=0;return;}
     axis.set(z,0,-x);

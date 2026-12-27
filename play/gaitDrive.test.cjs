@@ -76,13 +76,13 @@ for(const id of ['mina','malik'])for(const sign of [-1,1]){
   });
 }
 
-test('forward acceleration leads both knees through push-off and settles on braking',async()=>{
+test('head leads both knees through sustained running and settles on braking or closeout',async()=>{
   const {createForwardDrive,createRunLean,Joint,Vector3,Quaternion}=await rig;
   for(const dt of [1/30,1/60,1/120])for(const heading of [0,.82,Math.PI]){
     const effort=createForwardDrive(),lean=createRunLean();
     const ahead=new Vector3(Math.sin(heading),0,Math.cos(heading));
     const yaw=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),heading);
-    function sample(speed,alignment,sprint){
+    function sample(speed,alignment,sprint,closing=false){
       const pose=Array.from({length:19},()=>({at:new Vector3(),rotation:yaw.clone()}));
       const at=j=>pose[j].at;
       at(Joint.Head).set(0,34,12).applyQuaternion(yaw);
@@ -90,19 +90,23 @@ test('forward acceleration leads both knees through push-off and settles on brak
       at(Joint.LShin).set(-3,-18,-12).applyQuaternion(yaw);
       at(Joint.LFoot).set(-4,-39,-29).applyQuaternion(yaw);
       const planted=at(Joint.LFoot).clone();
-      const weight=effort(speed,alignment,dt,true,sprint);
-      lean(pose,speed,heading,dt,true,sprint,3,weight);
+      const {thrust:weight,surge}=effort(speed,alignment,dt,!closing,sprint);
+      lean(pose,speed,heading,dt,!closing,sprint,3,weight,surge,closing);
       assert.deepEqual(at(Joint.LFoot),planted);
-      return [weight,at(Joint.Head).dot(ahead)-at(Joint.RShin).dot(ahead)];
+      return [weight,at(Joint.Head).dot(ahead)-at(Joint.RShin).dot(ahead),surge];
     }
     assert.equal(sample(3,1,false)[0],0);
-    for(let i=1;i<=Math.round(.5/dt);i++){
-      const [weight,lead]=sample(Math.min(6,3+i*dt*15),1,true);
-      if(i*dt>=.2){assert.equal(weight,1);assert.ok(lead>8);}
+    for(let i=1;i<=Math.round(2/dt);i++){
+      const [weight,lead,surge]=sample(Math.min(6,3+i*dt*15),1,true);
+      if(i*dt>=.2){assert.equal(weight,1);assert.ok(lead>12);assert.ok(surge>.85);}
     }
     for(let i=1;i<=Math.round(.45/dt);i++)sample(Math.max(1,6-i*dt*15),1,false);
     assert.equal(sample(1,1,false)[0],0);
-    for(const alignment of [0,-1])assert.equal(effort(6,alignment,dt,true,true),0);
-    assert.equal(effort(6,1,dt,false,true),0);
+    for(const alignment of [0,-1])assert.deepEqual(effort(6,alignment,dt,true,true),{thrust:0,surge:0});
+    assert.deepEqual(effort(6,1,dt,false,true),{thrust:0,surge:0});
+    for(let i=0;i<Math.round(.5/dt);i++)sample(6,1,true);
+    assert.ok(sample(6,1,true,true)[1]>5);
+    for(let i=0;i<Math.round(.5/dt);i++)sample(6,1,true,true);
+    assert.ok(sample(6,1,true,true)[1]<-7);
   }
 });
