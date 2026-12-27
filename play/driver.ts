@@ -1,7 +1,7 @@
 import { createPressureStep } from './actions/pressureStep';
 import { createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
-import { createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost } from './actions/naturalGait';
+import { createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
@@ -538,7 +538,7 @@ function cutsForRelay(s:MatchState,p:PlayerState){
 
 // Empty-hand locomotion. Preserve the driver's distance clock and full
 // source pose so an interrupted step never seeds a catch or protected arm.
-function createFreeGait(b:Body,weights:number[],stopping:number[]) {
+function createFreeGait(b:Body,weights:number[],stopping:number[],swings:number[]) {
   const out=rest(b),prior=v(),vel=v();
   const supports=sides.map(()=>({pin:v(),axis:v(),carry:v(),pitch:0,loaded:false,
     entry:v(),direction:v(),lift:0,swing:0,turn:0,weight:0,held:0,touch:v(),settled:false,joining:0,route:1,back:0,unwind:0}));
@@ -758,7 +758,8 @@ function createFreeGait(b:Body,weights:number[],stopping:number[]) {
     const jog=smooth((speed-1.4)/1.38),fast=smooth((speed-2.6)/3.9);
     const pulse=Math.cos(phase+.29);
     const twist=(.037+.048*jog+.037*fast)*pulse;
-    const lean=.088+.07*jog+.137*fast+(.06+.023*jog)*clamp(acceleration/6,-1,1);
+    const lean=.088+.07*jog+.137*fast+(.06+.023*jog)*clamp(acceleration/6,-1,1)
+      +smooth((speed-1.65)/1.65)*(.106+.055*clamp(acceleration/6,-1,1));
     const roll=.027*Math.sin(phase+.53);
     const pelvis=pose[0].rotation.clone().slerp(yawPitch(base-.32*twist,.31*lean,-.43*roll),w);
     const chest=pose[2].rotation.clone().slerp(yawPitch(base+.34*wrap(yaw-base)+.68*twist,lean,roll),w);
@@ -827,6 +828,7 @@ function createFreeGait(b:Body,weights:number[],stopping:number[]) {
       const leave=smooth(f.back/.15);
       const share=f.held*pivot*(1-leave);
       weights[side>0?1:0]=share;
+      swings[side>0?1:0]=air;
       if(share<.0001){
         f.loaded=false;f.settled=false;f.carry.setScalar(0);
         place(out,j+2,foot.at,foot.rotation);
@@ -1200,12 +1202,13 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let shotBoost=0;
   const origin=v(),ball=v();
   const naturalGait=createNaturalGait(b);
+  const brakeStep=createBrakeStep(b);
   let compression=0,unload=1,duration=.13;
   const sendSupport=createSendSupport(b);
   const supportExit=createSupportExit(b);
   const drivePost=createDrivePost(b),runLine=createRunLine(b);
   const runLean=createRunLean();
-  const freeGait=createFreeGait(b,naturalGait.free,naturalGait.brake);
+  const freeGait=createFreeGait(b,naturalGait.free,naturalGait.brake,naturalGait.swings);
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
   const frame={pose,origin,ball,redirectY:Infinity,openStep:false,clearance:v(),contact:false,guided:false,speed:0,turn:0,lift:0,expression,inertia:undefined as Inertia|undefined};
@@ -1817,6 +1820,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       hipTop-=crossing.drop;
       chest.copy(yawPitch(ribYaw,ribPitch+crossing.pitch,ribRoll));
     }
+    const brakeLoad=brakeStep.load(speed,travel,dt,!!(!init&&openCarry&&!slow&&!crossing?.pitch&&
+      !s.freeze&&!s.stop&&!s.paused&&!guard&&!jump&&strideSpace>1.12));
+    if(brakeLoad){
+      hipTop-=Math.max(0,4.4*brakeLoad-(driving?.drop??0));
+    }
+    brakeStep.body(hip,chest,brakeLoad);
     const loadSide=feet[0].rise>1.5?1:feet[1].rise>1.5?-1:0;
     // Keep the screen's offer and opening step. Once travelling,
     // both feet take support from the same running cycle. Layering
@@ -2991,6 +3000,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     boardExit=holding&&a===A.ReboundGrab;
     quickTake(s,p,frame,dt,init);
     postStroke=partialPost?undefined:postBounce(s,p,frame,hand,r,unit);
+    naturalGait.finishSwing(frame.pose,dt,init);
+    brakeStep.plant(frame.pose,origin);
     return frame;
   }
   return {sample,reset};

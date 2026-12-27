@@ -1,0 +1,71 @@
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const {buildSync}=require('esbuild');
+const {outputFiles}=buildSync({
+  stdin:{resolveDir:__dirname,contents:`
+    export {Quaternion,Vector3} from 'three';
+    export {createNaturalGait,createBrakeStep} from './actions/naturalGait';
+    export {profiles} from '../../playerProfiles';
+    export {gameAthlete} from './size';
+    export {Joint,hipY,kneeY,ankleY} from '../toon/mesh';
+  `},
+  bundle:true,write:false,platform:'node',format:'esm'
+});
+const rig=import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
+
+for(const id of ['mina','malik'])for(const sign of [-1,1]){
+  test(`${id} heading ${sign} | rear thigh, support, slow dribble and reversal`,async()=>{
+    const {Vector3,Quaternion,Joint,profiles,gameAthlete,createNaturalGait,createBrakeStep,hipY,kneeY,ankleY}=await rig;
+    const heights=Object.values(profiles).map(p=>p[0]);
+    assert.equal(profiles[id][0],id==='mina'?Math.min(...heights):Math.max(...heights));
+    const b=gameAthlete(profiles[id][2]??id),dt=1/60,origin=new Vector3();
+    assert.equal(b.id,id);
+    const heading=sign===1?0:Math.PI;
+    function pose(){
+      const p=Array.from({length:19},()=>({at:new Vector3(),rotation:new Quaternion().setFromAxisAngle(new Vector3(0,1,0),heading)}));
+      p[Joint.LThigh].at.set(5,48,0);
+      p[Joint.RThigh].at.set(-5,48,0);
+      p[Joint.LFoot].at.set(5,18,-21*sign);
+      p[Joint.RFoot].at.set(-5,ankleY,7*sign);
+      return p;
+    }
+    for(const speed of [.8,5.4]){
+      const gait=createNaturalGait(b);
+      for(let tick=0;tick<12;tick++){
+        const p=pose(),step={cycle:.40,duty:.2,weight:1};
+        origin.z+=sign*speed*dt/b.unit;
+        gait.sample(p,origin,0,.2,speed,0,dt,false,true,false,step,[],true,true,false);
+        const at=j=>p[j].at;
+        const left=at(Joint.LFoot).clone(),right=at(Joint.RFoot).clone();
+        gait.finishSwing(p,dt,false);
+        assert.deepEqual(at(Joint.RFoot),right);
+        if(speed<1)assert.deepEqual(at(Joint.LFoot),left);
+        else if(tick===11){
+          const knee=at(Joint.LShin);
+          assert.ok(knee.z*sign < -6);
+          assert.ok(Math.abs(knee.distanceTo(at(Joint.LThigh))-(hipY-kneeY))<1e-6);
+          assert.ok(Math.abs(knee.distanceTo(at(Joint.LFoot))-(kneeY-ankleY))<1e-6);
+        }
+      }
+    }
+    const brake=createBrakeStep(b);
+    let anchor;
+    origin.setScalar(0);
+    for(let tick=0;tick<27;tick++){
+      const speed=3.65-tick*.29,p=pose();
+      origin.z+=speed*sign*dt/b.unit;
+      const load=brake.load(Math.abs(speed),heading+(speed<0?Math.PI:0),dt,true);
+      brake.body(p[0].at,p[2].rotation,load);
+      // The driver lowers the pelvis before placing the thigh sockets.
+      p[Joint.LThigh].at.y=45-4.4*load;
+      p[Joint.LThigh].at.z=p[0].at.z;
+      brake.plant(p,origin);
+      if(tick>=12&&tick<=15){
+        const at=p[Joint.LFoot].at.clone().add(origin);
+        anchor??=at;
+        assert.ok(at.distanceTo(anchor)<1e-6);
+      }
+      if(tick===20)assert.ok(new Vector3(0,1,0).applyQuaternion(p[2].rotation).z*sign<-.25);
+    }
+  });
+}

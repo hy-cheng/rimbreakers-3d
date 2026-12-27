@@ -8,14 +8,48 @@ import { soleHeight } from '../../../../src/render/toon/shoes';
 type Step = {cycle:number; duty:number; weight:number; post:(i:number,at:Vector3)=>void};
 type Sole = {rise:number; pitch:number};
 
+// tt-7481334120346373394, F74–114 and the side view F146–249.
+// Fraction of the free swing, ankle behind/ahead of its own hip, drop
+// below that hip and toe pitch. Open the thigh BEFORE folding the heel.
+// Sampling by distance phase keeps the long stride of taller players.
+const recovery=[
+  [0,-23,43,.38],
+  [.14,-33,36,.77],
+  [.26,-36,27,1.08],
+  [.37,-30,17,1.22],
+  [.47,-22,11,1.13],
+  [.59,-9,16,.91],
+  [.73,6,30,.55],
+  [.91,14,38,.17],
+  [1,16,43,0],
+];
+
+function recover(u:number,weight:number,direction:Vector3,ankle:Vector3,hip:Vector3,
+                 pitch:number){
+  let i=1;
+  while(i<recovery.length-1&&recovery[i][0]<u)i++;
+  const a=recovery[i-1],b=recovery[i];
+  const t=(u-a[0])/(b[0]-a[0]);
+  const prev=recovery[Math.max(0,i-2)],next=recovery[Math.min(i+1,recovery.length-1)];
+  function value(k:number){
+    const left=(b[k]-prev[k])/(b[0]-prev[0]);
+    const right=(next[k]-a[k])/(next[0]-a[0]);
+    return mix(a[k],b[k],smooth(t))+(b[0]-a[0])*t*(1-t)*((1-t)*left-t*right);
+  }
+  const depth=ankle.dot(direction)-hip.dot(direction);
+  ankle.addScaledVector(direction,(value(1)-depth)*weight);
+  ankle.y=mix(ankle.y,hip.y-value(2),weight);
+  return mix(pitch,value(3),weight);
+}
+
 // Preserve the distance clock, the contact pins used by actions and the ball
 // solve. Blend only the part of each step left to the ordinary stride.
 export function createNaturalGait(b:Body){
   const shoes=sides.map(()=>({
-    last:v(),velocity:v(),anchor:v(),start:v(),post:v(),pitch:0,yaw:0,low:0,
+    offset:v(),tipAngle:0,arc:0,swing:0,last:v(),velocity:v(),anchor:v(),start:v(),post:v(),pitch:0,yaw:0,low:0,
     tail:1,lastToe:0,take:v(),catchAt:v(),free:0,rollAge:1,turnAge:1,loaded:false,entryPitch:0,stance:v(),supportYaw:0,stepping:1,land:v(),settle:1,ready:false,
   }));
-  const brake=[0,0];
+  const brake=[0,0],swings=[0,0];
   const free=[0,0],goal=v(),axis=v(),pad=v(),lead=v(),at=v();
   let prior=false,age=0,push=1,first=0,old=0;
 
@@ -29,6 +63,7 @@ export function createNaturalGait(b:Body){
   }
   function sample(pose:Pose,origin:Vector3,phase:number,duty:number,speed:number,bearing:number,
                   dt:number,init:boolean,moving:boolean,guard:boolean,step:Step|undefined,base:Sole[],dribbling:boolean,sprinting:boolean,cutting:boolean,pressureCut=0){
+    for(const f of shoes)f.arc=0;
     if(!moving||init||dt<=0||dt>.05){
       prior=false;
       return;
@@ -129,6 +164,14 @@ export function createNaturalGait(b:Body){
         lift=Math.max(.85*smooth(lift/.95),lift+(arch*peak-base[i].rise)*blend);
       }
 
+      if(!guard&&speed>1.65&&aligned&&prior){
+        const swing=step?clamp(((step.cycle+offset+1)%1-step.duty)/(1-step.duty)):
+          mix(t,swings[i],free[i]);
+        const open=dribbling?carry:cutting?free[i]:1;
+        const effort=smooth((speed-1.65)/1.42)*(.86+.14*fast);
+        f.swing=swing;
+        f.arc=enter*open*aligned*effort*smooth(swing/.16)*(1-smooth((swing-.47)/.39));
+      }
       if(!prior||guard||dribbling)f.tail=1;
       if(prior&&!guard&&!dribbling&&brake[i]>0&&brake[i]<=1.1*dt&&f.free>.75&&f.low<.55&&speed>2.20){
         f.tail=0;f.take.copy(f.last);f.lastToe=f.pitch;
@@ -295,7 +338,43 @@ export function createNaturalGait(b:Body){
     at.x+=advance*x;at.z+=advance*z;
     at.y=soleHeight(target)+(at.y-soleHeight(angle))*(1-smooth((target-.19)/.24));
   }
-  return {free,sample,brake,post,roll,toe};
+  // Solve the airborne arc after all support and interruption checks. Never
+  // feed the lifted ankle back into next tick's contact or braking decisions.
+  function finishSwing(pose:Pose,dt:number,reset:boolean){
+    for(const side of sides){
+      const i=side>0?1:0,f=shoes[i],j=legJoint(side);
+      const shoe=pose[j+2],hip=pose[j].at;
+      if(!f.arc&&!f.offset.lengthSq())continue;
+      axis.set(0,0,1).applyQuaternion(shoe.rotation);
+      const pitch=-Math.asin(clamp(axis.y,-1,1)),yaw=Math.atan2(axis.x,axis.z);
+      const clearance=shoe.at.y-soleHeight(pitch);
+      if(reset||dt<=0||dt>.05||clearance<.65){
+        f.offset.setScalar(0);f.tipAngle=0;continue;
+      }
+      goal.copy(shoe.at);
+      const blend=f.arc*smooth((clearance-.65)/3.8);
+      const tip=recover(f.swing,blend,pushLine,goal,hip,pitch);
+      // A partial stride can change owners mid-flight. Limit added motion,
+      // tapering to zero ahead of the strike even on a shortened step.
+      const limit=dt*(4.1+2.8*smooth((clearance-3)/6))/b.unit;
+      goal.sub(shoe.at).sub(f.offset).clampLength(0,limit);
+      f.offset.add(goal).clampLength(0,(clearance-.65)*3.55);
+      f.tipAngle+=clamp(tip-pitch-f.tipAngle,-dt*10,dt*10);
+      f.tipAngle=clamp(f.tipAngle,-clearance*.13,clearance*.13);
+      if(f.offset.lengthSq()<1e-8){f.offset.setScalar(0);f.tipAngle=0;continue;}
+      goal.copy(shoe.at).add(f.offset);
+      goal.y=Math.max(goal.y,soleHeight(pitch+f.tipAngle)+.65);
+      // Keep some bend through full extension. Near a straight leg a
+      // millimetre at the ankle otherwise whips the knee back and forward.
+      const room=Math.max(hipY-ankleY-1.4,shoe.at.distanceTo(hip));
+      goal.sub(hip).clampLength(0,room).add(hip);
+      const rot=yawPitch(yaw);
+      const foot=reach(pose,j,hip,goal,axis.set(0,0,1).applyQuaternion(rot),
+        hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(rot));
+      place(pose,j+2,foot,yawPitch(yaw,pitch+f.tipAngle));
+    }
+  }
+  return {free,swings,sample,brake,post,roll,toe,finishSwing};
 }
 
 // The pass owns its clock on the first input. Let the incoming dribbling
@@ -763,6 +842,74 @@ export function createSupportExit(b:Body){
     }
     measured=live;live=true;before=action;lastSpeed=speed;
   }
+}
+
+// A hard brake is visible before velocity changes sign. Reach with the
+// airborne foot, keep that spot in court space and turn over it on exit.
+// Use the incoming direction even when the player is facing the basket.
+export function createBrakeStep(b:Body){
+  const incoming=v(),line=v(),mark=v(),last=v(),target=v(),axis=v();
+  let prior=0,age=1,leg=0,turn=0,stopDistance=0;
+  function load(speed:number,travel:number,dt:number,enabled:boolean){
+    if(!enabled||dt<=0||dt>.05){prior=0;age=1;return 0;}
+    age+=dt;
+    const deceleration=(prior-speed)/dt;
+    // A top-speed reversal can take more than a full step to stop.
+    // Save the long plant for the last airborne shoe before the stop.
+    if(age>.62&&prior>2.6&&speed<3.55&&deceleration>9){
+      age=0;line.copy(incoming);leg=0;turn=0;
+      stopDistance=clamp(speed*speed/(2*deceleration*b.unit),5,23);
+    }
+    prior=speed;
+    incoming.set(Math.sin(travel),0,Math.cos(travel));
+    if(age>=.62)return 0;
+    turn=Math.max(turn,smooth((-incoming.dot(line)-.2)/.65)*smooth(speed/.85));
+    return smooth(age/.111)*(1-smooth((age-.19)/.23));
+  }
+  function body(hip:Vector3,chest:Pose[number]['rotation'],weight:number){
+    if(!weight&&(!turn||age>=.61))return;
+    hip.addScaledVector(line,-3.25*weight);
+    axis.set(line.z,0,-line.x);
+    const exit=turn*(1-smooth((age-.40)/.21));
+    chest.premultiply(yawPitch(0).setFromAxisAngle(axis,-.21*weight-.54*exit));
+  }
+  function plant(pose:Pose,origin:Vector3){
+    if(age>=.405)return;
+    if(!leg){
+      const left=pose[Joint.LFoot],right=pose[Joint.RFoot];
+      const clear=(shoe:typeof left)=>{
+        axis.set(0,0,1).applyQuaternion(shoe.rotation);
+        return shoe.at.y-soleHeight(-Math.asin(clamp(axis.y,-1,1)))>.85;
+      };
+      if(!clear(left)&&!clear(right)){
+        if(age>.07)age=1;
+        return;
+      }
+      leg=clear(left)&&(!clear(right)||left.at.dot(line)>right.at.dot(line))?Joint.LThigh:Joint.RThigh;
+      const shoe=pose[leg+2];
+      mark.copy(shoe.at);
+      mark.addScaledVector(line,clamp(26+stopDistance-mark.dot(line),0,68)).add(origin);
+    }
+    const shoe=pose[leg+2],hip=pose[leg].at;
+    axis.set(0,0,1).applyQuaternion(shoe.rotation);
+    const yaw=Math.atan2(axis.x,axis.z);
+    const release=smooth((age-.236)/.169),reachOut=smooth(age/.165);
+    const weight=reachOut*(1-release);
+    const pitch=mix(-Math.asin(clamp(axis.y,-1,1)),-.14*(1-smooth((age-.085)/.07)),weight);
+    target.subVectors(mark,origin);
+    target.y=soleHeight(pitch);
+    target.lerp(shoe.at,1-weight);
+    target.y+=3.4*Math.sin(Math.PI*release)+2.1*Math.sin(Math.PI*reachOut);
+    // Limit the split without forcing the planted shoe above the floor.
+    last.subVectors(target,hip).setY(0);
+    const room=Math.sqrt(Math.max(0,(hipY-ankleY-.04)**2-(hip.y-target.y)**2));
+    if(last.length()>room)target.addScaledVector(last,room/last.length()-1);
+    const rot=yawPitch(yaw);
+    const foot=reach(pose,leg,hip,target,axis.set(0,0,1).applyQuaternion(rot),
+      hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(rot));
+    place(pose,leg+2,foot,yawPitch(yaw,pitch));
+  }
+  return {load,body,plant};
 }
 
 // The first drive can replace a catch or a planted turn before the ordinary
