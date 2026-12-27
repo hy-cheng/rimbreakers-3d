@@ -56,7 +56,7 @@ export const doubleSpinFade: Phrase = {
 // A reflected input tape swaps anatomy once. Changing cameras does not.
 export function doubleSpinCue(s: MatchState, p: PlayerState, reflectedTape = false) {
   if (p.actionId !== A.UltimateExec || !(p.actionFlags & F.Ultimate) ||
-      s.owner !== p.index || s.caller !== p.index || !hasDoubleHelix(p.id) ||
+      s.owner !== p.index || s.caller !== p.index || !hasDoubleHelix(p.ultName) ||
       s.stop || s.blocked || s.rimHit || s.oop ||
       (s.phase !== P.Tell && !(s.phase === P.Shot && s.ultimate))) return;
 
@@ -65,7 +65,7 @@ export function doubleSpinCue(s: MatchState, p: PlayerState, reflectedTape = fal
   if (!Number.isFinite(frame) || frame < 0 || frame > ready + epsilon) return;
   // Native FadeSide mirrors the full take for Ari. actionSide records
   // the incoming hand and the ball changes lateral sign during the turn.
-  const side: Side = (p.id === 'ari') !== reflectedTape ? 1 : -1;
+  const side: Side = (p.ultName === 'Mirage') !== reflectedTape ? 1 : -1;
   const released = frame >= 62 - epsilon;
   return {
     phrase: doubleSpinFade, side, phase: Math.min(1, frame / ready),

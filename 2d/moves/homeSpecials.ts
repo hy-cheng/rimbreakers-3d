@@ -1,7 +1,6 @@
 import { PlayPhase, type MatchState, type PlayerState } from '../../../sim/types';
 import { activeSignature, activeStop } from './basketballMoves';
 import type { CourtCamera } from '../../court';
-import { hasOrbitalThree } from '../../abilities';
 import { drawAwaySpecialBehind, drawAwaySpecialFront, getAwaySpecialPose } from './awaySpecials';
 import { actorOrigin, actorScale, ballPoint, facing } from '../ball';
 import { caption, clamp, gold, ink, paper, shape, type Ctx } from '../ink';
@@ -14,21 +13,21 @@ enum Move { None, Skywire, Sender, Rush, Snatch, Comet, Under }
 // A passing ultimate can grant a teammate a finish. Match the caller's
 // title as well as the owner and phase before adding a personal effect.
 function moveFor(p: PlayerState, s: MatchState): Move {
-  if (p.team !== 0 || p.down || p.stun || s.blocked || s.rimHit) return Move.None;
+  if (p.down || p.stun || s.blocked || s.rimHit) return Move.None;
   const own = s.owner === p.index;
+  if (p.ultName === 'Hijack' && own && activeStop(p, s)) return Move.Snatch;
   if (p.id === 'mina_takahashi') {
-    if (own && activeStop(p, s)) return Move.Snatch;
     if (s.phase === PlayPhase.Carry && s.team !== p.team && activeSignature(p, s, 0.35)) return Move.Rush;
   }
   if (!own || s.team !== p.team) return Move.None;
   const ultimate = s.phase === PlayPhase.Tell || (s.phase === PlayPhase.Dunk &&
     s.ultimate && !!s.banner && s.banner === p.ultName.toUpperCase());
+  if (ultimate && (p.ultName === 'Return to Sender' || p.ultName === 'Skyline')) return Move.Sender;
+  if (ultimate && p.ultName === 'Breakaway Swing') return Move.Under;
   if (p.id === 'val_kovacs' || p.id === 'rio') {
-    if (ultimate) return Move.Sender;
     if (s.phase === PlayPhase.Dunk && s.sky && !s.ultimate && !s.oop) return Move.Skywire;
   }
   if (p.id === 'dani_reyes') {
-    if (ultimate) return Move.Under;
     if (s.phase === PlayPhase.Carry && p.hold > 0 && activeSignature(p, s, 1.15)) return Move.Comet;
   }
   return Move.None;
@@ -48,8 +47,6 @@ const pivot = { ...fake, leanAdd: 0.22, stretchX: 0.8, stretchY: 0.91, armRaise:
 const scoop = { ...fake, leanAdd: -0.18, stretchY: 1.1, spinAngle: 0.13 };
 
 export function getHomeSpecialPose(p: PlayerState, state: MatchState, timeS: number): SpecialPoseOverride | null {
-  // Both teams use the same Left Margin and Orbital Three animation clock.
-  if (hasOrbitalThree(p.id) || p.id === 'malik' || p.id === 'kenzo') return getAwaySpecialPose(p, state, timeS);
   switch (beatFor(p, state, timeS)?.move) {
     case Move.Skywire: return sky;
     case Move.Sender: return state.phase === PlayPhase.Tell || state.pop > 0.23 ? wind : slam;
@@ -57,7 +54,7 @@ export function getHomeSpecialPose(p: PlayerState, state: MatchState, timeS: num
     case Move.Snatch: return steal;
     case Move.Comet: return jumper;
     case Move.Under: return state.phase === PlayPhase.Tell ? fake : p.z > 0.05 ? scoop : pivot;
-    default: return null;
+    default: return getAwaySpecialPose(p, state, timeS);
   }
 }
 
@@ -198,12 +195,11 @@ function comet(c: Ctx, cam: CourtCamera, p: PlayerState, s: MatchState, t: numbe
 }
 
 function draw(c: Ctx, cam: CourtCamera, p: PlayerState, s: MatchState, t: number, front: boolean) {
-  if (hasOrbitalThree(p.id) || p.id === 'malik' || p.id === 'kenzo') {
+  const beat = beatFor(p, s, t);
+  if (!beat) {
     const drawLayer = front ? drawAwaySpecialFront : drawAwaySpecialBehind;
     return drawLayer(c, cam, p, s, t);
   }
-  const beat = beatFor(p, s, t);
-  if (!beat) return;
   const age = t - beat.start;
   // Dunk motion stays in the pose rig. The only accent is the 3D floor wave.
   if (beat.move === Move.Skywire || beat.move === Move.Sender || beat.move === Move.Under) return;

@@ -16,14 +16,14 @@ export interface AwaySpecialPoseOverride {
 }
 
 const violet = '#8B5CF6', emerald = '#00D4A0', blue = '#2D7FF9', cyan = '#72FAFF';
-const kits = {
-  camille_laurent: ['Left Margin', 'Orbital Three'],
-  amara_okafor: ['Roofline', 'Rim Catch'],
-  soraia_vance: ['Cut Thread', 'Dead Angle'],
-  malik: ['Roofline', 'Rim Catch'],
-  kenzo: ['Cut Thread', 'Dead Angle'],
+const signatures = {
+  camille_laurent: 'Left Margin',
+  amara_okafor: 'Roofline',
+  soraia_vance: 'Cut Thread',
+  malik: 'Roofline',
+  kenzo: 'Cut Thread',
 } as const;
-type Move = (typeof kits)[keyof typeof kits][number];
+type Move = (typeof signatures)[keyof typeof signatures] | 'Orbital Three' | 'Rim Catch' | 'Dead Angle';
 const duration: Record<Move, number> = {
   'Left Margin': .2, 'Orbital Three': 1.55, Roofline: .72,
   'Rim Catch': .95, 'Cut Thread': .25, 'Dead Angle': 1.05,
@@ -31,14 +31,16 @@ const duration: Record<Move, number> = {
 
 function cue(p: PlayerState, s: MatchState): Move | undefined {
   if (p.down || p.stun || s.blocked || s.rimHit) return;
-  const id = hasOrbitalThree(p.id) ? 'camille_laurent' : p.id;
-  if (!Object.hasOwn(kits, id)) return;
-  const [sig, ult] = kits[id as keyof typeof kits];
   const own = s.owner === p.index;
-  if (ult === 'Orbital Three' && own && s.team === p.team &&
-      (s.phase === PlayPhase.Tell || (s.ultimate && s.phase === PlayPhase.Shot))) return ult;
-  // The Heist can send the ball directly to a teammate.
-  if ((ult === 'Dead Angle' || (ult === 'Rim Catch' && own)) && activeStop(p, s)) return ult;
+  if (hasOrbitalThree(p.ultName) && own && s.team === p.team &&
+      (s.phase === PlayPhase.Tell || (s.ultimate && s.phase === PlayPhase.Shot))) return 'Orbital Three';
+  if (activeStop(p, s)) {
+    // The Heist can send the ball directly to a teammate.
+    if (p.ultName === 'The Heist' || p.ultName === 'Read Ahead') return 'Dead Angle';
+    if (own && (p.ultName === 'No Fly Zone' || p.ultName === 'High Security')) return 'Rim Catch';
+  }
+  if (!Object.hasOwn(signatures, p.id)) return;
+  const sig = signatures[p.id as keyof typeof signatures];
   if (!activeSignature(p, s, duration[sig])) return;
   if (sig === 'Left Margin' && own && s.phase === PlayPhase.Carry && !p.hold) return sig;
   if (s.team === p.team) return;

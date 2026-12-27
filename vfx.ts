@@ -42,7 +42,7 @@ const puffLife = 0.15, edge = '#352331';
 // The court shader owns the takeoff accent. Keep the basketball and net clean.
 export function cleanFinish(s: MatchState) {
   if (s.phase === PlayPhase.Dunk || (s.phase === PlayPhase.Pass && s.oop)) return true;
-  if (s.phase === PlayPhase.Tell) return !hasDoubleHelix(s.players[s.owner]?.id);
+  if (s.phase === PlayPhase.Tell) return !hasDoubleHelix(s.players[s.owner]?.ultName);
   return orbitalShot(s);
 }
 

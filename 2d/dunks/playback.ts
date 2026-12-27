@@ -27,8 +27,8 @@ const pool = [pools.base, [...pools.base,...pools.highflyer], [...pools.base,...
   [...new Set([...pools.base,...pools.highflyer,...pools.power])]];
 // Presentation reads the latched draw, never consumes the gameplay RNG.
 export function chooseDunk(s:MatchState,p:PlayerState){
-  if(s.ultimate && s.dunkClip==='VerticalMonsterDunk' && p.id==='zane') return 'Redline';
-  if(s.ultimate && s.dunkClip==='PartnerMonsterDunk' && p.id==='rio') return 'Rio_Tomahawk';
+  if(s.ultimate && s.dunkClip==='VerticalMonsterDunk' && p.ultName==='Redline') return 'Redline';
+  if(s.ultimate && s.dunkClip==='PartnerMonsterDunk' && p.ultName==='Skyline') return 'Rio_Tomahawk';
   if(s.ultimate && specials[s.dunkClip!]) return specials[s.dunkClip!];
   const mask = (p.starArchetype==='Highflyer'?1:0) | ((s.dunkerPower??0)>=powerThreshold?2:0);
   // Contact can award a poster after the catch. Keep the original grip.

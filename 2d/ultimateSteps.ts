@@ -41,10 +41,10 @@ const tracks = new WeakMap<CourtCamera,Track>();
 export function ultimateSteps(a:JointPose,s:MatchState,view:JointPose['view'],cam?:CourtCamera) {
   const p = s.players[s.owner], tell = s.phase === PlayPhase.Tell;
   if (!p || s.playElapsed == null || (!tell && (s.phase !== PlayPhase.Dunk || !s.ultimate || s.oop))) return;
-  if (tell && (p.id==='sina_taufa' || p.id==='zane')) {
+  if (tell && (p.ultName==='Seismic Slam' || p.ultName==='Redline')) {
     const u=s.playElapsed/(s.playDuration||.75);
     const stamp=smooth((u-.12)/.32), load=smooth(u/.60), rise=smooth((u-.60)/.40);
-    const compress=load-rise, side=view==='side', wide=p.id==='sina_taufa';
+    const compress=load-rise, side=view==='side', wide=p.ultName==='Seismic Slam';
     // Stamp the lead foot, coil, then lift the trailing heel.
     a.hip=-39+(wide?6:4)*compress-4*rise;
     a.lean=(side?1:.64)*(.12+.28*compress+.19*rise);
@@ -64,9 +64,9 @@ export function ultimateSteps(a:JointPose,s:MatchState,view:JointPose['view'],ca
     }
     return;
   }
-  const fake = p.id === 'dani_reyes';
-  const vanish = p.id === 'ji_yeon_park';
-  if (!fake && !vanish && p.id !== 'tala_dizon') return;
+  const fake = p.ultName === 'Breakaway Swing';
+  const vanish = p.ultName === 'Vanishing Act';
+  if (!fake && !vanish && p.ultName !== 'Ankle Tax') return;
   const t = s.playElapsed - (tell ? s.playDuration || .75 : 0);
   const remaining = tell ? 1 : (s.dunkTakeoff ?? 0) - t;
   if (remaining <= 0) return;

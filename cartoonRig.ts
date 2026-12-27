@@ -203,7 +203,6 @@ import { chestRelease } from './2d/moves/chestRelease';
 import { layupPose } from './2d/moves/layupVariants';
 import { actorOrigin, actorScale, attached, ballPoint, basketball, facing, viewMotion } from './2d/ball';
 import { getHomeSpecialPose } from './2d/moves/homeSpecials';
-import { getAwaySpecialPose } from './2d/moves/awaySpecials';
 import { aloneInPaint, classifyBasketballMove, shouldRaiseDefenseHand } from './2d/moves/basketballMoves';
 import { actionPose, isWebActionKey, type ActionPoseResult, type WebActionKey } from './2d/moves/actionPoses';
 
@@ -649,7 +648,7 @@ function animate(cam: CourtCamera, p: PlayerState, s: MatchState, timeS: number)
   const poseAction = locomotion
     ? kind === 'stumble' ? 'stun' : kind === 'poke' ? 'swipe' : move
     : move;
-  const special = p.team ? getAwaySpecialPose(p, s, timeS) : getHomeSpecialPose(p, s, timeS);
+  const special = getHomeSpecialPose(p, s, timeS);
   const pulse = Math.sin(t * poseHz * 0.32 + p.index * 1.7);
   const run = clamp((speed - 0.35) / 3), sprint = turboWeight > 0 && speed > 1;
   const cycle = poseAction === 'run' || poseAction === 'dribble' ||
