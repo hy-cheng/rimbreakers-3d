@@ -5,6 +5,11 @@ import {
 import { addFan, type FanSheet } from './arenaFans';
 import { dressBowlFloor, type BowlId } from './bowlArtFloor';
 import { dressSolsticeCorners } from './solsticeCorners';
+import { sunLounge, sunPortico, lowerWaves } from './solsticeLounge';
+import { Gallery, undercroft } from './bowlGallery';
+import { finalsHall } from './finalsHall';
+import { upperLevel } from './bowlUpper';
+import { gameStudio, reverseStudio } from './gametimeStudio';
 
 type Clock = { value: number };
 const clocks = new WeakMap<Object3D, Clock>();
@@ -345,6 +350,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
     dressBowlFloor(node,id,houseLed);
   });
 
+  undercroft(root,id);
   for (const near of [false, true]) {
     const stands = root.getObjectByName(near ? 'BroadcastCutawayStands' : 'Stands');
     if (!stands) continue;
@@ -353,6 +359,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
     stands.add(group);
     houseLights(group,near,id);
     const panels = new Batch(plane, led), fittings = new Batch(box, solid);
+    const gallery = new Gallery(group,id,houseLed,(m,x,y,z,w,h) => panels.place(m,x,y,z,w,h,1));
     const shadows = new Batch(footprint, contact);
     const person = new Vector3();
     // The GLB local zero is at the back of a seat. Paint shoes just in
@@ -451,11 +458,35 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
       }
     });
     eachModule(stands, 'Tunnel', m => {
+      // The media level above the entrance is also visible side-on in
+      // a Broadcast corner pan. Give the full passage a ceiling, both
+      // return walls, a raised floor and risers for the crew beyond.
+      fittings.place(m,0,3.287,-3.04,5.382,.564,6.202,0,pad);
+      fittings.place(m,0,3.581,-3.02,5.387,.043,6.08,0,steel);
+      for(const s of [-1,1]) {
+        fittings.place(m,s*2.156,1.491,-3.034,.925,2.982,6.035,0,pad);
+        fittings.place(m,s*2.637,3.219,-3.034,.053,.167,6.07,0,trim);
+        fittings.place(m,s*2.66,3.818,-3.145,.033,.05,5.926,0,steel);
+        for(let j=0;j<6;j++)fittings.place(m,s*2.66,3.68,-.31-j*1.12,.053,.457,.053,0,steel);
+      }
+      for (let j=0;j<3;j++) {
+        fittings.place(m,0,3.671+.193*j,-2.52-.991*j,5.357,.151+.081*j,.991,0,upholstery);
+        fittings.place(m,0,3.771+.232*j,-2.464-.991*j,5.23,.041,.892,0,pad);
+      }
+      if (id==='solstice') {
+        gallery.portal(m);
+        sunPortico(gallery);
+      }
       fittings.place(m, 0,3.348,.048, 5.392,.603,.169,0,pad);
       panels.place(m, 0,3.348,.14, 5.29,.543,1);
       fittings.place(m, 0,3.98,-.08, 5.39,.043,.043,0,steel);
       for (let i = 0; i < 5; i++) fittings.place(m, (i-2)*1.32,3.79,-.08,.04,.44,.04,0,steel);
-      for (let i = 0; i < 9; i++) seat(m, (i-4)*.58,3.57,-1.05);
+      for (let i = 0; i < 9; i++) {
+        const x=(i-4)*.58;
+        fittings.place(m,x,3.825,-1.243,.51,.442,.442,0,upholstery);
+        fittings.place(m,x,4.123,-1.472,.437,.439,.068,0,pad);
+        seat(m,x,3.606,-1.05);
+      }
       // Bring the lintel forward of the concrete, with nested frames
       // stepping back into the passage and a pair of recessed service doors.
       fittings.place(m, 0,2.961,.065, 5.36,.19,.51,0,steel);
@@ -507,6 +538,13 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
       }
     });
 
+    upperLevel(gallery,near);
+    if (id==='solstice') {
+      lowerWaves(gallery,near);
+      if (!near) sunLounge(gallery);
+    }
+    if (near && game) reverseStudio(gallery);
+    if (id==='finals') finalsHall(gallery,near);
     if (near && finals) {
       // Low club chairs opposite the trophy. Keep them with the cutaway
       // stands so the entire row leaves the sideline view together.
@@ -542,9 +580,11 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
             paintFan(m,x,.012,.28,turn,'press',photo,h+.1*random(),.88,0xffffff,
               (wing > 0) !== (photo === 5));
           }
-          const cabinet = wing*(9.53-shift);
-          fittings.place(m, cabinet,.342,-.02, .798,.684,.542,0,pad);
-          fittings.place(m, cabinet,.697,-.02, .825,.084,.577,0,steel);
+          // At a diagonal entrance the whole lid must stay on the press
+          // side of the 6.82 m cutaway. Leave room for the last camera.
+          const cabinet = wing*(shift ? 6.4 : 9.53);
+          fittings.place(m, cabinet,.342,-.02, shift ? .75 : .798,.684,.542,0,pad);
+          fittings.place(m, cabinet,.697,-.02, shift ? .78 : .825,.084,.577,0,steel);
           fittings.place(m, cabinet,.523,.262, .707,.038,.018,0,warm);
         }
       }
@@ -560,16 +600,9 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
           for (const side of [-1,1]) {
             fittings.place(identity,x+side*.457,8.04,-10.64,.951,.049,.125,0,steel,side*.38);
           }
-          if (i%3===0) fittings.place(identity,x,9.75,-10.64,.04,3.07,.04,0,recess);
         }
         if (!game) shadows.place(identity,0,.011,-9.75,4.63,1,2.76);
-        // Use the existing presentation wings as housings.
-        if (id === 'gametime' && !accent) panels.place(identity, 0,.73,-10.146,2.94,1.27,1);
-        for (const side of [-1,1]) {
-          // Home club panels span 5.8 m. Leave the full name visible.
-          const span = accent ? 11.02 : 12.359;
-          panels.place(identity, side*(13.93-span*.5),.73,-10.166,span,1.303,1);
-        }
+        if (game) gameStudio(gallery,!!accent);
       } else {
         if (!accent) panels.place(identity, 0,.55,-9.235,5.947,.82,1);
         // Scoring desk staff sit behind the monitors, clear of the home name.
@@ -605,6 +638,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
         }
       }
     }
+    gallery.finish();
     for (const batch of [panels,fittings,shadows]) batch.addTo(group);
   }
 }

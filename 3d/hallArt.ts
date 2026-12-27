@@ -1,36 +1,9 @@
 import {
   BackSide, CylinderGeometry, Mesh, MeshBasicMaterial, MirroredRepeatWrapping,
-  PlaneGeometry, type MeshStandardMaterial, type Object3D, type Texture,
+  type MeshStandardMaterial, type Object3D, type Texture,
 } from 'three';
 
-// One long clerestory per end. The ends see different parts of the same
-// distant campus, with the wood muntins and banners in front of the glass.
-export function schoolWindows(root: Object3D, campus?: Texture) {
-  const glass = new MeshBasicMaterial({ map: campus ?? null, toneMapped: false });
-  glass.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
-      #include <map_fragment>
-      #ifdef USE_MAP
-        float air = smoothstep(.28,.64,vMapUv.y);
-        diffuseColor.rgb = diffuseColor.rgb * vec3(1.03,.67,.44)
-          + mix(vec3(.24,.11,.053),vec3(.49,.33,.27), air);
-        diffuseColor.rgb += vec3(.29,.14,.043) * smoothstep(.36,.8,vMapUv.x);
-      #endif
-    `);
-  };
-  for (const side of [-1,1]) {
-    const pane = new PlaneGeometry(27.05,2.58);
-    const uv = pane.getAttribute('uv');
-    for (let i=0;i<uv.count;++i) {
-      uv.setXY(i, .03 + (side>0?.35:0) + .57*uv.getX(i), .335 + .21*uv.getY(i));
-    }
-    const wall = new Mesh(pane,glass);
-    wall.name='Clerestory';
-    wall.rotation.y = -side*Math.PI/2;
-    wall.position.set(17.323*side,5.74,0);
-    root.add(wall);
-  }
-}
+import { school } from './retroGymLight';
 
 // Keep the snowy forest low enough for a camera looking down from eleven
 // metres. Continue the sky above the peaks for the lower inspection lens.
@@ -52,23 +25,6 @@ export function forestPanorama(root: Object3D, map: Texture) {
   panorama.name='Winter valley';
   root.add(panorama);
 }
-
-const school = `
-  // Reflected windows on varnish. Trace a broad, soft image to the same
-  // bays as the upper wall. A fixed diagonal pool is direct afternoon sun.
-  vec3 ray = vec3(stageP.x-cameraPosition.x,cameraPosition.y,stageP.z-cameraPosition.z);
-  float t = (17.32 - sign(ray.x)*stageP.x)/max(abs(ray.x),.001);
-  vec3 windowP = stageP + t*ray;
-  float panes = 1.-smoothstep(.91,1.69,abs(mod(windowP.z+1.51,3.02)-1.51));
-  float glass = (1.-smoothstep(.61,2.49,abs(windowP.y-5.74)))
-              * (1.-smoothstep(12.6,14.7,abs(windowP.z)));
-  float light = abs(mod(stageP.z+stageP.x*.25+1.51,3.02)-1.51);
-  float shafts = (1.-smoothstep(.88,1.28,light)) * (.56+.44*smoothstep(.12,.31,light));
-  shafts *= (1.-smoothstep(1.78,2.44,abs(edge.x-8.57))) * (stageP.x>0.?1.:.52);
-  outgoingLight *= vec3(.78,.87,.96) * (.81+.19*smoothstep(.0,3.5,8.9-edge.y));
-  outgoingLight += reflectance * vec3(.102,.083,.047)*glass*(.18+.82*panes);
-  outgoingLight += (outgoingLight + vec3(.105,.065,.031))*shafts*.19;
-`;
 
 const turbine = `
   // Shallow spill and broken reflections of the actual fan housings and
