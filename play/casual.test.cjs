@@ -8,7 +8,7 @@ const {outputFiles}=require('esbuild').buildSync({
   `},bundle:true,write:false,platform:'node',format:'esm'
 });
 const rig=import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
-async function sample(id,gap,lane=-.3,sign=1,speed=1){
+async function sample(id,gap,lane=-.3,sign=1,speed=2){
   const {A,P,Vector3,createIdleHandle,createSlowCut}=await rig;
   const b={id,unit:.02},p={team:0,index:0,pose:'None',x:0,y:0,vx:0,vy:0,faceX:0,faceY:1,actionId:A.Dribble};
   const s={owner:0,players:[p,{team:1,x:gap,y:0}],phase:P.Carry,ballX:lane,ballY:.3};
@@ -65,6 +65,29 @@ test('guard arriving during plant cannot change the load mid-step',async()=>{
 });
 
 test('brisk change of direction can split, running stays in stride',async()=>{
+  assert.ok(!(await sample('kai',4,-.3,1,.75)).active.some(Boolean));
   assert.ok((await sample('kai',4,-.3,1,3.2)).active[38]);
   assert.ok(!(await sample('kai',4,-.3,1,3.5)).active.some(Boolean));
+});
+for(const sign of [-1,1])test('steer the ball inward as the leg opens '+sign,async()=>{
+  const {A,P,Vector3,createSlowCut}=await rig;
+  const p={team:0,index:0,pose:'None',x:0,y:0,faceX:0,faceY:1,actionId:A.Dribble};
+  const s={owner:0,players:[p],phase:P.Carry,ballZ:1,ballY:.32};
+  const x=new Vector3(1,0,0),z=new Vector3(0,0,1);
+  const walk=createSlowCut({id:'kira',unit:.02});
+  const path=[];
+  for(let i=0;i<43;i++){
+    p.actionPhase=(i%40)/40;
+    s.live=i/60;
+    p.vy=2.15;
+    p.vx=sign*(i<15?1.6:-1.6);
+    s.ballX=sign*(i<29?.36:.30);
+    const step=walk(s,p,sign,2.7,!i,1/60,true,x,z,[]);
+    const ball=new Vector3(18*sign,50,16);
+    step?.pocket(ball);
+    path.push([sign*ball.x,ball.y,!!step?.automatic]);
+  }
+  assert.ok(path[24][0]<path[15][0]&&path[24][1]<path[15][1]);
+  assert.ok(!path[24][2]&&path[29][2]);
+  assert.ok(path[29][0]>0&&path[40][0]===0&&path[42][0]<0);
 });

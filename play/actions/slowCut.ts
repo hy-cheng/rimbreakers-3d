@@ -122,10 +122,10 @@ export function createSlowCut(b:Body){
       // live ball is actually switching hands. A change of speed can cancel
       // a pending request, but the current bounce still has to reach its hand.
       if(active&&previous<.33&&phase>=.33){active=false;age=1;}
-      // tt-7633957163127377165 F1080-1169. Let a normal walking
+      // tt-7633957163127377165 F1080-1169. Let a brisk walking
       // step carry an actual exchange. Skip repeat cuts and pressure.
       if(high&&!fast&&!active&&phase>.69&&phase<.84&&Math.abs(lane)<.357&&
-         request>0&&pace>.35&&depth>-.25&&unguarded(s,p)&&s.live>=nextWalk){
+         request>0&&pace>=1.25&&depth>-.25&&unguarded(s,p)&&s.live>=nextWalk){
         nextWalk=s.live+3.5;
         active=true;request=blend=0;
         from=Math.sign(lane)||hand;
@@ -133,6 +133,11 @@ export function createSlowCut(b:Body){
       if(active)blend=Math.min(1,blend+dt/.12);
     }
     previous=phase;
+    // Begin rolling the palm inward as the handler changes course.
+    // Until the native exchange commits, keep the ball on its own side.
+    const lateral=p.vx*p.faceY-p.vy*p.faceX;
+    const prepare=high&&!fast&&request>0&&pace>=1.25&&depth>-.25&&s.live>=nextWalk&&unguarded(s,p)&&
+      lateral*lane<0&&phase>.30&&phase<.80;
     const incoming=lastHeight;
     lastHeight=s.ballZ;
     if(init||p.actionId!==A.Hesitation)hesiSerial=-1;
@@ -175,7 +180,7 @@ export function createSlowCut(b:Body){
     const keyed=free&&!p.actionFlags&&(p.actionId===A.Crossover_L||p.actionId===A.Crossover_R)&&
       (p.pose==='OB_Between_R'||p.pose==='OB_Between_L');
     const split=active||keyed;
-    if(!split&&age>=.48)return;
+    if(!split&&!prepare&&age>=.48)return;
 
     // Keep the support under the body when the next live bounce takes
     // over from a loaded outside step. Ease the torso and the feet together.
@@ -245,22 +250,31 @@ export function createSlowCut(b:Body){
           smooth((t-.54)/.18)*(1-smooth((t-.72)/.25));
         goal.addScaledVector(across,leg*(step*Math.max(0,width-reach)+spread*Math.max(0,(active?.33:.43)/b.unit-reach)));
         goal.addScaledVector(forward,step*(lead?6:-5)*depth+(active?(first?14:-11):(first?10:-9))*spread);
-        return Math.max(lift*Math.max(0,1-(lead?drive:float)-spread),5*swing*strength,5.6*cross*take);
+        if(active&&first){
+          const place=smooth(t/.30)*(1-smooth((t-.56)/.38));
+          const aim=v(p.faceX,0,p.faceY).multiplyScalar(22).addScaledVector(v(p.faceY,0,-p.faceX),leg*14);
+          goal.lerp(aim,place);
+        }
+        if(active&&!first){
+          const trail=smooth((t+.04)/.16)*(1-smooth((t-.4)/.3));
+          goal.lerp(forward.clone().multiplyScalar(-26).addScaledVector(across,leg*25),trail);
+        }
+        const opening=active&&first?4*Math.sin(Math.PI*smooth(t/.34)):0;
+        return Math.max(opening,lift*Math.max(0,1-(lead?drive:float)-spread),5*swing*strength,5.6*cross*take);
       },
       pocket(ball:Vector3){
-        if(!active)return;
-        const w=take*smooth(t/.23)*(1-smooth((t-.78)/.22));
-        // The ball clears the bait knee before climbing back to the
-        // receiving palm. Keep the low point on the support line.
-        const reach=smooth((t-.5)/.19)*(1-smooth((t-.69)/.17));
-        const send=smooth((t-.25)/.16)*(1-smooth((t-.43)/.125));
-        const cross=from*(1-2*smooth((t-.24)/.52));
-        ball.addScaledVector(across,w*((cross*(.39+.16*reach)+.066*from*send)/b.unit-ball.dot(across)));
-        ball.addScaledVector(forward,w*((.04+.25*Math.abs(cross)-.167*reach+.217*send)/b.unit-ball.dot(forward)));
-        // Very fast push-offs can straddle the floor between samples.
-        const floor=smooth((.052-Math.abs(t-.5))/.032);
-        const y=Math.max(.149,s.ballZ-.033*floor);
-        ball.y+=(y/b.unit-ball.y)*w;
+        if(!active&&!prepare)return;
+        const side=active?from:Math.sign(lane);
+        const u=active&&phase<.34?phase:phase-1;
+        const w=active?1:smooth(age/.09)*(1-smooth((phase-.70)/.10));
+        const take=w*smooth((u+.70)/.16)*(1-smooth((u-.20)/.13));
+        if(!take)return;
+        const x=u<0?.36*(1-smooth((u+.70)/.65)):-.45*smooth(u/.24);
+        const z=u<0?.03+.32*smooth(-u/.30):.03+.32*smooth((u-.08)/.19);
+        ball.addScaledVector(across,take*(side*x/b.unit-ball.dot(across)));
+        ball.addScaledVector(forward,take*(z/b.unit-ball.dot(forward)));
+        const drop=.28*smooth((u+.67)/.37)*(1-smooth((u+.30)/.30));
+        ball.y+=(Math.max(.149,s.ballZ-drop)/b.unit-ball.y)*take;
       }
     };
   };

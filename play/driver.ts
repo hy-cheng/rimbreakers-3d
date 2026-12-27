@@ -2914,7 +2914,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       // Continue sampling gait through the exchange so each planted
       // shoe keeps its history as the forward leg takes over and returns.
       const beat=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
-      const gaitWeight=walkSplit?smooth((Math.abs(beat)-.09)/.21):1;
+      const gaitWeight=walkSplit?smooth((Math.abs(beat)-.15)/.16):1;
       frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit,runningStep.weight*gaitWeight);
     }
     driving?.feet(frame.pose,origin);
@@ -3067,18 +3067,26 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     brakeStep.plant(frame.pose,origin);
     retreatPlant.finish(frame.pose,origin);
     dragEntry(frame.pose,origin,drag?p.actionPhase:-1,dt,init);
-    // After the running pose is fitted, use the actual pelvis axes.
-    // The free ball crosses the ankle line at the floor. Bow it around
-    // the rear knee on entry and behind the lead shin on the rise.
-    if(idle||walkSplit){
+    // Carry the free ball with the moving player. A rotating pelvis
+    // can pull the bounce backwards during a long opening step.
+    // The stationary exchange below keeps its fixed stagger instead.
+    if(walkSplit){
       const t=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
-      if(walkSplit&&t>.22)transferLane(p,frame.pose,frame.ball,origin,hand,lane,r,unit,t,smooth((t-.22)/.065));
-      const weight=smooth((.30-Math.abs(t))/.15)*(idle?.w??1);
+      const w=smooth((t+.32)/.11)*(1-smooth((t-.17)/.13));
+      const rel=frame.ball.clone().sub(origin);
+      const x=walkSplit*(t<0?.50*t:.46*clamp(t/.20));
+      const z=t<0?.055-1.15*t:.055-.07*smooth(t/.10)+.31*smooth((t-.10)/.18);
+      frame.ball.addScaledVector(across,w*(x/unit-rel.dot(across)));
+      frame.ball.addScaledVector(forward,w*(z/unit-rel.dot(forward)));
+      if(t>.22)transferLane(p,frame.pose,frame.ball,origin,hand,lane,r,unit,t,smooth((t-.22)/.065));
+    }
+    if(idle){
+      const t=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
+      const weight=smooth((.30-Math.abs(t))/.15)*idle.w;
       if(weight){
         const centre=frame.pose[Joint.Hip].at.clone().add(origin);
         const rel=frame.ball.clone().sub(centre);
-        const through=idle?idle.lead:walkSplit;
-        const cross=idle?idle.from:-walkSplit;
+        const through=idle.lead,cross=idle.from;
         const lateral=frame.pose[Joint.LThigh].at.clone().sub(frame.pose[Joint.RThigh].at).setY(0).normalize();
         const ahead=v(-lateral.z,0,lateral.x);
         const feetMid=frame.pose[legJoint(1)+2].at.clone().lerp(frame.pose[legJoint(-1)+2].at,.5);
