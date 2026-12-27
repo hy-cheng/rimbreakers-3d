@@ -14,6 +14,7 @@ import { mountHomeSign, homeForVenue } from './homeCourt';
 import { mountGoals } from './goalImpact';
 import { animateRooftop, detailRooftop } from './rooftopDetail';
 import { rooftopParty } from './rooftopParty';
+import { loadEntryArt } from './bowlPassage';
 import { animateBowl, detailBowl } from './bowlDetail';
 import { layoutGallery } from './bowlLayout';
 import { mountBowlSightlines } from './bowlSightlines';
@@ -700,6 +701,7 @@ class ArenaScene {
       // bundle. An arena swap can supersede either phase of the load.
       let mountRoom: (() => ReturnType<typeof mountCity>) | undefined;
       let venueArt: Artwork | undefined;
+      let entryArt: HTMLImageElement[] | undefined;
       if (request === this.request && (id === 'cage' || id === 'projects' || id === 'penthouse' || isPreviewCourt(id))) {
         try {
           const { loadCityArt, mountCity } = await import('./cityArenas');
@@ -724,7 +726,7 @@ class ArenaScene {
             const { mountSingleBowl } = await import('./singleBowl');
             mountRoom = () => mountSingleBowl(scene, id, accent);
           }
-          venueArt = await loadVenueArt(id);
+          [venueArt,entryArt] = await Promise.all([loadVenueArt(id),loadEntryArt(id)]);
         } catch (error) {
           release(scene);
           throw error;
@@ -789,7 +791,7 @@ class ArenaScene {
         rooftopParty(scene);
         this.animateVenue = animateRooftop;
       } else if (championshipBowl || id === 'solstice') {
-        detailBowl(scene, id, accent);
+        detailBowl(scene, id, accent, entryArt);
         this.animateVenue = animateBowl;
       } else if (id === 'boardwalk' || id === 'sakura') {
         detailOutdoors(scene, id);

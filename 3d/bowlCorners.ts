@@ -10,7 +10,7 @@ const inset = 1.18;
 export const gateX = halfEnd - inset * Math.SQRT1_2;
 export const gateZ = halfSide - inset * Math.SQRT1_2;
 // The service openings sit six rows back, below the continuous seating.
-const mouth = -3.28;
+export const mouth = -3.28;
 const lowerRows = 8, shortened = Math.ceil(diagonal/.8);
 const signs = [-1, 1] as const;
 
@@ -18,7 +18,7 @@ export function entranceSide(id: BowlId) {
   return id === 'solstice' ? -1 : 1;
 }
 
-function portal(end: number, side: number) {
+export function portal(end: number, side: number) {
   return new Matrix4().makeRotationY(-end * (side > 0 ? 3 : 1) * Math.PI / 4)
     .setPosition(end * gateX, 0, side * gateZ);
 }
@@ -51,6 +51,8 @@ export function layoutBowlCorners(root: Object3D, id: BowlId) {
     stands.traverse(node => {
       if (!(node instanceof InstancedMesh)) return;
       if (node.name.startsWith('Tunnel')) {
+        // The original closed shell would obstruct the new cross passage.
+        if (id !== 'finals') node.visible = false;
         for (let i = 0; i < node.count; i++) {
           node.getMatrixAt(i, m);
           const gate = portal(Math.sign(m.elements[12]),side);
@@ -199,8 +201,6 @@ export function dressBowlCorners(id: BowlId, near: boolean, f: Fittings, seat: S
       }
     }
     if (id !== 'finals') {
-      // Keep the corridor floor continuous across the diagonal apron joint.
-      f.place(gate,0,-.016,-.896,2.54,.04,4.8,0,new Color(id==='solstice' ? 0x211c37 : 0x151f34));
       // The risers bridge the entry. A plain guardrail sits in front
       // of the first row, with no illuminated header above the opening.
       for (let row=0; row<5; row++) {
