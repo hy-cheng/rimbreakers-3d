@@ -6,6 +6,7 @@ import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
 import { createSilhouettes } from './fanSilhouettes';
 import { FanReactions } from './fanReactions';
+import { undergroundSightline } from './undergroundCrowd';
 import { isPreviewCourt, type PreviewCourt } from './previewCourts';
 import city from './fanAtlas.json';
 import venue from './venueAtlas.json';
@@ -61,7 +62,7 @@ type Plane = { axis: 'x' | 'z'; offset: number };
 export type Fan = {
   sheet: FanSheet; index: number; x: number; y: number; z: number;
   yaw: number; height: number; shade: number; flip: boolean; tint?: number;
-  silhouette?: boolean;
+  silhouette?: boolean; portrait?: boolean;
 };
 const planes = new WeakMap<Object3D, Plane>();
 const guests = new WeakMap<Object3D, Fan[]>();
@@ -82,8 +83,8 @@ function place(group: Object3D, fan: Fan) {
 }
 
 export function addFan(group: Object3D, sheet: FanSheet, index: number,
-  x: number, y: number, z: number, yaw: number, height: number, shade = 1, flip = false, tint = 0xffffff) {
-  place(group, {sheet,index,x,y,z,yaw,height,shade,flip,tint});
+  x: number, y: number, z: number, yaw: number, height: number, shade = 1, flip = false, tint = 0xffffff, portrait = false) {
+  place(group, {sheet,index,x,y,z,yaw,height,shade,flip,tint,portrait});
 }
 
 // Keep groups directly behind a basket subdued without changing their reactions.
@@ -96,22 +97,22 @@ export function addSilhouette(group: Object3D, sheet: FanSheet, index: number,
 // made up of the much cheaper, independently posed shadow figures.
 function showPortrait(id: string, f: Fan, index: number) {
   if (f.silhouette) return false;
-  if (f.sheet === 'press' || f.sheet === 'lounge') return true;
+  if (f.portrait || f.sheet === 'press' || f.sheet === 'lounge') return true;
   // These small standing groups are directly beside the play on every side.
   if (isPreviewCourt(id)) return true;
   if (index === 0 && (id === 'sakura' || id === 'boardwalk' || id === 'streetcourt')) return true;
   // At hardwood level there is no fascia hiding the seated figures. Paint
   // both courtside rows, then taper off to the lightweight crowd up high.
   const chance = Object.hasOwn(hallColors,id) ? (f.y < .1 ? 1 : f.y < .6 ? .64 : f.y < 1.4 ? .37 : .13)
-    : artByVenue[id] === bowl ? (f.y > 4 ? .032 : f.y > 1.4 ? .084 : .26)
-    : id === 'retrogym' || id === 'underground' ? .25
+    : artByVenue[id] === bowl ? (f.y < .64 ? 1 : f.y < 1.4 ? .58 : f.y < 2.3 ? .29 : f.y < 4 ? .14 : .045)
+    : id === 'retrogym' || id === 'underground' ? (f.y < .55 ? 1 : f.y < 1 ? .8 : f.y < 1.7 ? .59 : .41)
     : id === 'cage' || id === 'projects' ? Math.abs(f.z) > 10 ? .13 : .37
     : id === 'rooftop' ? .228 : .32;
   const raw = Math.sin(f.x * 127.1 + f.y * 19.7 + f.z * 311.7) * 43758.5453;
   return raw - Math.floor(raw) < chance;
 }
 
-// All four single-tier seating banks share court coordinates. Reuse a face
+// Seat banks sharing court coordinates can reuse a face
 // farther along the row, never in the next chair or immediately behind it.
 // This is a one-time choice when the stadium loads, including the corners.
 function separateFaces(f: Fan, placed: Map<FanSheet, Fan[]>) {
@@ -131,7 +132,7 @@ function separateFaces(f: Fan, placed: Map<FanSheet, Fan[]>) {
   placed.set(f.sheet,seats);
 }
 
-function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, hall: boolean, home?: Color) {
+function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, hall: boolean, fixedFront: boolean, home?: Color) {
   for (const sheet of new Set(fans.map(f => f.sheet))) {
     const { w, h, boxes, profile, rear } = atlas[sheet];
     const map = art.get(sheet);
@@ -146,20 +147,20 @@ function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, h
       const [pl, pt, pr, pb] = profile[f.index], [bl, bt, br, bb] = rear[f.index];
       tint.setHex(f.tint ?? 0xffffff).multiplyScalar(f.shade);
       const width = (right - left) * f.height / (bottom - top);
-      // Broadcast looks straight into the restored center rows. Use one
-      // facing for both front samples so asymmetric poses don't double up.
-      const centerSeat = hall && f.z < -8.6 && Math.abs(f.x) < 3.2;
+      // On a pan through a bank, blending an asymmetric pose with its
+      // mirror gives one fan two heads. Keep a fixed front per chair.
+      const fixed = fixedFront || (hall && f.z < -8.6 && Math.abs(f.x) < 3.2);
       const base = positions.length / 3;
       for (const [i, j] of [[0,0], [1,0], [1,1], [0,1]]) {
         positions.push(f.x, f.y, f.z);
         corners.push((i - .5) * width, j * f.height, Math.sin(f.yaw), Math.cos(f.yaw));
         // A single packed map. Each view has its own silhouette width,
         // but the height and ground anchor stay fixed through a turn.
-        const frontU = ((centerSeat && f.flip ? 1-i : i) ? right+1 : left-1)/w;
+        const frontU = ((fixed && f.flip ? 1-i : i) ? right+1 : left-1)/w;
         uv.push(frontU, 1 - (j ? top-1 : bottom+1)/h);
         profiles.push((i ? pr+1 : pl-1)/w, 1 - (j ? pt-1 : pb+1)/h, (i ? pl-1 : pr+1)/w,
           (i-.5) * (pr-pl) * f.height / (pb-pt));
-        backs.push(((f.flip ? 1-i : i) ? br+1 : bl-1)/w, 1 - (j ? bt-1 : bb+1)/h, centerSeat ? frontU : (i ? left-1 : right+1)/w,
+        backs.push(((f.flip ? 1-i : i) ? br+1 : bl-1)/w, 1 - (j ? bt-1 : bb+1)/h, fixed ? frontU : (i ? left-1 : right+1)/w,
           (i-.5) * (br-bl) * f.height / (bb-bt));
         colors.push(tint.r, tint.g, tint.b);
       }
@@ -244,9 +245,10 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
   const beat = new Vector3();
   const kit = homeColor ?? (hall ? hallColors[id as keyof typeof hallColors] : undefined);
   const home = kit == null ? undefined : new Color(kit);
-  const placed = hall ? new Map<FanSheet, Fan[]>() : undefined;
+  const indoor = hall || artByVenue[id] === bowl || id === 'retrogym' || id === 'underground';
+  const placed = indoor ? new Map<FanSheet, Fan[]>() : undefined;
   const preview = isPreviewCourt(id);
-  const sections: (Plane & { group: Object3D; cut?: CutPlane })[] = [];
+  const sections: (Plane & { group: Object3D; cut?: CutPlane; show?: ReturnType<typeof undergroundSightline> })[] = [];
   const banks: Object3D[] = [];
   root.traverse(group => {
     const plane = planes.get(group);
@@ -266,13 +268,17 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
       const limit = Math.asin(Math.min(.52, 5.5/Math.hypot(x,z)));
       f.yaw = ahead + Math.max(-limit,Math.min(limit,angle*.72));
       if (group.name !== 'Players tunnel' && showPortrait(id,f,i)) {
-        if (placed) separateFaces(f,placed);
+        // Retain the DJs chosen for each sound desk.
+        if (placed && !(id === 'underground' && Math.abs(f.x) < 2)) separateFaces(f,placed);
         drawn.push(f);
       } else silhouettes.push(f);
     });
     shadows.add(group,silhouettes);
-    spectators(group,drawn,art,beat,hall,home);
+    spectators(group,drawn,art,beat,hall,indoor && !hall,home);
     guests.delete(group);
+  }
+  if (id === 'underground') for (const section of sections) {
+    section.show = undergroundSightline(section.group, section.axis, section.offset);
   }
   // A low orbit can see both the far end of a row and the court past
   // the near end. Cut back along the viewing direction on outdoor turns.
@@ -290,7 +296,11 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
     }
     const eye = cam.lens.position;
     const action = cam.getCameraMode() === '2k';
-    for (const { group, axis, offset, cut } of sections) {
+    for (const { group, axis, offset, cut, show } of sections) {
+      if (show) {
+        group.visible = show(eye, action);
+        continue;
+      }
       if (cut) {
         // As the eye crosses a rail, clear the near corner first. A metre
         // outside the rail clears ~6 m. At 4 m the whole baseline clears.

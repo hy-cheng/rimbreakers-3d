@@ -1,0 +1,174 @@
+// From Web: node --experimental-transform-types src/render/3d/indoorVenues.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { mock } from 'node:test';
+import { Box3, Matrix4, PerspectiveCamera, ShaderLib, TextureLoader, Texture } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const hooks = registerHooks({
+  resolve(id, ctx, next) {
+    return next(id.startsWith('.') && !/\.\w+$/.test(id) ? id + '.ts' : id, ctx);
+  },
+  load(url, ctx, next) {
+    return next(url, url.endsWith('.json') ? { ...ctx, importAttributes: { type: 'json' } } : ctx);
+  },
+});
+
+// Keep real room, prop and spectator geometry, including GLB instancing.
+// The in-game QA covers lettering, pixel output and shader compilation.
+const noop = () => {};
+function canvas() {
+  const element = {getContext: () => ctx};
+  const gradient = () => ({addColorStop:noop});
+  const ctx = new Proxy({canvas:element,createLinearGradient:gradient,createRadialGradient:gradient,
+    measureText: () => ({width:120})}, {get:(o,key) => o[key] ?? noop});
+  return element;
+}
+globalThis.self = globalThis;
+globalThis.Path2D = class {};
+globalThis.document = { baseURI: new URL('../../../public/', import.meta.url).href, createElement: canvas };
+mock.method(TextureLoader.prototype, 'load', (url,ready) => {
+  const texture = new Texture({width:1024,height:1024});
+  queueMicrotask(() => ready(texture));
+  return texture;
+});
+
+function checkGeometry(root) {
+  root.updateMatrixWorld(true);
+  root.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const g=mesh.geometry;
+    const pos=g.getAttribute('position');
+    assert.ok(pos && pos.array.every(Number.isFinite),mesh.name);
+    if (g.index) assert.ok(g.index.array.every(i=>i<pos.count),mesh.name);
+    if (mesh.isInstancedMesh) assert.ok(mesh.instanceMatrix.array.every(Number.isFinite),mesh.name);
+  });
+}
+
+function checkGallery(id,root) {
+  const stands = root.getObjectByName('Stands');
+  const seats = stands.getObjectByName('Seats');
+  const m = new Matrix4();
+  let originalUpper = 0;
+  for (let i=0;i<seats.count;i++) {
+    seats.getMatrixAt(i,m);
+    const {12:x,13:y,14:z}=m.elements;
+    if (Math.abs(Math.abs(x)-2.7)<.01 && z< -10.7) {
+      assert.ok(y>4.2,id+' buried seats under center gallery');
+      originalUpper++;
+    }
+    if(id!=='solstice' && Math.abs(x)>16.19 && Math.abs(z+Math.sign(x)*8.1)<.01) {
+      assert.ok(y>4.2,id+' seats inside end suite');
+    }
+  }
+  assert.equal(originalUpper,16,id+' missing upper seats');
+  const b = new Box3().setFromObject(root.getObjectByName('Bowl service deck'));
+  assert.ok(b.max.y<0 && b.min.x < -22 && b.max.x > 22 && b.max.z>19);
+  const gallery = stands.getObjectByName('Gallery displays');
+  assert.ok(gallery?.material.map,id+' missing printed signs');
+  assert.ok(stands.getObjectByName('Gallery fittings')?.count);
+  assert.ok(stands.getObjectByName('Gallery hardware')?.count);
+  assert.ok(stands.getObjectByName('Gallery relief')?.geometry.index.count);
+}
+
+function checkGym(root,cam,update) {
+  const end=root.getObjectByName('Retro Gym / training room');
+  const lobby=root.getObjectByName('Retro Gym / trophy lobby');
+  const cloth=[];
+  root.getObjectByName('retrogym_details').traverse(m=>{
+    if (m.material?.isMeshLambertMaterial && m.material?.map?.image?.width===1536) cloth.push(m);
+  });
+  assert.equal(cloth.length,2,'separate cuts share one banner atlas');
+  assert.equal(cloth[0].material,cloth[1].material);
+  for(const x of [-21,-16,0,16,21,0]) {
+    cam.lens.position.set(x,6,7);
+    update(cam);
+    for(const panel of cloth) {
+      const side = new Box3().setFromObject(panel).max.x>0?1:-1;
+      const wall = side>0 ? lobby : end;
+      assert.equal(wall.parent.visible,x*side<17.5);
+      assert.equal(panel.parent.visible,wall.parent.visible,'banner left after end wall cut');
+    }
+  }
+}
+
+function checkClub(root,cam,update) {
+  const banks=[];
+  root.getObjectByName('underground_details').traverse(node=>{
+    if (node.name==='Venue footing' && node.count===14) banks.push(node);
+  });
+  assert.equal(banks.length,2);
+  assert.notEqual(banks[0].material,banks[1].material);
+  for(const side of [-1,1]) {
+    for(const [x,a] of [[13,1],[17,.5],[21,0],[17,.5],[0,1]]) {
+      cam.lens.position.set(x*side,6,9);
+      update(cam);
+      assert.deepEqual(banks.map(m=>m.material.opacity).sort(),[a,1]);
+      for(const m of banks) {
+        const fans=m.parent.children.find(c=>c.name.startsWith('Spectators '));
+        assert.equal(fans.material.blendAlpha,m.material.opacity);
+        assert.equal(m.parent.visible,m.material.opacity>0);
+      }
+    }
+  }
+}
+
+function checkCutaway(root,cam,cut) {
+  const material = root.getObjectByName('Gallery displays').material;
+  assert.match(material.customProgramCacheKey(),/bowl-cut/);
+  const shader = {...ShaderLib.basic,uniforms:{}};
+  material.onBeforeCompile(shader);
+  const {value:coverage} = shader.uniforms.bowlCut;
+  assert.match(shader.vertexShader,/bankView = vec3/);
+  assert.match(shader.fragmentShader,/sampleAt < hidden/);
+  for (const side of [-1,1]) {
+    for (const [x,z] of [[0,0],[14,9],[19,11],[19,-11]]) {
+      cam.lens.position.set(side*x,5,z);
+      cam.lens.lookAt(0,1,0);
+      cam.lens.updateMatrixWorld();
+      cut(cam);
+      if (x===14) {
+        assert.ok(coverage.x*side>0 && coverage.x*side<1);
+        assert.ok(coverage.y>0 && coverage.y<1);
+      } else {
+        assert.equal(coverage.x,side*(x===0 ? 0 : 1));
+        assert.equal(coverage.y,z>0 ? 1 : 0);
+      }
+      if (x) assert.ok(coverage.z*side<0 && coverage.w*z<0);
+      cut({...cam,getCameraMode:()=>'sideline'});
+      assert.deepEqual(coverage.toArray(),[0,0,0,0]);
+    }
+  }
+}
+
+try {
+  const { layoutGallery } = await import('./bowlLayout.ts');
+  const { detailBowl } = await import('./bowlDetail.ts');
+  const { layoutSolstice } = await import('./solsticeCorners.ts');
+  const { loadVenueArt, mountFans } = await import('./arenaFans.ts');
+  const { detailVenue } = await import('./venueDetail.ts');
+  const { mountBowlSightlines } = await import('./bowlSightlines.ts');
+  for (const id of ['gametime','finals','solstice','retrogym','underground']) {
+    const buf=readFileSync(new URL('../../../public/arenas/'+id+'.glb',import.meta.url));
+    const { scene:root }=await new GLTFLoader().parseAsync(Uint8Array.from(buf).buffer,'');
+    const bowl = id!=='underground' && id!=='retrogym';
+    const art=await loadVenueArt(id);
+    if (bowl) {
+      if(id==='solstice')layoutSolstice(root);
+      layoutGallery(root,id);
+      detailBowl(root,id);
+      checkGallery(id,root);
+    } else detailVenue(root,id,undefined,art.get('summer-park'));
+    const update = mountFans(root,id,art);
+    const cam={lens:new PerspectiveCamera(),getCameraMode:()=>'2k'};
+    if (bowl) checkCutaway(root,cam,mountBowlSightlines(root,id));
+    else if (id==='retrogym') checkGym(root,cam,update);
+    else checkClub(root,cam,update);
+    checkGeometry(root);
+    console.log('PASS',id,'gallery, seats and cutaways');
+  }
+} finally {
+  hooks.deregister();
+  mock.restoreAll();
+}

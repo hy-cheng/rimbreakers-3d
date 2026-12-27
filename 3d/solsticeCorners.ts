@@ -81,9 +81,9 @@ export function dressSolsticeCorners(f: Fittings, seat: Seat, steel: Color, pad:
     f.place(m,x-.199*Math.sin(yaw),y+.67,z-.199*Math.cos(yaw),.464,.504,.088,yaw,pad);
     seat(m,x,y,z,yaw);
   }
-  function rail(m: Matrix4, x: number, z: number, width: number, yaw: number, line: Color) {
+  function rail(m: Matrix4, x: number, z: number, width: number, yaw: number, line?: Color) {
     f.place(m,x,.26,z,width,.56,.148,yaw,pad);
-    f.place(m,x+.083*Math.sin(yaw),.415,z+.083*Math.cos(yaw),width,.041,.04,yaw,line);
+    if (line) f.place(m,x+.083*Math.sin(yaw),.415,z+.083*Math.cos(yaw),width,.041,.04,yaw,line);
     f.place(m,x,1.344,z,width,.046,.058,yaw,steel);
     f.place(m,x,.928,z,width,.035,.049,yaw,steel);
     for (const s of signs) {
@@ -100,7 +100,7 @@ export function dressSolsticeCorners(f: Fittings, seat: Seat, steel: Color, pad:
       const bow = .24*(1-t*t), yaw = Math.atan(.48*t/halfDoor);
       if (i%2 === 0) {
         const u = (x+.27)/halfDoor;
-        rail(center,x+.27,.24*(1-u*u),1.102,Math.atan(.48*u/halfDoor),i<5 ? warm : cool);
+        rail(center,x+.27,.24*(1-u*u),1.102,Math.atan(.48*u/halfDoor));
       }
       for (let row = 0; row < lowerRows; ++row) {
         const y = .55+row*.38, z = bow-.4-row*.8;
