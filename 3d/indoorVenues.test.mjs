@@ -51,18 +51,59 @@ function checkGallery(id,root) {
   const seats = stands.getObjectByName('Seats');
   const m = new Matrix4();
   let originalUpper = 0;
+  const centerRows = [0,0], endRows = [0,0], cornerRows = [0,0];
+  const entrySide = id==='solstice' ? -1 : 1;
   for (let i=0;i<seats.count;i++) {
     seats.getMatrixAt(i,m);
     const {12:x,13:y,14:z}=m.elements;
     if (Math.abs(Math.abs(x)-2.7)<.01 && z< -10.7) {
-      assert.ok(y>4.2,id+' buried seats under center gallery');
-      originalUpper++;
+      if (y>4.2) originalUpper++;
+      else centerRows[Number(x>0)]++;
     }
-    if(id!=='solstice' && Math.abs(x)>16.19 && Math.abs(z+Math.sign(x)*8.1)<.01) {
-      assert.ok(y>4.2,id+' seats inside end suite');
+    if(y<4.2 && Math.abs(x)>16.19 && Math.abs(Math.abs(z)-8.1)<.01) {
+      const rows = Math.sign(z)===entrySide ? cornerRows : endRows;
+      rows[Number(x>0)]++;
     }
   }
   assert.equal(originalUpper,16,id+' missing upper seats');
+  assert.deepEqual(centerRows,[8,8],id+' lower rows behind the scorer');
+  // Only the first five rows flanking a tunnel need narrower seats.
+  assert.deepEqual(endRows,[8,8],id+' missing lower end rows');
+  assert.deepEqual(cornerRows,[3,3],id+' seats in a diagonal opening');
+  for (const name of ['Tunnel','Tunnel_1','Tunnel_2']) {
+    const bank = entrySide>0 ? root.getObjectByName('BroadcastCutawayStands') : stands;
+    const tunnel = bank.getObjectByName(name);
+    assert.equal(tunnel.count,2);
+    const ends=[];
+    for (let i=0;i<2;i++) {
+      tunnel.getMatrixAt(i,m);
+      const {8:dx,10:dz,12:x,14:z}=m.elements;
+      ends.push(Math.sign(x));
+      assert.ok(Math.abs(Math.abs(x)-15.366)<.01 && Math.abs(entrySide*z-9.966)<.01,id+' '+name+' corner');
+      assert.ok(Math.abs(dx+Math.sign(x)*Math.SQRT1_2)<1e-5 && Math.abs(dz+entrySide*Math.SQRT1_2)<1e-5,
+        id+' '+name+' must face diagonally onto the court');
+    }
+    assert.deepEqual(ends.sort(),[-1,1]);
+  }
+  if (id !== 'solstice') {
+    // The exported stage shares batches with the confetti and ceiling lamps.
+    // A full batch left active puts floating props back above the LED board.
+    const show = root.getObjectByName(id === 'finals' ? 'Finals' : 'Gametime');
+    const kept = new Set();
+    show.traverseVisible(mesh => {
+      if (!mesh.isMesh) return;
+      const name = mesh.material.name;
+      kept.add(name);
+      if (name === 'Phone') return;
+      const {index,attributes:{position}} = mesh.geometry;
+      for (let i=0; i<index.count; i++) {
+        const y = position.getY(index.getX(i));
+        assert.ok(name === 'SA_Lamp' ? y>7 : y<.04, id+' floating '+name);
+      }
+    });
+    const shared = ['Phone','SA_Lamp'];
+    assert.deepEqual(kept, new Set(id === 'finals' ? [...shared,'Gold','Glow','SA_Ivory'] : shared));
+  }
   const b = new Box3().setFromObject(root.getObjectByName('Bowl service deck'));
   assert.ok(b.max.y<0 && b.min.x < -22 && b.max.x > 22 && b.max.z>19);
   const gallery = stands.getObjectByName('Gallery displays');
@@ -192,7 +233,6 @@ function checkCutaway(root,cam,cut) {
 try {
   const { layoutGallery } = await import('./bowlLayout.ts');
   const { detailBowl } = await import('./bowlDetail.ts');
-  const { layoutSolstice } = await import('./solsticeCorners.ts');
   const { loadVenueArt, mountFans } = await import('./arenaFans.ts');
   const { detailVenue } = await import('./venueDetail.ts');
   const { mountBowlSightlines } = await import('./bowlSightlines.ts');
@@ -202,7 +242,6 @@ try {
     const bowl = id!=='underground' && id!=='retrogym';
     const art=await loadVenueArt(id);
     if (bowl) {
-      if(id==='solstice')layoutSolstice(root);
       layoutGallery(root,id);
       detailBowl(root,id);
       checkGallery(id,root);

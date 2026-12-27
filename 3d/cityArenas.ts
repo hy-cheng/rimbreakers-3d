@@ -29,7 +29,7 @@ export async function loadCityArt(id: CityVenue | PreviewCourt) {
     const { buildVenue } = await builders[id]();
     return { art: await loadIllustrations(sheets), buildVenue };
   }
-  const names: Illustration[] = id === 'penthouse' ? ['uptown', 'lounge', 'east-river', 'park-west']
+  const names: Illustration[] = id === 'penthouse' ? ['uptown', 'east-river', 'park-west']
     : id === 'cage' ? ['brick-row','park-crowd','block-crowd','stoop-seats']
     : ['block-wall','park-crowd','block-crowd','stoop-seats','curbside'];
   return { art: await loadIllustrations(names), buildVenue: undefined };

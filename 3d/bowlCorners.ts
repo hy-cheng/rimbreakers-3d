@@ -1,23 +1,30 @@
 import { Color, InstancedMesh, Matrix4, Object3D } from 'three';
+import type { BowlId } from './bowlArtFloor';
 
 // The bowl export is made up of 5.4 m bays. Each lower tier has eight
-// rows, rising .38 m per .8 m of depth. The two far corners share the
-// same local quarter circle, rotated 90 degrees at the negative end.
+// rows, rising .38 m per .8 m of depth. Solstice opens on the far
+// corners. Gametime and Finals face the opposite sideline.
 const halfEnd = 16.2, halfSide = 10.8, bay = 5.4;
 const halfDoor = bay / 2, diagonal = halfDoor * Math.SQRT2;
 const inset = 1.18;
+export const gateX = halfEnd - inset * Math.SQRT1_2;
+export const gateZ = halfSide - inset * Math.SQRT1_2;
 const lowerRows = 8, shortened = Math.ceil(diagonal/.8);
 const signs = [-1, 1] as const;
 
-function portal(end: number) {
-  return new Matrix4().makeRotationY(-end * Math.PI / 4).setPosition(
-    end * (halfEnd - inset * Math.SQRT1_2), 0, -halfSide + inset * Math.SQRT1_2);
+export function entranceSide(id: BowlId) {
+  return id === 'solstice' ? -1 : 1;
+}
+
+function portal(end: number, side: number) {
+  return new Matrix4().makeRotationY(-end * (side > 0 ? 3 : 1) * Math.PI / 4)
+    .setPosition(end * gateX, 0, side * gateZ);
 }
 
 // Omit the short rows abutting a portal. These bays get individual
 // full-size chairs in the triangular spaces outside the diagonal walls.
-function interrupted(m: Matrix4) {
-  const x = Math.abs(m.elements[12]), y = m.elements[13], z = -m.elements[14];
+function interrupted(m: Matrix4, side: number) {
+  const x = Math.abs(m.elements[12]), y = m.elements[13], z = side * m.elements[14];
   if (y >= .55 + shortened*.38 - .01) return false;
   return (Math.abs(x - (halfEnd - halfDoor)) < .01 && z > halfSide - .01)
     || (Math.abs(z - (halfSide - halfDoor)) < .01 && x > halfEnd - .01);
@@ -25,43 +32,53 @@ function interrupted(m: Matrix4) {
 
 // Run before foregroundProps takes its snapshot. All material primitives
 // need identical transforms, including the ones the orbit hides and restores.
-export function layoutSolstice(root: Object3D) {
-  const stands = root.getObjectByName('Stands');
-  if (!stands) return;
+export function layoutBowlCorners(root: Object3D, id: BowlId) {
+  const side = entranceSide(id);
   const m = new Matrix4();
-  stands.traverse(node => {
-    if (!(node instanceof InstancedMesh)) return;
-    if (node.name.startsWith('Tunnel')) {
-      for (let i = 0; i < node.count; i++) {
-        node.getMatrixAt(i, m);
-        node.setMatrixAt(i, portal(Math.sign(m.elements[12])));
-      }
-    } else if (node.name === 'Corner') {
-      // Near-side and far-side shells share the imported geometry. Only
-      // the far side needs a cut. Keep the upper bowl and its ring intact.
-      const g = node.geometry.clone();
-      const p = g.getAttribute('position'), index = g.index;
-      if (!index) return;
-      const upper: number[] = [];
-      for (let i = 0; i < index.count; i += 3) {
-        if (p.getY(index.getX(i)) > 3.6) upper.push(index.getX(i), index.getX(i+1), index.getX(i+2));
-      }
-      g.setIndex(upper);
-      node.geometry = g;
-    } else if (node.name.startsWith('Rail') || node.name.startsWith('Seats')
-        || (node.parent === stands && node.material.name === 'SA_Cast')) {
-      let count = 0;
-      for (let i = 0; i < node.count; i++) {
-        node.getMatrixAt(i, m);
-        if (interrupted(m)) continue;
-        if (i !== count) node.setMatrixAt(count, m);
-        count++;
-      }
-      node.count = count;
-    } else return;
-    node.instanceMatrix.needsUpdate = true;
-    node.boundingBox = node.boundingSphere = null;
-  });
+  // Both tunnels are exported together. Keep all their material passes
+  // with their corner seats when Broadcast removes the near sideline.
+  if (side > 0) {
+    const tunnels = root.getObjectByName('Tunnel')?.parent;
+    const cutaway = root.getObjectByName('BroadcastCutawayStands');
+    if (tunnels && cutaway) cutaway.add(tunnels);
+  }
+  for (const name of ['Stands','BroadcastCutawayStands']) {
+    const stands = root.getObjectByName(name);
+    if (!stands) continue;
+    const entryBank = (side > 0) === (name === 'BroadcastCutawayStands');
+    stands.traverse(node => {
+      if (!(node instanceof InstancedMesh)) return;
+      if (node.name.startsWith('Tunnel')) {
+        for (let i = 0; i < node.count; i++) {
+          node.getMatrixAt(i, m);
+          node.setMatrixAt(i, portal(Math.sign(m.elements[12]),side));
+        }
+      } else if (entryBank && node.name === 'Corner') {
+        // Both banks share this geometry. Keep the other shell intact.
+        const g = node.geometry.clone();
+        const p = g.getAttribute('position'), index = g.index;
+        if (!index) return;
+        const upper: number[] = [];
+        for (let i = 0; i < index.count; i += 3) {
+          if (p.getY(index.getX(i)) > 3.6) upper.push(index.getX(i), index.getX(i+1), index.getX(i+2));
+        }
+        g.setIndex(upper);
+        node.geometry = g;
+      } else if (node.name.startsWith('Rail') || node.name.startsWith('Seats')
+          || (node.parent === stands && node.material.name === 'SA_Cast')) {
+        let count = 0;
+        for (let i = 0; i < node.count; i++) {
+          node.getMatrixAt(i, m);
+          if (interrupted(m,side)) continue;
+          if (i !== count) node.setMatrixAt(count, m);
+          count++;
+        }
+        node.count = count;
+      } else return;
+      node.instanceMatrix.needsUpdate = true;
+      node.boundingBox = node.boundingSphere = null;
+    });
+  }
 }
 
 type Seat = (m: Matrix4, x: number, y: number, z: number, yaw?: number) => void;
@@ -72,9 +89,10 @@ type Fittings = {
 
 // Share the existing fittings batch and the arena's real seat picker. The
 // crowd keeps its regular lighting, mix of poses, reactions and empty seats.
-export function dressSolsticeCorners(f: Fittings, seat: Seat, steel: Color, pad: Color,
+export function dressBowlCorners(id: BowlId, near: boolean, f: Fittings, seat: Seat, steel: Color, pad: Color,
   chair: Color, warm: Color, cool: Color, trim: Color) {
-  const stone = new Color(0x514a70);
+  const bank = entranceSide(id);
+  const stone = new Color(id === 'solstice' ? 0x514a70 : 0x3e4968);
   function chairAt(m: Matrix4, x: number, y: number, z: number, yaw: number) {
     f.place(m,x,y+.19,z,.158,.38,.189,yaw,pad);
     f.place(m,x,y+.419,z,.466,.104,.432,yaw,chair);
@@ -91,7 +109,7 @@ export function dressSolsticeCorners(f: Fittings, seat: Seat, steel: Color, pad:
       f.place(m,x+t*Math.cos(yaw),.943,z-t*Math.sin(yaw),.048,.814,.051,yaw,steel);
     }
   }
-  for (const end of signs) {
+  function fillBaseline(end: number) {
     // Fill the old portal between the two existing bays. The shallow bow
     // rolls the rail and all eight rows out toward the court together.
     const center = new Matrix4().makeRotationY(-end*Math.PI/2).setPosition(end*halfEnd,0,-end*halfDoor);
@@ -108,15 +126,18 @@ export function dressSolsticeCorners(f: Fittings, seat: Seat, steel: Color, pad:
         chairAt(center,x,y,z,yaw);
       }
     }
-
-    const gate = portal(end);
+  }
+  for (const end of signs) {
+    if (!near) fillBaseline(end);
+    if (near !== (bank > 0)) continue;
+    const gate = portal(end,bank);
     for (const side of signs) {
       // The straight bays on the baseline and sideline meet the same
       // diagonal face. Local +x points toward one door jamb and away
       // from the other, with the order reversed across the two goals.
-      const baseline = side === end;
-      const corner = new Matrix4().makeRotationY(baseline ? -end*Math.PI/2 : 0)
-        .setPosition(end*halfEnd,0,-halfSide);
+      const baseline = side === -end*bank;
+      const corner = new Matrix4().makeRotationY(baseline ? -end*Math.PI/2 : bank > 0 ? Math.PI : 0)
+        .setPosition(end*halfEnd,0,bank*halfSide);
       const width = bay-diagonal;
       rail(corner,side*(bay-width*.5),0,width,0,trim);
       for (let row = 0; row < shortened; ++row) {

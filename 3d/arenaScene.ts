@@ -17,7 +17,6 @@ import { rooftopParty } from './rooftopParty';
 import { animateBowl, detailBowl } from './bowlDetail';
 import { layoutGallery } from './bowlLayout';
 import { mountBowlSightlines } from './bowlSightlines';
-import { layoutSolstice } from './solsticeCorners';
 import { animateOutdoors, detailOutdoors } from './outdoorDetail';
 import { animateVenue, detailVenue } from './venueDetail';
 import { detailCarsbrook } from './carsbrook';
@@ -739,7 +738,6 @@ class ArenaScene {
       this.renderer.localClippingEnabled = isPreviewCourt(id);
       this.root = scene;
       this.scene.add(scene);
-      if (id === 'solstice') layoutSolstice(scene);
       if (id === 'solstice' || id === 'gametime' || id === 'finals') layoutGallery(scene,id);
       this.updateClocks = mountGoalClocks(scene);
       if (id === 'rooftop') rooftopSkyline(scene);
