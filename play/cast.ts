@@ -87,6 +87,7 @@ function passTarget(c:Context,cam:CourtCamera,s:MatchState,p:PlayerState|undefin
 export interface CastAppearance {
   fit: (player:PlayerState) => Body | undefined;
   dress: (body:Body, player:PlayerState, paint:ReturnType<typeof createPaint>) => ReturnType<typeof makeModel> | undefined;
+  clearance?: (state:MatchState,actors:readonly {b:Body;frame?:Frame}[],ball:T.Vector3) => void;
 }
 
 export function createCast(state:MatchState,appearance?:CastAppearance) {
@@ -118,6 +119,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     rim.sample(cam,s);
     motion.sample(cam,s,time,ball.position);
     ball.quaternion.setFromAxisAngle(axis,spin.sample(time,actors,ball.position));
+    appearance?.clearance?.(s,actors,ball.position);
   }
   const floor:CourtCast['floor']=(c,cam,s,time,names)=>{
     sample(cam,s,time);
