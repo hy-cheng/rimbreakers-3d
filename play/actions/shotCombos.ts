@@ -28,8 +28,8 @@ const tracks:Key[][]=[
   [[0,21,53,16,0,47,12,0,5,13,1],[4,27,48,31,1,45,17,-14,7,14,1],
    [10,50,0,54,-2,48,11,-8,10,13,1],[20,43,47,36,11,34,28,59,19,29,-1],
    [22,40,45,34,13,29,35,62,20,31,-1],[25,12,32,40,1,27,40,32,14,31,-1],
-   [29,-7,0,41,-5,30,36,4,5,30,-1],[37,-46,46,27,-10,38,22,-21,-12,20,-1],
-   [44,-25,51,21,-4,37,17,-10,-8,16,-1],[51,-6,61,22,0,40,16,0,-3,12,-1]],
+   [29,-7,0,41,-5,30,36,4,5,30,-1],[36,-43,44,27,-5,35,24,-23,-12,20,-1],
+   [44,-17,46,22,-7,28,32,-8,-7,17,-1],[51,-6,60,22,0,34,16,0,-3,12,-1]],
   // tt-7534248896424398087 F70-177, F207-332. Wrap, retreat, second retreat.
   [[0,-21,53,16,0,47,12,0,-5,13,-1],[7,-23,0,21,-3,42,19,12,-10,15,-1],
    [14,-37,44,11,-8,33,32,-18,-16,19,-1],[20,-8,0,-29,-7,29,33,-15,-19,21,1],
@@ -97,7 +97,10 @@ export function createShotCombos(b:Body){
       const stop=stops[index].find(k=>f>k[0]-2&&f<k[3]+1);
       const jab=index===0;
       const drive=jab?smooth((f-14)/8)*(1-smooth((f-27)/7)):0;
-      const hip=v(key(4),key(5),-2+8*drive).applyQuaternion(axis);
+      // Carry the pelvis across the catch while the court track changes
+      // segments at frame 36. Sink onto the exit leg before rising.
+      const carry=index===1?8*smooth((f-27)/6)-14*smooth((f-32)/9)+6*smooth((f-41)/9):0;
+      const hip=v(key(4)+carry,key(5),-2+8*drive).applyQuaternion(axis);
       torso(pose,hip,belt,chest,yawPitch(face+turn*.95+.22*Math.sin(turn),pitch*.27));
       const grounded=!a[2]||!z[2];
       const air=!a[2]?1-t:t;
@@ -114,7 +117,7 @@ export function createShotCombos(b:Body){
       for(const side of sides){
         const leg=legJoint(side),pin=pins[side===1?1:0];
         // Plant on the side of the exit. The long escapes need a quicker recovery.
-        const beat=f+(index!==2?Math.max(0,f-36)*.56:0);
+        const beat=f+(index!==2&&index!==1?Math.max(0,f-36)*.56:0);
         const lead=index===1||index===3?-1:1;
         const phase=(beat+(side===lead?0:8))%16;
         const swing=Math.sin(Math.PI*clamp((phase-7)/9));
@@ -222,7 +225,7 @@ export function createShotCombos(b:Body){
     }
     if(f>=44){
       const clock=f<=54?22+(f-54):f<=62?22+(f-54)*1.5:34+(f-62)*2;
-      const weight=smooth((f-44)/7)*(1-smooth((f-71)/7));
+      const weight=(index===1?smooth((f-46)/5):smooth((f-44)/7))*(1-smooth((f-71)/7));
       rise(frame.pose,clock,weight,face,shot,p.z/unit,center,held||f<62.5?1:0,r);
       // Drift only in the air. Rotate the grip and ball with the shooter.
       if(index===1&&p.z>0){

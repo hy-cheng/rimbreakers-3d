@@ -24,7 +24,7 @@ for(const id of ['mina_takahashi','malik']){
       const q={index:1,team:1,x:0,y:1,vx:0,vy:0,z:0,faceX:0,faceY:-1,actionId:A.DefenderBite,
         actionAge:.3,actionSpan:.867,actionPhase:.35,actionPartner:0,actionFlags:F.Ultimate};
       const s={players:[p,q],owner:0,caller:0,ballX:0,ballY:.3,ballZ:1};
-      let floors=0,wide=0,low=Infinity,plant,pull;
+      let floors=0,wide=0,low=Infinity,plant,pull,catchHip,lastHip;
       for(let i=0;i<=124;i++){
         p.actionAge=i/60;p.z=Math.max(0,.7*(1-((i-124)/16)**2));
         s.ultimate=i>=45;s.phase=s.ultimate?P.Shot:P.Tell;
@@ -33,6 +33,11 @@ for(const id of ['mina_takahashi','malik']){
         if(ultName==='Shammgod'){
           if(i===20)assert.ok(!f.contact&&f.ball.z>50&&f.ball.x>45,'throw beyond the stride');
           if(i===44)assert.ok(f.pose[10].at.distanceTo(f.ball)<15&&f.pose[17].at.distanceTo(f.ball)>50,'opposite hand takes over');
+          const hip=f.pose[0].at;
+          if(i===72)catchHip=hip.clone();
+          if(i===88)assert.ok(catchHip.y-hip.y>5&&catchHip.x-hip.x>4,'load the exit leg through the catch');
+          if(i>88&&i<=108)assert.ok(hip.y>lastHip,'continuous rise at '+i);
+          lastHip=hip.y;
           if(i===122)assert.ok(f.pose[2].at.z<f.pose[0].at.z-2,'fade away above the hips');
         }
         if(i>=28&&i<=80){
