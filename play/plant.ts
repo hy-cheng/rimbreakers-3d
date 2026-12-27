@@ -22,8 +22,9 @@ export function createPlant(b:Body){
       .map(([z,y,radius])=>({local:v(0,y-ankleY,z),at:v(),radius}))
   }));
   const target=v(),stanceAxis=v(),centre=v(),previousAxis=v();
-  let hop=1;
-  function regular(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,turnShot:boolean){
+  let hop=1,step=-1,progress=0;
+  const departureFoot=v();
+  function regular(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,turnShot:boolean,settle:boolean){
     // Travel uses metres. Velocity and ankle offsets use model units.
     const travel=velocity.subVectors(origin,originBefore).length()*b.unit;
     const off=init||dt<=0||dt>.08||down||travel>.18+13*dt;
@@ -39,6 +40,7 @@ export function createPlant(b:Body){
     if(start&&(jump*b.unit>(turning?.060:.032)||speedNow>1.5||!stance[0].loaded||!stance[1].loaded))hop=1;
     const previous=hop;
     hop=flight?Math.min(1,hop+dt*10):0;
+    if(off||flight||!settle||speedNow>.8)step=-1;
     if(off||hop>.9999){
       hop=1;
       for(const k of stance){k.loaded=false;k.offset.setScalar(0);k.clear=0;}
@@ -68,6 +70,18 @@ export function createPlant(b:Body){
       k.forward.setY(0).normalize();
       if(k.clear<stance[lower].clear)lower=i;
     }
+    // A turn in place can leave two widely staggered supports on the
+    // wrong sides of the rotating pelvis. Replant one shoe at a time.
+    if(step<0&&settle&&!flight&&speedNow<.55&&stance.every(k=>k.loaded&&k.clear<.5)){
+      const width=delta.subVectors(stance[1].support,stance[0].support).dot(stanceAxis);
+      if(width<14&&delta.subVectors(stance[1].authored,stance[0].authored).dot(stanceAxis)>15){
+        step=stance[0].support.distanceToSquared(stance[0].authored)>
+          stance[1].support.distanceToSquared(stance[1].authored)?0:1;
+        departureFoot.copy(stance[step].last);
+        progress=0;
+      }
+    }
+    if(step>=0)progress=Math.min(1,progress+dt*8);
     for(let i=0;i<2;i++){
       const k=stance[i],shoe=pose[k.j+2],ankle=shoe.at,hip=pose[k.j].at;
       // On a braking step only the lower foot can settle across the
@@ -100,6 +114,11 @@ export function createPlant(b:Body){
       }else k.offset.multiplyScalar(Math.exp(-12*dt));
       target.copy(ankle).add(k.offset);
       if(grounded)target.y=k.floor;
+      if(i===step){
+        target.copy(departureFoot).sub(origin).lerp(ankle,smooth(progress));
+        target.y=ankle.y+2.6*Math.sin(Math.PI*progress)**2;
+        k.offset.subVectors(target,ankle).setY(0);
+      }
       const below=partner.carrying||(partner.clear<2.5&&partner.clear<k.clear);
       if(!flight&&!grounded&&below&&k.clear<10){
         delta.subVectors(target,partner.support);
@@ -133,8 +152,9 @@ export function createPlant(b:Body){
       }
       k.last.copy(ankle).add(origin);
       k.pivot.copy(k.forward);
-      k.loaded=grounded;
+      k.loaded=grounded&&(step!==i||progress===1);
     }
+    if(progress===1)step=-1;
     // If two outside shoe panels approach on a sharp turn, ease only as
     // far back toward the authored step as the pair of soles requires.
     const [rightFoot,leftFoot]=stance;
@@ -176,8 +196,8 @@ export function createPlant(b:Body){
   const departure=v(),landing=v(),carry=v(),oldAxis=v(),drift=v(),lastOrigin=v(),baseAnchor=v(),nextAnchor=v(),deltaFoot=v();
   const soles=stance.map(()=>({at:v(),dir:v(),clear:0}));
   let lastPhase=-1,postSide=0;
-  return function stabilize(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,post=-1,turnShot=false){
-    regular(pose,origin,jump,down,dt,init,turnShot);
+  return function stabilize(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,post=-1,turnShot=false,settle=false){
+    regular(pose,origin,jump,down,dt,init,turnShot,settle);
     if(post<0||hop>0||init||down||jump>.2||dt<=0||dt>.08){lastPhase=-1;return;}
     if(post<lastPhase||post-lastPhase>.16)lastPhase=-1;
     if(lastPhase<0&&post>.12)return;

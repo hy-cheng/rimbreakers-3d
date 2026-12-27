@@ -2733,7 +2733,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     releasePose(s,p,pose,hand,frame.contact,dt,init,local,r);
     if(!ordinary)turnSpin(s,p,pose,local,hand,frame.contact,dt,init);
     stabilize(pose,origin,jump,down,dt,init||!!retreat&&a===A.StepBack&&!stepShot&&p.crossAge<.001,a===A.PostDropStep?p.actionPhase:-1,
-      (a===A.Fadeaway||a===A.HookShot)&&holding&&!s.ultimate&&!s.oop);
+      (a===A.Fadeaway||a===A.HookShot)&&holding&&!s.ultimate&&!s.oop,a===A.Idle||a===A.Walk);
     rockShot(pose,origin,freeSet?p.actionPhase:0,init);
     if(freeMove?.heel)rollFromCut(pose,origin,s.live,freeMove.side,freeMove.heel,freeMove.trail);
     ordinary?.solve(pose,origin,local,r);
