@@ -2,8 +2,8 @@ import { createPressureCut, type PressureFoot } from './pressureCut';
 import teams from '../../../../src/leagueTeams.json';
 import type { Vector3 } from 'three';
 import { EWebAction as A, PlayPhase as P, type MatchState, type PlayerState } from '../../../../src/sim/types';
-import { reach, type Pose } from '../../../../src/render/toon/rig';
-import { ankleY, hipY, Joint, kneeY, legJoint, smooth, v } from '../../../../src/render/toon/mesh';
+import { type Pose } from '../../../../src/render/toon/rig';
+import { Joint, smooth } from '../../../../src/render/toon/mesh';
 import type { Body, Side } from '../../../../src/render/toon/roster';
 
 function skilled(b:Body){
@@ -193,8 +193,11 @@ export function createSlowCut(b:Body){
     const wide=openStep*(1-recover)*strength;
     const float=openStep*(1-sink)*strength,drive=sink*(1-recover)*strength;
     const width=(.405+.085*(1-sink))/b.unit;
-    const spread=take*smooth(t/.36)*(1-smooth((t-.61)/.39));
-    const fold=take*smooth((t-.27)/.25)*(1-smooth((t-.54)/.4));
+    // Only authored crossovers override the stride. Keep the walking
+    // exchange on the normal foot clock even if a shin grazes the ball.
+    const lean=take*smooth(t/.36)*(1-smooth((t-.61)/.39));
+    const spread=keyed?lean:0;
+    const fold=keyed?smooth((t-.27)/.25)*(1-smooth((t-.54)/.4)):0;
     const show=spread*(1-fold);
     return {
       settle(pose:Pose,origin:Vector3,ball:Vector3){
@@ -209,35 +212,16 @@ export function createSlowCut(b:Body){
             smooth((phase-.024)/.08)*(1-smooth((phase-.15)/.08));
           ball.addScaledVector(forward,.134*loose*near*pass/b.unit);
         }
-        // A sprint can begin during the split. Keep the trailing leg flexed
-        // through the gait handoff and collect it gradually after toe-off.
-        if(!active||pace<2.55||t<.45||t>.81)return;
-        const leg=legJoint(from as Side);
-        const hip=pose[leg].at,foot=pose[leg+2],ankle=foot.at;
-        const a=hipY-kneeY,z=kneeY-ankleY;
-        const flex=(157-45*smooth((t-.548)/.17))*Math.PI/180;
-        const sprint=smooth((pace-2.55)/.46);
-        const toeRise=1.65*smooth((t-.523)/.115)*(1-smooth((t-.638)/.096))*sprint;
-        // Horizontal reach of the two links at this bend and ankle height.
-        const room=Math.sqrt(Math.max(0,a*a+z*z-2*a*z*Math.cos(flex)-(ankle.y+toeRise-hip.y)**2));
-        const goal=ankle.clone().sub(hip).setY(0);
-        const weight=sprint*smooth((t-.45)/.07)*(1-smooth((t-.71)/.1));
-        const dist=goal.length();
-        if((dist<=room&&!toeRise)||!weight)return;
-        goal.setLength(dist-weight*Math.max(0,dist-room)).add(hip).setY(ankle.y+toeRise);
-        const toe=v(0,0,1).applyQuaternion(foot.rotation).setY(0).normalize();
-        const end=reach(pose,leg,hip,goal,toe,a,z,v(toe.z,0,-toe.x));
-        ankle.copy(end);
       },
       automatic:active,exitSide:exit,
       redirect:!keyed,
-      pitch:.235*drive-.084*float+(active?.09*spread:.15*fold-.09*show),
+      pitch:.235*drive-.084*float+(active?.09*lean:.15*fold-.09*show),
       roll:side*(.14*float-.19*drive)+exit*(.11*show-.13*fold),
       yaw:side*(.16*drive-.10*float)-exit*.11*show,
       load(hip:Vector3){
         const shift=side*(5.4*drive-.3048/b.unit*float)+exit*(3.5*fold-3*show);
         hip.addScaledVector(across,shift).addScaledVector(forward,depth*drive*3);
-        return 1.6*float-7.8*drive+1.5*show-(active?2:4.8)*fold;
+        return 1.6*float-7.8*drive+1.5*show-4.8*fold;
       },
       step(leg:Side,goal:Vector3,lift:number){
         const lead=leg===side;
@@ -248,19 +232,9 @@ export function createSlowCut(b:Body){
         const first=leg===exit;
         const cross=first?smooth(t/.14)*(1-smooth((t-.14)/.22)):
           smooth((t-.54)/.18)*(1-smooth((t-.72)/.25));
-        goal.addScaledVector(across,leg*(step*Math.max(0,width-reach)+spread*Math.max(0,(active?.33:.43)/b.unit-reach)));
-        goal.addScaledVector(forward,step*(lead?6:-5)*depth+(active?(first?14:-11):(first?10:-9))*spread);
-        if(active&&first){
-          const place=smooth(t/.30)*(1-smooth((t-.56)/.38));
-          const aim=v(p.faceX,0,p.faceY).multiplyScalar(22).addScaledVector(v(p.faceY,0,-p.faceX),leg*14);
-          goal.lerp(aim,place);
-        }
-        if(active&&!first){
-          const trail=smooth((t+.04)/.16)*(1-smooth((t-.4)/.3));
-          goal.lerp(forward.clone().multiplyScalar(-26).addScaledVector(across,leg*25),trail);
-        }
-        const opening=active&&first?4*Math.sin(Math.PI*smooth(t/.34)):0;
-        return Math.max(opening,lift*Math.max(0,1-(lead?drive:float)-spread),5*swing*strength,5.6*cross*take);
+        goal.addScaledVector(across,leg*(step*Math.max(0,width-reach)+spread*Math.max(0,.43/b.unit-reach)));
+        goal.addScaledVector(forward,step*(lead?6:-5)*depth+(first?10:-9)*spread);
+        return Math.max(lift*Math.max(0,1-(lead?drive:float)-spread),5*swing*strength,keyed?5.6*cross:0);
       },
       pocket(ball:Vector3){
         if(!active&&!prepare)return;

@@ -2911,11 +2911,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     lastQuiet=quiet;
     wasLoose=used;
     if(runningStep){
-      // Continue sampling gait through the exchange so each planted
-      // shoe keeps its history as the forward leg takes over and returns.
-      const beat=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
-      const gaitWeight=walkSplit?smooth((Math.abs(beat)-.15)/.16):1;
-      frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit,runningStep.weight*gaitWeight);
+      frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit,runningStep.weight);
     }
     driving?.feet(frame.pose,origin);
     crossing?.feet(frame.pose,origin,across,forward);
@@ -2941,7 +2937,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // A grounded closeout, contest or screen still needs the running
     // heel to pass the hip. Leave the upper-body action on its own clock.
     const cutting=cutsForRelay(s,p);
-    const travelling=!walkSplit&&!down&&!jump&&!p.air&&!p.stun&&!inStride&&!fall.active&&!ordinary&&!threatStep&&
+    const travelling=!down&&!jump&&!p.air&&!p.stun&&!inStride&&!fall.active&&!ordinary&&!threatStep&&
       !iversonStep&&!stoppedCross&&!retreat&&!split&&!s.stop&&!s.freeze&&!s.paused&&
       (a===A.Dribble&&movingBall||a>=A.Walk&&a<=A.Sprint||a===A.DenyStance||a>=A.GuardStance&&a<=A.Closeout||
         cutting||
@@ -2967,7 +2963,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       (a===A.Walk||a===A.Jog)&&p.index===s.owner&&speed<.6)||!faceSwing&&a===A.CatchBall&&!p.air&&!down&&!jump&&!p.stun),
       !!(!init&&!down&&!jump&&!p.air&&!p.stun&&!p.z&&!s.stop&&!s.paused&&!s.freeze&&!s.blocked&&!s.oop&&!s.ultimate&&
         (relay||(a===A.PassChest||a===A.PassBounce)&&!(p.actionFlags&(F.Airborne|F.Ultimate|F.Signature)))),
-      !walkSplit&&a===A.Dribble&&p.index===s.owner&&speed>.52&&speed<3.15&&!p.crossAge&&!p.air&&!down&&!jump&&!p.stun);
+      a===A.Dribble&&p.index===s.owner&&speed>.52&&speed<3.15&&!p.crossAge&&!p.air&&!down&&!jump&&!p.stun);
     drivePost(frame.pose,origin,dt,!init&&!down&&!p.air&&!p.z&&!p.stun&&!fall.active&&!s.stop&&!s.freeze&&!s.paused&&
       (!faceSwing&&a===A.CatchBall||a===A.Dribble||a>=A.Jog&&a<=A.Sprint||a===A.Dunk_AlleyOop),a,speed,!!travelling);
     // A weak-side runner can still be playing a defensive upper-body key.

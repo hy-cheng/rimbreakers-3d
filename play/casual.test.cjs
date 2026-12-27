@@ -85,6 +85,14 @@ for(const sign of [-1,1])test('steer the ball inward as the leg opens '+sign,asy
     const step=walk(s,p,sign,2.7,!i,1/60,true,x,z,[]);
     const ball=new Vector3(18*sign,50,16);
     step?.pocket(ball);
+    if(step?.automatic&&i>=37){
+      for(const leg of [-1,1]){
+        const goal=new Vector3(leg*9,0,6);
+        const original=goal.clone();
+        assert.equal(step.step(leg,goal,0),0);
+        assert.deepEqual(goal,original);
+      }
+    }
     path.push([sign*ball.x,ball.y,!!step?.automatic]);
   }
   assert.ok(path[24][0]<path[15][0]&&path[24][1]<path[15][1]);
