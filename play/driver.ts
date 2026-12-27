@@ -1077,7 +1077,7 @@ function createCarrySwing(b:Body){
     const duty=Math.min(.552,40.5/length);
     const fade=smooth((until-.026)/.228);
     const weight=smooth(effort)*fade;
-    function sample(pose:Pose,freeSide:Side|0,freeWeight:number,height:number){
+    function sample(pose:Pose,freeSide:Side|0,freeWeight:number,height:number,legWeight=weight){
     for(let n=0;n<pose.length;n++){
       out[n].at.copy(pose[n].at);out[n].rotation.copy(pose[n].rotation);
     }
@@ -1138,10 +1138,10 @@ function createCarrySwing(b:Body){
       }
       const toe=v(0,0,1).applyQuaternion(inShoe.rotation);
       const rawPitch=-Math.asin(clamp(toe.y,-1,1)),rawAngle=Math.atan2(toe.x,toe.z);
-      const heading=rawAngle+wrap(f.angle-rawAngle)*weight;
-      pitch=mix(rawPitch,pitch,weight);
-      goal.lerp(inShoe.at,1-weight);
-      goal.y=soleHeight(pitch)+mix(inShoe.at.y-soleHeight(rawPitch),lift,weight);
+      const heading=rawAngle+wrap(f.angle-rawAngle)*legWeight;
+      pitch=mix(rawPitch,pitch,legWeight);
+      goal.lerp(inShoe.at,1-legWeight);
+      goal.y=soleHeight(pitch)+mix(inShoe.at.y-soleHeight(rawPitch),lift,legWeight);
       const pole=yawPitch(heading);
       const ankle=reach(out,leg,socket,goal,v(0,0,1).applyQuaternion(pole),
         hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(pole));
@@ -1791,6 +1791,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(ordinary)hipTop-=ordinary.drop;
     if(hesitationLoad28)hipTop=mix(hipTop,hesitationLoad28.hip,hesitationLoad28.weight);
     const slow=slowCut(s,p,hand,speed,init,dt,!!bounce&&!prePass&&!down&&!jump&&!earlyGrip&&!intake&&!tipping&&!meet&&!catchWeight&&!stripped,across,forward,feet);
+    const walkSplit=slow&&'exitSide' in slow&&slow.automatic?slow.exitSide:0;
     if(slow){
       leanOut.copy(hip);
       hipTop+=slow.load(hip);
@@ -1917,7 +1918,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       }
       if(idle){
         const step=smooth((idle.age-(side>0?.13:0))/.13);
-        goal.lerp(dir(side*26,0,side*2),step);
+        goal.lerp(dir(side*21,0,side*idle.lead*14),step);
         footLift=footLift*(1-idle.w)+16*step*(1-step);
       }
       if(threatStep&&!faceSwing)footLift=threatStep(side,goal,footLift,f.at);
@@ -2909,7 +2910,13 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     exitStep=pulling||!!(preparingPull&&freeCarry);
     lastQuiet=quiet;
     wasLoose=used;
-    if(runningStep)frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit);
+    if(runningStep){
+      // Continue sampling gait through the exchange so each planted
+      // shoe keeps its history as the forward leg takes over and returns.
+      const beat=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
+      const gaitWeight=walkSplit?smooth((Math.abs(beat)-.09)/.21):1;
+      frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit,runningStep.weight*gaitWeight);
+    }
     driving?.feet(frame.pose,origin);
     crossing?.feet(frame.pose,origin,across,forward);
     driveHandoff(s,p,frame.pose,origin,dt,init,!!runningStep);
@@ -2934,7 +2941,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // A grounded closeout, contest or screen still needs the running
     // heel to pass the hip. Leave the upper-body action on its own clock.
     const cutting=cutsForRelay(s,p);
-    const travelling=!down&&!jump&&!p.air&&!p.stun&&!inStride&&!fall.active&&!ordinary&&!threatStep&&
+    const travelling=!walkSplit&&!down&&!jump&&!p.air&&!p.stun&&!inStride&&!fall.active&&!ordinary&&!threatStep&&
       !iversonStep&&!stoppedCross&&!retreat&&!split&&!s.stop&&!s.freeze&&!s.paused&&
       (a===A.Dribble&&movingBall||a>=A.Walk&&a<=A.Sprint||a===A.DenyStance||a>=A.GuardStance&&a<=A.Closeout||
         cutting||
@@ -2960,7 +2967,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       (a===A.Walk||a===A.Jog)&&p.index===s.owner&&speed<.6)||!faceSwing&&a===A.CatchBall&&!p.air&&!down&&!jump&&!p.stun),
       !!(!init&&!down&&!jump&&!p.air&&!p.stun&&!p.z&&!s.stop&&!s.paused&&!s.freeze&&!s.blocked&&!s.oop&&!s.ultimate&&
         (relay||(a===A.PassChest||a===A.PassBounce)&&!(p.actionFlags&(F.Airborne|F.Ultimate|F.Signature)))),
-      a===A.Dribble&&p.index===s.owner&&speed>.52&&speed<3.15&&!p.crossAge&&!p.air&&!down&&!jump&&!p.stun);
+      !walkSplit&&a===A.Dribble&&p.index===s.owner&&speed>.52&&speed<3.15&&!p.crossAge&&!p.air&&!down&&!jump&&!p.stun);
     drivePost(frame.pose,origin,dt,!init&&!down&&!p.air&&!p.z&&!p.stun&&!fall.active&&!s.stop&&!s.freeze&&!s.paused&&
       (!faceSwing&&a===A.CatchBall||a===A.Dribble||a>=A.Jog&&a<=A.Sprint||a===A.Dunk_AlleyOop),a,speed,!!travelling);
     // A weak-side runner can still be playing a defensive upper-body key.
@@ -3060,6 +3067,28 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     brakeStep.plant(frame.pose,origin);
     retreatPlant.finish(frame.pose,origin);
     dragEntry(frame.pose,origin,drag?p.actionPhase:-1,dt,init);
+    // After the running pose is fitted, use the actual pelvis axes.
+    // The free ball crosses the ankle line at the floor. Bow it around
+    // the rear knee on entry and behind the lead shin on the rise.
+    if(idle||walkSplit){
+      const t=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
+      if(walkSplit&&t>.22)transferLane(p,frame.pose,frame.ball,origin,hand,lane,r,unit,t,smooth((t-.22)/.065));
+      const weight=smooth((.30-Math.abs(t))/.15)*(idle?.w??1);
+      if(weight){
+        const centre=frame.pose[Joint.Hip].at.clone().add(origin);
+        const rel=frame.ball.clone().sub(centre);
+        const through=idle?idle.lead:walkSplit;
+        const cross=idle?idle.from:-walkSplit;
+        const lateral=frame.pose[Joint.LThigh].at.clone().sub(frame.pose[Joint.RThigh].at).setY(0).normalize();
+        const ahead=v(-lateral.z,0,lateral.x);
+        const feetMid=frame.pose[legJoint(1)+2].at.clone().lerp(frame.pose[legJoint(-1)+2].at,.5);
+        const offset=clamp(feetMid.sub(frame.pose[Joint.Hip].at).dot(lateral)*unit,-.10,.10);
+        const x=-cross*.56*clamp(t/.19,-1,1)+offset*(1-smooth(Math.abs(t)/.12));
+        const z=.06-.38*clamp(through*x/.24,-1,1)+.48*smooth((through*x-.17)/.39);
+        frame.ball.addScaledVector(lateral,weight*(x/unit-rel.dot(lateral)));
+        frame.ball.addScaledVector(ahead,weight*(z/unit-rel.dot(ahead)));
+      }
+    }
     return frame;
   }
   return {sample,reset};

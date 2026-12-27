@@ -8,39 +8,45 @@ const {outputFiles}=require('esbuild').buildSync({
   `},bundle:true,write:false,platform:'node',format:'esm'
 });
 const rig=import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
-async function sample(id,gap,lane=-.3,sign=1){
+async function sample(id,gap,lane=-.3,sign=1,speed=1){
   const {A,P,Vector3,createIdleHandle,createSlowCut}=await rig;
   const b={id,unit:.02},p={team:0,index:0,pose:'None',x:0,y:0,vx:0,vy:0,faceX:0,faceY:1,actionId:A.Dribble};
   const s={owner:0,players:[p,{team:1,x:gap,y:0}],phase:P.Carry,ballX:lane,ballY:.3};
   const x=new Vector3(1,0,0),z=new Vector3(0,0,1);
   const idle=createIdleHandle(b),walk=createSlowCut(b);
-  const rest=[],active=[],pitch=[];
+  const depth=[],rest=[],active=[],pitch=[];
   for(let i=0;i<140;i++){
     p.actionPhase=(i%50)/50;
     if(i===132)p.actionId=A.ShotGather;
     const ball=new Vector3(sign*18,25,16);
     idle(s,p,1/60,!i,ball,x,z);
     assert.equal(ball.y,25);
+    depth.push(ball.z*.02);
     rest.push(ball.x*sign);
   }
   p.actionId=A.Dribble;
   for(let i=0;i<100;i++){
     s.live=i/60;
     p.actionPhase=(i%50)/50;
-    p.vy=.65;
-    p.vx=i<28||i>=78?.8:-.8;
+    p.vy=.6*speed;
+    p.vx=(i<28||i>=78?.8:-.8)*speed;
     if(i===30&&gap===3)s.players[1].x=1.9;
-    const step=walk(s,p,-1,1,i===0,1/60,true,x,z,[]);
+    const step=walk(s,p,-1,speed,i===0,1/60,true,x,z,[]);
     active.push(!!step?.automatic);
     pitch.push(step?.pitch);
   }
-  return {rest,active,pitch};
+  return {rest,active,pitch,depth};
 }
 for(const sign of [-1,1])test('planted rhythm follows both lows and yields to pickup '+sign,async()=>{
-  const {rest}=await sample('kira',4,-.3,sign);
+  const {rest,depth}=await sample('kira',4,-.3,sign);
   assert.equal(rest[25],18);
   assert.ok(rest[75]<-22&&rest[125]>22);
   assert.equal(rest[132],18);
+  for(const low of [50,100]){
+    assert.ok(Math.abs(depth[low])<.1);
+    assert.ok(Math.abs(rest[low])<1);
+    assert.ok(rest[low-5]*rest[low+5]<0);
+  }
 });
 test('ordinary handle and guarded player keep the ordinary dribble',async()=>{
   for(const [id,gap] of [['malik',4],['kai',1.8]]){
@@ -56,4 +62,9 @@ test('a walking turn needs a hand change and cannot repeat on the next cut',asyn
 test('guard arriving during plant cannot change the load mid-step',async()=>{
   const a=await sample('kira',3),b=await sample('kira',4);
   assert.deepEqual(a.pitch.slice(28,34),b.pitch.slice(28,34));
+});
+
+test('brisk change of direction can split, running stays in stride',async()=>{
+  assert.ok((await sample('kai',4,-.3,1,3.2)).active[38]);
+  assert.ok(!(await sample('kai',4,-.3,1,3.5)).active.some(Boolean));
 });

@@ -14,11 +14,11 @@ function unguarded(s:MatchState,p:PlayerState){
   return s.players.every(q=>q.team===p.team||q.down||Math.hypot(q.x-p.x,q.y-p.y)>2);
 }
 
-// tt-7583610989665422623 F0-74. A wide front crossover on planted
+// tt-7583610989665422623 F0-74. A wide stagger on planted
 // shoes. Keep the bounce clock and height, and return on the next low.
 export function createIdleHandle(b:Body){
   const high=skilled(b);
-  let still=0,previous=0,from=0,amount=0,age=0;
+  let still=0,previous=0,from=0,amount=0,age=0,lead=0;
   return (s:MatchState,p:PlayerState,dt:number,init:boolean,local:Vector3,across:Vector3,forward:Vector3)=>{
     if(!high)return;
     if(init||dt<=0||dt>.05||s.owner!==p.index||s.phase!==P.Carry||p.actionId!==A.Dribble||
@@ -35,6 +35,7 @@ export function createIdleHandle(b:Body){
       if(from)from=-from;
       else if(still>.32){
         from=Math.sign(local.dot(across));
+        lead=-from;
         age=0;
       }
     }
@@ -45,9 +46,13 @@ export function createIdleHandle(b:Body){
     age+=dt;
     const side=from*(1-2*smooth((t-.64)/.72));
     const w=smooth(amount);
-    local.addScaledVector(across,w*(side*.49/b.unit-local.dot(across)));
-    local.addScaledVector(forward,w*((.35+.20*(1-smooth((Math.abs(side)-.50)/.48)))/b.unit-local.dot(forward)));
-    return {w,side,age};
+    // Thread behind the forward shin on the way out and retrace
+    // the same diagonal on the return, keeping both shoes planted.
+    const gap=1-smooth((Math.abs(side)-.34)/.62);
+    const depth=.30*(1-gap)-.08*gap-.24*lead*side;
+    local.addScaledVector(across,w*(side*(.51+.15*gap)/b.unit-local.dot(across)));
+    local.addScaledVector(forward,w*(depth/b.unit-local.dot(forward)));
+    return {w,side,age,lead,from};
   };
 }
 
@@ -82,7 +87,7 @@ export function createSlowCut(b:Body){
       // A curved turn changes only a few degrees per sample.
       age+=dt;
       request=Math.max(0,request-dt);
-      fast=(pace>2.65||speed>2.65)?.52:Math.max(0,fast-dt);
+      fast=(pace>3.25||speed>3.25)?.52:Math.max(0,fast-dt);
       if(pace<.2){
         rest+=dt;
         if(rest>.38)ax=az=peak=request=0;
@@ -219,7 +224,7 @@ export function createSlowCut(b:Body){
         const end=reach(pose,leg,hip,goal,toe,a,z,v(toe.z,0,-toe.x));
         ankle.copy(end);
       },
-      automatic:active,
+      automatic:active,exitSide:exit,
       redirect:!keyed,
       pitch:.235*drive-.084*float+(active?.09*spread:.15*fold-.09*show),
       roll:side*(.14*float-.19*drive)+exit*(.11*show-.13*fold),
