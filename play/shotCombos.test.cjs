@@ -30,6 +30,11 @@ for(const id of ['mina_takahashi','malik']){
         s.ultimate=i>=45;s.phase=s.ultimate?P.Shot:P.Tell;
         const f={pose:rest(b),origin:v(),ball:v(0,1/u,.3/u),contact:false,guided:false};
         apply(s,p,f,0,gameBallRadius/u,!i);
+        if(ultName==='Shammgod'){
+          if(i===20)assert.ok(!f.contact&&f.ball.z>50&&f.ball.x>45,'throw beyond the stride');
+          if(i===44)assert.ok(f.pose[10].at.distanceTo(f.ball)<15&&f.pose[17].at.distanceTo(f.ball)>50,'opposite hand takes over');
+          if(i===122)assert.ok(f.pose[2].at.z<f.pose[0].at.z-2,'fade away above the hips');
+        }
         if(i>=28&&i<=80){
           const left=f.pose[14].at,right=f.pose[7].at,hip=f.pose[0].at;
           wide=Math.max(wide,left.distanceTo(right));

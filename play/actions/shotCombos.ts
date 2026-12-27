@@ -23,13 +23,13 @@ const tracks:Key[][]=[
    [33,11,47,-20,-4,34,24,131,9,17,1],[37,-17,53,-17,-8,37,18,205,2,15,1],
    [42,-23,56,3,-4,41,11,279,6,13,1],
    [47,-8,55,23,-3,39,16,340,-6,14,1],[51,6,61,22,0,40,16,360,3,12,1]],
-  // tt-7619074561384008991 F3240-3305 and tt-7573288211808783624 F21-58.
-  [[0,21,53,16,0,47,12,0,5,13,1],[6,24,0,23,2,43,20,-8,9,15,1],
-   [11,22,57,18,-4,45,12,-11,6,13,1],[16,33,0,43,3,35,32,8,15,18,-1],
-   [20,37,34,34,10,28,44,46,15,23,-1],[22,36,35,31,12,26,46,57,14,24,-1],
-   [25,6,30,25,1,26,35,25,9,25,-1],[28,-27,0,32,-10,31,27,-9,2,20,-1],
-   [34,-35,46,24,-9,41,16,-14,-10,16,-1],[44,-20,54,19,-4,42,10,9,-6,14,-1],
-   [51,-6,61,22,0,40,16,0,-3,12,-1]],
+  // tt-7442799904944082219 F51?150. Throw ahead, chase it down with
+  // the opposite hand and rip across the front knee into a lateral gather.
+  [[0,21,53,16,0,47,12,0,5,13,1],[4,27,48,31,1,45,17,-14,7,14,1],
+   [10,50,0,54,-2,48,11,-8,10,13,1],[20,43,47,36,11,34,28,59,19,29,-1],
+   [22,40,45,34,13,29,35,62,20,31,-1],[25,12,32,40,1,27,40,32,14,31,-1],
+   [29,-7,0,41,-5,30,36,4,5,30,-1],[37,-46,46,27,-10,38,22,-21,-12,20,-1],
+   [44,-25,51,21,-4,37,17,-10,-8,16,-1],[51,-6,61,22,0,40,16,0,-3,12,-1]],
   // tt-7534248896424398087 F70-177, F207-332. Wrap, retreat, second retreat.
   [[0,-21,53,16,0,47,12,0,-5,13,-1],[7,-23,0,21,-3,42,19,12,-10,15,-1],
    [14,-37,44,11,-8,33,32,-18,-16,19,-1],[20,-8,0,-29,-7,29,33,-15,-19,21,1],
@@ -54,7 +54,7 @@ const tracks:Key[][]=[
 // [reach begins, plant, push, feet recover, lead, half-width, stagger]
 const stops=[
   [[12,20,28,39,1,28,24]],
-  [[12,19,22,34,1,32,16]],
+  [[11,20,23,36,1,34,20]],
   [[10,15,20,28,-1,21,23],[29,34,36,44,1,17,21]],
   [[29,35,38,46,1,32,14]],
   [[24,30,32,43,-1,31,15]]
@@ -173,13 +173,15 @@ export function createShotCombos(b:Body){
         place(pose,leg+2,sole,foot);
 
         const arm=armJoint(side),shoulder=along(pose[Joint.Chest],side*b.shoulder,shoulderY-72);
-        const weight=mix(send===side?1:0,receive===side?1:0,transfer);
+        const chase=index===1&&f>=4&&f<=20;
+        const weight=chase?(side===1?1-smooth((f-4)/4):smooth((f-11)/8)):mix(send===side?1:0,receive===side?1:0,transfer);
         const yank=index===1&&side===-1?smooth((f-15)/5)*(1-smooth((f-22)/4)):0;
         const normal=v(-side*.26-.94*yank,-1,.18).applyQuaternion(chest).normalize();
         const fingers=v(-side*.2,-.14,1).applyQuaternion(chest).normalize();
         const aim=ball.clone().addScaledVector(normal,-r-1).addScaledVector(fingers,-3);
         aim.y=Math.max(aim.y,hip.y+4-6*yank);
-        const guard=along(pose[Joint.Chest],side*(24+10*drive),-7+9*drive,14-25*drive);
+        const clear=index===1&&side===1?smooth((f-10)/9)*(1-smooth((f-23)/9)):0;
+        const guard=along(pose[Joint.Chest],side*(24+10*drive+12*clear),-7+9*drive+10*clear,14-25*drive-34*clear);
         const wrist=reach(pose,arm,shoulder,guard.lerp(aim,weight),v(side,-1,-.7).applyQuaternion(chest),
           armLength,foreLength,v(1).applyQuaternion(chest));
         grip(pose,arm,wrist,fingers,normal,.15,.85,weight>.94&&wrist.distanceTo(ball)<r+7?{center:ball,radius:r}:undefined);
@@ -215,13 +217,24 @@ export function createShotCombos(b:Body){
           }
         }
       }
-      frame.contact=enter<1?caught:!grounded||air<.28;
+      frame.contact=enter<1?caught:index===1&&f<20?f<=4||f>=19:!grounded||air<.28;
       frame.guided=!frame.contact;
     }
     if(f>=44){
       const clock=f<=54?22+(f-54):f<=62?22+(f-54)*1.5:34+(f-62)*2;
       const weight=smooth((f-44)/7)*(1-smooth((f-71)/7));
       rise(frame.pose,clock,weight,face,shot,p.z/unit,center,held||f<62.5?1:0,r);
+      // Drift only in the air. Rotate the grip and ball with the shooter.
+      if(index===1&&p.z>0){
+        const fade=.24*smooth(p.z/.34)*smooth((f-53)/8)*(1-smooth((f-66)/9));
+        const tilt=yawPitch(face,-fade).multiply(yawPitch(-face));
+        const pivot=frame.pose[Joint.Hip].at.clone();
+        for(const joint of frame.pose){
+          joint.at.sub(pivot).applyQuaternion(tilt).add(pivot);
+          joint.rotation.premultiply(tilt);
+        }
+        center.sub(pivot).applyQuaternion(tilt).add(pivot);
+      }
       if(f<51&&weight>0){
         for(const side of sides){
           const arm=armJoint(side),wrist=frame.pose[arm+2];
