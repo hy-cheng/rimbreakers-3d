@@ -6,16 +6,63 @@ import { reach, type Pose } from '../../../../src/render/toon/rig';
 import { ankleY, hipY, Joint, kneeY, legJoint, smooth, v } from '../../../../src/render/toon/mesh';
 import type { Body, Side } from '../../../../src/render/toon/roster';
 
+function skilled(b:Body){
+  return teams.some(t=>t.players.some(p=>p.id===b.id&&p.ratings.Handle>=80));
+}
+
+function unguarded(s:MatchState,p:PlayerState){
+  return s.players.every(q=>q.team===p.team||q.down||Math.hypot(q.x-p.x,q.y-p.y)>2);
+}
+
+// tt-7583610989665422623 F0-74. A wide front crossover on planted
+// shoes. Keep the bounce clock and height, and return on the next low.
+export function createIdleHandle(b:Body){
+  const high=skilled(b);
+  let still=0,previous=0,from=0,amount=0,age=0;
+  return (s:MatchState,p:PlayerState,dt:number,init:boolean,local:Vector3,across:Vector3,forward:Vector3)=>{
+    if(!high)return;
+    if(init||dt<=0||dt>.05||s.owner!==p.index||s.phase!==P.Carry||p.actionId!==A.Dribble||
+       p.crossAge||p.stun||p.air||p.down||s.stop||s.paused||s.freeze||s.ultimate||s.oop||p.pose!=='None'){
+      still=previous=from=amount=0;
+      return;
+    }
+    const phase=p.actionPhase;
+    const quiet=Math.hypot(p.vx,p.vy)<.18&&unguarded(s,p);
+    still=quiet?still+dt:0;
+    const entry=previous<.61&&phase>=.61;
+    previous=phase;
+    if(entry){
+      if(from)from=-from;
+      else if(still>.32){
+        from=Math.sign(local.dot(across));
+        age=0;
+      }
+    }
+    if(!from)return;
+    amount=Math.max(0,Math.min(1,amount+(quiet?dt/.20:-dt/.18)));
+    if(!amount){from=0;return;}
+    const t=phase<.61?phase+1:phase;
+    age+=dt;
+    const side=from*(1-2*smooth((t-.64)/.72));
+    const w=smooth(amount);
+    local.addScaledVector(across,w*(side*.49/b.unit-local.dot(across)));
+    local.addScaledVector(forward,w*((.35+.20*(1-smooth((Math.abs(side)-.50)/.48)))/b.unit-local.dot(forward)));
+    return {w,side,age};
+  };
+}
+
 // Solo side-step hesitation 7317840399781989678 F192–219. Keep a short
 // approach vector through braking so a stop alone never starts the move.
 export function createSlowCut(b:Body){
   const pressure=createPressureCut(b);
-  const high=teams.some(t=>t.players.some(p=>p.id===b.id&&p.ratings.Handle>=80));
+  const high=skilled(b);
+  let nextWalk=-Infinity;
   let ax=0,az=0,peak=0,rest=0,request=0,active=false,previous=0,from=1,fast=0;
   let age=1,side=1,depth=0,intensity=0,blend=0;
   let lastHeight=0,entryHeight=0,entryTime=0,hesiSerial=-1,fakeSide=1;
   return (s:MatchState,p:PlayerState,hand:Side,speed:number,init:boolean,dt:number,
           open:boolean,across:Vector3,forward:Vector3,feet:readonly PressureFoot[])=>{
+    if(init)nextWalk=-Infinity;
     const pace=Math.hypot(p.vx,p.vy);
     const free=open&&s.owner===p.index&&s.phase===P.Carry&&!s.stop&&!s.ultimate&&!s.oop&&
       !s.paused&&!s.freeze&&!p.air&&!p.stun;
@@ -50,7 +97,9 @@ export function createSlowCut(b:Body){
             const lateral=nx*across.x+nz*across.z;
             side=Math.abs(lateral)>.27?Math.sign(lateral):-hand;
             depth=nx*forward.x+nz*forward.z;
-            intensity=.52+.48*smooth((.73-dot)/1.26);
+            // Pick the load once. A defender crossing the two-metre
+            // boundary midway through the step cannot move the hips.
+            intensity=(.52+.48*smooth((.73-dot)/1.26))*(high&&unguarded(s,p)?.16:1);
           }
           ax=az=peak=0;
         }
@@ -68,8 +117,11 @@ export function createSlowCut(b:Body){
       // live ball is actually switching hands. A change of speed can cancel
       // a pending request, but the current bounce still has to reach its hand.
       if(active&&previous<.33&&phase>=.33){active=false;age=1;}
-      if(high&&!fast&&!active&&phase>.69&&phase<.92&&Math.abs(lane)<.357&&
-         (request>0||rest>0||pace<peak*.97)){
+      // tt-7633957163127377165 F1080-1169. Let a normal walking
+      // step carry an actual exchange. Skip repeat cuts and pressure.
+      if(high&&!fast&&!active&&phase>.69&&phase<.84&&Math.abs(lane)<.357&&
+         request>0&&pace>.35&&depth>-.25&&unguarded(s,p)&&s.live>=nextWalk){
+        nextWalk=s.live+3.5;
         active=true;request=blend=0;
         from=Math.sign(lane)||hand;
       }
@@ -169,13 +221,13 @@ export function createSlowCut(b:Body){
       },
       automatic:active,
       redirect:!keyed,
-      pitch:.235*drive-.084*float+.15*fold-.09*show,
+      pitch:.235*drive-.084*float+(active?.09*spread:.15*fold-.09*show),
       roll:side*(.14*float-.19*drive)+exit*(.11*show-.13*fold),
       yaw:side*(.16*drive-.10*float)-exit*.11*show,
       load(hip:Vector3){
         const shift=side*(5.4*drive-.3048/b.unit*float)+exit*(3.5*fold-3*show);
         hip.addScaledVector(across,shift).addScaledVector(forward,depth*drive*3);
-        return 1.6*float-7.8*drive+1.5*show-4.8*fold;
+        return 1.6*float-7.8*drive+1.5*show-(active?2:4.8)*fold;
       },
       step(leg:Side,goal:Vector3,lift:number){
         const lead=leg===side;
@@ -186,8 +238,8 @@ export function createSlowCut(b:Body){
         const first=leg===exit;
         const cross=first?smooth(t/.14)*(1-smooth((t-.14)/.22)):
           smooth((t-.54)/.18)*(1-smooth((t-.72)/.25));
-        goal.addScaledVector(across,leg*(step*Math.max(0,width-reach)+spread*Math.max(0,.43/b.unit-reach)));
-        goal.addScaledVector(forward,step*(lead?6:-5)*depth+(first?10:-9)*spread);
+        goal.addScaledVector(across,leg*(step*Math.max(0,width-reach)+spread*Math.max(0,(active?.33:.43)/b.unit-reach)));
+        goal.addScaledVector(forward,step*(lead?6:-5)*depth+(active?(first?14:-11):(first?10:-9))*spread);
         return Math.max(lift*Math.max(0,1-(lead?drive:float)-spread),5*swing*strength,5.6*cross*take);
       },
       pocket(ball:Vector3){

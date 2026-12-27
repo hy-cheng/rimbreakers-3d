@@ -3,7 +3,7 @@ import { createDragEntry, dragShot } from './actions/dragShot';
 import { createCatchSwing } from './actions/catchSwing';
 import { createRetreatPlant } from './actions/retreatPlant';
 import { createPressureStep } from './actions/pressureStep';
-import { createSlowCut } from './actions/slowCut';
+import { createIdleHandle, createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
 import { createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
@@ -1262,6 +1262,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const transport=boundedTurn();
   const recover=createRecovery(b),stabilize=createPlant(b),turnSpin=createPivot(b);
   const hesitation28=createHesitation();
+  const idleHandle=createIdleHandle(b);
   const slowCut=createSlowCut(b),leanOut=v();
   const shieldLoad=createShieldLoad(b);
   const turnOut=v();
@@ -1399,6 +1400,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     yaw=init?face:yaw+clamp(turn*ease(22),-dt*7.35,dt*7.35);
     const forward=v(Math.sin(yaw),0,Math.cos(yaw)),across=v(forward.z,0,-forward.x);
     const dir=(u:number,y:number,d:number)=>v(0,y).addScaledVector(across,u).addScaledVector(forward,d);
+    const idle=idleHandle(s,p,dt,init,local,across,forward);
     const lane=local.x*Math.cos(face)-local.z*Math.sin(face);
     const support=take?.front.ballHand??m?.pose?.ballHand;
     if(init){receive=-Infinity;wing=shooting=false;}
@@ -1817,6 +1819,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       returnAge+=dt;
       hip.addScaledVector(leanOut,Math.max(0,1-returnAge/.067));
     }else returnAge=shieldAge=1;
+    if(idle){
+      const {side,w}=idle;
+      hip.addScaledVector(across,side*5*w);
+      hipTop-=(6-1.5*Math.abs(side))*w;
+      chest.copy(yawPitch(ribYaw+.12*side*w,ribPitch+.12*w,ribRoll-.065*side*w));
+    }
     const driving=attackStep(carrySpeed,yaw,dt,init,movingBall&&openCarry&&!slow&&!ordinary);
     const crossing=crossStride(p,movingBall,!drag&&!!bounce&&!prePass&&!jump&&!down&&!intake&&!stripped&&
       s.phase===P.Carry&&!s.stop&&!s.ultimate&&!p.actionFlags,dt,init);
@@ -1882,7 +1890,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       !init&&holding&&!down&&!jump&&!p.air&&!p.stun&&(a===A.Dribble||!p.actionFlags)&&!s.ultimate&&!s.oop&&
       !s.stop&&s.phase===P.Carry&&speed<.12,dt);
     const jabbing=a===A.TT_Jab_L||a===A.TT_Jab_R;
-    const wideBase=!!faceSwing||holding&&(a===A.TT_Hold||jabbing);
+    const wideBase=!!idle||!!faceSwing||holding&&(a===A.TT_Hold||jabbing);
     for(const side of sides) {
       const fi=side===1?1:0,f=feet[fi];
       const u=(phase/tau+(side>0?0:.5)+1)%1;
@@ -1906,6 +1914,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         const collect=smooth(jump*unit/.34);
         goal.lerp(dir(side*11.6,0,side*2+2),collect);
         footLift=mix(footLift,1.8,collect);
+      }
+      if(idle){
+        const step=smooth((idle.age-(side>0?.13:0))/.13);
+        goal.lerp(dir(side*26,0,side*2),step);
+        footLift=footLift*(1-idle.w)+16*step*(1-step);
       }
       if(threatStep&&!faceSwing)footLift=threatStep(side,goal,footLift,f.at);
       if(faceSwing)footLift=faceSwing.step(side,goal,footLift,dir,wrap(face-yaw));
@@ -2016,7 +2029,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     }
     const check=pressureStep.stand(s,p,dt,!init&&!p.stun&&!down&&!jump&&!p.air&&!p.z&&!inStride&&
       !fall.active&&!s.stop&&!s.paused&&!s.freeze&&!s.ultimate&&!s.oop&&s.phase===P.Carry&&
-      (!holding||a===A.BallProtect||movingBall)&&!ordinary&&!iversonStep&&!stoppedCross&&!retreat&&!split&&!(slow&&'pressure' in slow),
+      !idle&&(!holding||a===A.BallProtect||movingBall)&&!ordinary&&!iversonStep&&!stoppedCross&&!retreat&&!split&&!(slow&&'pressure' in slow),
       hip,feet,naturalGait.toe,speed,base,hand);
     if(check){
       hipTop-=check.load;
@@ -2911,7 +2924,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(exchanging){
         let space=2.2;
         for(const q of s.players)if(q.team!==p.team)space=Math.min(space,Math.hypot(q.x-p.x,q.y-p.y));
-        if(!slow?.automatic&&space>1.5)transferLane(p,frame.pose,ball,origin,hand,lane,r,unit,transferPhase,smooth((space-1.5)/.7));
+        if(!idle&&!slow?.automatic&&space>1.5)transferLane(p,frame.pose,ball,origin,hand,lane,r,unit,transferPhase,smooth((space-1.5)/.7));
       }
     }
     quickCatch(p,frame.pose,frame.ball,origin,hand,r,dt,
