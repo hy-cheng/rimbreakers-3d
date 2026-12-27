@@ -141,6 +141,15 @@ function checkGallery(id,root) {
   assert.ok(stands.getObjectByName('Gallery fittings')?.count);
   assert.ok(stands.getObjectByName('Gallery hardware')?.count);
   assert.ok(stands.getObjectByName('Gallery relief')?.geometry.index.count);
+  if (id==='finals') {
+    // Check the actual trophy, independently of the decorative gold posts.
+    const relief=stands.getObjectByName('Gallery relief');
+    const top=new Raycaster(new Vector3(0,3,-9.68),new Vector3(0,-1,0)).intersectObject(relief)[0];
+    assert.ok(top && Math.abs(top.point.y-2.83)<.01,'missing Finals trophy ball');
+    const hardware=stands.getObjectByName('Gallery hardware');
+    const rope=new Raycaster(new Vector3(0,.427,-8),new Vector3(0,0,-1)).intersectObject(hardware)[0];
+    assert.ok(rope && Math.abs(rope.point.z+8.85)<.07,'missing velvet barrier');
+  }
 }
 
 function checkGym(root,cam,update) {

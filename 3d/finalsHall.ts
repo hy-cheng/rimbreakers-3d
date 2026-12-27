@@ -7,6 +7,84 @@ const metal=(level:number)=>level>1
   ? new Color(gold).lerp(new Color(polish),Math.min(1,level-1))
   : shade(gold,level);
 
+// Turned stem and stamped rings. Bake the bright strip from the house
+// lights into the facets. The recessed channels round the basketball
+// follow a second axis, pitched forwards and turned towards the benches.
+function trophy(g:Gallery) {
+  const center=2.324, radius=.506;
+  const profile=[
+    [1.035,.232],[1.062,.405],[1.142,.405],[1.174,.352],[1.195,.352],
+    [1.206,.287],[1.264,.269],[1.287,.182],[1.437,.125],[1.643,.117],
+    [1.714,.154],[1.736,.236],[1.821,.318],[1.868,.322],[1.944,.357]
+  ];
+  const ring=(a:number,i:number):Point=>[sin(a)*profile[i][1],profile[i][0],cos(a)*profile[i][1]];
+  const globe=(a:number,b:number):Point=>[radius*cos(b)*sin(a),center+radius*sin(b),radius*cos(b)*cos(a)];
+  for(let i=0;i<40;i++) {
+    const a=PI*i/20,b=PI*(i+1)/20;
+    const band=cos(a*3+.67), stripe=cos(a*6.0-2.31);
+    const specular=.52+.29*band+.13*stripe+(stripe>.76?.66:0);
+    for (let j=0;j<profile.length-1;j++) {
+      const exposure=[.62,.89,1.39,.17,.43,1,.59,.86,.76,.36,.86,1.26,.74,1.4][j];
+      g.quad(ring(a,j),ring(b,j),ring(b,j+1),ring(a,j+1),metal(specular*exposure));
+    }
+    for(let j=-10;j<10;j++) {
+      const lo=j*PI/20, hi=(j+1)*PI/20;
+      const refl = sin(hi)*.8+cos(hi)*cos(a+.56)*.57;
+      const light = (.53+.29*sin(hi)+.091*band)+.18*stripe
+        +(refl>.936?.86:0)+(refl>.821?.362:0)+(refl<-.14?.21:0);
+      g.quad(globe(a,lo),globe(b,lo),globe(b,hi),globe(a,hi),metal(light));
+    }
+  }
+  const seam = (a:number,idx:number):Point => {
+    const s = idx===0?0:idx===1?1:.55*(idx===2?1:-1)*(1-.64*sin(a)**2);
+    const u=idx===1 ? cos(a) : s;
+    const v=sin(a)*Math.sqrt(1-(idx<2?0:s*s));
+    const w=idx===1?0:cos(a)*Math.sqrt(1-s*s);
+    const x=.8*u+.6*w, z=.8*w-.6*u;
+    return [(x*.94281+v/3)*.51,center+(v*.94281-x/3)*.51,z*.51];
+  };
+  for(let k=0;k<4;k++)for(let i=0;i<40;i++)
+    g.rod(seam(PI*i/20,k),seam(PI*(i+1)/20,k),.019,metal(.092));
+  // Two fluted prongs support the raised ball over the turned stem.
+  for(const s of sides) {
+    for(let j=0;j<3;j++) {
+      const a:Point=[s*(.141+j*.023),1.252,-.022+j*.017];
+      const b:Point=[s*(.339+j*.034),1.938,-.112+j*.039];
+      g.rod(a,b,.041,[gold,metal(.52),polish][j]);
+    }
+  }
+  g.box(0,.823,.449,1.039,.289,.046,metal(.64));
+  g.lettering(0,.823,.475,.989,.251,'CHAMPIONS','#fdd102','#101931');
+}
+
+function velvetBarrier(g:Gallery) {
+  const width=1.14, front=.83, rear=-.26;
+  function rope(x:number,z:number,dx:number,dz:number,sag:number) {
+    const point=(t:number,h:number):Point=>[x+t*dx,.887-4*sag*t*(1-t)+h,z+t*dz];
+    for(let i=0;i<16;i++) {
+      for(const [h,d,c] of [[-.019,.078,0x6a0925],[.006,.079,0xce1432],[.038,.024,0xff5861]]) {
+        g.rod(point(i/16,h),point((i+1)/16,h),d,c);
+      }
+    }
+  }
+  for(const side of sides) {
+    const x=side*width;
+    for(const z of [front,rear]) {
+      const band=(a:number,b:number,d:number,light:number)=>
+        g.rod([x,a,z],[x,b,z],d,metal(light));
+      band(.008,.054,.285,.53);
+      band(.054,.084,.245,1.25);
+      band(.084,.145,.139,.83);
+      band(.145,.86,.064,.92);
+      band(.846,.924,.113,1.18);
+      band(.924,.966,.072,.53);
+      for(let i=-4;i<=4;i++) band(1.03+i*.016,1.046+i*.016,.15*Math.sqrt(1-(i/4.6)**2),.88+i*.115);
+    }
+    rope(x,rear,0,front-rear,.196);
+  }
+  rope(-width,front,2*width,0,.46);
+}
+
 function pier(g:Gallery,x:number,z:number,h:number,width:number) {
   const w=width;
   g.box(x,h*.5,z,w,h,.847,ink);
@@ -86,8 +164,19 @@ export function finalsHall(g:Gallery,near:boolean) {
     g.box(x,.082,.582,4.66,.048,.127,metal(.46));
     g.box(side*4.664,.643,.475,.169,1.286,.534,0x202f49);
   }
-  g.box(0,.614,.655,3.354,.996,.056,ink);
-  g.lettering(0,.61,.69,3.286,.854,'F I N A L S','#fdd102','#0b1222');
+  for(const side of sides) {
+    g.box(side*2.68,.614,.655,2.14,.848,.056,ink);
+    g.lettering(side*2.68,.61,.69,2.02,.61,'F I N A L S','#fdd102','#0b1222');
+  }
+  // Keep the presentation on the apron, clear of the seating behind the board.
+  g.place(0,0,-9.68);
+  g.box(0,.476,0,1.27,.952,.883,velvet);
+  g.box(0,.102,0,1.44,.204,1.034,ink);
+  g.box(0,.197,0,1.455,.044,1.047,metal(.83));
+  g.box(0,.582,0,1.288,.048,.907,metal(.48));
+  g.box(0,.999,0,1.38,.087,.972,metal(.95));
+  trophy(g);
+  velvetBarrier(g);
   for(const side of sides) {
     // Supported from the long floodlight rail over the wing seats.
     g.place(0,0,-10.64);
