@@ -1,4 +1,5 @@
 import { CanvasTexture, SRGBColorSpace, Vector3 } from 'three';
+import { addFan } from './arenaFans';
 import { entranceSide, mouth, portal } from './bowlCorners';
 import { type Gallery, type Point, sides } from './bowlGallery';
 import { Facades } from './facades';
@@ -152,11 +153,23 @@ export function dressPassages(g:Gallery,art:HTMLImageElement[] = []) {
     const gate=portal(end,bank),turn=-end*bank;
     g.portal(gate);
     const pt=(x:number,y:number,z:number):Point=>p.set(x,y,z).applyMatrix4(gate).toArray();
+    // Stand just inside the opening, leaving the centre lane free.
+    const yaw=Math.atan2(gate.elements[8],gate.elements[10]);
+    const tint=g.id==='solstice'?0xe3ccff:0xc7deff;
+    const guests = [
+      [turn*.91, -3.47, 1.81, .135, 2, 9],
+      [turn*.88, -4.53, 1.67, .072, 5, 3],
+      [-turn*.90, -3.85, 1.74, .105, 7, 5],
+    ];
+    for (const [x,z,height,shade,east,west] of guests) {
+      addFan(g.group,'block-crowd',end>0?east:west,...pt(x,.009,z),
+        yaw-Math.sign(x)*.28,height,shade,x>0,tint,true);
+    }
     function wall(x:number,z:number,x1:number,z1:number,light:number) {
       const width=Math.hypot(x1-x,z1-z);
       shell.quad(pt(x,0,z),pt(x1,0,z1),pt(x1,2.5,z1),pt(x,2.5,z),0xffffff,light,
         [.002,.002,Math.min(.998,width/6.52),.498]);
-      g.box((x+x1)/2,.076,(z+z1)/2,Math.abs(x1-x)+.034,.152,Math.abs(z1-z)+.034,0x404651);
+      g.box((x+x1)/2,.076,(z+z1)/2,Math.abs(x1-x)+.034,.152,Math.abs(z1-z)+.034,0x232935);
     }
     function slab(x:number,z:number,w:number,d:number,light:number) {
       const a=x-w/2,b=x+w/2,l=z-d/2,r=z+d/2;
@@ -167,26 +180,26 @@ export function dressPassages(g:Gallery,art:HTMLImageElement[] = []) {
       for(let row=0;row<6;row++){
         const z=1.52-row*.8, top=.824+row*.38;
         panels.quad(pt(x,.065,z),pt(x,.065,z-.8),pt(x,top,z-.8),pt(x,top,z),
-          0xffffff,.88-row*.047,[row/6,v+.5-top/6,(row+1)/6,v+.489]);
+          0xffffff,.31-row*.019,[row/6,v+.5-top/6,(row+1)/6,v+.489]);
       }
       g.box(s*1.24,.055,-.88,.055,.11,4.8,g.ink);
       const stop=s===turn?front:back;
-      wall(s*half,mouth,s*half,stop,.91);
+      wall(s*half,mouth,s*half,stop,.115);
       // Close the space between the thin lining and the seat supports.
-      g.box(s*1.985,1.275,mouth-.045,1.465,2.55,.09,0x777e87);
+      g.box(s*1.985,1.275,mouth-.045,1.465,2.55,.09,0x353b45);
     }
-    wall(turn*half,front,turn*5.25,front,.65);
-    wall(-turn*half,back,turn*5.25,back,.73);
-    wall(turn*5.25,front,turn*5.25,back,.3);
+    wall(turn*half,front,turn*5.25,front,.086);
+    wall(-turn*half,back,turn*5.25,back,.052);
+    wall(turn*5.25,front,turn*5.25,back,.038);
     slab(0,-.88,2.53,4.8,.46);
-    slab(0,(mouth+front)/2,2.51,mouth-front,.85);
+    slab(0,(mouth+front)/2,2.51,mouth-front,.56);
     shell.quad(pt(-turn*half,.004,front),pt(turn*5.25,.004,front),pt(turn*5.25,.004,back),
-      pt(-turn*half,.004,back),0xffffff,.72,[.001,.502,.998,.998]);
-    g.box(0,2.54,(mouth+front)/2,2.54,.08,mouth-front,0x868a90);
-    g.box(turn*2,2.54,bend,6.54,.08,2.51,0x797e85);
+      pt(-turn*half,.004,back),0xffffff,.42,[.001,.502,.998,.998]);
+    g.box(0,2.54,(mouth+front)/2,2.54,.08,mouth-front,0x545965);
+    g.box(turn*2,2.54,bend,6.54,.08,2.51,0x484e59);
     // Housings, end caps and two exposed tubes under each pool of light.
     for (const [x,z] of [[0,-4.12],[0,-5.75],[0,-7.38],[turn*1.18,bend],[turn*3.62,bend]]) {
-      g.place(...pt(x,0,z),Math.atan2(gate.elements[8],gate.elements[10])+(x?Math.PI/2:0));
+      g.place(...pt(x,0,z),yaw+(x?Math.PI/2:0));
       g.box(0,2.463,0,1.34,.071,.306,0x555b62);
       g.box(0,2.423,0,1.31,.024,.282,0xc5cbd1);
       for(const s of sides){
