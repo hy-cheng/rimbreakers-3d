@@ -14,6 +14,10 @@ export const mouth = -3.28;
 const lowerRows = 8, shortened = Math.ceil(diagonal/.8);
 const signs = [-1, 1] as const;
 
+export function entranceEnds(id: BowlId) {
+  return id === 'finals' ? [1] : signs;
+}
+
 export function entranceSide(id: BowlId) {
   return id === 'solstice' ? -1 : 1;
 }
@@ -51,17 +55,15 @@ export function layoutBowlCorners(root: Object3D, id: BowlId) {
     stands.traverse(node => {
       if (!(node instanceof InstancedMesh)) return;
       if (node.name.startsWith('Tunnel')) {
-        // The original closed shell would obstruct the new cross passage.
-        if (id !== 'finals') node.visible = false;
-        for (let i = 0; i < node.count; i++) {
-          node.getMatrixAt(i, m);
-          const gate = portal(Math.sign(m.elements[12]),side);
-          if (id !== 'finals') {
-            gate.multiply(new Matrix4().makeTranslation(0,0,mouth))
-              .multiply(new Matrix4().makeScale(.72,.78,.75));
-          }
+        // The imported straight shells would seal the bend in the new passages.
+        node.visible = false;
+        const ends = entranceEnds(id);
+        node.count = ends.length;
+        ends.forEach((end,i) => {
+          const gate = portal(end,side).multiply(new Matrix4().makeTranslation(0,0,mouth))
+            .multiply(new Matrix4().makeScale(.72,.78,.75));
           node.setMatrixAt(i, gate);
-        }
+        });
       } else if (entryBank && node.name === 'Corner') {
         // Both banks share this geometry. Keep the other shell intact.
         const g = node.geometry.clone();
@@ -99,7 +101,7 @@ type Fittings = {
 // Share the existing fittings batch and the arena's real seat picker. The
 // crowd keeps its regular lighting, mix of poses, reactions and empty seats.
 export function dressBowlCorners(id: BowlId, near: boolean, f: Fittings, seat: Seat, steel: Color, pad: Color,
-  chair: Color, warm: Color, cool: Color, trim: Color) {
+  chair: Color, trim: Color) {
   const bank = entranceSide(id);
   const stone = new Color(id === 'solstice' ? 0x514a70 : 0x3e4968);
   function chairAt(m: Matrix4, x: number, y: number, z: number, yaw: number) {
@@ -140,6 +142,8 @@ export function dressBowlCorners(id: BowlId, near: boolean, f: Fittings, seat: S
     if (!near) fillBaseline(end);
     if (near !== (bank > 0)) continue;
     const gate = portal(end,bank);
+    const open = entranceEnds(id).some(value => value === end);
+    if (!open) rail(gate,0,1.52,bay,0,trim);
     for (const side of signs) {
       // The straight bays on the baseline and sideline meet the same
       // diagonal face. Local +x points toward one door jamb and away
@@ -159,7 +163,7 @@ export function dressBowlCorners(id: BowlId, near: boolean, f: Fittings, seat: S
         }
       }
       // Low returns join the straight handrails to the inset portal.
-      if (id !== 'finals') {
+      if (open) {
         // Two more seats on either side bring the bowl right up to the
         // passage. Each low wall follows the rise of the adjoining row.
         rail(gate,side*2.04,1.52,1.32,0);
@@ -172,18 +176,6 @@ export function dressBowlCorners(id: BowlId, near: boolean, f: Fittings, seat: S
           f.place(gate,side*1.35,y+.31,z,.179,.045,.812,0,steel);
           f.place(gate,side*1.35,y+.58,z,.041,.54,.041,0,steel);
           for (const x of [1.77,2.38]) chairAt(gate,side*x,y,z,0);
-        }
-      } else {
-        const run = halfDoor-inset;
-        rail(gate,side*halfDoor,run*.5,run+.052,-side*Math.PI/2,cool);
-        f.place(gate,side*2.73,1.515,-2.87,.097,3.03,5.76,0,pad);
-        f.place(gate,side*2.785,2.898,-1.09,.041,.054,2.23,0,trim);
-        // Continue the illuminated jambs as recessed footlights on the
-        // dark apron. Stop short of the press row and the scorer's board.
-        f.place(gate,side*1.575,.005,.942,.17,.014,1.704,0,steel);
-        for (let k = 0; k < 4; ++k) {
-          f.place(gate,side*1.575,.016,.34+k*.408,.083,.01,.353-.049*k,
-            0,k===0 ? warm : k===1 ? cool : trim);
         }
       }
       // Curve the remaining lower wedges into the cheek of the opening.
@@ -200,26 +192,24 @@ export function dressBowlCorners(id: BowlId, near: boolean, f: Fittings, seat: S
         }
       }
     }
-    if (id !== 'finals') {
-      // The risers bridge the entry. A plain guardrail sits in front
-      // of the first row, with no illuminated header above the opening.
-      for (let row=0; row<5; row++) {
-        const y=2.95+row*.288, z=mouth-.4-row*.8;
-        f.place(gate,0,(y+2.58)/2,z,5.4,y-2.58,.808,0,stone);
+    if (!open) {
+      // Continue the full bank over the former Finals entrance, right up
+      // to the curved upper tier. Match the rise of the adjoining seats.
+      for (let row=0; row<11; row++) {
+        const y=.55+row*.38, z=1.12-row*.8;
+        f.place(gate,0,y/2,z,bay,y,.808,0,stone);
         for (let j=0; j<9; j++) chairAt(gate,(j-4)*.58,y,z,0);
       }
-      for (const x of [-2.65,-1.32,0,1.32,2.65])
-        f.place(gate,x,3.343,mouth,.05,.82,.05,0,steel);
-      for (const y of [3.35,3.75]) f.place(gate,0,y,mouth,5.36,.048,.05,0,steel);
       continue;
     }
-    // A stepped gallery on the roof of the players' entrance. Close the
-    // narrowing gap between its flat deck and the curved upper tier.
-    for (let row = 1; row <= 4; ++row) {
-      const y = 3.57+row*.114, z = -1.05-row*.864;
-      f.place(gate,0,(y+3.52)*.5,z,5.396,y-3.52,.877,0,stone);
-      for (let i = 0; i < 9; ++i) seat(gate,(i-4)*.58,y,z);
+    // Carry seating over the recessed entrance.
+    for (let row=0; row<5; row++) {
+      const y=2.95+row*.288, z=mouth-.4-row*.8;
+      f.place(gate,0,(y+2.58)/2,z,5.4,y-2.58,.808,0,stone);
+      for (let j=0; j<9; j++) chairAt(gate,(j-4)*.58,y,z,0);
     }
-    f.place(gate,0,3.704,-6.184,5.398,.603,2.54,0,pad);
+    for (const x of [-2.65,-1.32,0,1.32,2.65])
+      f.place(gate,x,3.343,mouth,.05,.82,.05,0,steel);
+    for (const y of [3.35,3.75]) f.place(gate,0,y,mouth,5.36,.048,.05,0,steel);
   }
 }

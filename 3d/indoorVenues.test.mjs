@@ -46,11 +46,20 @@ function checkGeometry(root) {
   });
 }
 
-function checkPassage(root,bank,portal) {
+function checkPassage(root,bank,portal,finals) {
   root.updateMatrixWorld(true);
   const meshes=[];
   root.traverseVisible(node=>{if(node.isMesh) meshes.push(node)});
-  for (const end of [-1,1]) {
+  if (finals) {
+    const closed=portal(-1,bank);
+    // The former left opening must have actual seating, not just a hidden door.
+    for (const z of [1.12,-1.28,-3.68]) {
+      const top=new Vector3(0,4.3,z).applyMatrix4(closed);
+      const hit=new Raycaster(top,new Vector3(0,-1,0),0,4.29).intersectObjects(meshes,false);
+      assert.ok(hit.length,'missing Finals corner seating at '+z);
+    }
+  }
+  for (const end of finals?[1]:[-1,1]) {
     const gate=portal(end,bank), turn=-bank*end;
     function trace(x,z,u,v,h) {
       const a=new Vector3(x,h,z).applyMatrix4(gate);
@@ -95,24 +104,23 @@ function checkGallery(id,root) {
   for (const name of ['Tunnel','Tunnel_1','Tunnel_2']) {
     const bank = entrySide>0 ? root.getObjectByName('BroadcastCutawayStands') : stands;
     const tunnel = bank.getObjectByName(name);
-    assert.equal(tunnel.count,2);
-    assert.equal(tunnel.visible,id==='finals');
+    assert.equal(tunnel.count,id==='finals'?1:2);
+    assert.equal(tunnel.visible,false);
     const ends=[];
-    for (let i=0;i<2;i++) {
+    for (let i=0;i<tunnel.count;i++) {
       tunnel.getMatrixAt(i,m);
       const {8:dx,10:dz,12:x,14:z}=m.elements;
       ends.push(Math.sign(x));
-      const compact = id !== 'finals';
-      const setback = compact ? 3.28*Math.SQRT1_2 : 0;
-      const depth = compact ? .75 : 1;
+      const setback = 3.28*Math.SQRT1_2;
+      const depth = .75;
       assert.ok(Math.abs(Math.abs(x)-15.366-setback)<.01 && Math.abs(entrySide*z-9.966-setback)<.01,
         id+' '+name+' corner setback');
-      assert.ok(Math.abs(Math.hypot(m.elements[0],m.elements[2])-(compact ? .72 : 1))<1e-5);
-      assert.ok(Math.abs(m.elements[5]-(compact ? .78 : 1))<1e-5);
+      assert.ok(Math.abs(Math.hypot(m.elements[0],m.elements[2])-.72)<1e-5);
+      assert.ok(Math.abs(m.elements[5]-.78)<1e-5);
       assert.ok(Math.abs(dx/depth+Math.sign(x)*Math.SQRT1_2)<1e-5 && Math.abs(dz/depth+entrySide*Math.SQRT1_2)<1e-5,
         id+' '+name+' must face diagonally onto the court');
     }
-    assert.deepEqual(ends.sort(),[-1,1]);
+    assert.deepEqual(ends.sort(),id==='finals'?[1]:[-1,1]);
   }
   if (id !== 'solstice') {
     // The exported stage shares batches with the confetti and ceiling lamps.
@@ -187,7 +195,7 @@ function checkGym(root,cam,update) {
   });
   assert.equal(cloth.length,2,'separate cuts share one banner atlas');
   assert.equal(cloth[0].material,cloth[1].material);
-  // Seed 75, ticks 590 and 595–597. The near rows are in view at
+  // Seed 75, ticks 590 and 595ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“597. The near rows are in view at
   // 21:9 on both sides of the last step across the bleacher front.
   assert.equal(nearRows.size,1);
   const [near]=nearRows;
@@ -295,19 +303,54 @@ try {
   const { loadVenueArt, mountFans } = await import('./arenaFans.ts');
   const { detailVenue } = await import('./venueDetail.ts');
   const { mountBowlSightlines } = await import('./bowlSightlines.ts');
-  for (const id of ['gametime','finals','solstice','retrogym','underground']) {
+  const { mountSingleBowl } = await import('./singleBowl.ts');
+  const halls=['foundry','halo','pavilion'];
+  for (const id of ['gametime','finals','solstice','retrogym','underground',...halls]) {
     const buf=readFileSync(new URL('../../../public/arenas/'+id+'.glb',import.meta.url));
     const { scene:root }=await new GLTFLoader().parseAsync(Uint8Array.from(buf).buffer,'');
-    const bowl = id!=='underground' && id!=='retrogym';
     const art=await loadVenueArt(id);
+    if (halls.includes(id)) {
+      mountSingleBowl(root,id);
+      mountFans(root,id,art);
+      const tunnel=root.getObjectByName('Players tunnel');
+      const {feet,facing}=tunnel.getObjectByName('Spectators silhouettes').geometry.attributes;
+      let standing=0;
+      for(let i=0;i<feet.count;i++) {
+        if(feet.getY(i)>.04) continue;
+        assert.equal(facing.getW(i),5);
+        assert.ok(Math.abs(feet.getX(i))>.7 && Math.abs(feet.getX(i))<1.45);
+        standing++;
+      }
+      assert.equal(standing,5,id+' tunnel guests');
+      checkGeometry(root);
+      console.log('PASS',id,'tunnel and seating');
+      continue;
+    }
+    const bowl = id!=='underground' && id!=='retrogym';
     if (bowl) {
       layoutGallery(root,id);
       detailBowl(root,id);
       checkGallery(id,root);
-      if(id!=='finals') checkPassage(root,id==='gametime'?1:-1,portal);
+      checkPassage(root,id==='solstice'?-1:1,portal,id==='finals');
     } else detailVenue(root,id,undefined,art.get('summer-park'));
     const update = mountFans(root,id,art);
     if (bowl) {
+      const side=id==='solstice'?-1:1;
+      for (const end of [-1,1]) {
+        const inverse=portal(end,side).invert(), guests=[0,0];
+        for (const mesh of root.getObjectsByProperty('name','Spectators silhouettes')) {
+          const {feet,facing}=mesh.geometry.attributes;
+          for (let i=0;i<feet.count;i++) {
+            const p=new Vector3().fromBufferAttribute(feet,i).applyMatrix4(inverse);
+            if (p.y>.04 || Math.abs(p.x)>1.2 || p.z>1.5 || p.z< -5) continue;
+            if (id==='finals') assert.ok(p.z>0,'Finals guests stay at the front');
+            assert.equal(facing.getW(i),5,'standing pose');
+            assert.ok(Math.abs(p.x)>.7,'clear walkway');
+            guests[Number(p.x>0)]++;
+          }
+        }
+        assert.deepEqual(guests,id!=='finals'?[2,2]:end<0?[0,0]:[1,1],id+' passage '+end);
+      }
       assert.equal(root.getObjectByName('Spectators press'),undefined);
       const rows=[0,0,0,0];
       root.traverse(node=>{

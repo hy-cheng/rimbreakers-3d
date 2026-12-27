@@ -1,5 +1,5 @@
 import { Color, Mesh, type Object3D } from 'three';
-import { addFan, fanBank } from './arenaFans';
+import { addFan, addSilhouette, fanBank } from './arenaFans';
 import { Stage, banners, stands, pi, sides, iron, ice } from './venueStage';
 import { Steel } from './undergroundSteel';
 import { endWorks, sideWorks, turbine, signOffset, bayDepth, stackDepth } from './undergroundWorks';
@@ -24,6 +24,11 @@ function soundDesk(s: Stage, near: boolean) {
   const { add, shadow, glow } = s;
   const x = near ? .35 : -.35;
   const stage = fanBank(s.group,'z',near?12.13:-11.28);
+  // The mixing platform occupies the first 2.5 metres of this passage.
+  for (const [u,z] of [[-1.96,-3.05],[-1.21,-3.46],[1.69,-4.52]]) {
+    const guest=s.point(u,.027,z);
+    addSilhouette(stage,'block-crowd',0,guest.x,guest.y,guest.z,near?pi:0,1.79,.22,u>0);
+  }
   const dark = 0x15162f, steel = 0x56617c;
   shadow(0,.013,-.71,6.16,1.85);
   add(0,.12,-1.37,5.6,.21,2.31,0x212640);

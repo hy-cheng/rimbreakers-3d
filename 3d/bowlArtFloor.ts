@@ -1,5 +1,5 @@
 import { Color, Mesh, MeshStandardMaterial } from 'three';
-import { entranceSide, gateX, gateZ } from './bowlCorners';
+import { entranceSide, gateX, gateZ, mouth } from './bowlCorners';
 
 export type BowlId = 'finals' | 'gametime' | 'solstice';
 
@@ -29,10 +29,10 @@ const varnish = (id: BowlId) => `
   vec2 lower = (vec2(16.2,10.35)-p*direction)*invSlope;
   // Trace the illuminated header on the 45-degree entrance plane.
   vec2 side = vec2(direction.x,${entranceSide(id)}.);
-  vec2 offset = vec2(${gateX},${gateZ}) - side*p;
+  vec2 offset = vec2(${gateX},${gateZ}) - ${mouth} * .707107 - side*p;
   float gateHeight = (offset.x + offset.y) / max(.001,dot(side,viewSlope));
   float across = abs(offset.x - gateHeight*abs(viewSlope.x))*1.414214;
-  float portal = (1.-smoothstep(.3,2.1,abs(gateHeight-3.35))) * (1.-smoothstep(1.3,3.2,across));
+  float portal = (1.-smoothstep(.3,2.1,abs(gateHeight-2.72))) * (1.-smoothstep(1.3,3.2,across));
   float scorer = (1.-smoothstep(.1,2.5,abs(lower.y-.85))) * (.4+.6*aisle);
   // The lower row of glass and ramps reflects a broader band of sky
   // than the bright LED above it. Project bays rather than point glints.
@@ -41,7 +41,7 @@ const varnish = (id: BowlId) => `
   float facet = abs(mod((lower.x < lower.y ? ledRay.y : ledRay.x)+2.7,5.4)-2.7);
   float strip = 1.-smoothstep(.55,2.7,facet);
   float glass = (1.-smoothstep(.06,3.1,abs(start-2.15))) * (.41+.59*strip);
-  float bounce = .085*rail + ${id==='finals' ? '.115*portal + ' : ''}.067*scorer;
+  float bounce = .085*rail + ${id==='finals' ? '.115*portal*step(0.,direction.x) + ' : ''}.067*scorer;
   float foot = length((q-vec2(13.38,0.))*vec2(.8,1.03));
   vec2 edgeLight = smoothstep(vec2(7.6,4.4),vec2(14.9,10.1),q);
   float apron = max(edgeLight.x,edgeLight.y);

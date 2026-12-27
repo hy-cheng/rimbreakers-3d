@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, type Matrix4, Mesh, MeshBasicMaterial,
   Object3D, Plane as CutPlane, SRGBColorSpace, TextureLoader, type Texture, Vector3,
 } from 'three';
 import type { CourtCamera } from '../court';
@@ -62,7 +62,7 @@ type Plane = { axis: 'x' | 'z'; offset: number };
 export type Fan = {
   sheet: FanSheet; index: number; x: number; y: number; z: number;
   yaw: number; height: number; shade: number; flip: boolean; tint?: number;
-  silhouette?: boolean; portrait?: boolean;
+  silhouette?: boolean; portrait?: boolean; tunnel?: boolean;
 };
 const planes = new WeakMap<Object3D, Plane>();
 const guests = new WeakMap<Object3D, Fan[]>();
@@ -91,6 +91,32 @@ export function addFan(group: Object3D, sheet: FanSheet, index: number,
 export function addSilhouette(group: Object3D, sheet: FanSheet, index: number,
   x: number, y: number, z: number, yaw: number, height: number, shade = 1, flip = false, tint = 0xffffff) {
   place(group, {sheet,index,x,y,z,yaw,height,shade,flip,tint,silhouette:true});
+}
+
+// Keep shoes in the local passage frame so the same cutaway hides the
+// people and the walls. Stagger each side and keep the centre walk clear.
+export function tunnelGuests(group: Object3D, offset: number, frame?: Matrix4, frontOnly = false) {
+  const yaw = frame ? Math.atan2(frame.elements[8],frame.elements[10]) : 0;
+  const p = new Vector3();
+  const mirror = frame && frame.elements[12] < 0 ? -1 : 1;
+  function guest(x: number, depth: number, height: number, turn: number) {
+    p.set(mirror*x,.013,depth);
+    if (frame) p.applyMatrix4(frame);
+    place(group,{sheet:'block-crowd',index:0,x:p.x,y:p.y,z:p.z,yaw:yaw+mirror*turn,
+      height,shade:.53+.06*depth,flip:x<0,silhouette:true,tunnel:true});
+  }
+  if (frontOnly) {
+    guest(-offset+.09,1.07,1.82,.79);
+    guest(offset,.46,1.69,-.18);
+    return;
+  }
+  // A pair talking near the rail, a lone onlooker across the walk and
+  // someone farther inside. Wider halls have room for a second cluster.
+  guest(-offset+.16,1.18,1.69,-2.54);
+  guest(-offset-.08,.37,1.88,.67);
+  guest(offset-.14,-1.32,1.82,-.26);
+  guest(offset+.04,-4.59,1.72,-1.12);
+  if (!frame) guest(offset-.45,-3.95,1.9,2.38);
 }
 
 // Keep the illustrated regulars close to play. The bulk of the bowl is
@@ -266,7 +292,7 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
       const ahead = Math.atan2(x,z), offset = f.yaw-ahead;
       const angle = Math.atan2(Math.sin(offset),Math.cos(offset));
       const limit = Math.asin(Math.min(.52, 5.5/Math.hypot(x,z)));
-      f.yaw = ahead + Math.max(-limit,Math.min(limit,angle*.72));
+      if (!f.tunnel) f.yaw = ahead + Math.max(-limit,Math.min(limit,angle*.72));
       if (group.name !== 'Players tunnel' && showPortrait(id,f,i)) {
         // Retain the DJs chosen for each sound desk.
         if (placed && !(id === 'underground' && Math.abs(f.x) < 2)) separateFaces(f,placed);

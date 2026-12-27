@@ -367,6 +367,8 @@ export function createSilhouettes(id: string, homeColor?: number, singleTier = f
         tint.multiplyScalar((lit<.21 ? .68 : lit<.75 ? 1.38 : lit<.94 ? 2.42 : 3.48)*(.89+.27*wash));
       }
       tint.multiplyScalar((.3+.9*f.shade)*(.6+.57*random()));
+      // Keep tunnel guests in shadow even under bright home-kit lighting.
+      if (f.tunnel) tint.setHex(0x9aabc1).lerp(light,.18).multiplyScalar(f.shade);
       colors.setXYZ(i,tint.r,tint.g,tint.b);
     }
     geometry.setAttribute('feet',feet);

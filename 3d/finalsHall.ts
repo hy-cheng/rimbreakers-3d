@@ -127,19 +127,20 @@ function pennant(g:Gallery,x:number,y:number,z:number,w:number,h:number) {
   g.box(x,v-.096*w,p+.016,w*.089,w*.089,.025,ink,PI/4);
 }
 
-// The crown and runway follow the tunnel's diagonal frame.
-export function finalsEntrance(g:Gallery) {
+// The Finals lintel fits under the first occupied row above the bend.
+export function finalsEntrance(g:Gallery, mouth:number) {
+  g.box(0,2.72,mouth+.055,2.94,.43,.15,ink);
+  g.lettering(0,2.72,mouth+.14,2.49,.35,'F I N A L S','#fdd102','#0b1222');
   for (const s of sides) {
-    g.box(s*2.205,3.262,.289,.718,.788,.397,ink);
-    for(let i=0;i<4;i++) {
-      const h=1.09-i*.243;
-      g.box(s*(1.912+i*.198),3.052+h*.5,.471,.117,h,.161,metal(.9-i*.107));
+    g.box(s*1.24,1.25,mouth+.04,.055,2.5,.06,gold);
+    for (let i=0;i<3;i++)
+      g.box(s*(1.36+i*.11),2.7,mouth+.12,.061,.43-i*.09,.045,metal(.9-i*.14));
+    for (let i=0;i<5;i++) {
+      const z=mouth-.57-i*.9;
+      g.box(s*1.14,.013,z,.055,.015,.56,metal(.9));
+      g.box(s*1.224,1.17,z,.032,2.28,.056,polish);
     }
-    g.box(s*1.774,1.461,.373,.11,2.913,.126,gold);
-    g.box(s*1.704,1.461,.397,.025,2.913,.056,polish);
-    for (let i=0;i<6;i++)g.box(s*1.295,.019,-.49-.951*i,.101,.031,.684,metal(.92));
   }
-  g.lettering(0,3.348,.19,3.361,.521,'F I N A L S','#fdd102','#0b1222');
 }
 
 export function finalsHall(g:Gallery,near:boolean) {

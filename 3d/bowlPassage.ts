@@ -1,6 +1,7 @@
 import { CanvasTexture, SRGBColorSpace, Vector3 } from 'three';
-import { addFan } from './arenaFans';
-import { entranceSide, mouth, portal } from './bowlCorners';
+import { tunnelGuests } from './arenaFans';
+import { finalsEntrance } from './finalsHall';
+import { entranceEnds, entranceSide, mouth, portal } from './bowlCorners';
 import { type Gallery, type Point, sides } from './bowlGallery';
 import { Facades } from './facades';
 
@@ -149,22 +150,14 @@ export function dressPassages(g:Gallery,art:HTMLImageElement[] = []) {
   const panels=new Facades(), shell=new Facades();
   const half=1.25, bend=-8.55, back=bend-half, front=bend+half;
   const p=new Vector3();
-  for(const end of sides){
+  for(const end of entranceEnds(g.id)){
     const gate=portal(end,bank),turn=-end*bank;
     g.portal(gate);
     const pt=(x:number,y:number,z:number):Point=>p.set(x,y,z).applyMatrix4(gate).toArray();
     // Stand just inside the opening, leaving the centre lane free.
     const yaw=Math.atan2(gate.elements[8],gate.elements[10]);
-    const tint=g.id==='solstice'?0xe3ccff:0xc7deff;
-    const guests = [
-      [turn*.91, -3.47, 1.81, .135, 2, 9],
-      [turn*.88, -4.53, 1.67, .072, 5, 3],
-      [-turn*.90, -3.85, 1.74, .105, 7, 5],
-    ];
-    for (const [x,z,height,shade,east,west] of guests) {
-      addFan(g.group,'block-crowd',end>0?east:west,...pt(x,.009,z),
-        yaw-Math.sign(x)*.28,height,shade,x>0,tint,true);
-    }
+    tunnelGuests(g.group,.88,gate,g.id==='finals');
+    if (g.id==='finals') finalsEntrance(g,mouth);
     function wall(x:number,z:number,x1:number,z1:number,light:number) {
       const width=Math.hypot(x1-x,z1-z);
       shell.quad(pt(x,0,z),pt(x1,0,z1),pt(x1,2.5,z1),pt(x,2.5,z),0xffffff,light,
@@ -177,7 +170,11 @@ export function dressPassages(g:Gallery,art:HTMLImageElement[] = []) {
     }
     for (const s of sides) {
       const x=s*1.246,v=s>0?.5:0;
-      for(let row=0;row<6;row++){
+      if (g.id==='finals') {
+        // Dark sloping returns with a narrow gold stripe under the handrail.
+        const pitch=Math.atan2(.38,.8);
+        g.box(x,1.90,-.88,.035,.049,6*Math.hypot(.38,.8),0xfdd102,0,pitch);
+      } else for(let row=0;row<6;row++){
         const z=1.52-row*.8, top=.824+row*.38;
         panels.quad(pt(x,.065,z),pt(x,.065,z-.8),pt(x,top,z-.8),pt(x,top,z),
           0xffffff,.31-row*.019,[row/6,v+.5-top/6,(row+1)/6,v+.489]);
@@ -208,6 +205,6 @@ export function dressPassages(g:Gallery,art:HTMLImageElement[] = []) {
       }
     }
   }
-  panels.mount(g.group,'Players passage murals',wallPrint(g.id==='solstice',art));
+  if (g.id!=='finals') panels.mount(g.group,'Players passage murals',wallPrint(g.id==='solstice',art));
   shell.mount(g.group,'Players passage concrete',concrete());
 }
