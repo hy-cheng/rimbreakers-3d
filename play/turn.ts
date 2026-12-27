@@ -12,13 +12,13 @@ export function boundedTurn(){
     return Math.atan2(axis.x,axis.z);
   };
   const advance=(last:number,target:number,step:number)=>last+clamp(wrap(target-last),-step,step);
-  return function transport(pose:Pose,ball:Vector3,dt:number,first:boolean,contact:boolean,attach:number){
+  return function transport(pose:Pose,ball:Vector3,dt:number,first:boolean,contact:boolean,attach:number,turning=0){
     const hip=pose[Joint.Hip],chest=pose[Joint.Chest];
     const h=bearing(hip.rotation),c=bearing(chest.rotation);
     const offset=wrap(c-h);
     const goal=h+clamp(offset,-.76,.76);
-    const low=first?h:advance(previousHip,h,dt*7.7);
-    const high=first?goal:advance(previousChest,goal,dt*7.7);
+    const low=first?h:advance(previousHip,h,dt*(7.7+5.8*turning));
+    const high=first?goal:advance(previousChest,goal,dt*(7.7+3.6*turning));
     const yaw=low+clamp(wrap(high-low),-.76,.76);
     previousHip=low;
     previousChest=yaw;

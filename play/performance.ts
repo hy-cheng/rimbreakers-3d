@@ -1,4 +1,4 @@
-import {createChallengeRise} from './actions/challengeRise';
+import {createChallengeRise,createContestLaunch,createDenyRoom,createPassBlock} from './actions/challengeRise';
 import {createLobRoom} from './lobRoom';
 import {createRunningGather} from './actions/runningGather';
 import { Quaternion as PickRotation, type Vector3 as PickVector } from 'three';
@@ -8,7 +8,7 @@ import { along as pickAlong, chain as pickChain, grip as pickGrip, reach as pick
 import { soleHeight as pickFloor } from '../../../src/render/toon/shoes';
 import { sides as pickSides } from '../../../src/render/toon/roster';
 import { gameBallRadius as pickRadius } from './size';
-import {applyDelivery} from './actions/delivery';
+import {applyDelivery,resetDelivery} from './actions/delivery';
 import {createSetPick} from './setPick';
 import {createReload} from './reload';
 import {createApproachRoom} from './approachRoom';
@@ -27,7 +27,7 @@ import {createFinishClock} from './finishClock';
 import {createRimExit} from './rimExit';
 import {createPassArrival} from './actions/passArrival';
 import {createBlockedLanding} from './actions/blockedLanding';
-import {outgoingBall} from './flight';
+import {outgoingBall,createCatchLane} from './flight';
 import {liveInertia} from './inertia';
 import {createSwat} from './swat';
 import {createPressure} from './pressure';
@@ -319,7 +319,7 @@ function shootingReaction(s:MatchState,p:PlayerState){
 export function createPerformance<T extends object>(state:MatchState,view:(b:Body,p:PlayerState)=>T,fit?:(p:PlayerState)=>Body|undefined){
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const runGather=createRunningGather();
-  const flight=outgoingBall(),swat=createSwat(),leather=v();
+  const flight=outgoingBall(),catchLane=createCatchLane(),swat=createSwat(),leather=v();
   const finishClock=createFinishClock();
   const exitArms=createRimExit();
   const pressure=createPressure();
@@ -335,6 +335,9 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
   const blockedLanding=createBlockedLanding();
   const lobRoom=createLobRoom();
   const challengeRise=createChallengeRise();
+  const passBlock=createPassBlock();
+  const denyRoom=createDenyRoom();
+  const contestLaunch=createContestLaunch();
   const screenFalls=state.players.map(()=>createScreenFall());
   const postSpace=createPostSpace();
   const pickStun=createPickStun();
@@ -346,7 +349,18 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     const driver=createDriver(b,bodies);
     return {id:p.id,...view(b,p),b,driver,secondary:liveInertia(),frame:undefined as Frame|undefined,floor:p};
   });
+  let sampled=-Infinity,paused=false;
+  const shown=v();
   function sample(cam:CourtCamera,state:MatchState,time:number,leatherWorld:Vector3){
+    // Pause can deliver a fresh state object at the same simulation
+    // instant. The drivers would reuse their poses, but the shared
+    // passes would turn a shoulder twice or lose a landing in progress.
+    if(state.live<sampled)reset();
+    if(state.live===sampled&&(state.paused||paused)){
+      paused=!!state.paused;
+      leatherWorld.copy(shown);
+      return;
+    }
     const s=finishClock.sample(state);
     if(s!==state)time+=s.live-state.live;
     leather.set(s.ballX,s.ballZ,s.ballY);
@@ -379,7 +393,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     emptyHand.apply(s,actors,leatherWorld);
     receiveLow.apply(s,actors,leatherWorld);
     applyDelivery(s,actors,leatherWorld);
-    setPick.apply(s,actors);
+    setPick.apply(s,actors,leatherWorld);
     pickStun.apply(s,actors,leatherWorld);
     exitArms.apply(s,actors,leatherWorld);
     passArrival.apply(s,actors,leatherWorld);
@@ -387,6 +401,10 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     swat.release(s,actors,leatherWorld);
     lobRoom.apply(s,actors,leatherWorld);
     challengeRise.apply(s,actors);
+    passBlock.apply(s,actors);
+    denyRoom.apply(s,actors);
+    contestLaunch.apply(s,actors);
+    catchLane.apply(s,actors,leatherWorld);
     for(const actor of actors){
       const track=screenFalls[actor.floor.index];
       actor.frame=track.solve(s,actor.b,actor.frame!);
@@ -394,13 +412,14 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
       frame.inertia=actor.secondary.sample(frame.pose,frame.origin,s.live);
     }
     runGather.remember(s,actors);
+    sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
   }
   function reset(){
-    finishClock.reset();
+    finishClock.reset();sampled=-Infinity;paused=false;
     exitArms.reset();
     passArrival.reset();
-    blockedLanding.reset();lobRoom.reset();challengeRise.reset();
-    setPick.reset();
+    blockedLanding.reset();lobRoom.reset();challengeRise.reset();passBlock.reset();denyRoom.reset();contestLaunch.reset();
+    setPick.reset();catchLane.reset();resetDelivery(actors);
     flight.reset();swat.reset();runGather.reset();pressure.reset();turnGuard.reset();descent.reset();launch.reset();redirect.reset();reload.reset();grounded.reset();postSpace.reset();emptyHand.reset();receiveLow.reset();
     for(const track of screenFalls)track.reset();
     pickStun.reset();
@@ -427,6 +446,7 @@ function createPickStun(){
   const memory=()=>({
     active:false,partner:-1,total:0,remaining:0,side:1,flank:0,axis:V(),x:0,z:0,
     rib:new PickRotation(),eyes:new PickRotation(),support:0,warm:false,release:Infinity,
+    lastHit:-Infinity,brace:undefined as PickPose|undefined,
     limbs:pickSides.map(side=>({side,leg:pickLeg(side),arm:pickArm(side),
       at:V(),shoe:new PickRotation(),clear:0,upper:V(),lower:V(),palm:new PickRotation(),
       previous:V(),bend:V()}))
@@ -454,6 +474,21 @@ function createPickStun(){
          !p.stun||p.down||p.air||p.z>.01||!q||q.team===p.team||p.index===s.owner||
          (!m.active&&p.team===s.team)||s.stop||s.ultimate||f.contact||f.guided||
          (p.actionFlags&(PickFlags.Airborne|PickFlags.Ultimate|PickFlags.Signature|PickFlags.Poster))){
+        // The last frame of a screen hit has its own folded arms.
+        // Open from that brace in the first step of the closeout.
+        if(m.warm&&m.brace&&s.live-m.lastHit<.10&&p.actionId===PickAction.Closeout&&
+           !p.stun&&!p.down&&!p.air&&!p.z&&!f.contact&&!f.guided&&!s.stop&&!s.ultimate){
+          const blend=1-pickEase((s.live-m.lastHit)/.10);
+          for(const {arm:j,side} of m.limbs){
+            const from=m.brace,shoulder=raw[j].at;
+            const swing=(k:number)=>turn(raw[k+1].at.clone().sub(raw[k].at).normalize(),
+              from[k+1].at.clone().sub(from[k].at).normalize(),blend).multiplyScalar(raw[k+1].at.distanceTo(raw[k].at));
+            const elbow=swing(j).add(shoulder),wrist=swing(j+1).add(elbow);
+            const palm=raw[j+2].rotation.clone().slerp(from[j+2].rotation,blend);
+            pickChain(raw,j,shoulder,elbow,wrist,V(1,0,.16*side).applyQuaternion(raw[Chest].rotation));
+            pickGrip(raw,j,wrist,V(0,-1,0).applyQuaternion(palm),V(0,0,1).applyQuaternion(palm),.17,.56);
+          }
+        }else m.brace=undefined;
         m.active=false;
         m.warm=true;m.x=p.x;m.z=p.y;
         m.rib.copy(raw[Chest].rotation);m.eyes.copy(raw[Head].rotation);
@@ -626,6 +661,7 @@ function createPickStun(){
         }
         pickGrip(out,k,wrist,aim,normal,.17+.16*check,.56);
       }
+      m.lastHit=s.live;m.brace=out;
       f.pose=out;
     }
   }

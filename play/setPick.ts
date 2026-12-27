@@ -58,10 +58,13 @@ function screen(b:Body){
   let near:Side=1,swing:Side=1,move:Side=1,started=Infinity,fromYaw=0,toYaw=0;
   let previous=false,load=0,press=0,contactMask=0,impactSide=1,transfer=Infinity;
   let pivot=false,brake:Side|0=0,check=Infinity,replant=Infinity,recovering:Side=1,toeOff=-Infinity;
+  let opening:Side|0=0,opened=-Infinity;
+  let unfold=-Infinity;
+  let catchPost:{leg:number;point:Vector3;since:number;release:number;turn?:Quaternion}|undefined;
   const save=(pose:Pose)=>{
     for(let j=0;j<=Joint.LPalm;j++)place(memory,j,pose[j].at,pose[j].rotation);
   };
-  return (s:MatchState,p:PlayerState,f:NonNullable<Actor['frame']>)=>{
+  return (s:MatchState,p:PlayerState,f:NonNullable<Actor['frame']>,ball?:Vector3)=>{
     const now=s.live,dt=now-last,init=dt<0||dt>.1,origin=f.origin,raw=f.pose;
     if(!dt)return;
     if(init){active=false;previous=false;}
@@ -74,6 +77,80 @@ function screen(b:Body){
     // are still pushing off the pick. Finish that transfer first.
     const signal=a===A.CallForBall||a===A.UltimateTell&&p.actionPartner===s.owner;
     const leaving=allowed&&active&&!setting&&(a===A.ScreenRoll||a===A.ScreenPop||signal||a<=A.Sprint);
+    // If the pass finds a roller before the next foot lands, the
+    // receiving pose has a different starting mark. Keep the shoe
+    // that actually supported the roll until the opposite leg loads.
+    const collecting=a===A.CatchBall&&!s.stop&&!s.ultimate&&!p.air&&!p.down&&!p.stun&&p.z<.005;
+    if(!collecting||init){
+      catchPost=undefined;
+      unfold=-Infinity;
+    }else if(active&&exit===Infinity){
+      // A pass directly out of the screen can skip the roll entirely.
+      // The receiving track assumes the foot has already come forward.
+      // Keep that mark until the other foot actually takes the load.
+      unfold=now-dt;
+      let change=.15;
+      for(const side of sides){
+        const leg=legJoint(side),j=leg+2;
+        if(height(out,j)*b.unit>.014)continue;
+        const point=out[j].at.clone().add(originBefore);
+        const gap=raw[j].at.clone().add(origin).sub(point).setY(0).length()*b.unit;
+        if(gap>change){
+          change=gap;
+          catchPost={leg,point,since:now,release:Infinity,turn:out[j].rotation.clone()};
+        }
+      }
+    }else if(active){
+      const leg=height(out,Joint.LFoot)<height(out,Joint.RFoot)?Joint.LThigh:Joint.RThigh;
+      const other=leg===Joint.LThigh?Joint.RFoot:Joint.LFoot;
+      if(height(out,leg+2)*b.unit<.015&&height(raw,other)*b.unit>.04&&height(raw,leg+2)*b.unit<.025){
+        const point=out[leg+2].at.clone().add(originBefore);
+        catchPost={leg,point,since:now,release:Infinity};
+      }
+    }
+    if(catchPost){
+      const {leg,point,since}=catchPost,j=leg+2,other=leg===Joint.LThigh?Joint.RFoot:Joint.LFoot;
+      const foot=raw[j].at,hip=raw[leg].at;
+      const goal=point.clone().sub(origin);
+      const ready=height(raw,other)*b.unit<.014;
+      const lift=catchPost.turn?ready&&height(raw,j)*b.unit>.017||now-since>.17:
+        ready||now-since>.21||goal.distanceTo(foot)*b.unit>.32;
+      if(lift&&catchPost.release===Infinity)catchPost.release=now;
+      const weight=1-smooth((now-catchPost.release)/.092);
+      if(weight>0){
+        const rise=height(raw,j);
+        if(catchPost.turn){
+          const pivot=1-.63*smooth((now-since)/.18);
+          raw[j].rotation.slerp(catchPost.turn,weight*pivot);
+        }
+        const floor=foot.y-height(raw,j);
+        goal.lerp(foot,1-weight);
+        const step=4*weight*(1-weight)*.039/b.unit;
+        goal.y=floor+Math.max((1-weight)*rise,step);
+        const pole=raw[leg+1].at.clone().sub(hip);
+        // Direct receptions can start on the other side of the
+        // screen. The knee bends over the turning toe until it lifts.
+        if(catchPost.turn)pole.normalize().lerp(forward(raw[j].rotation),smooth(weight/.75));
+        foot.copy(reach(raw,leg,hip,goal,pole,hipY-kneeY,kneeY-ankleY,v(1,0,0).applyQuaternion(raw[j].rotation)));
+      }else catchPost=undefined;
+    }
+    // Open the folded arms while the pass is travelling. At an
+    // immediate receipt the ball already needs the original grip.
+    const openingArms=1-smooth((now-unfold)/.066);
+    if(openingArms&&ball){
+      for(const side of sides){
+        const j=armJoint(side),w=raw[j+2];
+        const gap=w.at.clone().add(origin).multiplyScalar(b.unit).distanceTo(ball);
+        const keep=openingArms*smooth((gap-.22)/.24);
+        if(!keep)continue;
+        const target=w.at.clone().lerp(out[j+2].at,keep);
+        const pole=raw[j+1].at.clone().lerp(out[j+1].at,keep).sub(raw[j].at);
+        const turn=w.rotation.clone().slerp(out[j+2].rotation,keep);
+        const tip=reach(raw,j,raw[j].at,target,pole,armLength,foreLength,
+          v(1,0,.16*side).applyQuaternion(raw[Joint.Chest].rotation));
+        grip(raw,j,tip,v(0,-1,0).applyQuaternion(turn),forward(turn),.43,.36);
+      }
+    }
     const short=setting&&(!active||exit!==Infinity)&&cue?.next!==undefined&&cue.next!==A.ScreenSet&&(cue.until??1)<.118&&speed>1;
     const complete=replant!==Infinity?now-replant>.27:now-exit>.414||now-exit>.158&&now-transfer>(pivot?.209:.163);
     if(!setting&&!leaving||short||leaving&&complete){
@@ -106,6 +183,12 @@ function screen(b:Body){
     // sample. Keep the pushing foot in court space through the other
     // foot's landing. A genuine accelerating run can leave the ground.
     if(leaving&&transfer===Infinity){
+      // A held screen can release with both soles still flat. Let the
+      // first heel that actually lifts identify the departing leg.
+      if(release<.055&&speed<1.5&&Math.max(height(memory,Joint.LFoot),height(memory,Joint.RFoot))<.25){
+        const l=height(raw,Joint.LFoot),r=height(raw,Joint.RFoot);
+        if(Math.min(l,r)<.25&&Math.max(l,r)*b.unit>.008)swing=l>r?1:-1;
+      }
       const first=legJoint(swing)+2;
       const planted=height(raw,first)<.25;
       const otherFoot=legJoint(swing===1?-1:1)+2;
@@ -211,6 +294,23 @@ function screen(b:Body){
         gatherStep.copy(raw[free].at).add(origin).setY(ankleY);
       }
     }
+    // A screen can release while the match still shows the set.
+    // Start with the shoe that actually leaves its mark. The opposite
+    // tread supports the step until the leading leg takes the weight.
+    if(!setting||!continuing||now-opened>.155)opening=0;
+    if(setting&&continuing&&!opening&&!brake&&speed>.55&&speed<1.8&&
+       age>.12&&weight===0&&clear*b.unit<.032&&
+       sides.every(side=>height(out,legJoint(side)+2)*b.unit<.012)){
+      const speedAt=(side:Side)=>{
+        const j=legJoint(side)+2;
+        return out[j].at.clone().add(delta).sub(raw[j].at).setY(0).length()*b.unit/dt;
+      };
+      const l=speedAt(1),r=speedAt(-1);
+      if(Math.max(l,r)>2.05&&Math.min(l,r)<1.1){
+        opening=l>r?1:-1;
+        opened=now-dt;
+      }
+    }
     const feet=sides.map(side=>{
       const j=legJoint(side),foot=raw[j+2],at=foot.at.clone(),rotation=foot.rotation.clone();
       if(leaving&&!(load<.005&&started===Infinity&&speed>=2)){
@@ -265,8 +365,20 @@ function screen(b:Body){
         }
         // Carry an incoming airborne toe through the change of target
         // instead of moving it all the way to the new lane in one tick.
+        if(opening){
+          const t=now-opened;
+          const floor=soleHeight(-Math.asin(clamp(forward(rotation).y,-1,1)));
+          if(side===opening){
+            const arc=Math.sin(Math.PI*clamp(t/.117));
+            at.y=Math.max(at.y,floor+.076*arc*arc/b.unit);
+          }else{
+            const u=smooth((t-.074)/.071);
+            at.lerp(prior,1-u);
+            at.y=Math.max(at.y,floor+.048*u*(1-smooth((t-.118)/.045))/b.unit);
+          }
+        }
         const distance=at.distanceTo(prior)*b.unit;
-        const lowSwing=setting&&!brake&&height(raw,otherFoot)<.23&&height(raw,j+2)<1.25;
+        const lowSwing=setting&&!brake&&!opening&&height(raw,otherFoot)<.23&&height(raw,j+2)<1.25;
         if(lowSwing&&height(raw,j+2)>.12&&height(out,j+2)<.25&&distance>4*dt){
           recovering=side;toeOff=now-dt;
         }
@@ -281,6 +393,15 @@ function screen(b:Body){
           const h=at.y;
           at.lerp(prior,1-travel/distance);
           if(height(raw,j+2)<.23||setting&&h<prior.y&&height(raw,otherFoot)>.23)at.y=h;
+        }
+        // The incoming leg can still be travelling when the screen
+        // key has reached the floor. Finish its step over the actual
+        // court mark before letting the shoe take weight.
+        if(setting&&speed<.8&&side!==brake&&height(out,j+2)*b.unit>.018&&height(raw,otherFoot)*b.unit<.072){
+          const pace=Math.hypot(at.x-prior.x,at.z-prior.z)*b.unit/dt;
+          const floor=soleHeight(-Math.asin(clamp(forward(rotation).y,-1,1)));
+          const clearanceLeft=Math.min(.055/b.unit,height(out,j+2));
+          at.y=Math.max(at.y,floor+clearanceLeft*smooth((pace-1.8)/4.2));
         }
         // Give a recovering tread real clearance. A low horizontal
         // translation is not a step, however small the knee bend.
@@ -308,15 +429,78 @@ function screen(b:Body){
   };
 }
 
+// See Morant / Adams F56-84. On a close pass the chasing player
+// slips the shoulder past the pick. Measure the two finished poses so
+// the head comes up only as far as necessary, even if the feet stop.
+function clearPick(){
+  const shift=v(),target=v(),normal=v(),gap=v(),point=v(),turn=new Quaternion();
+  let last=-Infinity;
+  return (s:MatchState,p:PlayerState,actors:readonly Actor[])=>{
+    const {b,frame:f}=actors[p.index],dt=s.live-last;
+    last=s.live;
+    const a=p.actionId;
+    const chase=a<=A.Sprint||a>=A.GuardStance&&a<=A.Contest||a===A.DenyStance||
+      a===A.ScreenUnder||a===A.ScreenOver||a===A.DefenderRecover;
+    const roll=a===A.ScreenRoll||a===A.ScreenPop;
+    if(!f||!(roll||chase&&s.team!==p.team)||f.contact||f.guided||p.air||p.z||p.stun||p.down||
+      s.stop||s.ultimate||dt<0||dt>.05){shift.setScalar(0);return;}
+    const hip=f.pose[Joint.Hip].at,head=f.pose[Joint.Head].at;
+    target.setScalar(0);
+    for(const q of s.players){
+      if(q.team===p.team||q.down||q.air||q.z)continue;
+      const setting=q.actionId===A.ScreenSet;
+      if(!setting&&!roll&&q.index!==s.owner&&a!==A.DenyStance&&a!==A.Closeout)continue;
+      const other=actors[q.index],pick=other.frame;
+      if(!pick||Math.hypot(q.x-p.x,q.y-p.y)>(a===A.Closeout?1.56:1.23))continue;
+      normal.set(q.x-p.x,0,q.y-p.y).normalize();
+      // On the roll a smaller player's head can meet a shoulder
+      // even with the other head well clear. Use the actual court gap.
+      // Let a runner see the collision a few frames ahead. The root
+      // can be stopped before the trailing shoulder has come through.
+      const dx=q.vx-p.vx,dz=q.vy-p.vy;
+      const distance=(j:number)=>{
+        gap.copy(pick.pose[j].at).add(pick.origin).multiplyScalar(other.b.unit).sub(point);
+        const lead=clamp(-(gap.x*dx+gap.z*dz)/(dx*dx+dz*dz+.01),0,a===A.Closeout?.095:roll?.074:.045);
+        return Math.hypot(gap.x+lead*dx,gap.y,gap.z+lead*dz);
+      };
+      point.copy(head).add(f.origin).multiplyScalar(b.unit);
+      let need=(setting?.406:.354)-distance(Joint.Head);
+      if(roll)need=Math.max(need,.395-Math.min(distance(Joint.RArm),distance(Joint.LArm)));
+      if(a===A.Closeout){
+        // Slip a taller defender's leading shoulder past a smaller
+        // runner, even when their heads are at different heights.
+        for(const side of sides){
+          point.copy(f.pose[armJoint(side)].at).add(f.origin).multiplyScalar(b.unit);
+          need=Math.max(need,.385-distance(Joint.Head));
+        }
+      }
+      const amount=clamp(need/Math.max(.48,(head.y-hip.y)*b.unit),0,.364);
+      if(amount*amount>target.lengthSq())target.copy(normal).multiplyScalar(amount);
+    }
+    shift.add(target.sub(shift).multiplyScalar(1-Math.exp(-58*dt)).clampLength(0,dt*2.55));
+    const lift=shift.length();
+    if(lift<.001){shift.setScalar(0);return;}
+    turn.setFromAxisAngle(normal.set(-shift.z,0,shift.x).normalize(),lift);
+    for(let j=Joint.Spine;j<f.pose.length;j++){
+      if(j>=Joint.RThigh&&j<=Joint.RFoot||j>=Joint.LThigh&&j<=Joint.LFoot)continue;
+      const joint=f.pose[j];
+      joint.at.sub(hip).applyQuaternion(turn).add(hip);
+      if(j!==Joint.Head)joint.rotation.premultiply(turn);
+    }
+  };
+}
+
 // Only the final visual pose is replaced. Driver pins, grip, the six world
 // origins, possession, playback and the secondary solver keep their clocks.
 export function createSetPick(){
   const slots:Array<ReturnType<typeof screen>>=[];
-  function apply(s:MatchState,actors:readonly Actor[]){
+  const chasing:Array<ReturnType<typeof clearPick>>=[];
+  function apply(s:MatchState,actors:readonly Actor[],ball?:Vector3){
     for(const p of s.players){
       const a=actors[p.index];
-      if(a.frame)(slots[p.index]??=screen(a.b))(s,p,a.frame);
+      if(a.frame)(slots[p.index]??=screen(a.b))(s,p,a.frame,ball);
     }
+    for(const p of s.players)(chasing[p.index]??=clearPick())(s,p,actors);
   }
-  return {apply,reset(){slots.length=0;}};
+  return {apply,reset(){slots.length=chasing.length=0;}};
 }
