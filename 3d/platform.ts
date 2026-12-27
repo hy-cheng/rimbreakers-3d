@@ -1,142 +1,18 @@
 import {
-  BufferGeometry, CanvasTexture, type Texture, Color, DoubleSide, Float32BufferAttribute, Mesh,
-  MeshBasicMaterial, Object3D, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3,
+  CanvasTexture, type Texture, DoubleSide, Mesh, MeshBasicMaterial,
+  Object3D, PlaneGeometry, ShaderMaterial, SRGBColorSpace,
 } from 'three';
 import { courtsideSection } from './courtside';
 import { addFan, type Artwork } from './arenaFans';
+import { Paint, type Paper, type Point, type Rand } from './platformMesh';
+import { bandstand, basin, bench, flowerBed, lawns, terrace } from './platformPark';
+import { train, terminal, ticketHall } from './platformRail';
+import { parkDistrict } from './platformDistrict';
 
 const end = 14.6, side = 9, rail = 2.86;
 const gold = 0xfdd102;
 const iron = 0x25283a;
 const tau = Math.PI * 2;
-type Point = [number, number, number];
-type Rand = () => number;
-type Paper = CanvasRenderingContext2D;
-
-// The park is lit in broad bands. Bake the light and dark planes into a single
-// draw per section, so even the collars on the uprights survive at 1x scale.
-class Paint {
-  private xyz: number[] = [];
-  private rgb: number[] = [];
-  private uv: number[] = [];
-  private indices: number[] = [];
-  private tint = new Color();
-
-  quad(a: Point, b: Point, c: Point, d: Point, color: number, light = 1) {
-    const k = this.xyz.length / 3;
-    this.xyz.push(...a, ...b, ...c, ...d);
-    this.indices.push(k,k+1,k+2,k,k+2,k+3);
-    this.tint.setHex(color).multiplyScalar(light);
-    for (let i=0; i<4; i++) this.tint.toArray(this.rgb, this.rgb.length);
-  }
-
-  box(x: number, y: number, z: number, w: number, h: number, d: number, color: number) {
-    const u = x-w/2, v = x+w/2, s = z-d/2, t = z+d/2, lo = y-h/2, hi = y+h/2;
-    this.quad([u,hi,s],[u,hi,t],[v,hi,t],[v,hi,s],color,1.25);
-    this.quad([u,lo,s],[u,hi,s],[u,hi,t],[u,lo,t],color);
-    this.quad([v,lo,s],[v,hi,s],[v,hi,t],[v,lo,t],color,.68);
-    this.quad([u,lo,s],[v,lo,s],[v,hi,s],[u,hi,s],color,.63);
-    this.quad([u,lo,t],[v,lo,t],[v,hi,t],[u,hi,t],color,.83);
-    this.quad([u,lo,s],[u,lo,t],[v,lo,t],[v,lo,s],color,.4);
-  }
-
-  // A small change of section catches the light along the rolled pipe.
-  rod(from: Point, to: Point, radius: number, color: number, tip = radius, faces = 7) {
-    const axis = new Vector3(...to).sub(new Vector3(...from)).normalize();
-    const dx = (Math.abs(axis.y)>.98 ? new Vector3(1,0,0) : new Vector3(0,1,0))
-      .cross(axis).normalize();
-    const dz = new Vector3().crossVectors(axis,dx);
-    const step = (i: number) => dx.clone().multiplyScalar(Math.cos(tau*i/faces))
-      .addScaledVector(dz,Math.sin(tau*i/faces));
-    const offset = (p: Point, n: Vector3, s: number): Point =>
-      [p[0]+n.x*s, p[1]+n.y*s, p[2]+n.z*s];
-    let v = step(0);
-    for (let i=1; i<=faces; i++) {
-      const u = v;
-      v = step(i);
-      const value = (-.51*(u.x+v.x)+.76*(u.y+v.y)+.37*(u.z+v.z))*.5;
-      const shine = color===iron && (value>.78 || Math.abs(axis.y)>.98 && value>.51);
-      const light = value<-.16 ? .36 : value<.42 ? .73 : 1.27;
-      this.quad(offset(from,u,radius),offset(from,v,radius),offset(to,v,tip),offset(to,u,tip),
-        shine ? 0x62738a : color, light);
-    }
-  }
-
-  post(x: number, z: number, lo: number, hi: number, r: number, color = iron, top = r) {
-    this.rod([x,lo,z],[x,hi,z],r,color,top,10);
-  }
-
-
-  trunk(knots: [number,number,number,number][]) {
-    // Unwrap the full bend as one piece. Each ring follows the centreline
-    // through the fork, with a flared base and a taper at the crown.
-    // Round the inside and outside of a bend together, including its taper.
-    const path=[knots[0]];
-    for(let i=1;i<knots.length-1;i++){
-      const [x,y,z,r]=knots[i];
-      for(const j of [i-1,i+1]){
-        const [u,v,w,s]=knots[j];
-        path.push([.73*x+.27*u,.73*y+.27*v,.73*z+.27*w,.73*r+.27*s]);
-      }
-    }
-    path.push(knots[knots.length-1]);
-    const sides=12;
-    const rings=path.map(([x,y,z,r],k)=>{
-      const a=path[Math.max(0,k-1)], b=path[Math.min(path.length-1,k+1)];
-      const axis=new Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();
-      const u=new Vector3(0,0,1).cross(axis).normalize();
-      const v=axis.clone().cross(u);
-      const ring:Point[]=[];
-      for (let j=0;j<sides;j++){
-        const theta=tau*j/sides;
-        const point=u.clone().multiplyScalar(r*Math.cos(theta)).addScaledVector(v,r*Math.sin(theta));
-        ring.push([x+point.x,y+point.y,z+point.z]);
-      }
-      return ring;
-    });
-    for(let k=1;k<path.length;k++){
-      const bottom=(k-1)/(path.length-1),top=k/(path.length-1);
-      for(let j=0;j<sides;j++){
-        const next=(j+1)%sides, theta=tau*(j+.5)/sides;
-        const t=.56*Math.cos(theta)+.44*Math.sin(theta);
-        const lum=t>.52 ? 1.14 : t>.14 ? .86 : t>-.2 ? .58 : .31;
-        this.quad(rings[k-1][j],rings[k-1][next],rings[k][next],rings[k][j],0xffffff,lum);
-        this.uv.push(j/sides,bottom,(j+1)/sides,bottom,(j+1)/sides,top,j/sides,top);
-      }
-    }
-  }
-
-  // Crossed, irregular-edged sprays give the canopy depth from either
-  // baseline and through the full camera orbit.
-  spray(x:number,y:number,z:number,w:number,h:number,angle:number,tilt:number,light:number) {
-    const s = Math.sin(angle), c = Math.cos(angle);
-    const p = (a:number,b:number):Point =>
-      [x+w*c*a-tilt*s*b,y+h*b,z+w*s*a+tilt*c*b];
-    this.quad(p(-1,-1),p(1,-1),p(1,1),p(-1,1),0xffffff,light);
-    this.uv.push(0,0,1,0,1,1,0,1);
-  }
-
-  strip(v:number) {
-    this.uv.push(0,v+.004,1,v+.004,1,v+.496,0,v+.496);
-  }
-
-  mount(root: Object3D, name: string, map?: Texture, shadow=false) {
-    if (!this.xyz.length) return;
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(this.xyz,3));
-    g.setAttribute('color', new Float32BufferAttribute(this.rgb,3));
-    if (map) g.setAttribute('uv', new Float32BufferAttribute(this.uv,2));
-    g.setIndex(this.indices);
-    const mat = new MeshBasicMaterial({
-      vertexColors:true, side:DoubleSide, toneMapped:false, map:map ?? null,
-      alphaTest: map && !shadow ? .27 : 0, alphaToCoverage: !!map && !shadow,
-      transparent:shadow,depthWrite:!shadow,
-    });
-    const mesh = new Mesh(g,mat);
-    mesh.name = name;
-    root.add(mesh);
-  }
-}
 
 // Diamond counts are in metres and respect the true pitch in perspective.
 // Integrate the two wire directions separately. Let diamonds disappear once
@@ -172,7 +48,7 @@ function chainLink() {
   return wire;
 }
 
-function fence(parent:Object3D, wire:ShaderMaterial, across:boolean, sign:number, railHeight=rail) {
+function fence(parent:Object3D, across:boolean, sign:number, railHeight=rail) {
   const rail=railHeight;
   const half = across ? side : end, offset = sign*(across ? end : side);
   const bays = across ? 5 : 10;
@@ -193,7 +69,7 @@ function fence(parent:Object3D, wire:ShaderMaterial, across:boolean, sign:number
   steel.rod(point(-half,.055),point(half,.055),.032,iron);
   if (!across) steel.rod(point(-half,1),point(half,1),.023,iron);
   steel.mount(parent,'Platform · rolled steel');
-  const mesh = new Mesh(new PlaneGeometry(half*2,rail-.055),wire);
+  const mesh = new Mesh(new PlaneGeometry(half*2,rail-.055),chainLink());
   mesh.position.set(...point(0,(rail+.055)/2));
   if (across) mesh.rotation.y = Math.PI/2;
   mesh.name = 'Platform · chain link';
@@ -237,7 +113,8 @@ function mountGround(root:Object3D, ctx:Paper) {
 }
 
 function lamp(p:Paint,x:number,z:number,height:number) {
-  p.post(x,z,0,.085,.23);
+  p.post(x,z,-.026,.085,.23);
+  p.post(x,z,-.022,-.021,.332,0x907a64,0);
   p.post(x,z,.075,.5,.148,iron,.131);
   p.post(x,z,.5,.67,.13,iron,.056);
   p.post(x,z,.66,height,.059,iron,.04);
@@ -315,7 +192,7 @@ function foliage(leaves:Paint,x:number,y:number,z:number,r:number,light:number,r
     leaves.spray(x,y,z,r*(1+rand()*.15),r*(.53+rand()*.39),
       a+2.09*i,r*(rand()*.7-.35),light*(.77+rand()*.34));
   }
-  leaves.spray(x,y+r*.27,z,r,r*.31,a+1,r,light*1.2);
+  leaves.spray(x,y+r*.21,z,r*.82,r*.57,a+1,r*.23,light*1.05);
 }
 
 function flowers(p:Paint,leaves:Paint,x:number,z:number,rand:Rand) {
@@ -378,6 +255,9 @@ function tree(p:Paint,bark:Paint,leaves:Paint,x:number,z:number,r:number,rand:Ra
     }
   }
   foliage(leaves,x,h+r*.57,z,r*.76,.72,rand);
+  const crown=randomSequence(217+Math.round(r*1024));
+  foliage(leaves,x+u*2.35,h*1.48,z-v*1.16,r*.47,.83,crown);
+  foliage(leaves,ax-u*2.45,h*1.27,az-v*2.2,r*.34,.86,crown);
 }
 
 function planting(p:Paint,leaves:Paint,x:number,z:number,size:number,rand:Rand) {
@@ -410,27 +290,6 @@ function panel(parent:Object3D,c:Paper,x:number,y:number,z:number,w:number,h:num
   mesh.position.set(x,y,z);
   mesh.name='Platform · '+name;
   parent.add(mesh);
-}
-
-function train(parent:Object3D,p:Paint,map:Texture) {
-  const sides=new Paint();
-  // Continue past both park corners, behind the painted district at 26 m.
-  for(const [i,z] of [-27.27,-9.09,9.09,27.27].entries()){
-    const v=i%2===0?.5:0;
-    const a=z-8.99,b=z+8.99,y=deck+.05;
-    sides.quad([21.48,y,a],[21.48,y,b],[21.48,y+2.82,b],[21.48,y+2.82,a],0xffffff);
-    sides.strip(v);
-    p.box(23,deck+1.46,z,3,2.82,18,0xb1becd);
-    p.box(23,deck-.19,z,2.61,.47,17.7,iron);
-    p.box(23,deck+2.91,z,2.91,.15,17.92,0xe3e9f9);
-    p.box(23,deck+3.02,z,2.57,.12,17.7,0x96a3b6);
-    for(let i=-2;i<=2;i++){
-      p.box(23,deck+3.15,z+i*3.3,1.95,.21,2.66,0x677187);
-      for(let j=-3;j<=3;j++)p.box(22,deck+3.16,z+i*3.3+j*.27,.06,.18,.14,iron);
-    }
-    if(i>0)p.box(23,deck+1.44,z-9.09,2.87,2.81,.19,iron);
-  }
-  sides.mount(parent,'Platform · glazed express',map);
 }
 
 function clock(parent:Object3D,p:Paint) {
@@ -531,6 +390,7 @@ function concourse(p:Paint) {
 function station(parent:Object3D,art:Artwork) {
   const p=new Paint();
   concourse(p);
+  terminal(parent,p,art.get('platform-concourse')!);
   const cars=new Object3D(),body=new Paint();
   cars.position.x=-1.42;
   parent.add(cars);
@@ -625,70 +485,126 @@ function station(parent:Object3D,art:Artwork) {
 }
 
 
-function skyline(map:Texture,station:boolean,adjacentShed?:Texture) {
-  const material=new MeshBasicMaterial({map,toneMapped:false});
-  // Carry the skyline into an unbroken blue sky above the four walls.
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.parkSky={value:new Color(0xacddff)};
-    // The shed crest reaches the top edge. Only feather the park's skyline.
-    shader.uniforms.shedSky={value:station?1:0};
-    if(adjacentShed){
-      shader.uniforms.shedMap={value:adjacentShed};
-      shader.fragmentShader='uniform sampler2D shedMap;\n'+shader.fragmentShader;
+// Keep the closest fence and bleachers on their original cutaway. Everything
+// beyond the first path is world geometry, including its markings and shade.
+function commons(root:Object3D,c:Paper,map:Texture,barkMap:Texture) {
+  const p=new Paint(),bark=new Paint(),leaves=new Paint(),rand=randomSequence(730917);
+  const shade=(x:number,z:number,w:number,d:number,col='#18263bad')=>softShadow(c,x,z,w,d,col);
+  function canopy(x:number,z:number,r:number){
+    tree(p,bark,leaves,x,z,r,rand);
+    shade(x,z,1.36,1.15,'#132733eb');
+    c.save();
+    c.lineWidth=.44;c.lineCap='round';c.strokeStyle='#12324369';
+    c.beginPath();c.moveTo(x,z);c.lineTo(x+2,z-1.1);c.stroke();c.restore();
+    // Individual gaps between clusters let the path catch the sun.
+    for(let t=0;t<28;t++){
+      const a=rand()*tau,s=rand()*r*.92;
+      shade(x+2+s*Math.cos(a),z-1.1+s*Math.sin(a),.68+r*rand()*.35,.62+r*rand()*.3,'#142e4c71');
     }
-    shader.fragmentShader='uniform vec3 parkSky; uniform float shedSky;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-      vec2 uvPark = vec2(vMapUv.x,vMapUv.y*1.5);
-      vec3 paint = texture2D(map,vec2(uvPark.x,min(uvPark.y,.998))).rgb;
-      ${adjacentShed?`
-      // Continue the sky beyond the last glass arch. Stay above the
-      // treetops and water tower, feathering just the first bank of clouds.
-      float join = (1.-smoothstep(0.,.13,uvPark.x))*smoothstep(.605,.72,uvPark.y);
-      vec3 edge = texture2D(shedMap,vec2(.999,min(uvPark.y,.998))).rgb;
-      paint = mix(paint,edge,join);
-      `:''}
-      vec3 horizon = mix(vec3(.002,.23,.91),vec3(.0024,.242,.973),shedSky);
-      vec3 blue = mix(horizon,parkSky,smoothstep(1.,1.46,uvPark.y));
-      float crest = 1.-smoothstep(.029,.048,abs(uvPark.x-.5));
-      float fade = mix(.945,mix(.958,.999,crest),shedSky);
-      diffuseColor.rgb *= mix(paint,blue,smoothstep(fade,1.002,uvPark.y));
-    `);
-  };
-  material.customProgramCacheKey=()=>adjacentShed?'station-corner':'station-sky';
-  return material;
+  }
+  for(const [x,z,r] of [
+    [-29.2,-10.12,5.27],[-35,-8.96,6.11],[-34,-.7,4.51],[-36.52,8.02,5.68],
+    [-30,13.35,4.72],[-22.55,12.65,4.68],[-35.6,16.59,5.39],
+    [-18.21,21.43,5.38],[-12.11,29.84,5.63],[-6.12,30.06,4.96],[6.29,29.8,5.34],
+    [13.96,28.63,5.51],[19.38,17.51,4.72],[23.78,11.97,5.85],
+    [32.33,12.52,5.37],[32,-4.23,4.65],[30.22,2.34,5.8],
+  ])canopy(x,z,r);
+  for(const [x,z,rx,rz,h] of [
+    [-21.88,-3.69,1.34,1.76,3],[-22.72,4.16,1.23,1.69,0],
+    [-25.22,8.94,1.83,1.26,2],[-27.84,.2,1.72,.73,1],
+    [-22.85,10.23,1.09,2.16,4],[-30,-8.14,2.55,1.38,0],[-31.21,1.3,1.21,.81,3],
+    [-16.59,16.1,1.86,1.28,4],[-4.31,16.17,1.95,1.26,0],[4.6,16,2,1.34,3],
+    [9.42,23.75,2.21,1.85,2],[19.3,13.49,2.48,1.25,5],[28,7.67,2.83,1.86,0],
+  ]){
+    flowerBed(p,x,z,rx,rz,Math.ceil(17*rx*rz),rand,h);
+    shade(x+.18,z-.23,rx*1.55,rz*1.59,'#11232eee');
+    for(let k=0;k<9;k++)foliage(leaves,x+Math.cos(k*2.4)*rx*.63,.32,z+Math.sin(k*2.4)*rz*.58,.48+rand()*.27,.8,rand);
+  }
+
+  bandstand(p,-29,5.55);
+  for(const [x,z,r] of [[-29,5.55,3.99],[-27,4.64,3.66],[-28.65,-3.6,3.16]])shade(x,z,r,r,'#182342e2');
+  basin(p,-28.65,-3.6);
+  terrace(p,2,22);
+  for(const [x,z] of [[-1.22,22.23],[2.09,20.61],[4.95,22.98]]){
+    shade(x,z,.95,.86);shade(x+1.26,z-.7,2.05,1.95);
+  }
+  for(const [x,z,across,front] of [
+    [-25.48,-.52,1,1],[-24.45,7.55,1,-1],[-32.55,-2.92,1,1],
+    [-26.61,-9.73,0,1],[-34.5,6.8,1,1],[-14.43,18.76,1,1],
+    [-2.02,17.01,1,1],[2.4,16.57,1,-1],[12,19.81,0,1],[19,23.09,0,-1],
+    [15.89,8.96,1,1],
+  ]){
+    bench(p,x,z,!!across,front);
+    shade(x+.18,z-.11,across?.81:1.83,across?1.77:.74);
+    c.save();c.translate(x,z);
+    if(across)c.rotate(Math.PI/2);
+    c.fillStyle='#17243a53';
+    c.fillRect(-1.16,-.34,2.32,.73);
+    for(const s of [-.91,.91])for(const k of [-.31,.31])shade(s,k,.23,.16,'#12262be9');
+    c.restore();
+  }
+  for(const [x,z] of [[-21.66,1.74],[-23.49,-7.56],[-32.65,1.01],[-24,8.01],[-27.92,10.69],[-34,10.98],
+    [-14.36,20.39],[.74,17.57],[7.38,21.4],[13.5,19.79],[18.98,10.22],[24.76,8.63]]){
+    lamp(p,x,z,3.34);shade(x,z,.64,.57);shade(x+.97,z-.6,.5,.35);
+  }
+  // Broken hedgerows, staggered below the frame of the far apartments.
+  for(let i=0;i<70;i++){
+    const x=i<27?-37.46+3.57*rand():-32+(i-27)*1.54;
+    const z=i<27?-10.33+i*1.75:33+rand()*3.38;
+    const r=1.22+1.46*rand();
+    for(let j=0;j<3;j++)foliage(leaves,x+.48*j,.54+j*.55,z+.35*j,r,.45+.16*j,rand);
+    shade(x,z,3,3);
+  }
+  p.mount(root,'Platform · bandstand, fountain and cafe garden');
+  bark.mount(root,'Platform · spreading plane trees',barkMap);
+  leaves.mount(root,'Platform · layered canopy',map);
 }
 
-function neighbourhood(root:Object3D,art:Artwork) {
-  const park=skyline(art.get('platform-backdrop')!,false);
-  const shed=skyline(art.get('platform-concourse')!,true);
-  const downtown=skyline(art.get('summer-park')!,false,art.get('platform-concourse'));
-  // The ticket hall faces the court from +X. Keep the close apartment row
-  // on the park sides only, with distant towers beyond the hall roof.
-  const walls=[shed,park,park,downtown];
-  for(let i=0;i<4;i++){
-    const street=new Mesh(new PlaneGeometry(52,26.01),walls[i]);
-    street.rotation.y=i*Math.PI/2;
-    street.position.set(-26*Math.sin(street.rotation.y),12.955,-26*Math.cos(street.rotation.y));
-    street.name=i===0?'Platform · glazed train shed':i===3?'Platform · distant downtown':'Platform · park and residential district';
-    root.add(street);
+// The broadcast end pan looks down the length of the ticket hall. Carry
+// the platform ironwork over a standing-seam roof and three glazed bays.
+function hallRoof(p:Paint) {
+  const x=21.4;
+  p.box(x,6.62,.37,6.86,.27,19.98,green);
+  p.box(x,6.81,.37,6.92,.12,19.99,0xdad5b7);
+  p.box(x,6.89,.37,6.76,.061,19.86,0x456767);
+  for(let j=-12;j<=12;j++){
+    const z=.37+j*.819;
+    p.box(x,6.932,z,6.66,.046,.061,0x324f54);
+    p.box(x,6.961,z-.024,6.66,.019,.024,0x83a09a);
+  }
+  for(const s of [-1,1]) p.box(x+s*3.26,6.945,.37,.12,.065,19.81,0x264744);
+  for(const mid of [-5.71,.37,6.45]) {
+    p.box(x+.12,6.984,mid+.11,4.18,.03,5.68,0x233b40);
+    p.box(x,7.067,mid,3.96,.22,5.46,green);
+    p.box(x,7.183,mid,4.04,.064,5.51,0x8baba2);
+    for(const side of [-1,1]){
+      const at=(u:number,z:number,lift=0):Point=>[x+side*1.94*u,7.93-.72*u+lift,z];
+      const glass=side<0 ? [0x79b0ba,0x8bbdc4,0x72a6b3] : [0x4a7784,0x558697,0x527c89];
+      for(let i=0;i<6;i++){
+        const lo=mid-2.67+i*.89,hi=lo+.89;
+        p.quad(at(0,lo),at(0,hi),at(1,hi),at(1,lo),glass[i%3]);
+        // Broken ribbons of reflected sky across the panes.
+        const a=.32+Math.sin(i*1.3+mid)*.13;
+        p.quad(at(a,lo,.009),at(a+.16,hi,.009),at(a+.26,hi,.009),at(a+.09,lo,.009),0xbdd9d7,side<0?.96:.68);
+      }
+      for(let i=-3;i<=3;i++){
+        const z=mid+i*.89;
+        p.rod(at(0,z),at(1,z),.052,green);
+      }
+      const end=mid+side*2.67;
+      p.quad([x-side*1.94,7.21,end],[x-side*.047,7.913,end],at(.024,end),at(1,end),0x245049);
+      p.box(x+side*1.94,7.22,mid,.098,.11,5.43,green);
+    }
+    p.box(x,7.974,mid,.162,.12,5.48,green);
   }
 }
 
 function stationHouse(parent:Object3D,map:Texture) {
   const p=new Paint();
-  const wall=new Mesh(new PlaneGeometry(19.5,6.5),new MeshBasicMaterial({map,toneMapped:false}));
-  wall.rotation.y=-Math.PI/2;
-  wall.position.set(18.18,3.35,.37);
-  wall.name='Platform · Central Station ticket hall';
-  parent.add(wall);
-  p.box(21.4,3.26,.37,6.4,6.54,19.5,0xa95439);
-  p.box(21.4,6.62,.37,6.86,.27,19.98,green);
-  p.box(21.4,6.81,.37,6.92,.12,19.99,0xdad5b7);
+  ticketHall(parent,p,map);
+  hallRoof(p);
   p.box(17.46,.04,.37,1.47,.13,19.63,0xc8bba8);
   p.box(16.25,.016,.37,1.08,.046,19.78,0xab9784);
-  for(const z of [-8.93,-2.15,9.65]){
-    p.box(17.91,3.25,z,.48,6.5,.41,0xeac49a);
-    for(const y of [.32,4.32,5.86])p.box(17.91,y,z,.66,.32,.62,0xf5d1a3);
-  }
   // Canopies project above the lettering so the game camera sees the entire name.
   for(const [z,w] of [[-5.56,6.9],[8.34,3.2]]){
     p.box(17.09,4.21,z,2.32,.18,w,green);
@@ -749,10 +665,9 @@ function standingRow(group:Object3D,across:boolean,s:number) {
 
 export function buildVenue(root:Object3D,art:Artwork):void {
   const rand=randomSequence(9328), map=summerLeaves(rand), barkMap=planeBark(rand);
-  const wire=chainLink();
   const ground=canvas(2016,2016);
   ground.setTransform(24,0,0,24,1008,1008);
-  parkPaths(ground,randomSequence(174));
+  lawns(ground,randomSequence(174));
 
   ground.fillStyle='#897667';
   ground.fillRect(-18,-12,36,24);
@@ -768,13 +683,13 @@ export function buildVenue(root:Object3D,art:Artwork):void {
   const grove=randomSequence(814);
   for(const s of [-1,1]){
     const baseline=courtsideSection(root,'x',s*end);
-    fence(baseline,wire,true,s,s===1?2.24:rail);
+    fence(baseline,true,s,s===1?2.24:rail);
     standingRow(baseline,true,s);
     const beyond=courtsideSection(root,'x',s*16.4);
     const back=new Paint(), bed=new Paint(), trunks=new Paint();
     if(s===1)stationHouse(beyond,art.get('platform-station')!);
     for(let i=-7;i<=7;i++){
-      if(s===1 && (i<0 || i>4))continue;
+      if(s===1 ? i<0 || i>4 : Math.abs(i)<=1)continue;
       const x=s===1?16.94:-18.45;
       planting(back,bed,x,i*1.46,1,rand);
       softShadow(ground,x,i*1.46,1.65,1.74,'#10283bbc');
@@ -789,18 +704,11 @@ export function buildVenue(root:Object3D,art:Artwork):void {
       tree(back,trunks,bed,17.21,11.96,4.61,rand);
       flowers(back,bed,16.78,6.25,rand);
     }
-    if(s===-1)for(let j=-12;j<=12;j++){
-      const z=j*1.78;
-      if(Math.abs(j)<4 || j>6)continue;
-      foliage(bed,-23.6,.94,z,2.11,.83+grove()*.48,grove);
-      foliage(bed,-25,2.28+grove(),z,2.46,.73+grove()*.42,grove);
-      softShadow(ground,-22,z,4.7,2.83,'#142136a6');
-    }
     back.mount(beyond,'Platform · park entrance');
     trunks.mount(beyond,'Platform · end grove',barkMap);
     bed.mount(beyond,'Platform · trackside planting',map);
     const border=courtsideSection(root,'z',s*side);
-    fence(border,wire,false,s,s===-1?1.68:rail);
+    fence(border,false,s,s===-1?1.68:rail);
     standingRow(border,false,s);
     if(s===-1){
       const line=courtsideSection(root,'z',-9.28);
@@ -839,7 +747,7 @@ export function buildVenue(root:Object3D,art:Artwork):void {
       }
     }
     for(let j=-12;j<=12;j++){
-      if(Math.abs(j)<4)continue;
+      if(Math.abs(j)<5||j===-7||j===-8||j===-10||j===9)continue;
       const x=j*1.76;
       foliage(foliagePaint,x,.77,s*17,1.29+grove()*.83,.8+grove()*.39,grove);
       foliage(foliagePaint,x,1.52+grove(),s*20.51,2.54,.7+grove()*.61,grove);
@@ -849,37 +757,7 @@ export function buildVenue(root:Object3D,art:Artwork):void {
     bark.mount(border,'Platform · sycamores',barkMap);
     foliagePaint.mount(border,'Platform · hydrangeas and summer canopy',map);
   }
+  commons(root,ground,map,barkMap);
   mountGround(root,ground);
-  neighbourhood(root,art);
-}
-
-function parkPaths(c:Paper,rand:Rand) {
-  c.fillStyle='#b8a88f';
-  c.fillRect(-42,-42,84,84);
-  c.fillStyle='#576872';
-  c.fillRect(-31,-28,62,56);
-  c.fillStyle='#dfc8a7';
-  c.fillRect(-27,-24,54,48);
-  c.fillStyle='#73913c';
-  c.fillRect(-24,-21,48,42);
-  for(let i=0;i<4;i++){
-    c.save();
-    c.rotate(i*Math.PI/2);
-    c.fillStyle='#c9af91';
-    if(i%2)c.translate(0,3);
-    c.fillRect(-1.4,10,2.8,12);
-    c.fillStyle='#f4e2c9';
-    for(let j=-5;j<=5;j++)c.fillRect(j*.54,24.32,.27,3.4);
-    for(let j=-25;j<26;j++){
-      c.fillStyle='#52433b38';
-      c.fillRect(j,21,.036,3);
-      c.fillStyle='#26324448';
-      c.fillRect(j,23.94,1,.08);
-    }
-    c.restore();
-  }
-  for(let i=0;i<510;i++){
-    const x=rand()*48-24,z=rand()*42-21;
-    softShadow(c,x,z,.6+rand()*3.2,.5+rand()*1.97,'#162b4258');
-  }
+  parkDistrict(root,art.get('summer-park')!,art.get('platform-backdrop')!);
 }

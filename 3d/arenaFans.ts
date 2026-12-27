@@ -1,6 +1,6 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
-  Object3D, SRGBColorSpace, TextureLoader, type Texture, Vector3,
+  Object3D, Plane as CutPlane, SRGBColorSpace, TextureLoader, type Texture, Vector3,
 } from 'three';
 import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
@@ -15,7 +15,7 @@ export type FanSheet = keyof typeof atlas;
 export type Illustration = FanSheet | 'summer-park' | 'uptown' | 'east-river' | 'park-west'
   | 'alpine' | 'brick-row' | 'block-wall' | `${PreviewCourt}-backdrop`
   | 'platform-express' | 'platform-station' | 'waterfront-terminal' | 'waterfront-shops'
-  | 'nightstore-stock' | 'nightstore-street' | 'dockyard-steel' | 'dockyard-terminal' | 'platform-concourse';
+  | 'nightstore-stock' | 'nightstore-street' | 'nightstore-block' | 'dockyard-steel' | 'dockyard-terminal' | 'platform-concourse';
 export type Artwork = Map<Illustration, Texture>;
 
 // The scene owns these maps and disposes them on selection change. Avoid
@@ -66,8 +66,8 @@ export type Fan = {
 const planes = new WeakMap<Object3D, Plane>();
 const guests = new WeakMap<Object3D, Fan[]>();
 
-// A section and all of its details leave together as the camera passes
-// outside the wall. Group transforms remain local to the venue artist.
+// Each side of a court has an independent sight line. Group transforms
+// remain local to the venue artist.
 export function fanBank(root: Object3D, axis: Plane['axis'], offset: number) {
   const group = new Group();
   planes.set(group, { axis, offset });
@@ -210,6 +210,10 @@ function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, h
         vec3 transformed = position + vec3(dir.y*local.x,local.y,-dir.x*local.x);
         outfit = vec2(step(.01,corner.y),step(-.32,sin(seed*5.3)));
       `);
+      // Give the entire figure the depth of its feet. The four vertices
+      // fan out in the shader and must never be cut one arm at a time.
+      if (material.clippingPlanes) shader.vertexShader = shader.vertexShader.replace(
+        '#include <clipping_planes_vertex>', 'vClipPosition = -(modelViewMatrix * vec4(position,1.)).xyz;');
       if (club) shader.uniforms.clubTint = { value: home };
       shader.fragmentShader = views + (club ? 'uniform vec3 clubTint;\n' : '')
         + shader.fragmentShader.replace('#include <map_fragment>', `
@@ -241,7 +245,8 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
   const kit = homeColor ?? (hall ? hallColors[id as keyof typeof hallColors] : undefined);
   const home = kit == null ? undefined : new Color(kit);
   const placed = hall ? new Map<FanSheet, Fan[]>() : undefined;
-  const sections: (Plane & { group: Object3D })[] = [];
+  const preview = isPreviewCourt(id);
+  const sections: (Plane & { group: Object3D; cut?: CutPlane })[] = [];
   const banks: Object3D[] = [];
   root.traverse(group => {
     const plane = planes.get(group);
@@ -269,6 +274,15 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
     spectators(group,drawn,art,beat,hall,home);
     guests.delete(group);
   }
+  // A low orbit can see both the far end of a row and the court past
+  // the near end. Cut back along the viewing direction on outdoor turns.
+  // Each side has its own materials, even where the texture is shared.
+  if (preview) for (const section of sections) {
+    const cut = section.cut = new CutPlane();
+    section.group.traverse(child => {
+      if (child instanceof Mesh) child.material.clippingPlanes = [cut];
+    });
+  }
   return (cam: CourtCamera, state?: MatchState) => {
     if (state && reactions.update(state)) {
       beat.set(reactions.tick, reactions.cheer, reactions.disappointment);
@@ -276,7 +290,19 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
     }
     const eye = cam.lens.position;
     const action = cam.getCameraMode() === '2k';
-    for (const { group, axis, offset } of sections) {
+    for (const { group, axis, offset, cut } of sections) {
+      if (cut) {
+        // As the eye crosses a rail, clear the near corner first. A metre
+        // outside the rail clears ~6 m. At 4 m the whole baseline clears.
+        const beyond = eye[axis] * Math.sign(offset) - Math.abs(offset);
+        group.visible = beyond < 6.5;
+        if (!group.visible) continue;
+        const view = cam.lens.matrixWorld.elements;
+        cut.normal.set(-view[8], 0, -view[10]).normalize();
+        const depth = beyond * (5.4 + .428 * beyond);
+        cut.constant = beyond <= 0 ? cam.lens.far : -cut.normal.dot(eye) - depth;
+        continue;
+      }
       // Leave the open-air sideline intact until the low fence and
       // branches could cross the court. Baselines and windows cut
       // away as soon as the camera passes outside their plane.

@@ -22,7 +22,7 @@ export async function loadCityArt(id: CityVenue | PreviewCourt) {
   if (isPreviewCourt(id)) {
     const sheets: Illustration[] = ['park-crowd', 'block-crowd'];
     if (id === 'dockyard') sheets.push('dockyard-backdrop', 'dockyard-steel', 'dockyard-terminal');
-    if (id === 'nightstore') sheets.push('nightstore-backdrop', 'nightstore-stock', 'nightstore-street');
+    if (id === 'nightstore') sheets.push('nightstore-backdrop', 'nightstore-stock', 'nightstore-street', 'nightstore-block');
     if (id === 'waterfront') sheets.push('waterfront-backdrop', 'waterfront-terminal', 'waterfront-shops');
     if (id === 'platform') sheets.push('platform-backdrop', 'platform-express', 'platform-station',
       'platform-concourse', 'summer-park');
