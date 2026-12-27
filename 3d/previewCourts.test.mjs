@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { mock } from 'node:test';
-import { Box3, Group, PerspectiveCamera, TextureLoader, Texture, SRGBColorSpace } from 'three';
+import { Box3, Group, PerspectiveCamera, Raycaster, TextureLoader, Texture, SRGBColorSpace, Vector3 } from 'three';
 import { isPreviewCourt, previewCourts } from './previewCourts.ts';
 import { venues } from './venues.mjs';
 
@@ -125,9 +125,38 @@ function verifyScene(id, root, update) {
   }
 }
 
+function verifyPenthouse(room, update) {
+  room.updateMatrixWorld(true);
+  assert.ok(room.getObjectByName('Sky glazing'));
+  assert.equal(room.getObjectsByProperty('name', 'Bronze elevator doors').length, 2);
+  assert.equal(room.getObjectByName('Spectators lounge'), undefined);
+
+  // Cast down through the former chair, table and sofa positions on both sidelines.
+  const floor = room.getObjectByName('Penthouse surround');
+  assert.ok(floor);
+  const strips = [
+    [-10.42, [-8, -6, -4, -2, 0, 2, 4, 6, 8]],
+    [10, [-3.37, -2.16, 2.16, 3.37]],
+    [10.8, [-2.24, 2.24]],
+  ];
+  for (const [z, positions] of strips) for (const x of positions) {
+    const ray = new Raycaster(new Vector3(x, 2, z), new Vector3(0, -1, 0), 0, 2.1);
+    assert.ok(ray.intersectObject(room)[0]?.object === floor, 'obstructed Penthouse floor at ' + [x, z]);
+  }
+
+  // The wall cutaways must still run without a spectator row.
+  const lens = new PerspectiveCamera();
+  for (const z of [-14, 0, 14]) {
+    lens.position.set(0, 6.35, z);
+    update({ lens, getCameraMode: () => '2k' });
+    assert.equal(room.getObjectByName('Gallery z-1').parent.visible, z >= 0);
+    assert.equal(room.getObjectByName('Gallery z1').parent.visible, z <= 0);
+  }
+}
+
 try {
   const { mountFans } = await import('./arenaFans.ts');
-  const { loadCityArt } = await import('./cityArenas.ts');
+  const { loadCityArt, mountCity } = await import('./cityArenas.ts');
   for (const [id, paintings] of Object.entries(expected)) {
     const { art, buildVenue } = await loadCityArt(id);
     assert.equal(typeof buildVenue, 'function', id);
@@ -140,11 +169,16 @@ try {
     const update = mountFans(root, id, art);
     verifyScene(id, root, update);
   }
-  for (const [id, key] of [['cage','brick-row'], ['projects','block-wall'], ['penthouse','lounge']]) {
+  for (const [id, key] of [['cage','brick-row'], ['projects','block-wall'], ['penthouse','uptown']]) {
     const { art, buildVenue } = await loadCityArt(id);
     assert.equal(buildVenue, undefined);
     assert.ok(art.has(key));
     assert.ok([...art.keys()].every(name => !name.endsWith('-backdrop')));
+    if (id === 'penthouse') {
+      assert.deepEqual(new Set(art.keys()), new Set(['uptown', 'east-river', 'park-west']));
+      const room = new Group();
+      verifyPenthouse(room, mountCity(room, id, art));
+    }
   }
   console.log('PASS four preview court layouts, sight lines, assets and three existing city venues');
 } finally {

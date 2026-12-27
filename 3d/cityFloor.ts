@@ -207,13 +207,6 @@ const reflection = `
   float pane = .5 + (sideWall ? windowPoint.x / (27.9/7.) : windowPoint.z / (18.8/5.));
   float sx = smoothstep(.0,.23, abs(fract(pane+.5)-.5));
   float glass = smoothstep(.1, 1., windowPoint.y) * (1.-smoothstep(3.7,8.,windowPoint.y));
-  // The five lounge chairs break up the lower part of the reflected
-  // windows. Keep this soft so it reads through the wood, away from play.
-  if(sideWall && windowPoint.z < 0.) {
-    float seat = 1.-smoothstep(.52,1.28,abs(mod(windowPoint.x+2.,4.)-2.));
-    float cover = seat*(1.-smoothstep(.9,2.8,windowPoint.y))*(1.-smoothstep(8.8,9.6,abs(windowPoint.x)));
-    glass *= 1.-.64*cover;
-  }
   float edge = abs(sideWall ? windowPoint.x : windowPoint.z) - (sideWall ? 13.95 : 9.4);
   float sconce = (1.-smoothstep(.0,1.64,abs(edge-.65))) * (1.-smoothstep(.6,4.,abs(windowPoint.y-2.6)));
   glass *= 1.-smoothstep(-.7,.6,edge);

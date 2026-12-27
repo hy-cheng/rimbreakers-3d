@@ -4,12 +4,12 @@ import {
 } from 'three';
 import { addFan, type FanSheet } from './arenaFans';
 import { dressBowlFloor, type BowlId } from './bowlArtFloor';
-import { dressSolsticeCorners } from './solsticeCorners';
-import { sunLounge, sunPortico, lowerWaves } from './solsticeLounge';
+import { dressBowlCorners, entranceSide } from './bowlCorners';
+import { sunPortico, lowerWaves } from './solsticeTrim';
 import { Gallery, undercroft } from './bowlGallery';
-import { finalsHall } from './finalsHall';
+import { finalsEntrance, finalsHall } from './finalsHall';
 import { upperLevel } from './bowlUpper';
-import { gameStudio, reverseStudio } from './gametimeStudio';
+import { gametimeBoards, replayStation } from './gametimePress';
 
 type Clock = { value: number };
 const clocks = new WeakMap<Object3D, Clock>();
@@ -240,43 +240,6 @@ function tunnelLight(node: Mesh, id: BowlId, led: Color) {
   };
 }
 
-// The imported decoration includes a suspended three-line light strip across
-// each end. Those strips cross the new spectators. Keep the low trim and
-// confetti, and turn the trophy steps into blue enamel with brass edges.
-function finalsTrim(node: Mesh, led: Color) {
-  if (!(node.material instanceof MeshStandardMaterial)) return;
-  const m = node.material;
-  const geo: BufferGeometry = node.geometry;
-  const pos = geo.getAttribute('position');
-  const index = geo.index;
-  if (index) {
-    const keep=[];
-    for (let i=0; i<index.count; i+=3) {
-      const a=index.getX(i);
-      if (Math.abs(pos.getX(a))>15 && pos.getY(a)>5.4) continue;
-      keep.push(a,index.getX(i+1),index.getX(i+2));
-    }
-    geo.setIndex(keep);
-  }
-  m.customProgramCacheKey = () => 'bowl-platform';
-  m.onBeforeCompile = shader => {
-    const varying = 'varying vec3 plinth;\n';
-    shader.uniforms.lip = {value:led};
-    shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nplinth = position;');
-    shader.fragmentShader = varying + 'uniform vec3 lip;\n' + shader.fragmentShader
-      .replace('#include <opaque_fragment>', `
-        if(abs(plinth.x)<1.32 && plinth.z<-8.88 && plinth.y>.13 && plinth.y<.51) {
-          float level = floor(plinth.y*6.2+.5);
-          vec2 margin = abs(plinth.xz + vec2(0.,9.9))-vec2(1.56-.25*level,1.19-.19*level);
-          float trim = smoothstep(-.083,-.019,max(margin.x,margin.y));
-          outgoingLight = mix(vec3(.034,.058,.115),lip*.49,trim);
-        }
-        #include <opaque_fragment>
-      `);
-  };
-}
-
 export function detailBowl(root: Object3D, id: string, accent?: Color): void {
   if (id !== 'finals' && id !== 'gametime' && id !== 'solstice') return;
   const finals = id !== 'solstice';
@@ -337,14 +300,8 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
       mat.emissive.copy(warm).multiplyScalar(mat.name === 'Gold' ? .33 : mat.name === 'Flag' ? .078 : .61);
       if (mat.name === 'Flag') mat.color.lerp(steel,.41);
     }
-    if (mat.name === 'Glow') finalsTrim(node,warm);
     if (node.name.startsWith('Tunnel') && (mat.name === 'SA_Ink' || mat.name === 'SA_Cast')) {
       tunnelLight(node,id,houseLed);
-    }
-    if (node.name==='Finals_1' && mat.name==='SA_Ink') {
-      const plinth = mat.clone();
-      plinth.emissive.setHex(0x152038);
-      node.material = plinth;
     }
     if (!finals && mat instanceof MeshStandardMaterial) solsticeFinish(node, mat, accent);
     dressBowlFloor(node,id,houseLed);
@@ -422,10 +379,10 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
         }
       }
     });
-    const diagonalEntries = !near && id === 'solstice';
-    if (diagonalEntries) dressSolsticeCorners(fittings,seat,steel,pad,upholstery,warm,cool,trim);
+    const entrySide = entranceSide(id);
+    dressBowlCorners(id,near,fittings,seat,steel,pad,upholstery,warm,cool,trim);
     eachModule(stands, 'Corner', m => {
-      for (let row = diagonalEntries ? 8 : 1; row < 16; row++) {
+      for (let row = near === (entrySide > 0) ? 8 : 1; row < 16; row++) {
         const r = row*.8+.425;
         const count = Math.floor(Math.PI*.5*r/.585);
         const y = .55 + row*.38 + (row >= 8 ? .8 : 0);
@@ -475,10 +432,10 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
         fittings.place(m,0,3.671+.193*j,-2.52-.991*j,5.357,.151+.081*j,.991,0,upholstery);
         fittings.place(m,0,3.771+.232*j,-2.464-.991*j,5.23,.041,.892,0,pad);
       }
-      if (id==='solstice') {
-        gallery.portal(m);
-        sunPortico(gallery);
-      }
+      gallery.portal(m);
+      if (id==='solstice') sunPortico(gallery);
+      else if (id==='finals') finalsEntrance(gallery);
+      else gallery.lettering(0,3.348,.19,3.36,.508,'GAMETIME','#e7f9ff','#08152c');
       fittings.place(m, 0,3.348,.048, 5.392,.603,.169,0,pad);
       panels.place(m, 0,3.348,.14, 5.29,.543,1);
       fittings.place(m, 0,3.98,-.08, 5.39,.043,.043,0,steel);
@@ -541,30 +498,9 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
     });
 
     upperLevel(gallery,near);
-    if (id==='solstice') {
-      lowerWaves(gallery,near);
-      if (!near) sunLounge(gallery);
-    }
-    if (near && game) reverseStudio(gallery);
+    if (id==='solstice') lowerWaves(gallery,near);
+    if (near && game) replayStation(gallery);
     if (id==='finals') finalsHall(gallery,near);
-    if (near && finals) {
-      // Low club chairs opposite the trophy. Keep them with the cutaway
-      // stands so the entire row leaves the sideline view together.
-      const m = new Matrix4().makeRotationY(Math.PI).setPosition(0,0,9.97);
-      for (const side of [-1,1]) {
-        for (let j = 0; j < 8; j++) {
-          const x = side*(4.58+j*.729);
-          fittings.place(m, x,.215,0, .529,.43,.439,0,pad);
-          fittings.place(m, x,.46,.026, .612,.118,.562,0,upholstery);
-          fittings.place(m, x,.788,-.232, .612,.663,.137,0,upholstery);
-          fittings.place(m, x,1.078,-.233, .545,.055,.15,0,trim);
-          fittings.place(m, x+side*.344,.539,.018, .075,.287,.469,0,steel);
-          shadows.place(m,x,.014,.28,.96,1,1.07);
-          if (j !== 3) paintFan(m,x,.018,.32,-side*.19,'bleachers',pick('bleachers'),
-            1.32+.125*random(),.85,house);
-        }
-      }
-    }
     if (!near) {
       // The photographers are seated or kneeling on the apron. Turn their
       // lenses inwards on each wing, including during a possession change.
@@ -572,7 +508,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
         const m = new Matrix4().makeRotationY(-end*Math.PI*.5).setPosition(end*15.11,0,0);
         for (const wing of [-1,1]) {
           // Leave a direct path from the angled portal to the apron.
-          const shift = diagonalEntries && wing*end < 0 ? 2.8 : 0;
+          const shift = wing*end === entrySide ? 2.8 : 0;
           for (let i = 0; i < 4; i++) {
             const x = wing*(5.52-shift+.93*i);
             const photo = pick('press');
@@ -603,8 +539,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
             fittings.place(identity,x+side*.457,8.04,-10.64,.951,.049,.125,0,steel,side*.38);
           }
         }
-        if (!game) shadows.place(identity,0,.011,-9.75,4.63,1,2.76);
-        if (game) gameStudio(gallery,!!accent);
+        if (game) gametimeBoards(gallery,!!accent);
       } else {
         if (!accent) panels.place(identity, 0,.55,-9.235,5.947,.82,1);
         // Scoring desk staff sit behind the monitors, clear of the home name.

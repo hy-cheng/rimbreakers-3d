@@ -11,15 +11,7 @@ export function addSpectator(group: Object3D, role: 'seated' | 'standing', index
     index, x, y, z, yaw, height, .85);
 }
 
-function stands(root: Object3D, id: CityVenue) {
-  if (id === 'penthouse') {
-    const group = courtsideSection(root, 'z', -10.42);
-    for (let i = 0; i < 5; ++i) {
-      addFan(group, 'lounge', i, (i - 2) * 4, .544, -10.42, 0, [1.8, 1.71, 1.97, 1.69, 1.77][i]);
-    }
-    return;
-  }
-
+function stands(root: Object3D, id: 'cage' | 'projects') {
   let seed = id === 'cage' ? 47214 : 6224;
   const roll = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
   for (const side of [-1, 1]) {
@@ -51,6 +43,7 @@ function stands(root: Object3D, id: CityVenue) {
 }
 
 export function mountCourtside(root: Object3D, id: CityVenue, art: Artwork) {
-  stands(root, id);
+  // Penthouse uses the camera cutaways for its walls, without spectator banks.
+  if (id !== 'penthouse') stands(root, id);
   return mountFans(root,id,art);
 }

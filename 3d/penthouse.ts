@@ -1,7 +1,7 @@
 import {
-  BoxGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute,
+  BoxGeometry, CanvasTexture, Color, Float32BufferAttribute,
   Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MirroredRepeatWrapping, Object3D,
-  PlaneGeometry, SRGBColorSpace, type BufferGeometry,
+  PlaneGeometry, SRGBColorSpace,
 } from 'three';
 import type { CourtCamera } from '../court';
 import { courtsideSection } from './courtside';
@@ -23,15 +23,12 @@ class Trim {
     this.parts.push({ transform: new Matrix4().makeScale(width, height, depth).setPosition(x, y, z).premultiply(this.frame), tint });
   }
 
-  install(parent: Object3D, geometry: BufferGeometry, name: string) {
+  install(parent: Object3D) {
+    const geometry = new BoxGeometry();
     const n = geometry.getAttribute('normal'), shade: number[] = [];
     for (let i = 0; i < n.count; i++) {
-      let v = n.getY(i) > .5 ? 1.45 : n.getY(i) < -.5 ? .28 :
+      const v = n.getY(i) > .5 ? 1.45 : n.getY(i) < -.5 ? .28 :
         .55 + .36 * n.getZ(i) - .19 * n.getX(i);
-      // A slim vertical catch along the curved metal and glass.
-      if (geometry instanceof CylinderGeometry && n.getY(i) === 0) {
-        v *= .48 + 2 * Math.max(0, 1 - 3.5 * Math.abs(n.getX(i) + .38));
-      }
       shade.push(v, v, v * (n.getY(i) > .5 ? 1.14 : 1));
     }
     geometry.setAttribute('color', new Float32BufferAttribute(shade, 3));
@@ -42,7 +39,7 @@ class Trim {
       fittings.setMatrixAt(i, transform);
       fittings.setColorAt(i, color.setHex(tint));
     });
-    fittings.name = name;
+    fittings.name = 'Penthouse frames and sconces';
     parent.add(fittings);
   }
 }
@@ -396,34 +393,14 @@ function salon(wall: Object3D, t: Trim, span: number) {
     t.add(s*5.87,2.84,.178,.016,4.421,.129,0xffdeb4);
     t.add(0,2.84+s*2.21,.184,11.74,.016,.13,0xffdeb4);
   }
-  const bench=(x:number,count:number,leather:number) => {
-    const w=count*.46;
-    t.add(x,.18,.49,w-.15,.36,.62,ink);
-    t.add(x,.3,.53,w+.13,.083,.81,bronze);
-    for(let i=0; i<count; ++i) {
-      const seat=x+(i-(count-1)*.5)*.46;
-      t.add(seat,.414,.552,.448,.168,.82,leather);
-      t.add(seat,.834,.257,.448,.655,.19,leather);
-      t.add(seat,1.162,.26,.45,.018,.21,0xb98e6d);
-    }
-    for(const s of sides) t.add(x+s*(w*.5+.074),.53,.53,.147,.506,.864,leather);
-  };
   panel(wall,back,'Blue velvet room',0,2.84,.11,11.9,4.61);
   t.add(0,4.74,.47,11.7,.48,1.04,oak);
   t.add(0,4.51,.9,11.7,.048,.064,pearl);
   for (const s of sides) {
-    bench(2.24*s,7,0x145366);
     for(let i=0;i<13;++i){
       const x=s*(4.47+i*.108);
       t.add(x,2.64,.23+.06*Math.sin(i*2),.139,3.97,.21,i%2 ? 0x552534 : 0x873542);
       t.add(x,4.69,.19,.126,.45,.058,0x753042);
-    }
-    for(const v of [2.16,3.37]){
-      t.add(s*v,.376,1.302,.05,.62,.05,bronze);
-      t.add(s*v,.062,1.302,.47,.11,.36,ink);
-      t.add(s*v,.708,1.302,.65,.067,.48,0xb49062);
-      t.add(s*v,.751,1.302,.66,.026,.49,slate);
-      t.add(s*v,.846,1.302,.104,.17,.104,0xd5cabb);
     }
   }
   for(let i=-2; i<=2; ++i){
@@ -448,7 +425,7 @@ function windows(wall: Object3D, sideline: boolean,
   else if (entrance) lobby(wall,t,span,stone);
   else {
     panel(wall, glass, 'Sky glazing', 0, h / 2, 0, span * 2, h);
-    // Evenly spaced jambs straddle the centre line and the five seats.
+    // Evenly spaced jambs straddle the centre line.
     for (let i = 0; i <= bays; i++) {
       const x = (i / bays * 2 - 1) * span;
       t.add(x, h / 2, .034, .105, h, .136, ink);
@@ -481,89 +458,7 @@ function windows(wall: Object3D, sideline: boolean,
   for (let i = -3; i <= 3; i++) {
     t.add(i * 2 * half / 7, h + .206, .42, .15, .023, .025, pearl);
   }
-  t.install(wall, new BoxGeometry(), 'Penthouse frames and sconces');
-}
-
-function stageSurface(c: Paint, w: number, h: number) {
-  marble(c, w, h);
-  const sheen = c.createLinearGradient(0, 0, 0, h);
-  sheen.addColorStop(0, '#d3efff66');
-  sheen.addColorStop(.3, '#b3d8ff5e');
-  sheen.addColorStop(1, '#6789a817');
-  c.fillStyle = sheen;
-  c.fillRect(0, 0, w, h);
-  for (let i = -3; i <= 3; i++) {
-    const x = w / 2 + i * w * 4 / 24;
-    const ray = c.createLinearGradient(x - w / 14, 0, x + w / 14, 0);
-    ray.addColorStop(0, '#daecff00');
-    ray.addColorStop(.5, '#daecff88');
-    ray.addColorStop(1, '#daecff00');
-    c.fillStyle = ray;
-    c.fillRect(x - w / 14, 0, w / 7, h);
-  }
-  c.save();
-  c.scale(w / 24, h / 1.88);
-  for (let i = -4; i <= 4; i++) {
-    c.save();
-    c.translate(12 + 2 * i, i % 2 ? 1.03 : .98);
-    c.scale(i % 2 ? .5 : 1.38, i % 2 ? .43 : .68);
-    const shadow = c.createRadialGradient(0, 0, .08, 0, 0, 1);
-    shadow.addColorStop(0, '#060917fc');
-    shadow.addColorStop(.53, '#060919cf');
-    shadow.addColorStop(1, '#06091900');
-    c.fillStyle = shadow;
-    c.fillRect(-1, -1, 2, 2);
-    c.restore();
-  }
-  c.restore();
-}
-
-function gallery(wall: Object3D, stone: MeshBasicMaterial) {
-  const steps = new Trim(), tables = new Trim();
-  // Three illuminated nosings lead up to the seated silhouettes. Match
-  // the contact shadows to the chair cards at z=-10.42 and table stems.
-  for (let i = 0; i < 3; i++) {
-    const width = 24.6 - .3 * i, top = .18 * (i + 1), front = 2.58 - .35 * i;
-    steps.add(0, top / 2 - .01, front / 2, width, top + .02, front, ink);
-    steps.add(0, top - .035, front, width + .02, .068, .094, slate);
-    steps.add(0, top - .055, front + .05, width, .033, .026, 0xffdfb8);
-    steps.add(0, top - .081, front + .04, width - .1, .018, .024, bronze);
-    if (i < 2) {
-      steps.add(0, top + .001, front - .158, width, .004, .31, 0x344057);
-      steps.add(0, top + .005, front - .285, width, .008, .06, 0x151b2b);
-    }
-  }
-  for (const s of sides) {
-    steps.add(s * 12.95, .244, .87, 1.9, .51, 1.74, slate);
-    panel(wall, stone, 'Marble return', s * 12.95, .245, 1.75, 1.88, .49);
-    steps.add(s * 12.95, .5, .87, 1.9, .034, 1.79, 0x354356);
-    steps.add(s * 12.95, .46, 1.76, 1.9, .036, .025, bronze);
-    steps.add(s * 12.95, .059, 1.77, 1.9, .118, .06, ink);
-  }
-  const deck = finish(1536, 128, stageSurface);
-  panel(wall, deck, 'Polished gallery', 0, .544, .94, 24, 1.88, true);
-
-  for (const x of [-6, -2, 2, 6]) {
-    const z = halfWidth - 10.34;
-    const disc = (y: number, radius: number, height: number, color: number) =>
-      tables.add(x, .54 + y, z, radius * 2, height, radius * 2, color);
-    disc(.029, .244, .051, ink);
-    disc(.059, .231, .016, gold);
-    disc(.071, .227, .013, 0x23212a);
-    disc(.26, .035, .42, ink);
-    for (const s of sides) {
-      tables.add(x + s * .075, .8, z, .026, .42, .026, bronze);
-      tables.add(x + s * .133, .8, z, .023, .42, .023, bronze);
-    }
-    disc(.485, .362, .037, ink);
-    disc(.512, .37, .018, gold);
-    disc(.536, .367, .031, 0x434459);
-    disc(.609, .069, .121, 0xb6cdd3);
-    disc(.672, .073, .012, pearl);
-    disc(.681, .055, .011, 0x52352b);
-  }
-  steps.install(wall, new BoxGeometry(), 'Marble stair');
-  tables.install(wall, new CylinderGeometry(.5, .5, 1, 16), 'Gallery tables');
+  t.install(wall);
 }
 
 // The near plane cuts through the sides of the room during a turn. Continue
@@ -612,7 +507,6 @@ export function detailPenthouse(root: Object3D) {
       wall.rotation.y = side ? (s > 0 ? Math.PI : 0) : -s * Math.PI / 2;
       courtsideSection(root, axis, position).add(wall);
       windows(wall, side, stone, glass, ceiling, side ? s > 0 : s < 0);
-      if (side && s < 0) gallery(wall, stone);
     }
   }
   return surround(root);

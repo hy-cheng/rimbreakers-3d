@@ -1,10 +1,11 @@
 import { Color, Mesh, MeshStandardMaterial } from 'three';
+import { entranceSide, gateX, gateZ } from './bowlCorners';
 
 export type BowlId = 'finals' | 'gametime' | 'solstice';
 
 // Trace a reflected view ray to the actual ring of overhead lights and LED
 // rails. Broad lobes keep the lacquer legible without an extra scene render.
-const varnish = `
+const varnish = (id: BowlId) => `
   vec2 p = bowlPosition;
   vec2 q = abs(p);
   vec2 viewSlope = (p - cameraPosition.xz) / max(.5, cameraPosition.y);
@@ -26,8 +27,12 @@ const varnish = `
   float rail = aisle * (1.-smoothstep(.22,3.35,abs(height-4.31)));
   // Shorter reflections from the press table, portals and padded rail.
   vec2 lower = (vec2(16.2,10.35)-p*direction)*invSlope;
-  float portal = smoothstep(1.,3.,lower.x) * (1.-smoothstep(3.4,5.8,lower.x));
-  portal *= 1.-smoothstep(.8,3.,abs(p.y + lower.x*viewSlope.y + 2.7*direction.x));
+  // Trace the illuminated header on the 45-degree entrance plane.
+  vec2 side = vec2(direction.x,${entranceSide(id)}.);
+  vec2 offset = vec2(${gateX},${gateZ}) - side*p;
+  float gateHeight = (offset.x + offset.y) / max(.001,dot(side,viewSlope));
+  float across = abs(offset.x - gateHeight*abs(viewSlope.x))*1.414214;
+  float portal = (1.-smoothstep(.3,2.1,abs(gateHeight-3.35))) * (1.-smoothstep(1.3,3.2,across));
   float scorer = (1.-smoothstep(.1,2.5,abs(lower.y-.85))) * (.4+.6*aisle);
   // The lower row of glass and ramps reflects a broader band of sky
   // than the bright LED above it. Project bays rather than point glints.
@@ -101,7 +106,7 @@ export function dressBowlFloor(mesh: Mesh, id: BowlId, light: Color): void {
       .replace('#include <opaque_fragment>', `
         {
           ${finish}
-          ${varnish}
+          ${varnish(id)}
         }
         #include <opaque_fragment>
       `);
