@@ -193,5 +193,5 @@ export function hair(head:Sculpt,fasten:Fasten) {
     drops(head,s);
     spiral(fringe,s);
   }
-  ribbons(fasten([0,1,-5.03],.45,0,'drape'));
+  ribbons(fasten([0,0,-6.74],0,0,'ribbon'));
 }
