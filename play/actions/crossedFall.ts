@@ -1,5 +1,5 @@
 import type {Vector3} from 'three';
-import {EWebAction as A, PlayPhase as P, WebActionFlags as F, type MatchState, type PlayerState} from '../../../sim/types';
+import {EWebAction as A, type MatchState, type PlayerState} from '../../../sim/types';
 import {blendPose} from '../../toon/bridge';
 import {Joint, ankleY, armJoint, armLength, foreLength, hipY, kneeY, legJoint, mix, shoulderY, smooth, v} from '../../toon/mesh';
 import {along, grip, place, reach, rest, torso, yawPitch, type Pose} from '../../toon/rig';
@@ -15,23 +15,15 @@ export function createCrossedFall(b:Body){
   const pose=rest(b),palm=v(),plant=v();
   let caught=false,planted=false,serial=-1;
   return (s:MatchState,p:PlayerState,frame:Frame,face:number,init:boolean)=>{
-    const paired=p.actionId===A.DefenderBite&&!!(p.actionFlags&F.Ultimate)&&
-      (s.phase===P.Tell||s.phase===P.Shot&&s.ultimate)&&p.actionPartner===s.owner&&s.players[s.owner]?.ultName==='Shammgod';
-    // The gameplay read separates a full ankle break from a lighter bite.
-    const broken=p.actionId===A.AnkleBroken;
-    if(!(paired||broken)||p.index===s.owner||s.stop||p.down||p.air||p.z>.01){
+    // Keep the standing swipe on shot fakes. Only a full ankle break falls.
+    if(p.actionId!==A.AnkleBroken||p.index===s.owner||s.stop||p.down||p.air||p.z>.01){
       caught=planted=false;
       return;
     }
     if(init||serial!==p.actionSerial) caught=planted=false;
     serial=p.actionSerial;
-    // Pair the hand brace with the yank, then let the defender stay down
-    // during the escape. Only the recovery stretches to the full shot clock.
-    const age=p.actionPhase*p.actionSpan;
-    const u=paired&&p.actionSpan>.86
-      ?age<=.43?.5*age/.43:.5+.5*(age-.43)/(p.actionSpan-.43)
-      :p.actionPhase;
-    const side=(paired||p.actionSide>=0)?-1:1;
+    const u=p.actionPhase;
+    const side=p.actionSide>=0?-1:1;
     const span=(a:number,b:number)=>smooth((u-a)/(b-a));
     const weight=span(0,.29)*(1-span(.73,1));
     if(!weight)return;

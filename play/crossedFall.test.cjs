@@ -13,7 +13,7 @@ const {outputFiles}=buildSync({
 const rig=import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
 
 for(const id of ['mina_takahashi','malik'])for(const direction of [-1,1]){
-  test(id+' | catch a broken read on the floor, heading '+direction,async()=>{
+  test(id+' | stay up on Shammgod and fall on a full break, heading '+direction,async()=>{
     const {createCrossedFall,gameAthlete,P,A,F,rest,v,armJoint,legJoint,Joint}=await rig;
     const b=gameAthlete(id),apply=createCrossedFall(b);
     const face=direction===1?0:Math.PI;
@@ -35,7 +35,8 @@ for(const id of ['mina_takahashi','malik'])for(const direction of [-1,1]){
         apply(s,p,f,face,!i);
         const joints=f.pose;
         if(i===0||i===end)assert.equal(joints[Joint.Hip].at.y,55.1);
-        if(paired?i>=24&&i<=36:p.actionPhase>=.47&&p.actionPhase<=.58){
+        if(paired)assert.deepEqual(joints,rest(b),'standing bite changed at tick '+i);
+        if(!paired&&p.actionPhase>=.47&&p.actionPhase<=.58){
           const hand=joints[armJoint(side)+2].at.clone().add(f.origin);
           assert.ok(hand.y<3,'wrist height '+hand.y);
           anchor??=hand;
