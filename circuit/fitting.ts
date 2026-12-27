@@ -23,14 +23,14 @@ const cream='#FFF1D6', brick='#A23527', blue='#233E98', orange='#FF7408', cyan='
 const twin={cut:'kira',inches:74,width:.961,skin:'#FFD0AD',shirt:blue,shorts:blue,edge:'#F5FAFF'} as const;
 
 export const patterns: Record<OpponentId,Pattern> = {
-  kahuna:{cut:'malik',inches:83,width:1.267,number:'73',skin:'#CB7246',shirt:'#0E4453',shorts:'#0C4151',edge:'#FFFAE9',accent:'#CD2828',power:true},
+  kahuna:{cut:'malik',inches:85,width:1.341,number:'73',skin:'#CB7246',shirt:'#0E4453',shorts:'#0C4151',edge:'#FFFAE9',accent:'#CD2828',power:true},
   mimic:{cut:'zane',inches:72,width:.889,number:'66',skin:'#FFE2D2',shirt:'#24202F',shorts:'#24212D',edge:'#E3E7FF',accent:'#A78DEF',tight:true},
   streamer:{cut:'jade',inches:70,width:1.018,number:'87',skin:'#C0714F',shirt:'#262336',shorts:'#2B263B',edge:'#FE2585',accent:'#21DFFF'},
   blackout:{cut:'freya',inches:75,width:1.099,number:'90',skin:'#8B4A35',shirt:'#1F202E',shorts:'#212231',edge:cyan,accent:'#15D4DE',tight:true,power:true},
   'unc-brace':{cut:'kai',inches:70,width:1.188,number:'65',skin:'#FFC398',shirt:brick,shorts:brick,edge:cream,accent:brick,power:true},
   'unc-afro':{cut:'kai',inches:83,width:.882,number:'63',skin:'#9F5638',shirt:cream,shorts:cream,edge:brick,accent:brick},
   'unc-towel':{cut:'malik',inches:79,width:1.162,number:'61',skin:'#FBB382',shirt:brick,shorts:cream,edge:cream,accent:brick,power:true},
-  landlord:{cut:'bo',inches:85,width:1.306,number:'99',skin:'#A95936',shirt:'#233D2F',shorts:'#23392D',edge:'#142519',accent:orange,tight:true,sleeves:true,power:true},
+  landlord:{cut:'bo',inches:85,width:1.345,number:'99',skin:'#A95936',shirt:'#233D2F',shorts:'#23392D',edge:'#142519',accent:orange,tight:true,sleeves:true,power:true},
   ren:{...twin,number:'18',accent:orange},
   rin:{...twin,number:'81',accent:'#05CAE8'},
   specs:{cut:'dante',inches:65,width:.846,number:'22',skin:'#FFCEA7',shirt:'#293C86',shorts:'#253578',edge:'#FC624D',accent:cream,sleeves:true},

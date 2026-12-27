@@ -39,6 +39,14 @@ export function createCircuitHead(id:OpponentId,skin:string,material:Material):R
   });
   const bones=sections.flatMap(({section})=>section.joints);
 
+  // Keep the jaw seated at the collar as the whole portrait grows.
+  // Hair, beard, acting features and their outlines share this pivot.
+  if(id==='kahuna'||id==='landlord'){
+    const scale=id==='kahuna'?1.20:1.18;
+    root.scale.setScalar(scale);
+    root.position.y=5.6*(scale-1);
+  }
+
   let then=NaN,pace=0,yaw=0,height=0;
   const update:ReturnType<typeof createHead>['update']=(time,speed,turn,lift,look=0,pitch=0,acting={},pose,air)=>{
     const {gazeX=0,gazeY=0,...expression}=acting;
