@@ -35,7 +35,12 @@ export function dragShot(p:PlayerState,enabled:boolean){
       const arc=t<floor?1-(t/floor)**2:1-(1-Math.min(1,(t-floor)/.31))**2;
       const height=mix(r,41,arc)+13*gather;
       const path=dir(to*mix(mix(-25,24,smooth((t-.22)/.56)),6,gather),height,22+7*Math.sin(Math.PI*t));
-      if(t<.2)local.copy(previous).lerp(path,Math.min(1,.24+t*3.8));
+      // An incoming dribble can be in the opposite hand. Carry it
+      // across the body through the sell before driving it to the floor.
+      if(t<.29){
+        local.copy(previous).lerp(path,.112+t*2.14);
+        local.y=mix(previous.y,path.y,Math.min(1,.24+t*3.8));
+      }
       else local.copy(path);
     }
   };

@@ -104,7 +104,9 @@ export function createPlant(b:Body){
         const pivot=5.85*pivotWeight*clamp((outside-3.5)/5);
         k.offset.subVectors(k.last,origin).sub(ankle)
           .addScaledVector(k.pivot,pivot).addScaledVector(k.forward,-pivot).setY(0).clampLength(0,24.5);
-      }else if(k.was>k.clear&&k.clear<8){
+      }else if(k.was-k.clear>1e-5&&k.clear<8){
+        // A level sole can differ by round-off after pitch is removed.
+        // Only a descending foot should lead the lateral landing.
         // Let a lateral step land ahead of the moving hip. Leading the
         // swing avoids correcting the planted foot during recovery.
         const crossing=k.side*velocity.dot(stanceAxis);

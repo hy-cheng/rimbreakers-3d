@@ -77,12 +77,16 @@ export function createThreatStride(){
   let previous=-1,exit=-1,loaded=0,driveSide=0,elapsed=0;
   return (p:PlayerState,hand:number,dir:(x:number,y:number,z:number)=>Vector3,
           hip:Vector3,dt:number,load:(drop:number,pitch:number,blend?:number)=>void,
-          init:boolean,eligible:boolean)=>{
+          init:boolean,eligible:boolean,origin=v())=>{
     const a=p.actionId,t=p.actionPhase;
-    const interrupted=!eligible||!!(p.actionFlags&(F.ContactActive|F.ReleasePassed));
+    // The returning ball sets ContactActive during a live dribble. Its
+    // hand contact cannot cancel the lower body's first push off the jab.
+    const firstBounce=a===A.Dribble&&driveSide!==0;
+    const cancel=firstBounce?F.ReleasePassed:F.ContactActive|F.ReleasePassed;
+    const interrupted=!eligible||!!(p.actionFlags&cancel);
     if(init||interrupted){
       previous=exit=-1;
-      jabSide=0;
+      jabSide=driveSide=0;
       loaded=0;
     }
     if(interrupted)return;
@@ -96,18 +100,18 @@ export function createThreatStride(){
     else elapsed+=dt;
     // The first low bounce straddles two dribble serials. Carry the
     // swinging shoe through that seam, yielding instantly to a new action.
-    if(exit===A.Dribble&&driveSide&&elapsed<.31){
+    if(exit===A.Dribble&&driveSide&&elapsed<.201){
       const stride=smooth((elapsed+.015)/.17),push=smooth((elapsed-.075)/.11);
-      const blend=1-smooth((elapsed-.205)/.105);
+      const blend=1-smooth((elapsed-.071)/.13);
       hip.addScaledVector(dir(driveSide*(5-3*stride),0,3+4*stride),blend);
       load((4-2*push)*blend,(.18-.05*push)*blend);
       return (side:number,goal:Vector3,lift:number)=>{
         if(side===driveSide){
-          goal.lerp(dir(side*10,0,9+22*stride),blend);
-          return lift*(1-blend)+36*stride*(1-stride)*blend;
+          goal.lerp(dir(side*10,0,16-24*stride),blend);
+          return lift*(1-blend);
         }
-        goal.lerp(dir(side*9,0,-18-11*push),blend);
-        return lift*(1-blend)+11*push*blend;
+        goal.lerp(dir(side*9,0,-13+26*stride),blend);
+        return lift*(1-blend)+66*stride*(1-stride)*blend;
       };
     }
     const jab=a===A.TT_Jab_L||a===A.TT_Jab_R;
@@ -163,16 +167,21 @@ export function createThreatStride(){
       driveSide=lead;
       // F135-141 fold the back knee and land behind the loaded hip.
       // Leave the long split for the first bounce after the rip.
-      const sweep=smooth(t/.66),stride=smooth((t-.64)/.36);
+      const sweep=smooth(t/.53),stride=smooth((t-.445)/.525);
       hip.add(dir(lead*5*sweep,0,3*sweep));
-      load(4*sweep,.14*sweep);
-      return (side:number,goal:Vector3)=>{
+      load((4+4.25*stride)*sweep,.17*sweep);
+      return (side:number,goal:Vector3,_lift:number,at:Vector3)=>{
+        // Each shoe leaves the actual jab. Keep the loaded foot still
+        // until the other one has collected under the turning hip.
+        const start=stance[side===1?1:0];
+        if(!elapsed)start.copy(at).add(origin);
+        goal.copy(start).sub(origin).setY(0);
         if(side===lead){
-          goal.lerp(dir(side*10,0,9),stride);
-          return 3*arc(stride);
+          goal.lerp(dir(side*10,0,16),stride);
+          return 4.6*arc(stride);
         }
-        goal.lerp(dir(side*9,0,-18),sweep);
-        return 12*arc(sweep);
+        goal.lerp(dir(side*9,0,-13),sweep);
+        return 7*arc(sweep);
       };
     }
     if(pass&&driveSide){
