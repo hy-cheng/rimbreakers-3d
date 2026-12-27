@@ -1,5 +1,5 @@
 import { gold } from '../2d/ink';
-import { missFlex, rimHinge, rimTilt, type GoalHit } from './goalImpact';
+import { rimDrop, missFlex, rimHinge, rimTilt, type GoalHit } from './goalImpact';
 import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
 import { type Context, type Vertex, face, ink, path, stroke, tau, teams } from './ink';
@@ -153,5 +153,7 @@ export function paintHoop(c: Context, cam: CourtCamera, side: 0 | 1, state: Matc
   const hit = cam.goalHits[side];
   if (!hit?.poster || hit.age >= .88) backboard(c,cam,board,s,teams[side],u);
   shotClock(c,cam,board,state.clock);
+  const drop = rimDrop.get(cam);
+  if (drop?.side === side) swish = drop.age > 0 ? Math.max(0,1-drop.age*1.9) : 0;
   breakaway(c,cam,rim,s,swish,u,hit);
 }

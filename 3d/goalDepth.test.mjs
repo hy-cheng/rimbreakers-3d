@@ -1,7 +1,7 @@
 // Run from Web with Node 24 using node src/render/3d/goalDepth.test.mjs.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { Scene, Triangle, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -10,10 +10,16 @@ import { createGoalDepth } from './goalDepth.ts';
 globalThis.self = globalThis;
 const hooks = registerHooks({
   resolve(id, ctx, next) {
-    return next(id === './goalDepth' || id === './rimPull' ? id + '.ts' : id, ctx);
+    return next(['./goalDepth','./rimPull','../3d/rimPull','../3d/goalImpact','../../sim/types'].includes(id) ? id + '.ts' : id, ctx);
+  },
+  load(url,ctx,next) {
+    if (url.endsWith('/sim/types.ts')) return {format:'module',shortCircuit:true,
+      source:stripTypeScriptTypes(readFileSync(new URL(url),'utf8'),{mode:'transform'})};
+    return next(url,ctx);
   }
 });
-const { mountGoals, missFlex } = await import('./goalImpact.ts');
+const { mountGoals, missFlex, rimDrop } = await import('./goalImpact.ts');
+const {createRimRattle} = await import('../play/rimRattle.ts');
 hooks.deregister();
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 loader.register(() => ({ name: 'skipTextures', loadTexture: () => Promise.resolve(null) }));
@@ -72,13 +78,41 @@ for (const file of files) {
     const x = net.matrixWorld.elements[12], side = x < 0 ? 1 : 0;
     const rest = net.geometry.attributes.position.array.slice();
     // Both directions of the ordinary made-shot path used by the live game.
-    // The bottom diamonds used to narrow too early at ticks 9–11.
+    // The bottom diamonds used to narrow too early at ticks 9â€“11.
     for (let tick = 0; tick <= 16; tick++) {
       const t = tick / 60;
       const ball = new Vector3(x + Math.sign(x) * .64 * t, 3.05 - 2*t - 4.905*t*(t + 1/60), 0);
       cam.goalHits[side] = { age: t, dunk: false, poster: false };
       draw({ ballX: ball.x, ballY: ball.z, ballZ: ball.y });
       assert.ok(nearestCord(net, ball) >= .149, file + ' net cut through ball on side ' + side + ', tick ' + tick);
+    }
+    for (const duration of [.58,.92]) {
+      const rattle = createRimRattle();
+      const shot = {phase:4, team:side, score:[0,0], made:true, owner:side, courtLen:2*(Math.abs(x)+1.5),
+        rimInset:1.5, playDuration:duration, ballX:x-Math.sign(x)*.25, ballY:0};
+      const ball = new Vector3(shot.ballX,3.5,0);
+      for (const change of [{perfect:true},{made:false},{phase:5},{blocked:true}]) {
+        const raw = ball.clone();
+        rattle.sample(cam,{...shot,live:0,playElapsed:duration-.02,...change},ball);
+        assert.ok(ball.equals(raw));
+      }
+      rattle.sample(cam,{...shot,live:-.1,playElapsed:duration-.1},ball);
+      let first;
+      for (let tick = 0; tick <= 34; tick++) {
+        const t = tick/60;
+        const raw = new Vector3(x+Math.sign(x)*.64*t,3.05-2*t-4.905*t*t,0);
+        const state = {phase:0,live:t,score:side?[0,2]:[2,0],ballX:raw.x,ballY:0,ballZ:raw.y};
+        cam.goalHits[side] = {age:t,dunk:false,poster:false};
+        rattle.sample(cam,state,ball.copy(raw));
+        draw(state);
+        if (!tick) {
+          first = ball.x-x;
+          assert.ok(ball.y>3.21 && rimDrop.get(cam).age===0);
+        }
+        if (tick===7) assert.ok((ball.x-x)*first<0 && ball.y>3.16);
+        if (tick===34) assert.ok(ball.equals(raw) && !rimDrop.has(cam));
+        assert.ok(nearestCord(net,ball)>=.149, file+' rattle clipped net at '+tick+' on side '+side);
+      }
     }
     cam.goalHits[side] = { age: .1, dunk: true, action: 44, poster: false };
     draw();

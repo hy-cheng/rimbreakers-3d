@@ -19,6 +19,7 @@ import {paintedBall} from './leather';
 import {createBallSpin} from './ballSpin';
 import {gameBallRadius as radius} from './size';
 import {createPerformance,type Frame} from './performance';
+import {createRimRattle} from './rimRattle';
 import {liveRim} from './rim';
 
 type Context=CanvasRenderingContext2D;
@@ -99,7 +100,7 @@ export interface CastAppearance {
 export function createCast(state:MatchState,appearance?:CastAppearance) {
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const paint=createPaint(), scene=new T.Scene();
-  const rim=liveRim();
+  const rim=liveRim(),rattle=createRimRattle();
   const goalDepth=createGoalDepth(scene);
   const renderer=new T.WebGLRenderer({alpha:true,antialias:!mobileBudget(),powerPreference:'high-performance'});
   renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -124,6 +125,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     last=s;
     rim.sample(cam,s);
     motion.sample(cam,s,time,ball.position);
+    rattle.sample(cam,s,ball.position);
     ball.quaternion.setFromAxisAngle(axis,spin.sample(time,actors,ball.position));
     appearance?.clearance?.(s,actors,ball.position);
   }
@@ -174,12 +176,12 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
   function reset(){
     last=undefined;
     spin.reset();
-    rim.reset();
+    rim.reset();rattle.reset();
     motion.reset();
   }
   function dispose(){
     goalDepth.dispose();
-    rim.reset();
+    rim.reset();rattle.reset();
     for(const a of actors)a.model.dispose();
     paint.dispose();
     ball.traverse(obj=>{if(obj instanceof T.Mesh){obj.geometry.dispose();obj.material.dispose();}});

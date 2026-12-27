@@ -12,6 +12,7 @@ export interface GoalHit {
 
 // A presentation can supply its own missed-shot spring angle. Score,
 // poster and dunk state remain exclusively owned by the scoring effects.
+export const rimDrop = new WeakMap<CourtCamera,{side:number; ball:Vector3; age:number}>();
 export const missFlex = new WeakMap<CourtCamera,readonly [number,number]>();
 export { rimHinge } from './rimPull';
 
@@ -116,7 +117,9 @@ export function mountGoals(root: Object3D) {
       const hit = cam.goalHits[side];
       const flex = hit ? 0 : missFlex.get(cam)?.[side] ?? 0;
       if (!moving && !hit && !flex) return;
-      const t = hit?.age ?? 0;
+      const dropPose = hit && !hit.dunk ? rimDrop.get(cam) : undefined;
+      const contact = dropPose?.side === side ? dropPose : undefined;
+      const t = contact?.age ?? hit?.age ?? 0;
       const tilt = flex || rimTilt(hit);
       if (outline) {
         outline.rotation.z = tilt;
@@ -132,9 +135,9 @@ export function mountGoals(root: Object3D) {
       let wrap = 0, across = 0, along = 0;
       if (net && hit && !hit.dunk && state) {
         const dir = side ? -1 : 1;
-        const below = top - state.ballZ;
-        across = dir * (state.ballX - node.matrixWorld.elements[12]);
-        along = dir * state.ballY;
+        const below = top - (contact?.ball.y ?? state.ballZ);
+        across = dir * ((contact?.ball.x ?? state.ballX) - node.matrixWorld.elements[12]);
+        along = dir * (contact?.ball.z ?? state.ballY);
         if (across * across + along * along < radius * radius) {
           wrap = MathUtils.smoothstep(below, 0, .26) *
             (1 - MathUtils.smoothstep(below, drop + .04, drop + .29));
