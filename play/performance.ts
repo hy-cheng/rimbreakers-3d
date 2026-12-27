@@ -1,3 +1,4 @@
+import {createStopImpact} from './actions/stopImpact';
 import {createChallengeRise,createContestLaunch,createDenyRoom,createPassBlock} from './actions/challengeRise';
 import {createLobRoom} from './lobRoom';
 import {createRunningGather} from './actions/runningGather';
@@ -318,6 +319,7 @@ function shootingReaction(s:MatchState,p:PlayerState){
 // order. Neither the camera frame rate nor a paused redraw advances a joint.
 export function createPerformance<T extends object>(state:MatchState,view:(b:Body,p:PlayerState)=>T,fit?:(p:PlayerState)=>Body|undefined){
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
+  const impact=createStopImpact();
   const runGather=createRunningGather();
   const flight=outgoingBall(),catchLane=createCatchLane(),swat=createSwat(),leather=v();
   const finishClock=createFinishClock();
@@ -408,6 +410,9 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     for(const actor of actors){
       const track=screenFalls[actor.floor.index];
       actor.frame=track.solve(s,actor.b,actor.frame!);
+    }
+    impact.apply(s,actors,leatherWorld);
+    for(const actor of actors){
       const frame=actor.frame!;
       frame.inertia=actor.secondary.sample(frame.pose,frame.origin,s.live);
     }
@@ -415,6 +420,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
   }
   function reset(){
+    impact.reset();
     finishClock.reset();sampled=-Infinity;paused=false;
     exitArms.reset();
     passArrival.reset();

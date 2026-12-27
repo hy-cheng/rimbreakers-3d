@@ -141,10 +141,10 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     for(const side of [0,1] as const)
       if(cam.getCameraMode()!=='2k' || cam.isGoalVisible(side?-1:1))
         drawHoop(c,cam,side,s,vfx.netSwish[side]);
-    // The catch burst is anchored to the rim. On a real shot catch its
+    // The catch burst is anchored to the rim. On a high catch its
     // gloves would hide both palms and the ball as possession changes.
     // Keep the original beat and paint the effect behind the whole cast.
-    const catchActor=s.stop?.shot&&s.stop.kind==='catch'?s.stop.actor:-1;
+    const catchActor=s.stop?.kind==='catch'?s.stop.actor:-1;
     for(const p of s.players){
       drawBasketballMoveFloor(c,cam,p,s,classifyBasketballMove(p,s));
       drawHomeSpecialBehind(c,cam,p,s,time);
