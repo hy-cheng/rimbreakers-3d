@@ -3014,7 +3014,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const sprintCarry=movingBall&&!slow&&!drag&&!crossing?.pitch;
     const sprintFree=a>=A.Walk&&a<=A.Sprint&&!frame.contact&&!frame.guided&&!holding&&s.owner!==p.index&&p.actionPartner<0;
     const advancing=!init&&travelling&&!guard&&!s.ultimate;
-    const {thrust,surge}=forwardDrive(speed,Math.cos(face-travel),dt,!!(advancing&&(sprintCarry||sprintFree)),p.sprinting);
+    const {thrust,surge}=forwardDrive(speed,Math.cos(face-travel),dt,!!(advancing&&(sprintCarry||sprintFree)),p.sprinting,phase);
     const recoverLean=!init&&a===A.Closeout&&!frame.contact&&!frame.guided;
     runLean(frame.pose,speed,travel,dt,advancing&&sprintFree,p.sprinting,nearest,thrust,surge,recoverLean);
     frame.turn=mix(frame.turn,init?0:clamp(turn,-1,1),ease(16));
@@ -3069,7 +3069,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(sprintCarry&&thrust){
       const chain=frame.pose,hip=chain[Joint.Hip].at;
       const spine=chain[Joint.Head].at.clone().sub(hip).normalize();
-      const target=v(Math.sin(travel),.75-.34*surge,Math.cos(travel)).normalize();
+      const target=v(Math.sin(travel),1/Math.tan(.48+.54*surge),Math.cos(travel)).normalize();
       const tilt=yawPitch(0).slerp(yawPitch(0).setFromUnitVectors(spine,target),thrust);
       for(let j=Joint.Spine;j<=Joint.Head;j++){
         chain[j].at.sub(hip).applyQuaternion(tilt).add(hip);
@@ -3096,9 +3096,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       const look=v(0,0,1).applyQuaternion(head);
       const pitch=Math.asin(clamp(-look.y,-1,1));
       const axis=v(look.z,0,-look.x).normalize();
-      head.premultiply(yawPitch(0).setFromAxisAngle(axis,thrust*(.135+.36*surge-pitch)));
+      head.premultiply(yawPitch(0).setFromAxisAngle(axis,thrust*(.055+.22*surge-pitch)));
     }
     naturalGait.finishSwing(frame.pose,dt,init,thrust);
+    naturalGait.driveStep(frame.pose,origin,thrust,recoverLean,dt);
     brakeStep.plant(frame.pose,origin);
     retreatPlant.finish(frame.pose,origin);
     dragEntry(frame.pose,origin,drag?p.actionPhase:-1,dt,init);

@@ -54,6 +54,25 @@ for(const id of ['mina','malik'])for(const sign of [-1,1]){
         }
       }
     }
+    // The advancing knee leads a tucked ankle on arrival. Its support
+    // stays put as the pelvis passes, including a late strike under the hip.
+    for(const depth of [21,-1]){
+      const gait=createNaturalGait(b);
+      let strike;
+      for(let tick=0;tick<10;tick++){
+        const p=pose(),step={cycle:tick<7?.85:tick===7?.93:.01,duty:.2,weight:1};
+        p[Joint.LFoot].at.set(5,ankleY,depth*sign);
+        origin.z+=sign*5.4*dt/b.unit;
+        gait.sample(p,origin,0,.2,5.4,0,dt,false,true,false,step,[],true,true,false);
+        gait.finishSwing(p,dt,false,1);
+        gait.driveStep(p,origin,1,false,dt);
+        if(tick<7)continue;
+        const ankle=p[Joint.LFoot].at;
+        assert.ok((p[Joint.LShin].at.z-ankle.z)*sign>0);
+        strike??=ankle.z+origin.z;
+        assert.ok(Math.abs(ankle.z+origin.z-strike)<1e-5);
+      }
+    }
     const brake=createBrakeStep(b);
     let anchor;
     origin.setScalar(0);
@@ -76,12 +95,13 @@ for(const id of ['mina','malik'])for(const sign of [-1,1]){
   });
 }
 
-test('head leads both knees through sustained running and settles on braking or closeout',async()=>{
+test('drive rises over five steps and settles on braking or closeout',async()=>{
   const {createForwardDrive,createRunLean,Joint,Vector3,Quaternion}=await rig;
   for(const dt of [1/30,1/60,1/120])for(const heading of [0,.82,Math.PI]){
     const effort=createForwardDrive(),lean=createRunLean();
     const ahead=new Vector3(Math.sin(heading),0,Math.cos(heading));
     const yaw=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),heading);
+    let phase=0;
     function sample(speed,alignment,sprint,closing=false){
       const pose=Array.from({length:19},()=>({at:new Vector3(),rotation:yaw.clone()}));
       const at=j=>pose[j].at;
@@ -90,22 +110,26 @@ test('head leads both knees through sustained running and settles on braking or 
       at(Joint.LShin).set(-3,-18,-12).applyQuaternion(yaw);
       at(Joint.LFoot).set(-4,-39,-29).applyQuaternion(yaw);
       const planted=at(Joint.LFoot).clone();
-      const {thrust:weight,surge}=effort(speed,alignment,dt,!closing,sprint);
+      const {thrust:weight,surge}=effort(speed,alignment,dt,!closing,sprint,phase);
       lean(pose,speed,heading,dt,!closing,sprint,3,weight,surge,closing);
       assert.deepEqual(at(Joint.LFoot),planted);
       return [weight,at(Joint.Head).dot(ahead)-at(Joint.RShin).dot(ahead),surge];
     }
     assert.equal(sample(3,1,false)[0],0);
     for(let i=1;i<=Math.round(2/dt);i++){
+      phase=i*dt*4*Math.PI;
       const [weight,lead,surge]=sample(Math.min(6,3+i*dt*15),1,true);
-      if(i*dt>=.2){assert.equal(weight,1);assert.ok(lead>12);assert.ok(surge>.85);}
+      if(i*dt>=.35)assert.equal(weight,1);
+      if(i*dt>=.35&&i*dt<.5)assert.ok(lead>5);
+      if(i*dt>=1.3){assert.equal(surge,0);assert.ok(lead<0);}
+      if(i*dt<.1)assert.ok(weight<.3);
     }
     for(let i=1;i<=Math.round(.45/dt);i++)sample(Math.max(1,6-i*dt*15),1,false);
     assert.equal(sample(1,1,false)[0],0);
-    for(const alignment of [0,-1])assert.deepEqual(effort(6,alignment,dt,true,true),{thrust:0,surge:0});
-    assert.deepEqual(effort(6,1,dt,false,true),{thrust:0,surge:0});
+    for(const alignment of [0,-1])assert.deepEqual(effort(6,alignment,dt,true,true,phase),{thrust:0,surge:0});
+    assert.deepEqual(effort(6,1,dt,false,true,phase),{thrust:0,surge:0});
     for(let i=0;i<Math.round(.5/dt);i++)sample(6,1,true);
-    assert.ok(sample(6,1,true,true)[1]>5);
+    assert.ok(sample(6,1,true,true)[1]>3);
     for(let i=0;i<Math.round(.5/dt);i++)sample(6,1,true,true);
     assert.ok(sample(6,1,true,true)[1]<-7);
   }
