@@ -246,6 +246,12 @@ export function dressGameDay(root: Object3D) {
   north.neighbor('curbside',6,6.43,drive,-8.51,1.34);
   north.neighbor('park-crowd',4,9.02,drive,-9.56,1.62);
   north.neighbor('park-crowd',5,10.98,lawn,-8.63,1.82);
+  north.neighbor('park-crowd',8,-10.69,lawn,-9.14,1.69,.8);
+  north.neighbor('park-crowd',6,-4.22,lawn,-9.42,1.73,.86);
+  north.neighbor('stoop-seats',3,-3.45,lawn,-8.64,1.41);
+  north.neighbor('park-crowd',2,2.47,lawn,-9.07,1.72);
+  north.neighbor('park-crowd',0,7.48,drive,-9.39,1.84);
+  north.neighbor('curbside',2,8.31,drive,-8.71,1.33);
   north.finish();
 
   // As on the open city courts, retain the opposite corner during a turn
@@ -262,6 +268,11 @@ export function dressGameDay(root: Object3D) {
   south.neighbor('stoop-seats',5,6.13,lawn,8.63,1.38);
   south.neighbor('block-crowd',4,9.39,drive,9.71,2.04);
   south.neighbor('block-crowd',3,11.14,drive,8.6,1.72);
+  south.neighbor('block-crowd',8,-6.31,lawn,9.11,1.88);
+  south.neighbor('stoop-seats',1,-5.35,lawn,8.58,1.39);
+  south.neighbor('block-crowd',6,.64,lawn,8.88,1.86);
+  south.neighbor('block-crowd',0,1.58,lawn,9.22,1.71);
+  south.neighbor('block-crowd',7,7.54,drive,9.03,1.76);
   south.finish();
 
   const bend = new Curb(root,'x',15.3);
@@ -272,6 +283,9 @@ export function dressGameDay(root: Object3D) {
   bend.neighbor('park-crowd',2,16.21,street,-6.45,1.96);
   bend.neighbor('park-crowd',6,16.54,street,-5.53,1.67);
   bend.neighbor('curbside',4,15.64,street,5.96,1.4);
+  bend.neighbor('curbside',1,15.84,street,-4.56,1.35);
+  bend.neighbor('park-crowd',8,16.46,street,5.29,1.79);
+  bend.neighbor('park-crowd',3,16.19,street,6.94,1.9);
   bend.finish();
 
   const corner = new Curb(root,'x',-15.3);
@@ -282,5 +296,8 @@ export function dressGameDay(root: Object3D) {
   corner.neighbor('block-crowd',5,-15.86,street,5.45,1.77);
   corner.neighbor('block-crowd',7,-16.75,street,6.46,1.84);
   corner.neighbor('block-crowd',2,-15.93,street,-6.15,1.78);
+  corner.neighbor('block-crowd',4,-16.35,street,-5.09,1.87);
+  corner.neighbor('curbside',7,-15.78,street,-4.21,1.32);
+  corner.neighbor('curbside',3,-15.61,street,4.39,1.37);
   corner.finish();
 }

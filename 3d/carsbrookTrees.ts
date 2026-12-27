@@ -195,21 +195,36 @@ function vergeFlowers(root: Object3D, random: () => number) {
   // Unpaved stretches between the driveways and the side street.
   for (const [side, start, end] of [[-1, -40, -3], [-1, 2, 2.95], [-1, 10.65, 23.2],
     [1, -38, -23.95], [1, -14.6, 6.55], [1, 13.85, 20.1]]) {
-    for (let i = 0; i < (end - start) * 3; i++) {
+    for (let i = 0; i < (end - start) * 6; i++) {
       const cx = start + random() * (end - start), cz = 8.44 + 1.5 * random();
       for (let j = 0; j < 7; j++) {
         const x = cx + (random() - .5) * .56, z = side * (cz + (random() - .5) * .56);
         if (side === 1 && Math.abs(x + 19.25) < 6.4 && z < 9.86
           && Math.hypot(6.4 - Math.abs(x + 19.25), 9.86 - z) > 1.75) continue;
-        const y = .145 + random() * .043;
+        const y = .15 + random() * .082;
         positions.push(x - .021, .119, z, x + .022, .119, z + .018, x + .042, y, z - .013);
         color.setHex(random() < .57 ? 0x608528 : 0xa8bf47);
         for (let k = 0; k < 3; k++) colors.push(color.r, color.g, color.b);
         if (random() > .15) continue;
         const r = .017 + random() * .019;
         positions.push(x - r, y, z, x + r, y, z, x, y + r, z + r, x, y, z - r, x + r, y, z, x - r, y, z);
-        color.setHex(random() < .8 ? 0xffd32a : 0xffef95);
+        color.setHex(random() < .8 ? 0xfdd102 : 0xfff4df);
         for (let k = 0; k < 6; k++) colors.push(color.r, color.g, color.b);
+      }
+    }
+  }
+  // Fallen leaves settle along the gutter. Fold each blade along its
+  // stem so the two halves pick up different amounts of sky light.
+  const leafTints = [0x96a342,0x9e632e,0xcb742e,0x547442,0x718833];
+  for (const side of [-1,1]) for (const base of [-10.8,-7.6,-3.9,2.6,6.8,10.1]) {
+    for (let i = 0; i < 24; i++) {
+      const x = base + (random()-.5)*3.5, z = side*(7.67-.53*random()**3);
+      const a = random()*tau, r = .043 + random()*.069;
+      const u = r*Math.cos(a), v = r*Math.sin(a);
+      color.setHex(leafTints[Math.floor(random()*leafTints.length)]);
+      for (const k of [-.43,.43]) {
+        positions.push(x-u,.009,z-v, x+u,.011,z+v, x+v*k,.024,z-u*k);
+        for (let j=0;j<3;j++) colors.push(color.r,color.g,color.b);
       }
     }
   }
