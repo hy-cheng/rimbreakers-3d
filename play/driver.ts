@@ -3,7 +3,7 @@ import { createDragEntry, dragShot } from './actions/dragShot';
 import { createCatchSwing } from './actions/catchSwing';
 import { createRetreatPlant } from './actions/retreatPlant';
 import { createPressureStep } from './actions/pressureStep';
-import { createSlowCut } from './actions/slowCut';
+import { createIdleHandle, createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
 import { createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
@@ -1077,7 +1077,7 @@ function createCarrySwing(b:Body){
     const duty=Math.min(.552,40.5/length);
     const fade=smooth((until-.026)/.228);
     const weight=smooth(effort)*fade;
-    function sample(pose:Pose,freeSide:Side|0,freeWeight:number,height:number){
+    function sample(pose:Pose,freeSide:Side|0,freeWeight:number,height:number,legWeight=weight){
     for(let n=0;n<pose.length;n++){
       out[n].at.copy(pose[n].at);out[n].rotation.copy(pose[n].rotation);
     }
@@ -1138,10 +1138,10 @@ function createCarrySwing(b:Body){
       }
       const toe=v(0,0,1).applyQuaternion(inShoe.rotation);
       const rawPitch=-Math.asin(clamp(toe.y,-1,1)),rawAngle=Math.atan2(toe.x,toe.z);
-      const heading=rawAngle+wrap(f.angle-rawAngle)*weight;
-      pitch=mix(rawPitch,pitch,weight);
-      goal.lerp(inShoe.at,1-weight);
-      goal.y=soleHeight(pitch)+mix(inShoe.at.y-soleHeight(rawPitch),lift,weight);
+      const heading=rawAngle+wrap(f.angle-rawAngle)*legWeight;
+      pitch=mix(rawPitch,pitch,legWeight);
+      goal.lerp(inShoe.at,1-legWeight);
+      goal.y=soleHeight(pitch)+mix(inShoe.at.y-soleHeight(rawPitch),lift,legWeight);
       const pole=yawPitch(heading);
       const ankle=reach(out,leg,socket,goal,v(0,0,1).applyQuaternion(pole),
         hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(pole));
@@ -1262,6 +1262,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const transport=boundedTurn();
   const recover=createRecovery(b),stabilize=createPlant(b),turnSpin=createPivot(b);
   const hesitation28=createHesitation();
+  const idleHandle=createIdleHandle(b);
   const slowCut=createSlowCut(b),leanOut=v();
   const shieldLoad=createShieldLoad(b);
   const turnOut=v();
@@ -1399,6 +1400,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     yaw=init?face:yaw+clamp(turn*ease(22),-dt*7.35,dt*7.35);
     const forward=v(Math.sin(yaw),0,Math.cos(yaw)),across=v(forward.z,0,-forward.x);
     const dir=(u:number,y:number,d:number)=>v(0,y).addScaledVector(across,u).addScaledVector(forward,d);
+    const idle=idleHandle(s,p,dt,init,local,across,forward);
     const lane=local.x*Math.cos(face)-local.z*Math.sin(face);
     const support=take?.front.ballHand??m?.pose?.ballHand;
     if(init){receive=-Infinity;wing=shooting=false;}
@@ -1789,6 +1791,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(ordinary)hipTop-=ordinary.drop;
     if(hesitationLoad28)hipTop=mix(hipTop,hesitationLoad28.hip,hesitationLoad28.weight);
     const slow=slowCut(s,p,hand,speed,init,dt,!!bounce&&!prePass&&!down&&!jump&&!earlyGrip&&!intake&&!tipping&&!meet&&!catchWeight&&!stripped,across,forward,feet);
+    const walkSplit=slow&&'exitSide' in slow&&slow.automatic?slow.exitSide:0;
     if(slow){
       leanOut.copy(hip);
       hipTop+=slow.load(hip);
@@ -1817,6 +1820,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       returnAge+=dt;
       hip.addScaledVector(leanOut,Math.max(0,1-returnAge/.067));
     }else returnAge=shieldAge=1;
+    if(idle){
+      const {side,w}=idle;
+      hip.addScaledVector(across,side*5*w);
+      hipTop-=(6-1.5*Math.abs(side))*w;
+      chest.copy(yawPitch(ribYaw+.12*side*w,ribPitch+.12*w,ribRoll-.065*side*w));
+    }
     const driving=attackStep(carrySpeed,yaw,dt,init,movingBall&&openCarry&&!slow&&!ordinary);
     const crossing=crossStride(p,movingBall,!drag&&!!bounce&&!prePass&&!jump&&!down&&!intake&&!stripped&&
       s.phase===P.Carry&&!s.stop&&!s.ultimate&&!p.actionFlags,dt,init);
@@ -1882,7 +1891,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       !init&&holding&&!down&&!jump&&!p.air&&!p.stun&&(a===A.Dribble||!p.actionFlags)&&!s.ultimate&&!s.oop&&
       !s.stop&&s.phase===P.Carry&&speed<.12,dt);
     const jabbing=a===A.TT_Jab_L||a===A.TT_Jab_R;
-    const wideBase=!!faceSwing||holding&&(a===A.TT_Hold||jabbing);
+    const wideBase=!!idle||!!faceSwing||holding&&(a===A.TT_Hold||jabbing);
     for(const side of sides) {
       const fi=side===1?1:0,f=feet[fi];
       const u=(phase/tau+(side>0?0:.5)+1)%1;
@@ -1906,6 +1915,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         const collect=smooth(jump*unit/.34);
         goal.lerp(dir(side*11.6,0,side*2+2),collect);
         footLift=mix(footLift,1.8,collect);
+      }
+      if(idle){
+        const step=smooth((idle.age-(side>0?.13:0))/.13);
+        goal.lerp(dir(side*21,0,side*idle.lead*14),step);
+        footLift=footLift*(1-idle.w)+16*step*(1-step);
       }
       if(threatStep&&!faceSwing)footLift=threatStep(side,goal,footLift,f.at);
       if(faceSwing)footLift=faceSwing.step(side,goal,footLift,dir,wrap(face-yaw));
@@ -2016,7 +2030,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     }
     const check=pressureStep.stand(s,p,dt,!init&&!p.stun&&!down&&!jump&&!p.air&&!p.z&&!inStride&&
       !fall.active&&!s.stop&&!s.paused&&!s.freeze&&!s.ultimate&&!s.oop&&s.phase===P.Carry&&
-      (!holding||a===A.BallProtect||movingBall)&&!ordinary&&!iversonStep&&!stoppedCross&&!retreat&&!split&&!(slow&&'pressure' in slow),
+      !idle&&(!holding||a===A.BallProtect||movingBall)&&!ordinary&&!iversonStep&&!stoppedCross&&!retreat&&!split&&!(slow&&'pressure' in slow),
       hip,feet,naturalGait.toe,speed,base,hand);
     if(check){
       hipTop-=check.load;
@@ -2896,7 +2910,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     exitStep=pulling||!!(preparingPull&&freeCarry);
     lastQuiet=quiet;
     wasLoose=used;
-    if(runningStep)frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit);
+    if(runningStep){
+      frame.pose=runningStep.sample(frame.pose,freeCarry&&!both&&!prePass?quiet:0,line,local.y*unit,runningStep.weight);
+    }
     driving?.feet(frame.pose,origin);
     crossing?.feet(frame.pose,origin,across,forward);
     driveHandoff(s,p,frame.pose,origin,dt,init,!!runningStep);
@@ -2911,7 +2927,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(exchanging){
         let space=2.2;
         for(const q of s.players)if(q.team!==p.team)space=Math.min(space,Math.hypot(q.x-p.x,q.y-p.y));
-        if(!slow?.automatic&&space>1.5)transferLane(p,frame.pose,ball,origin,hand,lane,r,unit,transferPhase,smooth((space-1.5)/.7));
+        if(!idle&&!slow?.automatic&&space>1.5)transferLane(p,frame.pose,ball,origin,hand,lane,r,unit,transferPhase,smooth((space-1.5)/.7));
       }
     }
     quickCatch(p,frame.pose,frame.ball,origin,hand,r,dt,
@@ -3047,6 +3063,36 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     brakeStep.plant(frame.pose,origin);
     retreatPlant.finish(frame.pose,origin);
     dragEntry(frame.pose,origin,drag?p.actionPhase:-1,dt,init);
+    // Carry the free ball with the moving player. A rotating pelvis
+    // can pull the bounce backwards during a long opening step.
+    // The stationary exchange below keeps its fixed stagger instead.
+    if(walkSplit){
+      const t=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
+      const w=smooth((t+.32)/.11)*(1-smooth((t-.17)/.13));
+      const rel=frame.ball.clone().sub(origin);
+      const x=walkSplit*(t<0?.50*t:.46*clamp(t/.20));
+      const z=t<0?.055-1.15*t:.055-.07*smooth(t/.10)+.31*smooth((t-.10)/.18);
+      frame.ball.addScaledVector(across,w*(x/unit-rel.dot(across)));
+      frame.ball.addScaledVector(forward,w*(z/unit-rel.dot(forward)));
+      if(t>.22)transferLane(p,frame.pose,frame.ball,origin,hand,lane,r,unit,t,smooth((t-.22)/.065));
+    }
+    if(idle){
+      const t=p.actionPhase>.5?p.actionPhase-1:p.actionPhase;
+      const weight=smooth((.30-Math.abs(t))/.15)*idle.w;
+      if(weight){
+        const centre=frame.pose[Joint.Hip].at.clone().add(origin);
+        const rel=frame.ball.clone().sub(centre);
+        const through=idle.lead,cross=idle.from;
+        const lateral=frame.pose[Joint.LThigh].at.clone().sub(frame.pose[Joint.RThigh].at).setY(0).normalize();
+        const ahead=v(-lateral.z,0,lateral.x);
+        const feetMid=frame.pose[legJoint(1)+2].at.clone().lerp(frame.pose[legJoint(-1)+2].at,.5);
+        const offset=clamp(feetMid.sub(frame.pose[Joint.Hip].at).dot(lateral)*unit,-.10,.10);
+        const x=-cross*.56*clamp(t/.19,-1,1)+offset*(1-smooth(Math.abs(t)/.12));
+        const z=.06-.38*clamp(through*x/.24,-1,1)+.48*smooth((through*x-.17)/.39);
+        frame.ball.addScaledVector(lateral,weight*(x/unit-rel.dot(lateral)));
+        frame.ball.addScaledVector(ahead,weight*(z/unit-rel.dot(ahead)));
+      }
+    }
     return frame;
   }
   return {sample,reset};
