@@ -5,7 +5,8 @@ import {bar,both,clip,fill,gold,line,snap,star,type Ctx} from './ink';
 // fasteners stay on the cloth as the shoulders and waist counter-rotate.
 function jacket(c:Ctx,id:string,back:boolean,p:Pattern){
   const remy=id==='remy',lux=id==='lux',base=p.team?.primary??(remy?'#243C99':lux?gold:'#22274C');
-  const inner=remy?'#192166':lux?'#A84A12':'#111431',edge=remy?copper:lux?'#D07904':raspberry;
+  const inner=p.team?.deep??(remy?'#192166':lux?'#A84A12':'#111431');
+  const edge=p.team?.secondary??(remy?copper:lux?'#D07904':raspberry);
   const start=remy?61:67.6;
   const dye=()=>{
     bar(c,base,-14,start,28,25);
@@ -18,7 +19,7 @@ function jacket(c:Ctx,id:string,back:boolean,p:Pattern){
       }
     }else if(remy){
       both(c,()=>{
-        fill(c,copper,'M2.6 71L5.01 68.83L12.21 75L12.21 67.81L4.36 63.67Z');
+        fill(c,p.team?.secondary??copper,'M2.6 71L5.01 68.83L12.21 75L12.21 67.81L4.36 63.67Z');
         line(c,white,1.03,'M4.18 66.34L11.74 71.8');
         line(c,'#8E302C',.15,'M4.13 65.79L11.75 71.23');
       });
@@ -26,14 +27,14 @@ function jacket(c:Ctx,id:string,back:boolean,p:Pattern){
     }else{
       if(back)star(c,0,73.42,3.36,gold);
       else star(c,5.24,74.84,1.51,gold);
-      for(const [j,col] of [base,raspberry,white,raspberry,base].entries())bar(c,col,-14,start+j*.49,28,.49);
+      for(const [j,col] of [base,edge,white,edge,base].entries())bar(c,col,-14,start+j*.49,28,.49);
     }
   };
   if(back)dye();
   else{
     const gap=remy?2.51:2.71;
     // Keep the concert tee visible through the open jacket.
-    if(p.team)bar(c,remy?white:lux?ink:raspberry,-14,start,28,25);
+    if(p.team)bar(c,remy?white:lux?ink:p.team.secondary,-14,start,28,25);
     const path=`M${gap-.94} 83Q${gap+1.22} 75.3 ${gap+.58} ${start}H14V83ZM${-gap+.94} 83Q${-gap-1.22} 75.3 ${-gap-.58} ${start}H-14V83Z`;
     clip(c,path,dye);
     line(c,inner,.49,path);line(c,edge,.22,path);
@@ -41,12 +42,12 @@ function jacket(c:Ctx,id:string,back:boolean,p:Pattern){
   }
 }
 
-function feather(c:Ctx,x:number,y:number,size:number,angle:number){
+function feather(c:Ctx,p:Pattern,x:number,y:number,size:number,angle:number){
   c.save();c.translate(x,y);c.rotate(angle);c.scale(size,size);
   const quill='M.03-.13L-1.3 1.32L-1.48 3.12L-.65 2L-1.53 3.81L-1.17 5.81L-.66 4.96L-1.06 6.3L0 9.63L.94 6.33L.72 5.42L1.23 6.02L1.4 4L.81 2.91L1.46 3.57L1.34 1.48Z';
-  fill(c,'#540920',quill);line(c,cream,.14,quill);
+  fill(c,p.team?.secondary??'#540920',quill);line(c,cream,.14,quill);
   line(c,cream,.116,'M0-1.23Q.39 4.36 0 7.78');
-  line(c,'#EC4A447A',.115,'M.17 1.21L1.12 2.26M-.04 3.38L-.87 4.24M.08 4.43L.72 5.08');
+  line(c,p.team?p.team.deep+'7A':'#EC4A447A',.115,'M.17 1.21L1.12 2.26M-.04 3.38L-.87 4.24M.08 4.43L.72 5.08');
   c.restore();
 }
 
@@ -61,11 +62,11 @@ export function sportTop(c:Ctx,id:string,back:boolean,p:Pattern){
   }else if(id==='lark'||id==='sol'){
     both(c,()=>{
       const edge='M7.15 79L5.62 68.4L6.18 60.83';
-      fill(c,id==='sol'?'#950E23':'#690824',edge+'H13V79Z');
+      fill(c,p.team?.secondary??(id==='sol'?'#950E23':'#690824'),edge+'H13V79Z');
       line(c,cream,.27,edge);
     });
-    if(id==='lark')feather(c,back?6:-6,64.19,1.21,back?.24:-.24);
-    else fill(c,gold,'M-5.27 75.33L-6.12 70.85L-4.14 71.38L-3.84 66.9L-2.94 72.67L-4.77 72.02L-4.02 75.4Z');
+    if(id==='lark')feather(c,p,back?6:-6,64.19,1.21,back?.24:-.24);
+    else fill(c,p.team?.print??gold,'M-5.27 75.33L-6.12 70.85L-4.14 71.38L-3.84 66.9L-2.94 72.67L-4.77 72.02L-4.02 75.4Z');
   }else if(id==='kat'){
     both(c,()=>line(c,cream,.164,'M7.07 75.12L5.85 72.57L5.31 69.48L4.48 65.23'));
     if(!back){
@@ -82,10 +83,10 @@ export function sportTop(c:Ctx,id:string,back:boolean,p:Pattern){
     fill(c,cream,'M-9 79.6L0 75.62L9 79.6L8.28 76.42L0 74.36L-8.28 76.42Z');
     line(c,gold,.73,'M-9 72L0 65.71L9 72');
     line(c,cream,1.09,'M-9 70.62L0 64.28L9 70.62');
-    both(c,()=>fill(c,cream,'M6.69 76.35L5.67 71.29L6.72 60H14V79Z'));
+    both(c,()=>fill(c,p.team?.secondary??cream,'M6.69 76.35L5.67 71.29L6.72 60H14V79Z'));
   }else if(id==='vivi'){
     bar(c,p.team?.primary??'#7A1F37',-13,65,26,17);
-    both(c,()=>fill(c,'#211528','M6.92 79L5.71 72.38L11.1 67.14L13 72.49L13 82Z'));
+    both(c,()=>fill(c,p.team?.secondary??'#211528','M6.92 79L5.71 72.38L11.1 67.14L13 72.49L13 82Z'));
     c.strokeStyle=p.team?.shine??'#DE4155';c.lineWidth=.194;c.beginPath();
     for(let x=-26;x<26;x+=1.08){
       c.moveTo(x,64);c.lineTo(x+10,82);
@@ -108,14 +109,14 @@ export function sportTop(c:Ctx,id:string,back:boolean,p:Pattern){
   both(c,()=>{
     if(id==='luz'){
       const cut='M7.2 75L5.13 67.3';
-      line(c,'#143E2D',2.13,cut);line(c,gold,.56,cut);
+      line(c,p.team?.secondary??'#143E2D',2.13,cut);line(c,gold,.56,cut);
     }else if(id==='atlas'){
       const side='M7.02 77.74Q4.39 68.14 5.67 60.92';
-      fill(c,forest,side+'H14V79Z');line(c,gold,.86,side);
+      fill(c,p.team?.secondary??forest,side+'H14V79Z');line(c,gold,.86,side);
     }else if(id==='zuri'){
-      fill(c,gold,'M6.84 77L3.88 71.67L7.81 69.29L5.69 61.44H12V78Z');
+      fill(c,p.team?.secondary??gold,'M6.84 77L3.88 71.67L7.81 69.29L5.69 61.44H12V78Z');
       const rib='M5.66 73.31Q4.19 71.81 5.79 69.81Q7.28 68.08 4.89 60';
-      line(c,forest,1.66,rib);line(c,white,.6,rib);
+      line(c,p.team?.deep??forest,1.66,rib);line(c,white,.6,rib);
     }else if(id==='idris'){
       const path='M6.29 80.64L4.72 70.02L2.79 65.92L6.56 61';
       fill(c,p.edge,path+'H13V81Z');line(c,white,.73,path);
@@ -131,13 +132,13 @@ export function sportBottom(c:Ctx,id:string,back:boolean,p:Pattern){
     line(c,white,.58,`M-4.56 61L-4.14 53L-7.04 47.69Q-9.2 44.61-11.64 ${p.hem!+.28}M-7.04 47.69V37`);
     c.restore();
   }
-  if(id==='lark')feather(c,back?9.3:-9.3,47.47,1.43,back?.31:-.31);
+  if(id==='lark')feather(c,p,back?9.3:-9.3,47.47,1.43,back?.31:-.31);
   both(c,()=>{
     if(id==='remy'){
-      line(c,copper,1.16,'M5.95 62Q7.06 51.04 7.46 34');
-      line(c,copper,.73,'M7.57 62Q9.09 52.67 9.98 34');
+      line(c,p.team?.secondary??copper,1.16,'M5.95 62Q7.06 51.04 7.46 34');
+      line(c,p.team?.secondary??copper,.73,'M7.57 62Q9.09 52.67 9.98 34');
     }else if(id==='sol'){
-      fill(c,gold,'M6.48 59.74L2.8 53.55L5.1 54.16L3.21 48.1L7.56 56.27L5.53 55.33L8.91 59.7Z');
+      fill(c,p.team?.secondary??gold,'M6.48 59.74L2.8 53.55L5.1 54.16L3.21 48.1L7.56 56.27L5.53 55.33L8.91 59.7Z');
       line(c,white,.47,'M.16 49.71H7.98L10.38 54.08');
     }else if(id==='tank'){
       line(c,cream,.64,'M5.81 62L6.88 47M7.26 62L8.63 47');
@@ -159,11 +160,10 @@ export function sportBottom(c:Ctx,id:string,back:boolean,p:Pattern){
       line(c,white,.59,'M7.42 62L8.04 55.28Q9.57 48.18 9.97 38.63');
       if(!back)fill(c,white,'M8.41 52.51L6.76 54.94L8.91 51.18Z');
     }else if(id==='zuri'&&!back){
-      // A white insert wraps towards the front of her gold shorts.
-      // Its green tape follows the shirt across the waistband.
+      // The insert wraps towards the front of her shorts.
       const inset='M4.75 62L4.09 54.41L5.88 46.19H9.12L10.28 50.61L7.32 54.32L7.51 62Z';
-      fill(c,white,inset);line(c,'#5B462160',.14,inset);
-      line(c,p.edge,1.14,'M6.21 62L5.39 54.32L7.63 46.19');
+      fill(c,p.team?.secondary??white,inset);line(c,'#5B462160',.14,inset);
+      line(c,p.team?.deep??p.edge,1.14,'M6.21 62L5.39 54.32L7.63 46.19');
     }else if(id==='idris'){
       const inset='M6.01 62L4.72 53.31L6.66 50.76L6.29 41H10.26L9.02 52.51L7.53 62';
       fill(c,p.edge,inset);line(c,white,.68,inset);

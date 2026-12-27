@@ -4,7 +4,8 @@ import {athleteKit} from '../toon/kit';
 import {assembleModel, type Paint} from '../toon/rig';
 import {bell, clamp, Joint, mix, smooth} from '../toon/mesh';
 import {tint, type Body} from '../toon/roster';
-import {patterns} from './fitting';
+import type {Uniform} from '../2d/teamUniform';
+import {circuitPattern,type Pattern} from './fitting';
 import {outfit} from './outfits';
 import {boundHem, maps, prints, type Panel} from './prints';
 import {createCircuitHead} from './heads';
@@ -40,8 +41,8 @@ function decal(g:BufferGeometry,panel:Panel,b:Body,id:OpponentId) {
 // Keep the animated seams, hem weights and split collar of the stock rig.
 // Ease and resurface the actual cloth in its rest space, including the
 // returns on the inside of each leg. No overlays on the court framebuffer.
-function tailor(id:OpponentId,b:Body,k:Kit){
-  const f=patterns[id],slim=twin(id),retro=id.startsWith('unc-');
+function tailor(id:OpponentId,b:Body,k:Kit,f:Pattern){
+  const slim=twin(id),retro=id.startsWith('unc-');
   const knit=id==='kahuna'||retro;
   const skin=new Color(b.skin),shirt=new Color(f.shirt),edge=new Color(f.edge);
   const pants=new Color(f.shorts),flash=new Color(f.accent),linen=new Color('#FFF1D6');
@@ -210,11 +211,11 @@ function tailor(id:OpponentId,b:Body,k:Kit){
   }
 }
 
-export function dress(id:OpponentId,b:Body,paint:Paint) {
-  const f=patterns[id],cut={...b,...outfit(id)};
-  const k=athleteKit(cut,paint,{primary:f.shirt,secondary:f.edge},fit.dani,()=>prints(id));
+export function dress(id:OpponentId,b:Body,paint:Paint,club?:Uniform) {
+  const f=circuitPattern(id,club),cut={...b,...outfit(id)};
+  const k=athleteKit(cut,paint,{primary:f.shirt,secondary:f.edge},fit.dani,()=>prints(id,f));
   k.root.name=id+' • #'+b.number;
-  tailor(id,b,k);
+  tailor(id,b,k,f);
   accessories(k,id,b,paint);
   trainers(k,id,b,paint);
   const headPaint=paint.portrait();

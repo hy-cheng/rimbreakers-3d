@@ -138,7 +138,7 @@ export function workPants(c:Ctx,id:string,p:Pattern){
   }else if(is.pit(id)){
     both(c,()=>{
       const turn=id==='zola'?'M6.27 61L6.03 56L7.68 53L7.44 47':'M5.46 62L6.04 55.69L7.91 52.66L7.4 46';
-      fill(c,'#292632',turn+'H13V62Z');
+      fill(c,p.team?.secondary??'#292632',turn+'H13V62Z');
       line(c,id==='zola'?cream:gold,.61,turn);
     });
   }

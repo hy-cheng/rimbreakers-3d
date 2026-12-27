@@ -25,7 +25,8 @@ export function createCircuitPlayers(visualIds:readonly (OpponentId|null)[]):Cou
       const id=ids[player.index];
       if((!id||id===player.id)&&isRecruit(player.id))return dressRecruit(player.id,body,paint,uniform(player.team));
       if(!id&&body.id==='teo')return cheerJacket(body,paint,uniform(player.team));
-      return id?dress(id,body,paint):undefined;
+      // The coach's signed squad occupies the three visitor slots.
+      return id?dress(id,body,paint,player.index>=3?uniform(player.team):undefined):undefined;
     },
   });
 }

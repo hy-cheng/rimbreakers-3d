@@ -13,7 +13,7 @@ type Brush = {
 // Neck, opening and rolls are sewn. The track suit has one closed side.
 export function mensPrint(id:MensHero,c:Colors,shorts:Colors,{paint,line,bar,mirror}:Brush) {
   const kit=equipment(id)!;
-  const trim=c.signature?kit.piping!:c.print;
+  const trim=c.signature?kit.piping!:id==='kai'?c.secondary:c.print;
   const inset=c.secondary;
   const pale=c.signature?'#FFF6EB':c.print;
   const highlight=tint(c.primary,'#FFF9EE',c.dark?.046:.14);

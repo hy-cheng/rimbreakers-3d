@@ -1,11 +1,12 @@
 import { gameScale } from '../play/size';
 import { identity, type Hero } from '../toon/heads/cast';
 import { athlete, type Body } from '../toon/roster';
+import type { Uniform } from '../2d/teamUniform';
 import type { OpponentId } from './lineup';
 
 // The pattern selects a compatible cut and armature. Heights follow the
 // Circuit player records, independently of the slot used for a substitution.
-interface Pattern {
+export interface Pattern {
   cut: Hero;
   inches: number;
   width: number;
@@ -35,6 +36,12 @@ export const patterns: Record<OpponentId,Pattern> = {
   rin:{...twin,number:'81',accent:'#05CAE8'},
   specs:{cut:'dante',inches:65,width:.846,number:'22',skin:'#FFCEA7',shirt:'#293C86',shorts:'#253578',edge:'#FC624D',accent:cream,sleeves:true},
 };
+
+export function circuitPattern(id:OpponentId,club?:Uniform):Pattern {
+  const original=patterns[id];
+  if(!club)return original;
+  return {...original,shirt:club.primary,shorts:club.primary,edge:club.secondary,accent:club.secondary};
+}
 
 export function circuitBody(visual:OpponentId, player:string):Body {
   const {cut,inches,width,number,skin,power,accent,tight,sleeves}=patterns[visual];

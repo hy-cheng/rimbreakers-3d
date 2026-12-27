@@ -13,7 +13,7 @@ function pleat(m:Tailor,id:string,b:Body,p:Pattern){
   const hana=id==='hana',bree=id==='bree',lux=id==='lux';
   const field=p.team?.primary??(hana?raspberry:bree?forest:lux?gold:cream);
   const shade=tint(field,ink,.39),flare=tint(field,white,.21),edge=tint(field,ink,.69);
-  const insert=hana?'#202547':bree?cream:lux?ink:'#BEA98D';
+  const insert=p.team?.secondary??(hana?'#202547':bree?cream:lux?ink:'#BEA98D');
   const bottom=bree?44.8:hana?45.6:lux?46.43:47.71;
   const count=hana?14:bree?12:16;
   const rows=[0,.18,.57,1.18,1.66,2.2,2.62,3.03,3.45,4.1,4.86,5.51,6.4,7,7.78,8.47,9.32,10,10.88,11.54,12.04,12.53,13.1,13.74,14.32,15.06,15.84,16.21];
@@ -38,9 +38,9 @@ function pleat(m:Tailor,id:string,b:Body,p:Pattern){
       if(col>5)return col===6?edge:col===10?shade:insert;
       if(!j)return edge;
       if(hana&&j<=2)return white;
-      if(bree&&j<5)return j===1||j===3?cream:j===4?gold:forest;
-      if(!hana&&!bree&&!lux&&(j===1||j===3))return forest;
-      if(bree&&(i===2||i===count-2)&&col<4)return cream;
+      if(bree&&j<5)return j===1||j===3?insert:j===4?gold:field;
+      if(!hana&&!bree&&!lux&&(j===1||j===3))return p.team?.secondary??forest;
+      if(bree&&(i===2||i===count-2)&&col<4)return insert;
       if(lux&&(i===2||i===count-2)&&col<5)return col===2||col===1?white:ink;
       return col===0?shade:col===1||col===5?flare:field;
     },false);
