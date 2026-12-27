@@ -160,7 +160,7 @@ export class Steel {
 
   // One continuous sweep through the elbows, with a thin reflected strip
   // along the top. Coordinates are in the current wall's vertical plane.
-  pipe(knots: [number,number][], z: number, r: number, color: number, bend=.44) {
+  pipe(knots: [number,number][], z: number | ((x: number) => number), r: number, color: number, bend=.44) {
     const path = [knots[0]];
     for (let i=1;i<knots.length-1;i++) {
       const [x,y] = knots[i];
@@ -168,6 +168,17 @@ export class Steel {
         const t = Math.min(.49,bend/Math.hypot(u-x,v-y));
         return [(u-x)*t,(v-y)*t];
       });
+      // Sample the trunk as it crosses from the recessed pump room
+      // to the forward elbows. Flat runs only need the end rings.
+      if (typeof z === 'function') {
+        const [u,v]=path[path.length-1];
+        const n=Math.max(1,Math.ceil(Math.abs(x+ends[0][0]-u)/.76));
+        const dx=(x+ends[0][0]-u)/n, dy=(y+ends[0][1]-v)/n;
+        for (let j=1;j<n;j++) {
+          const q=u+dx*j;
+          if (z(q-dx)!==z(q+dx)) path.push([q,v+dy*j]);
+        }
+      }
       for (let j=0;j<=5;j++) {
         const a=(1-j/5)**2, b=(j/5)**2;
         path.push([x+ends[0][0]*a+ends[1][0]*b,y+ends[0][1]*a+ends[1][1]*b]);
@@ -177,9 +188,10 @@ export class Steel {
     const rings = path.map(([x,y],i) => {
       const a=path[Math.max(i-1,0)], b=path[Math.min(i+1,path.length-1)];
       const angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+      const depth=typeof z==='number'?z:z(x);
       return (j:number):Point => {
         const u = r*Math.cos(tau*j/10);
-        return [x-u*Math.sin(angle),y+u*Math.cos(angle),z+r*Math.sin(tau*j/10)];
+        return [x-u*Math.sin(angle),y+u*Math.cos(angle),depth+r*Math.sin(tau*j/10)];
       };
     });
     const shine = [1.42,1.86,.88,.52,.35,.27,.31,.43,.7,.98];

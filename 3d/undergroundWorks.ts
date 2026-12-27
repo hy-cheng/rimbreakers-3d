@@ -1,11 +1,16 @@
+import { MathUtils } from 'three';
 import { type Stage, sides, pi, iron, ice } from './venueStage';
 import type { Steel } from './undergroundSteel';
 
 const ink = 0x12162a, steel = 0x61718e, silver = 0x99afc7, lead = 0x343858;
 const copper = 0xbe6546, ruby = 0xe85250;
+// The wide orbit passes within 6 m of the duct mouths. Return the full
+// throat into the end wall, sweeping the trunks forward to the valves.
 const rackDepth = .71;
-export const signOffset = 1.56;
-export const bayDepth = 1.64;
+const rack = (x: number) => rackDepth - 1.5 + 1.5 * MathUtils.smoothstep(Math.abs(x),3,7.3);
+export const signOffset = 2.35;
+export const bayDepth = 3.14;
+export const stackDepth = 1.6;
 
 // The grille is in front of a flared intake. The LED ring shines down the
 // barrel, behind the spinning rotor, with a gap to the inner diffuser.
@@ -167,38 +172,41 @@ export function endWorks(s: Stage, skin: Steel, side: number) {
   const { add,glow }=s;
   // Service room behind the two turbines. The goal and clock are seen
   // against the dark central bay, clear of the lit pipe risers.
-  add(0,6.57,-4.61,43,13.24,.42,ink);
-  add(0,-.17,-2.6,41,.28,4.1,lead);
-  add(0,6.31,-.38-bayDepth/2,20.9,.96,1.36+bayDepth,ink);
+  add(0,6.57,-5.61,43,13.24,.42,ink);
+  add(0,-.17,-3.2,41,.28,5.3,lead);
+  add(0,6.31,-2.68,20.9,.96,3,ink);
   add(0,9.28,-2.92,29,6.1,.38,lead);
   roofRack(s,skin,true);
-  skin.panel(0,3.02,-3.18,4.56,6.2,side<0?0x325678:0x694670,0);
+  skin.panel(0,3.02,-4.68,4.56,6.2,side<0?0x325678:0x694670,0);
   for (const a of sides) {
     const neon=side===a ? 0xf666cc : ice;
     const lamp=side===a ? 0x97628b : 0x407c99;
     const gate=a<0;
     // Return the outer jamb into the duct. The inner loudspeakers sit
     // flush in the gate piers with the two light strips directly above.
-    add(a*6.88,3,-bayDepth/2,.32,6,bayDepth+.34,lead);
-    for (let j=0;j<3;j++) add(a*6.71,3.98,-.33-.52*j,.058,3.7,.092,lamp,.29);
-    add(a*1.74,4.06,-1.79,.98,3.89,1.29,lead);
-    add(a*1.58,4.06,-1.13,.37,3.88,.12,steel);
-    add(a*1.58,3.94,-1.04,.078,3.53,.064,neon,1.92);
-    glow(a*1.58,3.87,-.94,2.98,neon,.43);
-    for (const z of [-2.77,-1.57]) {
+    add(a*6.88,3,-2.08,.32,6,2.47,lead);
+    for (let j=0;j<3;j++) add(a*6.71,3.98,-1.14-.81*j,.058,3.7,.092,lamp,.29);
+    add(a*1.74,4.06,-3.29,.98,3.89,1.29,lead);
+    add(a*1.58,4.06,-2.63,.37,3.88,.12,steel);
+    add(a*1.58,3.94,-2.54,.078,3.53,.064,neon,1.92);
+    glow(a*1.58,3.87,-2.44,2.98,neon,.43);
+    for (const z of [-4.27,-3.07]) {
       add(a*1.22,2.93,z,.16,5.86,.28,lead);
       add(a*1.22,2.83,z+.16,.05,3.91,.07,lamp,.35);
     }
     // Forward signboard and full-depth cabinets sit between the fan
     // ducts and the stairs. Retain the Sector 06 artwork on both banks.
-    add(a*8.94,3.59,.19,3.08,2.19,.79,ink);
+    add(a*8.94,3.59,.19-stackDepth/2,3.08,2.19,.79+stackDepth,ink);
     for (const x of [7.21,10.69]) {
-      add(a*x,3.34,.44,.36,6.66,.82,lead);
-      add(a*x,3.74,.88,.072,2.78,.063,neon,1.66);
-      for (const h of [.23,2.37,5.38]) add(a*x,h,.46,.52,.17,.99,steel);
+      // Step the inner pier back with the speaker stack. The outer
+      // pier stays flush with the stair landing.
+      const inset=x<8 ? stackDepth : 0;
+      add(a*x,3.34,.44-inset,.36,6.66,.82,lead);
+      add(a*x,3.74,.88-inset,.072,2.78,.063,neon,1.66);
+      for (const h of [.23,2.37,5.38]) add(a*x,h,.46-inset,.52,.17,.99,steel);
     }
-    add(a*8.96,2.33,.38,3.76,.19,1.57,steel);
-    add(a*8.96,2.24,1.09,2.34,.056,.19,neon,1.47);
+    add(a*8.96,2.33,.38-stackDepth,3.76,.19,1.57,steel);
+    add(a*8.96,2.24,1.09-stackDepth,2.34,.056,.19,neon,1.47);
     for (let i=0;i<2;i++) {
       const y=5.03+i*.43;
       skin.pipe([[a*7.48,5.96],[a*7.48,y],[a*10.41,y],[a*10.41,5.96]],.86,.12,i===0?copper:steel);
@@ -226,31 +234,32 @@ export function endWorks(s: Stage, skin: Steel, side: number) {
     // A large supply, a smaller return and a copper line share the
     // horizontal rack. Stagger the elbows clear of the landing.
     for (let j=0;j<3;j++) {
-      const h=6.09+j*.49, u=11.26+j*.67, r=j===0?.206:.164;
+      const h=6.09+j*.49, u=11.74+j*.58, r=j===0?.206:.164;
       const paint=j===1?copper:j===0?lamp:steel;
-      skin.pipe([[-.02,h],[u*a,h],[u*a,gate?2.52:0]],rackDepth,r,paint,.7);
-      for (const x of [1.57,4.48,7.23,10.45]) {
-        add(x*a,h,rackDepth,r*2.44,.13,r*2.44,iron,0,pi/2,'drum');
+      skin.pipe([[-.02,h],[u*a,h],[u*a,gate?2.52:0]],rack,r,paint,.48);
+      // A closed coupling sits just inside the near Broadcast cut.
+      for (const x of [1.57,4.48,7.23,10.45,11.12]) {
+        add(x*a,h,rack(x),r*2.44,.13,r*2.44,iron,0,pi/2,'drum');
       }
       for (const y of [2.67,5.12]) add(a*u,y,rackDepth,r*2.52,.16,r*2.52,silver,.1,0,'drum');
     }
-    valve(s,skin,a*11.26,4.12,rackDepth,.93);
-    glow(a*11.26,4.12,rackDepth+.88,2.85,0xff875d,.21);
+    valve(s,skin,a*11.74,4.12,rackDepth,.93);
+    glow(a*11.74,4.12,rackDepth+.88,2.85,0xff875d,.21);
     add(a*15.5,5.72,-.4,1.35,.21,3.12,steel);
     add(a*15.1,4.4,.41,.12,2.76,.063,neon,1.42);
     glow(a*15.1,4.43,.67,3.14,neon,.45);
   }
-  for (let j=0;j<3;j++) add(0,6.09+j*.49,rackDepth,.486,.31,.486,iron,0,pi/2,'drum');
-  for (let j=0;j<7;j++) add(0,5.04+j*.145,-1.86,2.32,.072,.28,steel,.07,0,'box',.38);
-  for (let j=0;j<3;j++) add(0,1.2+j*1.04,-2.16,2.47,.089,.21,lead);
+  for (let j=0;j<3;j++) add(0,6.09+j*.49,rack(0),.486,.31,.486,iron,0,pi/2,'drum');
+  for (let j=0;j<7;j++) add(0,5.04+j*.145,-3.36,2.32,.072,.28,steel,.07,0,'box',.38);
+  for (let j=0;j<3;j++) add(0,1.2+j*1.04,-3.66,2.47,.089,.21,lead);
   if (side<0) {
-    for (const a of sides) s.line(a*1.21,2.26,-a*1.21,4.82,-1.73,.13,steel);
+    for (const a of sides) s.line(a*1.21,2.26,-a*1.21,4.82,-3.23,.13,steel);
   } else {
-    add(0,5.14,-1.56,2.24,.28,1.22,lead);
-    add(0,5.27,-1.56,2.36,.097,1.34,steel);
+    add(0,5.14,-3.06,2.24,.28,1.22,lead);
+    add(0,5.27,-3.06,2.36,.097,1.34,steel);
     for (const x of [-.63,.63]) {
-      skin.pipe([[x,0],[x,5.07]],-1.36,.29,0x4f597c);
-      for (const v of [1.11,2.78,4.34,4.96]) add(x,v,-1.36,.71,.139,.71,iron,0,0,'drum');
+      skin.pipe([[x,0],[x,5.07]],-2.86,.29,0x4f597c);
+      for (const v of [1.11,2.78,4.34,4.96]) add(x,v,-2.86,.71,.139,.71,iron,0,0,'drum');
     }
   }
 }

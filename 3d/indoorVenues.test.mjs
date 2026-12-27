@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { mock } from 'node:test';
-import { Box3, Matrix4, PerspectiveCamera, ShaderLib, TextureLoader, Texture } from 'three';
+import { Box3, Matrix4, PerspectiveCamera, Raycaster, ShaderLib, TextureLoader, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const hooks = registerHooks({
@@ -75,12 +75,41 @@ function checkGallery(id,root) {
 function checkGym(root,cam,update) {
   const end=root.getObjectByName('Retro Gym / training room');
   const lobby=root.getObjectByName('Retro Gym / trophy lobby');
+  // The wide turn sees past the end walls. Probe the indexed floor,
+  // since the exported bounds can include vertices that were cut away.
+  root.updateMatrixWorld(true);
+  const floor=root.getObjectByName('RetroGym').children.filter(m=>m.material?.name==='Cedar');
+  for (const side of [-1,1]) {
+    for (const z of [-7,0,7]) {
+      const ray=new Raycaster(new Vector3(side*20.7,1,z),new Vector3(0,-1,0));
+      const [hit]=ray.intersectObjects(floor);
+      assert.ok(hit && Math.abs(hit.point.y+.02)<.01,'missing cedar under the wide camera turn');
+    }
+    const room=side>0 ? lobby : end;
+    assert.ok(room.parent.getObjectByName('Retro Gym / cut timber')?.isMesh);
+  }
   const cloth=[];
+  const nearRows=new Set();
   root.getObjectByName('retrogym_details').traverse(m=>{
     if (m.material?.isMeshLambertMaterial && m.material?.map?.image?.width===1536) cloth.push(m);
+    if (m.name==='Spectators bleachers' && new Box3().setFromObject(m).min.z>0) nearRows.add(m.parent);
   });
   assert.equal(cloth.length,2,'separate cuts share one banner atlas');
   assert.equal(cloth[0].material,cloth[1].material);
+  // Seed 75, ticks 590 and 595–597. The near rows are in view at
+  // 21:9 on both sides of the last step across the bleacher front.
+  assert.equal(nearRows.size,1);
+  const [near]=nearRows;
+  for (const side of [-1,1]) {
+    for (const [x,z] of [[11.21,15.12],[16.01,12.46],[16.8,11.78],[17.53,11.06]]) {
+      cam.lens.position.set(side*x,6.35,z);
+      update(cam);
+      assert.ok(near.visible,'empty near bleachers on the possession turn');
+    }
+  }
+  cam.lens.position.set(0,6.35,16);
+  update({...cam,getCameraMode:()=>'sideline'});
+  assert.equal(near.visible,false,'near crowd in the Broadcast cutaway');
   for(const x of [-21,-16,0,16,21,0]) {
     cam.lens.position.set(x,6,7);
     update(cam);
@@ -94,6 +123,24 @@ function checkGym(root,cam,update) {
 }
 
 function checkClub(root,cam,update) {
+  // The 21:9 baseline turn cut through the original grille and cone faces.
+  root.updateMatrixWorld(true);
+  const lining=root.getObjectByName('Underground / duct linings, pipework and glazed brick');
+  const drums=root.getObjectByName('underground_details').getObjectsByProperty('name','Venue_drum');
+  for (const side of [-1,1]) for (const across of [-1,1]) {
+    const probe=(z,y,meshes)=>{
+      const ray=new Raycaster(new Vector3(side*16,y,across*z),new Vector3(side,0,0));
+      const [hit]=ray.intersectObjects(meshes);
+      assert.ok(hit,'missing surface at '+[side,across,z,y]);
+      return Math.abs(hit.point.x);
+    };
+    const rim=probe(4.5,5.58,[lining]);
+    assert.ok(rim>20 && rim<20.5,'exposed turbine rim');
+    for(const z of [8.41,9.47]) {
+      const speaker=probe(z,1.53,drums);
+      assert.ok(speaker>18 && speaker<18.6,'exposed speaker stack');
+    }
+  }
   const banks=[];
   root.getObjectByName('underground_details').traverse(node=>{
     if (node.name==='Venue footing' && node.count===14) banks.push(node);

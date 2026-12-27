@@ -219,6 +219,18 @@ export function gymSeats(s: Stage, atlas:Texture, wine:number, club:boolean) {
     for(let j=0;j<3;j++) print.panel('brick',k*16.72,5.983+j*3.54,.062,1.44,3.54,.58);
     add(k*17.281,7.19,.223,.257,10.4,.421,chestnut);
     add(k*17.184,7.19,.456,.081,10.4,.103,oak);
+    // Continue this wall past the removable baselines. The wide turn
+    // looks down the aisle for a moment as the end room leaves frame.
+    const u=k*20.92;
+    add(u,2.083,-.085,7.14,4.21,.184,wine);
+    add(u,3.56,.019,7.15,.54,.055,brass);
+    add(u,.24,.062,7.14,.52,.153,chestnut);
+    add(u,.522,.081,7.14,.055,.202,oak);
+    for(const offset of [-1.775,1.775]) {
+      for(let j=0;j<3;j++) print.panel('brick',u+offset,5.942+j*3.54,.031,3.56,3.54,.58);
+    }
+    add(u,4.19,.124,7.17,.17,.314,oak);
+    add(u,6.27,.105,.26,12.58,.3,chestnut);
   }
   // A permanent honors board hangs above the championship banners.
   add(0,11.036,.419,6.17,1.51,.42,chestnut);

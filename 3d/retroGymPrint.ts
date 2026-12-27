@@ -1,4 +1,4 @@
-import { CanvasTexture, Color, SRGBColorSpace, type Texture } from 'three';
+import { CanvasTexture, Color, Group, Mesh, SRGBColorSpace, type Texture } from 'three';
 import { gold } from '../2d/ink';
 import type { HomeClub } from './homeCourt';
 import { Paint, type Point } from './platformMesh';
@@ -226,5 +226,43 @@ export class SchoolPrint {
 
   mount() {
     this.mesh.mount(this.stage.group,'Retro Gym / varsity prints and joinery',this.atlas);
+  }
+
+  // Solid wood on the cut faces of the roof and the vertical window
+  // frame. The orbit slices these at an angle. Intersect the section
+  // profile with the near plane, then trim it to the depth of the wing.
+  section(side:number) {
+    const profile = new Paint();
+    const [x,y,w,h] = sheets.oak;
+    function timber(l:number,r:number,b:number,t:number,light:number) {
+      profile.skin([l*side,b,0],[r*side,b,0],[r*side,t,0],[l*side,t,0],
+        (x+4)/1024,(y+4)/1024,(x+w-4)/1024,(y+h-4)/1024,light);
+    }
+    timber(17.08,17.63,-.02,8.2,.52);
+    timber(17.63,17.81,-.02,8.2,.32);
+    timber(17.81,21.86,2.57,2.69,.34);
+    timber(17.81,21.86,2.69,4.14,.74);
+    timber(17.81,21.86,4.14,4.37,.45);
+    const section=new Group();
+    profile.mount(section,'Retro Gym / cut timber',this.atlas);
+    for(const part of section.children) if(part instanceof Mesh) {
+      part.frustumCulled=false;
+      part.material.onBeforeCompile = (shader: {vertexShader:string; fragmentShader:string}) => {
+        const depth='varying float sectionZ;\n';
+        shader.vertexShader=depth+shader.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          float d=projectionMatrix[3].z/(projectionMatrix[2].z-1.)+.0002;
+          float dz=modelViewMatrix[2].z;
+          float eyeZ=(modelViewMatrix*vec4(position,1.)).z;
+          sectionZ=dz>.2 ? (-d-eyeZ)/dz : -100.;
+          transformed.z=sectionZ;
+        `);
+        shader.fragmentShader=depth+shader.fragmentShader.replace('#include <color_fragment>', `
+          if(sectionZ < -1.49 || sectionZ > 10.55) discard;
+          #include <color_fragment>
+        `);
+      };
+    }
+    this.stage.group.add(section);
   }
 }

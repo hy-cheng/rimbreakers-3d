@@ -450,7 +450,9 @@ export function detailBowl(root: Object3D, id: string, accent?: Color): void {
           fittings.place(m,x,-.312,.104,.482,.059,.038,0,j%3 ? warm : cool,.32);
         } else if (finals) {
           fittings.place(m, x,-.28,.103, .075,.316,.038,0,trim,-.46);
-        } else {
+        } else if (!near) {
+          // The reverse bank carries the continuous light from lowerWaves.
+          // A second row of short lamps peeks out above its low points.
           const lift = .07*Math.cos((j+.5)*Math.PI/3);
           fittings.place(m, x,-.32+lift,.103, .83,.048,.032,0,j < 3 ? warm : cool,
             -.08*Math.sin((j+.5)*Math.PI/3));

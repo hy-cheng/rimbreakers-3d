@@ -254,8 +254,56 @@ function sconce(s:Stage,x:number) {
   glow(x,3.39,.81,2.42,amber,.78);
 }
 
+// The two end rooms occupy a side wing. Continue its cross walls from
+// the clerestory mullions, so both the close orbit and the Broadcast
+// cut at z=10.7 look into finished brick and timber.
+function wing(s:Stage, print:SchoolPrint, side:number, wine:number) {
+  const { add }=s;
+  print.section(side);
+  const x=20.87*side;
+  for(const z of [-1.51,10.55]) {
+    s.wall(x,z);
+    add(0,7.36,-.113,6.91,14.78,.193,walnut);
+    for(const k of sides) {
+      for(let j=0;j<4;j++) {
+        const y=1.821+3.69*j;
+        print.panel('brick',k*1.73,y,.004,3.466,3.696,.65);
+        print.panel('brick',k*1.73,y,-.226,3.466,3.696,.56);
+      }
+    }
+    for(const h of [3.49,7.41,11.03]) {
+      add(0,h,.027,6.94,.233,.268,walnut);
+      add(0,h-.105,.104,6.92,.082,.082,oak);
+    }
+    add(0,.31,.032,6.9,.684,.168,walnut);
+    add(0,.664,.053,6.91,.071,.18,oak);
+    for(const u of [-3.32,0,3.32]) {
+      add(u,6.33,.018,.214,12.71,.241,walnut);
+      add(u,6.4,.14,.126,12.44,.02,oak);
+      for(const y of [3.51,7.43]) add(u,y,.05,.354,.29,.183,oak);
+    }
+  }
+
+  // The roof of the lobby doubles as the sill of the light well.
+  // Its inner wall meets the tiled portal just beyond the door jamb.
+  s.wall(side*19.57,3.47);
+  add(0,3.41,3.52,4.47,.23,7.32,walnut);
+  add(0,3.562,3.52,4.49,.081,7.34,oak);
+  for(let i=0;i<2;i++) print.rug('oak',0,3.61,1.78+3.52*i,4.38,3.5,.65);
+  add(0,3.763,-.012,4.48,.67,.196,wine);
+  add(0,4.104,-.012,4.51,.107,.257,oak);
+  add(0,4.178,-.012,4.44,.041,.209,brass);
+  add(0,2.83,.116,4.44,.184,.22,walnut);
+  add(0,2.718,.161,4.42,.073,.154,oak);
+  for(const u of [-2.08,2.08]) {
+    add(u,1.767,.107,.193,3.561,.194,walnut);
+    add(u,1.84,.221,.109,3.37,.043,oak);
+  }
+}
+
 export function endWall(s:Stage, print:SchoolPrint, side:number, wine:number) {
   const { add, glow, shadow } = s;
+  wing(s,print,side,wine);
   s.wall(side*17.5,0,-side*pi/2);
   windows(s,print,side);
   // Keep the middle quiet behind the clock and glass.

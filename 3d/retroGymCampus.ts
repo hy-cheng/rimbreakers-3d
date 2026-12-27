@@ -29,6 +29,18 @@ export function openGym(root: Object3D) {
     const g = node.geometry, index = g.index;
     if (!index || !['Plaster','Wine','Mustard','Wood','Cedar'].includes(name)) return;
     const p = g.getAttribute('position');
+    // The end wall cuts away as the orbit crosses it. Continue the cedar
+    // apron under the side rooms so the wide lens still sees finished
+    // boards. Their grain and seams use world coordinates.
+    if (name === 'Cedar') {
+      for (let i=0;i<p.count;i++) {
+        const x=p.getX(i);
+        if (Math.abs(x)>17.99 && p.getY(i)<0) p.setX(i,Math.sign(x)*24.5);
+      }
+      p.needsUpdate=true;
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+    }
     const kept: number[] = [];
     for (let i=0;i<index.count;i+=3) {
       const a=index.getX(i), b=index.getX(i+1), c=index.getX(i+2);

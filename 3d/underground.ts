@@ -2,7 +2,7 @@ import { Color, Mesh, type Object3D } from 'three';
 import { addFan, fanBank } from './arenaFans';
 import { Stage, banners, stands, pi, sides, iron, ice } from './venueStage';
 import { Steel } from './undergroundSteel';
-import { endWorks, sideWorks, turbine, signOffset, bayDepth } from './undergroundWorks';
+import { endWorks, sideWorks, turbine, signOffset, bayDepth, stackDepth } from './undergroundWorks';
 
 const hallEnd = 18.39;
 
@@ -107,10 +107,11 @@ export function underground(s: Stage, root: Object3D) {
       turbine(s,skin,a*4.5,neon);
       s.wall(side * (hallEnd + bayDepth + 1.14), 0, -side * pi / 2);
       speaker(s,a*1.74,neon);
-      s.wall(side * hallEnd, 0, -side * pi / 2);
+      s.wall(side * (hallEnd + stackDepth), 0, -side * pi / 2);
       for (const x of [8.41,9.47]) speaker(s,a*x,neon);
       glow(a*8.96,2.43,1.75,4.3,neon,.42);
       // Steel crowd rails align with the turbine bays.
+      s.wall(side * hallEnd, 0, -side * pi / 2);
       const railX = a*5.4;
       s.shadow(railX,-.01,3.15,7.8,1.6);
       add(railX,.07,3.15,5.81,.15,1.4,0x25223c);

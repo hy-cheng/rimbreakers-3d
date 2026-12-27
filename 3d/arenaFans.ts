@@ -317,7 +317,10 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
       // branches could cross the court. Baselines and windows cut
       // away as soon as the camera passes outside their plane.
       const openSide = action && (id === 'cage' || id === 'projects') && axis === 'z';
-      const limit = openSide ? 12.25 : Math.abs(offset);
+      // The 16 m Action orbit looks along the near bleachers on a turn.
+      // Keep the seated fans with the wooden steps until Broadcast.
+      const gymSeats = action && id === 'retrogym' && axis === 'z' && offset > 0;
+      const limit = openSide ? 12.25 : gymSeats ? 17 : Math.abs(offset);
       group.visible = eye[axis] * Math.sign(offset) < limit;
     }
   };
