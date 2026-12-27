@@ -15,6 +15,8 @@ import { mountGoals } from './goalImpact';
 import { animateRooftop, detailRooftop } from './rooftopDetail';
 import { rooftopParty } from './rooftopParty';
 import { animateBowl, detailBowl } from './bowlDetail';
+import { layoutGallery } from './bowlLayout';
+import { mountBowlSightlines } from './bowlSightlines';
 import { layoutSolstice } from './solsticeCorners';
 import { animateOutdoors, detailOutdoors } from './outdoorDetail';
 import { animateVenue, detailVenue } from './venueDetail';
@@ -598,6 +600,7 @@ class ArenaScene {
   private updateGoals?: ReturnType<typeof mountGoals>;
   private animateVenue?: (root: Object3D, timeS: number) => void;
   private updateCity?: ReturnType<typeof mountCity>;
+  private updateSightlines?: ReturnType<typeof mountBowlSightlines>;
   private updateFans?: ReturnType<typeof mountFans>;
   private props: ForegroundProp[] = [];
   private request = 0;
@@ -665,6 +668,7 @@ class ArenaScene {
     this.animateVenue = undefined;
     this.updateCity = undefined;
     this.updateFans = undefined;
+    this.updateSightlines = undefined;
     release(this.root);
     this.root = undefined;
     // Release the draw list even if loading the next venue fails.
@@ -729,9 +733,11 @@ class ArenaScene {
         release(scene);
         return;
       }
+      this.renderer.localClippingEnabled = isPreviewCourt(id);
       this.root = scene;
       this.scene.add(scene);
       if (id === 'solstice') layoutSolstice(scene);
+      if (id === 'solstice' || id === 'gametime' || id === 'finals') layoutGallery(scene,id);
       this.updateClocks = mountGoalClocks(scene);
       if (id === 'rooftop') rooftopSkyline(scene);
       // Stage and light transforms are fixed. Only the camera and light intensities change.
@@ -799,6 +805,7 @@ class ArenaScene {
       if (club) mountHomeSign(scene, club, id);
       scene.updateMatrixWorld(true);
       this.updateGoals = mountGoals(scene);
+      if (championshipBowl || id === 'solstice') this.updateSightlines = mountBowlSightlines(scene,id);
       if (this.toon !== 'off' && (id === 'rooftop' || id === 'streetcourt' || id === 'sakura' || id === 'boardwalk')) {
         this.toonVenue = id;
         this.ink ??= createArenaInk(this.toon !== 'print');
@@ -858,6 +865,7 @@ class ArenaScene {
     cam.setBroadcastFallback(false);
     this.updateCity?.(cam, state);
     this.updateFans?.(cam, state);
+    this.updateSightlines?.(cam);
     // Share the camera's CSS dimensions, independent of the cartoon overlay's DPR.
     const dpr = gamePixelRatio(true);
     const canvas = this.renderer.domElement;

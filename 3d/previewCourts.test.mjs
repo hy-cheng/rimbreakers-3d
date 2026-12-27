@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { mock } from 'node:test';
-import { TextureLoader, Texture, SRGBColorSpace } from 'three';
+import { Box3, Group, PerspectiveCamera, TextureLoader, Texture, SRGBColorSpace } from 'three';
 import { isPreviewCourt, previewCourts } from './previewCourts.ts';
 import { venues } from './venues.mjs';
 
@@ -19,7 +19,7 @@ const hooks = registerHooks({
 
 const expected = {
   platform: ['backdrop', 'express', 'station', 'concourse'],
-  nightstore: ['backdrop', 'stock', 'street'],
+  nightstore: ['backdrop', 'stock', 'street', 'block'],
   dockyard: ['backdrop', 'steel', 'terminal'],
   waterfront: ['backdrop', 'terminal', 'shops'],
 };
@@ -28,16 +28,105 @@ for (const id of [...venues.map(([id]) => id), '', 'constructor', '__proto__']) 
   assert.equal(isPreviewCourt(id), false, id);
 }
 
-// Read the actual assets selected by the loader. Only browser decoding is stubbed.
-globalThis.document = { baseURI: new URL('../../../public/', import.meta.url).href };
+// Exercise the real geometry and camera path in Node. The desktop game
+// covers rasterization. Here we only need the bounds of a drawing surface.
+const noop = () => {};
+function canvas() {
+  const element = { getContext: () => ctx };
+  const gradient = () => ({ addColorStop: noop });
+  const ctx = new Proxy({ canvas: element, createLinearGradient: gradient, createRadialGradient: gradient },
+    { get: (target, key) => target[key] ?? noop });
+  return element;
+}
+globalThis.Path2D = class {};
+globalThis.document = { baseURI: new URL('../../../public/', import.meta.url).href, createElement: canvas };
 mock.method(TextureLoader.prototype, 'loadAsync', async url => {
   const data = readFileSync(new URL(url));
   assert.equal(data.toString('ascii', 0, 4), 'RIFF', url);
   assert.equal(data.readUInt32LE(4), data.length - 8, url);
   assert.equal(data.toString('ascii', 8, 12), 'WEBP', url);
-  return new Texture();
+  const extended = data.toString('ascii', 12, 16) === 'VP8X';
+  const width = extended ? data.readUIntLE(24, 3) + 1 : data.readUInt16LE(26) & 16383;
+  const height = extended ? data.readUIntLE(27, 3) + 1 : data.readUInt16LE(28) & 16383;
+  return new Texture({ width, height });
 });
+
+// The old flat backdrops passed the asset-list test. Verify the distance
+// between the playable space, modelled foreground and painted horizon too.
+function verifyScene(id, root, update) {
+  root.updateMatrixWorld(true);
+  const meshes = [];
+  root.traverse(node => {
+    if (node.isMesh) meshes.push(node);
+  });
+  function one(name) {
+    const mesh = meshes.find(m => m.name.endsWith(name));
+    assert.ok(mesh, id + ' missing ' + name);
+    return mesh;
+  }
+  const bounds = name => new Box3().setFromObject(one(name));
+  const horizon = {
+    nightstore: 'distant hills', dockyard: 'West terminal to east shipping lane',
+    platform: 'distant towers above the tree line', waterfront: 'continuous ferry, bay and glass spire panorama',
+  };
+  const edge = one(horizon[id]).geometry.attributes.position;
+  for (let i = 0; i < edge.count; ++i) {
+    assert.ok(Math.hypot(edge.getX(i), edge.getZ(i)) >= 90, id + ' skyline encroaches on the court');
+  }
+  if (id === 'nightstore') {
+    const road = bounds('two lane street and crosswalks'), shops = bounds('side street shop insets');
+    assert.ok(road.min.z < -100 && road.max.z > 100);
+    assert.ok(shops.min.z < -30 && shops.max.z > 30 && shops.max.x < road.max.x);
+    assert.ok(bounds('stucco villas and bungalow porches').min.x > 20);
+    assert.ok(!one('parked sedans and wagons').material.clippingPlanes);
+  } else if (id === 'waterfront') {
+    const base = bounds('continuous granite quay and flush court edge');
+    assert.ok(base.min.y < -1.3 && base.min.x <= -24 && base.max.x >= 24);
+    assert.ok(bounds('recessed cafe interiors').max.z < -25);
+    assert.ok(bounds('stepped promenade, tenements and fire escapes').max.y > 15);
+    const lamps = meshes.filter(m => m.name.endsWith('garden lamplight'));
+    assert.equal(lamps.length, 2);
+    for (const lamp of lamps) {
+      const hedge = lamp.parent.children.find(m => m.name.endsWith('honey locust and hedge'));
+      assert.equal(lamp.material.clippingPlanes[0], hedge.material.clippingPlanes[0]);
+    }
+  } else if (id === 'platform') {
+    const park = bounds('bandstand, fountain and cafe garden'), train = bounds('carriages');
+    assert.ok(park.min.x < -30 && park.max.z > 25 && park.max.y > 6);
+    assert.ok(train.max.z - train.min.z > 2.5);
+    assert.ok(bounds('vaulted concourse glazing').max.z < train.min.z - 8);
+  } else if (id === 'dockyard') {
+    const truck = bounds('service truck cab');
+    const paving = meshes.find(m => m.geometry.type === 'PlaneGeometry' && m.geometry.parameters.width === 48);
+    const deck = new Box3().setFromObject(paving);
+    assert.ok(deck.min.y > bounds('open water').max.y && deck.min.z < truck.min.z && deck.max.x > truck.max.x);
+    assert.ok(truck.min.x > 5 && truck.max.z < -11);
+    assert.ok(bounds('harbour launch').min.x > 40 && bounds('outer channel freighter').max.z < -35);
+    const steel = meshes.filter(m => m.geometry.hasAttribute('stackCenter'));
+    assert.ok(steel.length);
+    for (const m of steel) {
+      const { stackCenter, position } = m.geometry.attributes;
+      assert.equal(stackCenter.count, m.isInstancedMesh ? m.count : position.count);
+    }
+  }
+
+  // Test a camera outside each corner. Near rows recede and far rows stay.
+  const rows = meshes.filter(m => m.name.startsWith('Spectators '));
+  const cuts = new Set(rows.map(m => m.material.clippingPlanes[0]));
+  assert.ok(cuts.size >= 4, id + ' requires independent sections');
+  const lens = new PerspectiveCamera(50, 16 / 9, 6, 240);
+  for (const x of [-17, 17]) for (const z of [-11, 11]) {
+    lens.position.set(x, 6.35, z);
+    lens.lookAt(0, 0, 0);
+    lens.updateMatrixWorld();
+    update({ lens, getCameraMode: () => '2k' });
+    const offsets = [...cuts].map(cut => cut.distanceToPoint(lens.position));
+    assert.ok(offsets.every(Number.isFinite) && offsets.some(d => d < 0) && offsets.some(d => d > 0), id);
+  }
+}
+
 try {
+  const { mountFans } = await import('./arenaFans.ts');
   const { loadCityArt } = await import('./cityArenas.ts');
   for (const [id, paintings] of Object.entries(expected)) {
     const { art, buildVenue } = await loadCityArt(id);
@@ -46,6 +135,10 @@ try {
     if (id === 'platform') sheets.push('summer-park');
     assert.deepEqual(new Set(art.keys()), new Set(sheets), id);
     for (const map of art.values()) assert.equal(map.colorSpace, SRGBColorSpace);
+    const root = new Group();
+    buildVenue(root, art);
+    const update = mountFans(root, id, art);
+    verifyScene(id, root, update);
   }
   for (const [id, key] of [['cage','brick-row'], ['projects','block-wall'], ['penthouse','lounge']]) {
     const { art, buildVenue } = await loadCityArt(id);
@@ -53,9 +146,10 @@ try {
     assert.ok(art.has(key));
     assert.ok([...art.keys()].every(name => !name.endsWith('-backdrop')));
   }
-  console.log('PASS four isolated preview courts and three existing city venues');
+  console.log('PASS four preview court layouts, sight lines, assets and three existing city venues');
 } finally {
   mock.restoreAll();
+  delete globalThis.Path2D;
   delete globalThis.document;
   hooks.deregister();
 }

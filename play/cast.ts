@@ -28,13 +28,19 @@ function shadow(c:Context,camera:CourtCamera,s:Frame,unit:number) {
   const j=s.pose;
   const floor=(p:T.Vector3)=>camera.project(p.x+.52*p.y,p.z-.4*p.y,0);
   const point=(n:number)=>floor(j[n].at.clone().add(s.origin).multiplyScalar(unit));
+  // A turn can put the near end of a projected limb behind the eye while
+  // its other end is still in front. Joining across w=0 shades the arena.
+  const inFront=(s:number)=>s>0&&Number.isFinite(s);
   const scale=point(0).scale*42*unit;
-  if(scale<=0)return;
+  if(!inFront(scale))return;
   const pad=(n:number,w:number,h=w)=>{
-    const p=point(n);c.moveTo(p.x+w*scale,p.y);c.ellipse(p.x,p.y,w*scale,h*scale,0,0,TAU);
+    const p=point(n);
+    if(!inFront(p.scale))return;
+    c.moveTo(p.x+w*scale,p.y);c.ellipse(p.x,p.y,w*scale,h*scale,0,0,TAU);
   };
   function bar(a:number,b:number,r:number) {
     const u=point(a),w=point(b);
+    if(!inFront(u.scale)||!inFront(w.scale))return;
     const angle=Math.atan2(w.y-u.y,w.x-u.x);
     c.moveTo(u.x+Math.sin(angle)*r*scale,u.y-Math.cos(angle)*r*scale);
     c.arc(w.x,w.y,r*scale,angle-Math.PI/2,angle+Math.PI/2);
