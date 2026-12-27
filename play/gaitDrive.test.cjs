@@ -73,6 +73,32 @@ for(const id of ['mina','malik'])for(const sign of [-1,1]){
         assert.ok(Math.abs(ankle.z+origin.z-strike)<1e-5);
       }
     }
+    // Sample complete strides, including when swing wraps through zero.
+    // Each shoe should leave the ground once, clear the rear leg and
+    // recover without a second low hover or a jump across the hips.
+    {
+      const gait=createNaturalGait(b),speed=id==='mina'?6.7:5.45;
+      const stepTicks=id==='mina'?15:18;
+      const last=[null,null],high=[false,false],lifts=[0,0],strikes=[];
+      for(let tick=0;tick<stepTicks*10;tick++){
+        const p=pose(),step={cycle:tick/(2*stepTicks),duty:.22,weight:1};
+        origin.z+=sign*speed*dt/b.unit;
+        gait.sample(p,origin,0,.22,speed,0,dt,false,true,false,step,[],true,true,false);
+        gait.finishSwing(p,dt,false,1);
+        gait.driveStep(p,origin,1,false,dt);
+        if(tick===stepTicks*4){lifts.fill(0);strikes.length=0;}
+        for(const [i,foot] of [Joint.LFoot,Joint.RFoot].entries()){
+          const point=p[foot].at.clone().add(origin);
+          if(tick>=stepTicks*4)assert.ok(point.distanceTo(last[i])*b.unit<.28,'continuous heel recovery');
+          last[i]=point;
+          if(!high[i]&&point.y>18){high[i]=true;lifts[i]++;}
+          if(high[i]&&point.y<7){high[i]=false;strikes.push(i);}
+        }
+      }
+      for(const count of lifts)assert.equal(count,3);
+      assert.ok(strikes.length>=5);
+      for(let i=1;i<strikes.length;i++)assert.notEqual(strikes[i-1],strikes[i]);
+    }
     const brake=createBrakeStep(b);
     let anchor;
     origin.setScalar(0);

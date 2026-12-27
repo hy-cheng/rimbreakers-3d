@@ -1217,6 +1217,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
   const frame={pose,origin,ball,redirectY:Infinity,openStep:false,clearance:v(),contact:false,guided:false,speed:0,turn:0,lift:0,expression,inertia:undefined as Inertia|undefined};
+  let quickSteps=5,wasLaunching=false;
   let prev=-Infinity,id='',yaw=0,phase=0,height=0,lean=0,twist=0,look=0,roll=0,base=0;
   let hand:Side=-1,receive=-Infinity;
   let hookSide:Side=1,hookSerial=-1;
@@ -1566,7 +1567,16 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const crowded=1-smooth((nearest-1.1)/1.1);
     const cadence=floorAction?Math.max(.087*smooth((speed-1.9)/1.36)*(1-smooth((speed-4.1)/1.9)),
       .26*crowded*smooth((speed-.21)/1.04)*(1-smooth((speed-2.5)/2.1))):0;
-    const span=(52+pace*129)*(1-cadence);
+    // Use shorter steps out of the plant. Lengthen them by distance
+    // travelled, leaving the upper-body dribble clock untouched.
+    const launching=floorAction&&a>=A.Walk&&a<=A.Sprint&&p.sprinting&&!guard;
+    if(!wasLaunching||init)quickSteps=launching&&speed<3.4?0:5;
+    wasLaunching=launching;
+    const quick=launching?1-smooth((quickSteps-1.2)/3.5):0;
+    const pickup=smooth((speed-1.7)/1.7);
+    const launchRate=1+.26*quick*pickup;
+    const span=(52+pace*129)*(1-cadence)/launchRate;
+    quickSteps=Math.min(5,quickSteps+2*Math.min(dist,dt*560)/span);
     const duty=Math.min(.54,(43-16*cross)/span);
     phase=init?(m?.runPhase??0):phase+tau*Math.min(dist,dt*560)/span;
     const stride=Math.cos(phase+(.5-duty)*Math.PI);
@@ -3100,7 +3110,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       head.premultiply(yawPitch(0).setFromAxisAngle(axis,thrust*(.045+.16*Math.max(0,surge)-pitch)));
     }
     naturalGait.finishSwing(frame.pose,dt,init,thrust);
-    naturalGait.driveStep(frame.pose,origin,thrust,recoverLean,dt);
+    naturalGait.driveStep(frame.pose,origin,thrust,recoverLean||sprintFree||sprintCarry,dt);
     brakeStep.plant(frame.pose,origin);
     retreatPlant.finish(frame.pose,origin);
     dragEntry(frame.pose,origin,drag?p.actionPhase:-1,dt,init);

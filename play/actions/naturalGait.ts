@@ -49,7 +49,7 @@ function recover(u:number,weight:number,direction:Vector3,ankle:Vector3,hip:Vect
 // solve. Blend only the part of each step left to the ordinary stride.
 export function createNaturalGait(b:Body){
   const shoes=sides.map(()=>({
-    strike:v(),exit:v(),pinned:false,offset:v(),tipAngle:0,arc:0,swing:0,last:v(),velocity:v(),anchor:v(),start:v(),post:v(),pitch:0,yaw:0,low:0,
+    releasing:false,beat:0,strike:v(),exit:v(),pinned:false,offset:v(),tipAngle:0,arc:0,swing:0,last:v(),velocity:v(),anchor:v(),start:v(),post:v(),pitch:0,yaw:0,low:0,
     tail:1,lastToe:0,take:v(),catchAt:v(),free:0,rollAge:1,turnAge:1,loaded:false,entryPitch:0,stance:v(),supportYaw:0,stepping:1,land:v(),settle:1,ready:false,
   }));
   const brake=[0,0],swings=[0,0];
@@ -57,7 +57,7 @@ export function createNaturalGait(b:Body){
   let prior=false,age=0,push=1,first=0,old=0;
 
   const previous=v(),pushLine=v(),sole=v(),landing=v(),drive=v();
-  let impulse=0;
+  let impulse=0,carryStart=Infinity;
   function post(side:number,origin:Vector3,dribble:boolean,offBall:boolean){
     const i=side===1?1:0,f=shoes[i];
     if(!prior)return;
@@ -100,6 +100,11 @@ export function createNaturalGait(b:Body){
     const aligned=smooth((Math.cos(bearing)-.29)/.61);
     const enter=smooth(age/.095)*smooth((speed-.25)/.65);
     const carry=step?.weight??0;
+    // The first few dribble steps cover less ground. Advance only
+    // the legs so the hand and bounce keep their original timing.
+    if(!step||!prior||(!sprinting&&speed<3))carryStart=Infinity;
+    if(step&&sprinting&&carryStart===Infinity)carryStart=step.cycle;
+    const extra=step ? .33*smooth((step.cycle-carryStart-.17)/1.65) : 0;
 
     // X48 F55–87 and CMU 06_04. Let the waist rise in an open walk.
     // The existing pressure weight brings it back down in a crowd. Keep
@@ -175,6 +180,7 @@ export function createNaturalGait(b:Body){
         // shape by 3 m/s and let the distance clock accelerate it.
         const effort=smooth((speed-1.65)/1.35);
         f.swing=swing;
+        f.beat=2*(((step?.cycle??phase/tau)+extra+offset+1.08)%1);
         f.arc=enter*open*aligned*effort*smooth(swing/.16)*(1-smooth((swing-.47)/.39));
       }
       if(!prior||guard||dribbling)f.tail=1;
@@ -379,67 +385,94 @@ export function createNaturalGait(b:Body){
       place(pose,j+2,foot,yawPitch(yaw,pitch+f.tipAngle));
     }
   }
-  // MaxPreps F72-114. Strike under the advancing knee, hold that spot
-  // on the court, then roll up on the toe as the hip drives past.
-  function driveStep(pose:Pose,origin:Vector3,weight:number,closing:boolean,dt:number){
+  // CMU 127_08 F39-114 and 35_17 F34-119. One continuous path from
+  // support through toe-off, heel recovery, knee lift and the next strike.
+  // Time is in steps from contact, distances in the player's rig units.
+  const path=[
+    [0,4,0,.12],[.28,-19,.32,.28],[.46,-30,3,.71],
+    [.70,-34,9,1.03],[.94,-30,15,1.13],[1.14,-21,18,1.04],
+    [1.36,-9,16,.85],[1.57,1,11,.61],[1.76,5,5,.32],
+    [1.89,6,2.7,.18],[2,4,0,.12],
+  ];
+  function arc(t:number,k:number){
+    let i=1;
+    while(i<path.length-1&&path[i][0]<t)i++;
+    const a=path[i-1],b=path[i],prev=path[Math.max(0,i-2)],next=path[Math.min(i+1,path.length-1)];
+    const span=b[0]-a[0],u=clamp((t-a[0])/span);
+    const left=(b[k]-prev[k])/(b[0]-prev[0]),right=(next[k]-a[k])/(next[0]-a[0]);
+    return mix(a[k],b[k],smooth(u))+span*u*(1-u)*((1-u)*left-u*right);
+  }
+  const lane=v();
+  function driveStep(pose:Pose,origin:Vector3,weight:number,settle:boolean,dt:number){
+    // A boundary or contact can deflect the root in a single tick.
+    // Keep the swing travelling down its lane until the leg can redirect.
+    if(!weight||!prior)lane.copy(pushLine);
+    else lane.lerp(pushLine,1-Math.exp(-20*dt)).normalize();
     for(const side of sides){
       const f=shoes[side>0?1:0],j=legJoint(side),shoe=pose[j+2],hip=pose[j].at;
-      const u=f.swing;
-      const exiting=prior&&closing&&dt>0&&dt<=.05&&f.exit.lengthSq()>0;
-      if(!exiting)f.exit.setScalar(0);
-      if(!exiting&&(!prior||!weight||u<0||u>.29&&u<.56)){f.pinned=false;continue;}
-      const late=u>=.56;
-      if(!late&&!f.pinned&&!exiting)continue;
+      // Give the rear foot time to clear after the special first
+      // carry plant. Rejoin the arm clock progressively over three steps.
+      const leadLeg=(side>0?1:0)===first;
+      const delay=.31*(1-smooth((push-.23)/.75));
+      const beat=(f.beat+2-delay)%2;
+      const firstDrive=!leadLeg&&push<.5?smooth((push-.16)/.1)*(1-smooth((push-.26)/.18)):0;
+      const t=beat+.085*firstDrive*smooth((2-beat)/.35);
+      const open=prior&&weight>0&&f.swing>=0&&pushLine.lengthSq()>.5;
+      if(!open)f.pinned=false;
+      const exiting=!open&&prior&&settle&&dt>0&&dt<=.05&&f.releasing;
+      if(!open&&!exiting){f.releasing=false;continue;}
       axis.set(0,0,1).applyQuaternion(shoe.rotation);
       const yaw=Math.atan2(axis.x,axis.z),pitch=-Math.asin(clamp(axis.y,-1,1));
-      goal.copy(shoe.at);
-      const depth=pad.subVectors(goal,hip).dot(pushLine);
+      let tip=pitch,heading=yaw;
       if(exiting){
-        // The closeout can take over mid-flight. Finish the last portion
-        // of the knee drive before the new stance grounds the shoe.
-        f.pinned=false;
-        f.exit.setLength(Math.max(0,f.exit.length()-dt*5.6/b.unit));
-        if(goal.y-soleHeight(pitch)<.4)f.exit.setScalar(0);
-        goal.add(f.exit);
-      }else if(!f.pinned){
-        // Bring the knee through first. The ankle stays on the hip side
-        // of the knee until the leg is pushing back against the court.
-        const load=Math.min(1,weight*3)*smooth((u-.55)/.15);
-        const back=Math.max(0,depth+1.5);
-        goal.addScaledVector(pushLine,-load*back);
-        goal.y+=load*9*(1-smooth((u-.73)/.16));
-        if(u>=.89&&depth> -8&&load>.6){
-          f.strike.copy(goal).add(origin);
-          f.pinned=true;
+        // A stop can take over in flight. Follow the actual shoe into
+        // the new stance instead of discarding its last swing position.
+        pad.copy(f.exit).sub(origin);
+        goal.subVectors(shoe.at,pad).clampLength(0,dt*11/b.unit).add(pad);
+        goal.y=Math.max(goal.y,soleHeight(pitch));
+        f.releasing=goal.distanceToSquared(shoe.at)>.0001;
+      }else{
+        const entry=leadLeg?smooth((push-.25)/.16):smooth((push-.115)/.14);
+        const blend=Math.min(1,weight*2)*entry;
+        if(!blend){f.pinned=false;f.releasing=false;continue;}
+        heading=yaw+wrap(Math.atan2(lane.x,lane.z)+side*.06-yaw)*blend;
+        goal.copy(hip).addScaledVector(lane,arc(t,1));
+        tip=mix(pitch,arc(t,3),blend);
+        if(t<.7||t>1.965){
+          if(!f.pinned){
+            f.strike.copy(goal).add(origin);
+            // Sub-frame arrival: avoid stepping back across the strike.
+            if(t<.15)f.strike.addScaledVector(lane,Math.max(0,4-arc(t,1))*.68);
+            if(leadLeg&&push<.32)f.strike.copy(shoe.at).add(origin);
+            f.pinned=true;
+          }
+          pad.subVectors(f.strike,origin);
+          const behind=lead.subVectors(hip,pad).dot(lane);
+          pad.addScaledVector(lane,Math.max(0,behind-33));
+          goal.lerp(pad,t>1.965?1:1-smooth((t-.32)/.38));
+        }else f.pinned=false;
+        goal.y=soleHeight(tip)+arc(t,2)+(leadLeg?3*smooth((push-.265)/.06)*(1-smooth((push-.35)/.12)):0);
+        goal.lerp(shoe.at,1-blend);
+        // Blend out into the original stop without snapping a trailing
+        // foot across the body in the last frames of the handoff.
+        if(f.releasing&&weight<1&&dt>0&&dt<=.05){
+          pad.copy(f.exit).sub(origin);
+          goal.sub(pad).clampLength(0,dt*13/b.unit).add(pad);
         }
-      }
-      let tip=late&&!exiting?mix(pitch,.46,Math.min(1,weight*3)*smooth((u-.55)/.17)*(1-smooth((u-.78)/.12))):pitch;
-      if(f.pinned){
-        pad.subVectors(f.strike,origin);
-        const behind=lead.subVectors(hip,pad).dot(pushLine);
-        const release=late?0:smooth(u/.21);
-        // Follow the toe roll into flight without a second heel strike.
-        pad.addScaledVector(pushLine,Math.max(0,behind-31));
-        const pin=Math.min(1,weight*3)*(1-release);
-        tip=mix(pitch,.14+.66*smooth((behind-4)/26),pin);
-        pad.y=soleHeight(tip)+7*smooth((behind-18)/17);
-        goal.lerp(pad,pin);
+        f.releasing=true;
         goal.y=Math.max(goal.y,soleHeight(tip));
-        if(release>=1)f.pinned=false;
       }
-      if(!exiting&&!f.pinned&&late)f.exit.subVectors(goal,shoe.at);
-      const steer=exiting?0:Math.min(1,weight*3)*(late?smooth((u-.49)/.25):1-smooth(u/.21));
-      const heading=yaw+wrap(Math.atan2(pushLine.x,pushLine.z)-yaw)*steer;
       const aim=yawPitch(heading);
       const foot=reach(pose,j,hip,goal,axis.set(0,0,1).applyQuaternion(aim),
         hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(aim));
+      f.exit.copy(foot).add(origin);
       place(pose,j+2,foot,yawPitch(heading,tip));
     }
   }
   // The opening carry has its own transfer before the alternating cycle.
   // A free runner starts loading at the first actual strike.
   function planted(){
-    return prior&&((push>=.178&&push<.26&&shoes[first].low<.6)||shoes.some(f=>f.pinned));
+    return prior&&((push>=.178&&push<.26&&shoes[first].low<.6)||shoes.some(f=>f.pinned&&f.beat<.16));
   }
   return {free,swings,sample,brake,post,roll,toe,finishSwing,driveStep,planted};
 }
@@ -1098,7 +1131,10 @@ export function createForwardDrive(){
     result.thrust=smooth(load);
     // Start from the ready stance. A negative correction cancels
     // the underlying run pose while the lead leg is still in the air.
-    result.surge=load?mix(-.35,1-steps,smooth(press)):0;
+    // A short impulse as the loaded knee passes the shoe, followed
+    // by the longer shoulder transfer. Never anticipate the plant.
+    const impulse=.16*smooth(press/.14)*(1-smooth((press-.14)/.30));
+    result.surge=load?mix(-.35,1-steps,smooth(press))+impulse:0;
     return result;
   };
 }
