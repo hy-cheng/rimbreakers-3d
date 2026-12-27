@@ -9,6 +9,8 @@ const halfDoor = bay / 2, diagonal = halfDoor * Math.SQRT2;
 const inset = 1.18;
 export const gateX = halfEnd - inset * Math.SQRT1_2;
 export const gateZ = halfSide - inset * Math.SQRT1_2;
+// The service openings sit six rows back, below the continuous seating.
+const mouth = -3.28;
 const lowerRows = 8, shortened = Math.ceil(diagonal/.8);
 const signs = [-1, 1] as const;
 
@@ -51,7 +53,12 @@ export function layoutBowlCorners(root: Object3D, id: BowlId) {
       if (node.name.startsWith('Tunnel')) {
         for (let i = 0; i < node.count; i++) {
           node.getMatrixAt(i, m);
-          node.setMatrixAt(i, portal(Math.sign(m.elements[12]),side));
+          const gate = portal(Math.sign(m.elements[12]),side);
+          if (id !== 'finals') {
+            gate.multiply(new Matrix4().makeTranslation(0,0,mouth))
+              .multiply(new Matrix4().makeScale(.72,.78,.75));
+          }
+          node.setMatrixAt(i, gate);
         }
       } else if (entryBank && node.name === 'Corner') {
         // Both banks share this geometry. Keep the other shell intact.
@@ -150,16 +157,32 @@ export function dressBowlCorners(id: BowlId, near: boolean, f: Fittings, seat: S
         }
       }
       // Low returns join the straight handrails to the inset portal.
-      const run = halfDoor-inset;
-      rail(gate,side*halfDoor,run*.5,run+.052,-side*Math.PI/2,cool);
-      f.place(gate,side*2.73,1.515,-2.87,.097,3.03,5.76,0,pad);
-      f.place(gate,side*2.785,2.898,-1.09,.041,.054,2.23,0,trim);
-      // Continue the illuminated jambs as recessed footlights on the
-      // dark apron. Stop short of the press row and the scorer's board.
-      f.place(gate,side*1.575,.005,.942,.17,.014,1.704,0,steel);
-      for (let k = 0; k < 4; ++k) {
-        f.place(gate,side*1.575,.016,.34+k*.408,.083,.01,.353-.049*k,
-          0,k===0 ? warm : k===1 ? cool : trim);
+      if (id !== 'finals') {
+        // Two more seats on either side bring the bowl right up to the
+        // passage. Each low wall follows the rise of the adjoining row.
+        rail(gate,side*2.04,1.52,1.32,0);
+        const rise = Math.atan2(.38,.8);
+        f.place(gate,side*1.35,2.35,-.88,6*Math.hypot(.8,.38),.048,.048,Math.PI/2,steel,rise);
+        for (let row=0; row<6; row++) {
+          const z = 1.12-row*.8, y = .55+row*.38;
+          f.place(gate,side*2.04,y/2,z,1.32,y,.804,0,stone);
+          f.place(gate,side*1.35,(y+.29)/2,z,.16,y+.29,.808,0,pad);
+          f.place(gate,side*1.35,y+.31,z,.179,.045,.812,0,steel);
+          f.place(gate,side*1.35,y+.58,z,.041,.54,.041,0,steel);
+          for (const x of [1.77,2.38]) chairAt(gate,side*x,y,z,0);
+        }
+      } else {
+        const run = halfDoor-inset;
+        rail(gate,side*halfDoor,run*.5,run+.052,-side*Math.PI/2,cool);
+        f.place(gate,side*2.73,1.515,-2.87,.097,3.03,5.76,0,pad);
+        f.place(gate,side*2.785,2.898,-1.09,.041,.054,2.23,0,trim);
+        // Continue the illuminated jambs as recessed footlights on the
+        // dark apron. Stop short of the press row and the scorer's board.
+        f.place(gate,side*1.575,.005,.942,.17,.014,1.704,0,steel);
+        for (let k = 0; k < 4; ++k) {
+          f.place(gate,side*1.575,.016,.34+k*.408,.083,.01,.353-.049*k,
+            0,k===0 ? warm : k===1 ? cool : trim);
+        }
       }
       // Curve the remaining lower wedges into the cheek of the opening.
       // The upper ring above them is still the original quarter circle.
@@ -174,6 +197,21 @@ export function dressBowlCorners(id: BowlId, near: boolean, f: Fittings, seat: S
           chairAt(gate,x,y,z,-a);
         }
       }
+    }
+    if (id !== 'finals') {
+      // Keep the corridor floor continuous across the diagonal apron joint.
+      f.place(gate,0,-.016,-.896,2.54,.04,4.8,0,new Color(id==='solstice' ? 0x211c37 : 0x151f34));
+      // The risers bridge the entry. A plain guardrail sits in front
+      // of the first row, with no illuminated header above the opening.
+      for (let row=0; row<5; row++) {
+        const y=2.95+row*.288, z=mouth-.4-row*.8;
+        f.place(gate,0,(y+2.58)/2,z,5.4,y-2.58,.808,0,stone);
+        for (let j=0; j<9; j++) chairAt(gate,(j-4)*.58,y,z,0);
+      }
+      for (const x of [-2.65,-1.32,0,1.32,2.65])
+        f.place(gate,x,3.343,mouth,.05,.82,.05,0,steel);
+      for (const y of [3.35,3.75]) f.place(gate,0,y,mouth,5.36,.048,.05,0,steel);
+      continue;
     }
     // A stepped gallery on the roof of the players' entrance. Close the
     // narrowing gap between its flat deck and the curved upper tier.

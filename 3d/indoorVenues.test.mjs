@@ -79,8 +79,14 @@ function checkGallery(id,root) {
       tunnel.getMatrixAt(i,m);
       const {8:dx,10:dz,12:x,14:z}=m.elements;
       ends.push(Math.sign(x));
-      assert.ok(Math.abs(Math.abs(x)-15.366)<.01 && Math.abs(entrySide*z-9.966)<.01,id+' '+name+' corner');
-      assert.ok(Math.abs(dx+Math.sign(x)*Math.SQRT1_2)<1e-5 && Math.abs(dz+entrySide*Math.SQRT1_2)<1e-5,
+      const compact = id !== 'finals';
+      const setback = compact ? 3.28*Math.SQRT1_2 : 0;
+      const depth = compact ? .75 : 1;
+      assert.ok(Math.abs(Math.abs(x)-15.366-setback)<.01 && Math.abs(entrySide*z-9.966-setback)<.01,
+        id+' '+name+' corner setback');
+      assert.ok(Math.abs(Math.hypot(m.elements[0],m.elements[2])-(compact ? .72 : 1))<1e-5);
+      assert.ok(Math.abs(m.elements[5]-(compact ? .78 : 1))<1e-5);
+      assert.ok(Math.abs(dx/depth+Math.sign(x)*Math.SQRT1_2)<1e-5 && Math.abs(dz/depth+entrySide*Math.SQRT1_2)<1e-5,
         id+' '+name+' must face diagonally onto the court');
     }
     assert.deepEqual(ends.sort(),[-1,1]);
@@ -107,7 +113,8 @@ function checkGallery(id,root) {
   const b = new Box3().setFromObject(root.getObjectByName('Bowl service deck'));
   assert.ok(b.max.y<0 && b.min.x < -22 && b.max.x > 22 && b.max.z>19);
   const gallery = stands.getObjectByName('Gallery displays');
-  assert.ok(gallery?.material.map,id+' missing printed signs');
+  if (id==='solstice') assert.equal(gallery,undefined,'no overhead lettering on the Solstice bank');
+  else assert.ok(gallery?.material.map,id+' missing printed signs');
   assert.ok(stands.getObjectByName('Gallery fittings')?.count);
   assert.ok(stands.getObjectByName('Gallery hardware')?.count);
   assert.ok(stands.getObjectByName('Gallery relief')?.geometry.index.count);
@@ -203,7 +210,7 @@ function checkClub(root,cam,update) {
 }
 
 function checkCutaway(root,cam,cut) {
-  const material = root.getObjectByName('Gallery displays').material;
+  const material = (root.getObjectByName('Gallery displays') ?? root.getObjectByName('Gallery relief')).material;
   assert.match(material.customProgramCacheKey(),/bowl-cut/);
   const shader = {...ShaderLib.basic,uniforms:{}};
   material.onBeforeCompile(shader);
