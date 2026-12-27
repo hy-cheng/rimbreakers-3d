@@ -41,7 +41,9 @@ const ramp = /* glsl */ `
   #else
     vec3 rimColor = vec3(.24,.115,.08);
   #endif
-  painted += rim * rimColor * (.33+min(1.,albedoY*3.));
+  #ifndef ARENA_NO_RIM
+    painted += rim * rimColor * (.33+min(1.,albedoY*3.));
+  #endif
   #ifdef ARENA_PAINT_FLOOR
     // The lines are separate meshes. Keep reflections subdued so the ball
     // and both teams still separate from a bright patch of hardwood.

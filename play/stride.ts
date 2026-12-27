@@ -1,4 +1,47 @@
-import { clamp, mix, smooth } from '../../../src/render/toon/mesh';
+import { clamp, mix, smooth, tau } from '../../../src/render/toon/mesh';
+import { EWebAction as A } from '../../sim/types';
+
+// Actions share a distance phase. A call reserves the arms and a catch
+// lets the incoming step finish while the hand target changes.
+export function strideMode(action:A,available:boolean,route:boolean,guard:boolean,partner:number){
+  if(!available)return 'action';
+  if(action===A.CatchBall)return 'receive';
+  if(guard)return 'action';
+  if(route)return action===A.CallForBall?'route':'run';
+  return action>=A.Walk&&action<=A.Sprint&&partner<0?'run':'action';
+}
+
+export function createStrideClock(height:number){
+  const extension=.065*clamp((2.12-height)/.32);
+  let opening=0,active=false,rate=0,flight=0,steps=0;
+  const out={span:0,duty:0,phase:0,sprint:0,arms:0};
+  return (mode:ReturnType<typeof strideMode>,launch:boolean,alignment:number,speed:number,
+          distance:number,cadence:number,cross:number,dt:number,reset:boolean,initial:number)=>{
+    if(!reset&&dt===0)return out;
+    const free=mode==='run'||mode==='route';
+    if(reset||dt<0||dt>.05||mode==='action'){active=false;rate=flight=0;}
+    launch=launch&&free;
+    // Only take the remaining acceleration steps on a rolling start.
+    if(launch&&!active){
+      opening=1-smooth((speed-2.15)/2.75);
+      steps=0;
+    }
+    active=launch;
+    const target=launch?opening*(1-smooth((steps-1.2)/3.5))*smooth((speed-1.7)/1.7):0;
+    const elapsed=reset||dt<=0||dt>.05?0:dt;
+    rate+=clamp(target-rate,-elapsed*7,elapsed*9);
+    const reach=free?smooth((alignment-.55)/.4)*smooth((speed-3.65)/2.25):0;
+    flight+=clamp(reach-flight,-elapsed*7,elapsed*5);
+    out.sprint=free?flight:0;
+    out.arms=mode==='run'?flight:0;
+    out.span=(52+clamp(speed/7.4)*129)*(1-cadence)*(1+extension*flight)/(1+.26*rate);
+    out.duty=Math.min(.54,(43-16*cross)/out.span);
+    const advance=Math.min(distance,Math.max(0,dt)*560)/out.span;
+    if(launch)steps=Math.min(5,steps+2*advance);
+    out.phase=reset?initial:out.phase+tau*advance;
+    return out;
+  };
+}
 
 // Angles in degrees from down toward travel. Local distances in hundredths
 // of standing height. One contact to the next on the SAME foot.

@@ -38,7 +38,7 @@ import { soleHeight } from '../../../src/render/toon/shoes';
 import type { Inertia } from '../../../src/render/toon/dynamics';
 import { gatherClock, riseTrack, createShotRoll } from './rise';
 import { gameBallRadius } from './size';
-import { pushKey, strideKey } from './stride';
+import { createStrideClock, strideMode, pushKey, strideKey } from './stride';
 import { boundedTurn, handleTurn, pressureTurn } from './turn';
 import { createSocketGuard } from './contact';
 import { createBoardTouch } from './board';
@@ -1234,8 +1234,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
   const frame={pose,origin,ball,redirectY:Infinity,openStep:false,clearance:v(),contact:false,guided:false,speed:0,turn:0,lift:0,expression,inertia:undefined as Inertia|undefined};
-  let quickSteps=5,wasLaunching=false;
-  let prev=-Infinity,id='',yaw=0,phase=0,height=0,lean=0,twist=0,look=0,roll=0,base=0;
+  const strideClock=createStrideClock(b.height);
+  let prev=-Infinity,id='',yaw=0,height=0,lean=0,twist=0,look=0,roll=0,base=0;
   let hand:Side=-1,receive=-Infinity;
   let hookSide:Side=1,hookSerial=-1;
   let inboundSide:Side=1;
@@ -1608,15 +1608,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // The lower-body pass can then hand back the same swinging leg.
     const runningLane=pursuitRun&&(routeRun||a===A.DefenderRecover);
     const launching=runningLane||floorAction&&a>=A.Walk&&a<=A.Sprint&&p.sprinting&&!guard;
-    if(!wasLaunching||init)quickSteps=launching&&speed<3.4?0:5;
-    wasLaunching=launching;
-    const quick=launching?1-smooth((quickSteps-1.2)/3.5):0;
-    const pickup=smooth((speed-1.7)/1.7);
-    const launchRate=1+.26*quick*pickup;
-    const span=(52+pace*129)*(1-cadence)/launchRate;
-    quickSteps=Math.min(5,quickSteps+2*Math.min(dist,dt*560)/span);
-    const duty=Math.min(.54,(43-16*cross)/span);
-    phase=init?(m?.runPhase??0):phase+tau*Math.min(dist,dt*560)/span;
+    const mode=strideMode(a,(a===A.CatchBall||!holding&&s.owner!==p.index&&(floorAction||runningLane))&&
+      !s.freeze&&!s.paused&&!p.z&&!s.oop&&!s.blocked&&!s.stop&&!p.stun&&!down&&!p.air&&!s.ultimate,runningLane,guard,p.actionPartner);
+    const {phase,span,duty,sprint:sprintShape,arms:armDrive}=strideClock(mode,launching,Math.cos(travelAngle),
+      speed,dist,cadence,cross,dt,init,m?.runPhase??0);
     const stride=Math.cos(phase+(.5-duty)*Math.PI);
     const air=smooth(jump/9);
     const gait=[strideKey((phase/tau+1.5)%1),strideKey((phase/tau+1)%1)];
@@ -1809,7 +1804,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       .39*pivot*(guard||block?1:0);
     const hipRate=8+5.91*spinUp;
     base=init?hipYaw:base+clamp(wrap(hipYaw-base)*ease(28),-dt*hipRate,dt*hipRate);
-    const hipTurn=base-.32*swivel-.14*(coil+defence);
+    const hipTurn=base-(.32+.13*sprintShape)*swivel-.14*(coil+defence);
     const pelvis=yawPitch(hipTurn,lean*.3,-roll*.27);
     const lateralAxis=v(Math.cos(base),0,-Math.sin(base));
     const chestOffset=clamp(.48*wrap(yaw-base),-.28,.28);
@@ -2400,7 +2395,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       // Upper arm reverses with the opposite foot. Elbow flexion and palm
       // roll crest later so the forearm can trail, fold and open on its own.
       const swing=Math.cos(beat-.12);
-      const upper=mix(-.14+.13*breathe-run*(.47+.38*pace)*swing,step.upper,pump);
+      const upper=mix(-.14+.13*breathe-run*(.47+.38*pace)*swing,step.upper,pump)
+        -armDrive*(.06+.19*swing);
       const fold=mix(.46+.23*Math.sin(s.live*4.2+side*.37)+run*(.77-.32*Math.cos(beat-.51)),step.fold,pump);
       const lower=upper+fold-.14*run*stagger;
       const lateral=.24+.09*(1-run)+.07*pressure;
@@ -3137,7 +3133,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       }
     }
     runLean(frame.pose,speed,driveHeading,dt,advancing&&sprintFree,p.sprinting,nearest,thrust,
-      scramble?.62*surge:surge,recoverLean||a===A.Dunk_AlleyOop&&!frame.contact&&!frame.guided,aheadPressure);
+      scramble?.62*surge:surge,recoverLean||a===A.Dunk_AlleyOop&&!frame.contact&&!frame.guided,aheadPressure,sprintShape);
     frame.turn=mix(frame.turn,init?0:clamp(turn,-1,1),ease(16));
     expression.focus=mix(expression.focus,guard||holding||block?.76:.34,ease(12));
     expression.effort=mix(expression.effort,clamp(.62*pace+.39*air+(down?.6:0)),ease(15));
@@ -3326,7 +3322,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const laneAxis=frame.pose[Joint.LThigh].at.clone().sub(frame.pose[Joint.RThigh].at).setY(0).normalize();
     const aligned=laneAxis.x*Math.cos(travel)-laneAxis.z*Math.sin(travel);
     const legDrive=thrust*smooth((Math.min(aligned,Math.cos(travelAngle))-.12)/.67);
-    naturalGait.driveStep(frame.pose,origin,legDrive,recoverLean||sprintFree||sprintCarry||runCatch,dt,ripExit,scramble);
+    naturalGait.driveStep(frame.pose,origin,legDrive,recoverLean||sprintFree||sprintCarry||runCatch,dt,ripExit,scramble,sprintShape);
     const checkingBrake=brakeStep.checking();
     if(legDrive>.62&&sprintCarry&&checkingBrake)runningStep?.align(naturalGait.carryBeat());
     brakeStep.plant(frame.pose,origin,face);

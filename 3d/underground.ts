@@ -143,6 +143,7 @@ export function underground(s: Stage, root: Object3D) {
     // with its own bank so it leaves with the first row of spectators.
     const rail = z > 0 ? new Stage(s.clock) : s;
     rail.wall(0,position,yaw);
+    const frontRow=fanBank(s.group,'z',position);
     soundDesk(s,z>0);
     for (let j = -2; j <= 2; j++) {
       add(j * 1.19, .002, -2.17, 1.16, .024, 2.97, 0x455269);
@@ -181,12 +182,25 @@ export function underground(s: Stage, root: Object3D) {
       add(cabinet, .61, -2.87, .92, 1.02, .056, 0x55617a);
       for (let k = 0; k < 4; k++) add(cabinet, .29 + k * .102, -2.82, .64, .043, .07, dark);
       add(cabinet, .93, -2.82, .17, .065, .07, neon, 1.3);
-      rail.add(a * 9.37, .24, .25, 10.11, .48, .44, dark);
-      rail.shadow(a*9.37,-.01,.37,11.16,.95);
-      for (let j = 0; j < 34; j++) {
-        rail.add(a * (4.55 + .29 * j), .252, .5, .145, .25, .04, neon, 1.64, -.4, 'box', 0, -j * .32 - .1);
+      rail.add(a * 9.37, .294, .25, 10.11, .588, .44, dark);
+      // The low neon fascia doubles as the front lip of the bleachers.
+      // Keep the chasing strip visible below the shoes and stop at the
+      // service aisles either side of the sound desk.
+      rail.add(a*9.37,.617,.204,10.1,.058,.56,steel);
+      rail.add(a*9.37,.094,.705,10.11,.188,.49,iron);
+      for(let i=0;i<14;i++) {
+        const x=a*(4.76+i*.71);
+        const p=s.point(x,.191,.68);
+        const n=(3*i+4+a+2*z)%10;
+        addFan(frontRow,'bleachers',n,p.x,p.y,p.z,yaw-a*.16,
+          1.26+.064*Math.sin(1.9*x),.87,i%3===0,a<0?0xffc2f2:0xc9ddff);
+        s.shadow(x,.188,.68,.98,.48,frontRow);
       }
-      for (const x of [5, 8, 11, 14]) rail.glow(x * a, .45, .61, 2.45, neon, .4);
+      rail.shadow(a*9.37,-.01,.88,11.16,.95);
+      for (let j = 0; j < 34; j++) {
+        rail.add(a * (4.55 + .29 * j), .093, .962, .148, .123, .04, neon, 1.64, -.4, 'box', 0, -j * .32 - .1);
+      }
+      for (const x of [5, 8, 11, 14]) rail.glow(x * a, .115, 1.02, 1.77, neon, .4);
       for (const x of [3.54, 15.34]) {
         add(x * a, 2.6, -3.32, .34, 5.2, .32, iron);
         add(x * a, 2.86, -3.13, .145, 4, .04, neon, 2.16);

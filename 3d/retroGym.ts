@@ -29,14 +29,24 @@ export function retroGym(s: Stage, root: Object3D, club?: HomeClub, panorama?: T
     end.group.name = side>0 ? 'Retro Gym / trophy lobby' : 'Retro Gym / training room';
     fanBank(s.group,'x',side*17.5).add(end.group);
 
-    // Leave the support clear for the camera and painted net.
-    s.wall(side*17.5,0,-side*pi/2);
-    const baseline=fanBank(s.group,'x',side*13.64);
+    // Short oak benches with a break at the padded support. Cut away
+    // their legs and shadows with the fans, before the end rooms.
+    const seats=new Stage(s.clock);
+    const baseline=fanBank(s.group,'x',side*14.54);
+    seats.wall(side*14.87,0,-side*pi/2);
     for(const k of sides) {
-      const p=s.point(5.42*k,0,3.86);
-      addFan(baseline,'press',side>0 ? (k>0?7:9) : (k>0?1:5),p.x,p.y,p.z,-side*pi/2,
-        1.09,.94,k>0,0xffebdf);
-      s.shadow(5.42*k,0,3.86,1.39,.78,baseline);
+      seats.add(4.645*k,.428,0,5.46,.094,.426,0xb66e40);
+      seats.add(4.645*k,.354,0,5.39,.061,.284,wine);
+      for(const foot of [2.31,4.645,6.98]) seats.add(foot*k,.18,0,.11,.36,.327,0x392432);
+      for(let j=0;j<8;j++) {
+        const x=k*(2.23+.69*j);
+        const p=seats.point(x,.005,.33);
+        addFan(baseline,'bleachers',(3*j+3+side+2*k)%10,p.x,p.y,p.z,
+          -side*pi/2-k*.17,1.24+seats.random()*.133,.89,seats.random()<.5,0xffebdf);
+        seats.shadow(x,-.009,.25,1,.88);
+      }
     }
+    seats.finish(false,false);
+    baseline.add(seats.group);
   }
 }

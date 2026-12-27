@@ -8,7 +8,7 @@ import type { Pose } from '../rig';
 type Control=[name:string,position:Point,parent?:number];
 export type Impulse=readonly [lateral:number,lift:number,forward:number,yaw:number];
 export interface Air {near:Impulse;far:Impulse;plait?:number;fan?:Point;sweep?:Point}
-export type Mount='fringe'|'crest'|'curl'|'temple'|'nape'|'plait'|'fall'|'bob'|'pony'|'drape';
+export type Mount='fringe'|'crest'|'curl'|'temple'|'nape'|'plait'|'fall'|'bob'|'pony'|'drape'|'ribbon';
 export type Motion={
   time:number; pace:number; yaw:number; height:number; headPitch:number; headYaw:number;
   sway:number; bounce:number; pose?:Pose; air?:Air;
@@ -276,7 +276,8 @@ export function bakePlait(samples:readonly RecordedPose[],hz:number) {
  *  in head space while all subsequent joints are local to their parent. */
 export function dressHair(mesh:Mesh,pivot:Bone,dani:boolean,mount:Mount,side:number) {
   const chain=mount==='curl'?curls(side):mount==='plait'?plait():mount==='temple'?tendrils(side):
-    mount==='fringe'?bangs(dani):mount==='crest'?tuft():mount==='nape'?nape():mount==='drape'?drape():cascade(mount);
+    mount==='fringe'?bangs(dani):mount==='crest'?tuft():mount==='nape'?nape():mount==='drape'?drape():
+    mount==='ribbon'?ribbons():cascade(mount);
   const joints=attach(chain,pivot);
   const g=mesh.geometry,a=g.getAttribute('position');
   const indices=new Uint16Array(a.count*4),weights=new Float32Array(a.count*4);
@@ -437,6 +438,43 @@ function curls(side:number):Chain {
 
 // A gathered ponytail swings around a high knot. Loose lengths are rooted
 // under the back of the head. Only the tips of the short bob follow the turn.
+// The folded tails start inside one knot. Keep the first row fixed and
+// let each free end follow its own curve without splitting the draw call.
+function ribbons():Chain {
+  const controls:Control[]=[['Bow',[0,0,-6.74]]];
+  for(const s of [-1,1]){
+    controls.push(['Ribbon tie',[s*1.24,-2.33,-7.91],0],
+      ['Ribbon fold',[s*4.64,-8.02,-9.96]],['Ribbon hem',[s*4.93,-13.6,-12.71]]);
+  }
+  return {
+    controls,
+    influences:(x,y)=>{
+      const i=x<0?1:4;
+      if(y>-2.33){
+        const w=smooth(-.45,-2.33,y);
+        return [[0,1-w],[i,w]];
+      }
+      const j=y>-8.02?i:i+1;
+      const w=smooth(controls[j][1][1],controls[j+1][1][1],y);
+      return [[j,1-w],[j+1,w]];
+    },
+    pose:(joints,{time,pace,yaw,height,headPitch,headYaw,air})=>{
+      joints[0].rotation.set(0,0,0);
+      for(const s of [-1,1])for(let k=0;k<3;k++){
+        const [cross,lift,trail,spin]=(k===0?air?.near:air?.far)??[0,0,0,0];
+        const phase=time*10.7-.87*k+.58*s;
+        const wave=pace*Math.sin(phase);
+        const bend=k===0?-.48*headPitch:0;
+        const turn=k===0?-.42*headYaw:0;
+        joints[(s<0?1:4)+k].rotation.set(
+          bend+.14*pace+.075*height+.105*lift-.09*trail+.085*wave,
+          turn-.09*yaw+.12*spin+.075*wave,
+          .13*cross+.07*yaw+.058*s*pace+.105*pace*Math.cos(phase),'YXZ');
+      }
+    }
+  };
+}
+
 function cascade(kind:'fall'|'bob'|'pony'):Chain {
   const bob=kind==='bob',high=kind==='pony';
   const rest:Point[]=bob?[[0,2.2,-1.3],[0,-1.13,-1.8],[0,-4.6,-2.83]]:
@@ -458,13 +496,21 @@ function cascade(kind:'fall'|'bob'|'pony'):Chain {
       const [nx,ny,nz,spin]=air?.near??[0,0,0,0];
       const [fx,fy,fz,drag]=air?.far??[0,0,0,0];
       const roll=pose?new Euler().setFromQuaternion(pose[Joint.Chest].rotation.clone().invert().multiply(pose[Joint.Head].rotation),'YXZ').z:0;
-      const force=high?1.28:bob?.53:.77;
+      const force=high?1.28:.77;
       tie.rotation.set(bob?0:-headPitch*.62+.12*pace,-headYaw*(bob?.05:.55),bob?0:-.73*roll,'YXZ');
       for(let i=0;i<chain.length;i++){
         const t=i/(chain.length-1),beat=time*10.67-.74*i;
         const lift=ny+(fy-ny)*t,trail=nz+(fz-nz)*t,cross=nx+(fx-nx)*t;
+        if(bob){
+          // Short lengths need more angular travel below the ears. Keep
+          // the crown fitted and delay the feathered ends by one fold.
+          chain[i].rotation.set(.045*pace+.068*pace*Math.sin(beat*1.39)+.05*height+.084*lift-.063*trail,
+            .09*(spin+(drag-spin)*t)-.084*yaw+.056*pace*Math.sin(beat),
+            .108*cross+.082*pace*Math.cos(beat)+.056*yaw,'YXZ');
+          continue;
+        }
         const rocking=.041*pace*Math.sin(beat*1.39)+.054*height+.066*lift-.054*trail;
-        const back=bob?0:i===0?-.28*headPitch+.073*pace:.047*pace;
+        const back=i===0?-.28*headPitch+.073*pace:.047*pace;
         chain[i].rotation.set(back+force*rocking,force*(.065*(spin+(drag-spin)*t)-.052*yaw+.028*pace*Math.sin(beat)),
           force*(.092*cross+.032*pace*Math.cos(beat)+.031*yaw),'YXZ');
       }

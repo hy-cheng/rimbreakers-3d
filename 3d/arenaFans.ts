@@ -99,8 +99,8 @@ function showPortrait(id: string, f: Fan, index: number) {
   if (f.silhouette) return false;
   if (f.portrait || f.sheet === 'press' || f.sheet === 'lounge') return true;
   // These small standing groups are directly beside the play on every side.
-  if (isPreviewCourt(id)) return true;
-  if (index === 0 && (id === 'sakura' || id === 'boardwalk' || id === 'streetcourt')) return true;
+  if (isPreviewCourt(id) || id === 'streetcourt') return true;
+  if (index === 0 && (id === 'sakura' || id === 'boardwalk')) return true;
   // At hardwood level there is no fascia hiding the seated figures. Paint
   // both courtside rows, then taper off to the lightweight crowd up high.
   const chance = Object.hasOwn(hallColors,id) ? (f.y < .1 ? 1 : f.y < .6 ? .64 : f.y < 1.4 ? .37 : .13)
@@ -246,7 +246,7 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
   const kit = homeColor ?? (hall ? hallColors[id as keyof typeof hallColors] : undefined);
   const home = kit == null ? undefined : new Color(kit);
   const indoor = hall || artByVenue[id] === bowl || id === 'retrogym' || id === 'underground';
-  const placed = indoor ? new Map<FanSheet, Fan[]>() : undefined;
+  const placed = indoor || id === 'streetcourt' ? new Map<FanSheet, Fan[]>() : undefined;
   const preview = isPreviewCourt(id);
   const sections: (Plane & { group: Object3D; cut?: CutPlane; show?: ReturnType<typeof undergroundSightline> })[] = [];
   const banks: Object3D[] = [];

@@ -17,12 +17,59 @@ const {outputFiles}=buildSync({
     export {EWebAction as A,PlayPhase as P} from '../../sim/types';
     export {profiles} from '../../playerProfiles';
     export {gameAthlete} from './size';
+    export {createStrideClock,strideMode} from './stride';
     export {soleHeight} from '../toon/shoes';
     export {Joint,hipY,kneeY,ankleY,digitIndex} from '../toon/mesh';
   `},
   bundle:true,write:false,platform:'node',format:'esm'
 });
 const rig=import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
+
+test('rolling start stays continuous across 3.4 m/s and keeps the ground span',async()=>{
+  const {createStrideClock,gameAthlete}=await rig;
+  for(const id of ['mina_takahashi','malik']){
+    const {height,unit}=gameAthlete(id);
+    function run(speed,hz){
+      const tick=createStrideClock(height);
+      tick('run',false,1,speed,0,0,0,0,true,1.2);
+      let phase=1.2;
+      for(let i=0;i<hz;i++){
+        const v=Math.min(7.2,speed+i*6/hz);
+        const next=tick('run',true,1,v,v/unit/hz,0,0,1/hz,false,0);
+        assert.ok(next.phase>phase);
+        assert.ok(Math.abs(next.span*next.duty-43)<1e-6);
+        phase=next.phase;
+      }
+      return phase;
+    }
+    assert.ok(Math.abs(run(3.39,60)-run(3.41,60))<.06);
+    assert.ok(Math.abs(run(3.4,60)-run(3.4,120))<.09);
+  }
+});
+
+test('a route, catch, handle and finish inherit phase while reserving action hands',async()=>{
+  const {A,createStrideClock,strideMode}=await rig;
+  const clock=createStrideClock(1.82);
+  const tick=mode=>clock(mode,true,1,6,5,0,0,1/60,false,0);
+  for(let i=0;i<20;i++)tick('run');
+  const running={...tick('run')};
+  assert.equal(running.arms,1);
+  const call={...tick(strideMode(A.CallForBall,true,true,false,1))};
+  assert.equal(call.arms,0);
+  assert.equal(call.sprint,1);
+  let phase=call.phase;
+  for(const a of [A.CatchBall,A.Dribble,A.Crossover_L,A.Spin_CW,A.PassChest,A.ShotGather,A.Floater,A.GuardStance]){
+    const step=tick(strideMode(a,true,false,false,-1));
+    assert.equal(step.arms,0);
+    assert.equal(step.sprint,0);
+    assert.ok(step.phase>phase&&step.phase-phase<.3);
+    phase=step.phase;
+  }
+  assert.equal(strideMode(A.Sprint,false,false,false,-1),'action');
+  assert.equal(strideMode(A.Sprint,true,false,true,-1),'action');
+  assert.equal(clock('run',true,1,6,5,0,0,0,false,0).phase,phase);
+  assert.equal(clock('run',true,1,6,0,0,0,-1,true,.7).phase,.7);
+});
 
 for(const id of ['mina','malik'])for(const sign of [-1,1]){
   test(`${id} heading ${sign} | rear thigh, support, slow dribble and reversal`,async()=>{
