@@ -47,6 +47,116 @@ test('rolling start stays continuous across 3.4 m/s and keeps the ground span',a
   }
 });
 
+test('the heel drops before peak thigh drive and knee lift settles at speed',async()=>{
+  const {Vector3,Joint,gameAthlete,createNaturalGait,rest,hipY,kneeY,ankleY}=await rig;
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120]){
+    const b=gameAthlete(id),dt=1/hz,top=id==='malik'?5.9:7.24;
+    // Replay two left strides with identical phase and a held sprint.
+    // Reach full speed just before the first thigh peak, then hold it.
+    const origin=new Vector3(),gait=createNaturalGait(b);
+    const base=[{rise:0,pitch:0},{rise:0,pitch:0}],samples=[];
+    for(let i=0;i<hz;i++){
+      // The broadcast advances position at half ticks and holds velocity.
+      const t=i*dt,speed=top-7*Math.max(0,.325-Math.floor(t*60)/60);
+      const p=rest(b);
+      p[Joint.LThigh].at.set(5,48,0);
+      p[Joint.RThigh].at.set(-5,48,0);
+      origin.z+=speed*dt/b.unit;
+      gait.sample(p,origin,t*4*Math.PI,.24,speed,0,dt,false,true,false,undefined,base,false,true,false);
+      gait.driveStep(p,origin,1,true,dt,false,false,1);
+      const hip=p[Joint.LThigh].at,knee=p[Joint.LShin].at,foot=p[Joint.LFoot].at;
+      if(t%.5<.12)continue;
+      assert.ok(Math.abs(knee.distanceTo(hip)-(hipY-kneeY))<1e-6);
+      assert.ok(Math.abs(knee.distanceTo(foot)-(kneeY-ankleY))<1e-6);
+      const angle=Math.atan2(knee.z-hip.z,hip.y-knee.y)*180/Math.PI;
+      samples.push({t,angle,y:foot.y});
+    }
+    const peak=(rows,key)=>rows.reduce((a,q)=>q[key]>a[key]?q:a);
+    const start=peak(samples.filter(x=>x.t<.5),'angle');
+    const steady=samples.filter(x=>x.t>=.5);
+    const thigh=peak(steady,'angle'),heel=peak(steady,'y');
+    assert.ok(thigh.angle>55&&thigh.angle<68);
+    assert.ok(start.angle>thigh.angle+6&&start.angle<80);
+    assert.ok(thigh.t-heel.t>.08&&thigh.t-heel.t<.15);
+    assert.ok(heel.y-thigh.y>10);
+  }
+});
+
+test('an off-ball pivot keeps the loaded toe down and releases it for a new action',async()=>{
+  const {createStrideTransfer,rest,gameAthlete,Vector3,Quaternion,Joint,soleHeight,ankleY}=await rig;
+  for(const id of ['mina_takahashi','malik'])for(const side of [-1,1]){
+    const b=gameAthlete(id),origin=new Vector3(),transfer=createStrideTransfer(b);
+    const j=side>0?Joint.LFoot:Joint.RFoot;
+    const angle=.26;
+    const sample=(yaw,freeRun)=>{
+      const p=rest(b),foot=p[j];
+      p[j-2].at.set(6*side,43,0);
+      p[j-1].at.set(7*side,23,12);
+      foot.at.set(10*side,soleHeight(angle),-7);
+      foot.rotation.setFromAxisAngle(new Vector3(0,1,0),yaw)
+        .multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),angle));
+      transfer(p,origin,1/60,true,{running:true,heading:0,driving:false,stepping:true,freeRun,speed:3.1});
+      return new Vector3(0,-ankleY,8).applyQuaternion(foot.rotation).add(foot.at);
+    };
+    const mark=sample(0,true);
+    const turn=sample(.22*side,true);
+    const next=sample(.22*side,false);
+    assert.ok(turn.distanceTo(mark)*b.unit<.009);
+    assert.ok(next.distanceTo(mark)*b.unit>.02);
+  }
+});
+
+test('a last off-ball plant steps to the idle stance after the opposite shoe takes weight',async()=>{
+  const {createStrideTransfer,rest,gameAthlete,Vector3,Joint,ankleY}=await rig;
+  for(const id of ['mina_takahashi','malik'])for(const side of [-1,1]){
+    const b=gameAthlete(id),origin=new Vector3(),transfer=createStrideTransfer(b);
+    const j=side>0?Joint.LFoot:Joint.RFoot,other=side>0?Joint.RFoot:Joint.LFoot;
+    let peak=0,drift=0,previous,step=0;
+    for(let i=0;i<26;i++){
+      const p=rest(b);
+      p[j-2].at.set(6*side,42,0);
+      p[j-1].at.set(6*side,22,11);
+      p[j].at.set(9*side,ankleY,i<13?-.16/b.unit:.16/b.unit);
+      p[other].at.set(-9*side,ankleY,0);
+      transfer(p,origin,1/60,true,{running:i===0,heading:Math.PI,driving:false,
+        stepping:i<14,settling:true,freeRun:i<14,speed:Math.max(0,1.7-i*.12)});
+      const foot=p[j].at;
+      peak=Math.max(peak,(foot.y-ankleY)*b.unit);
+      if(previous)step=Math.max(step,foot.distanceTo(previous)*b.unit);
+      previous=foot;
+      drift=Math.max(drift,Math.abs(p[other].at.y-ankleY)*b.unit);
+    }
+    assert.ok(peak>.035&&peak<.08);
+    assert.ok(drift<.005);
+    assert.ok(step<.16);
+    assert.ok(Math.abs(previous.z*b.unit-.16)<1e-5);
+  }
+});
+
+test('a low heel takes the opening push and leaves the floor without snapping back',async()=>{
+  const {createStrideTransfer,rest,gameAthlete,Vector3,Joint,ankleY}=await rig;
+  for(const id of ['mina_takahashi','malik'])for(const side of [-1,1]){
+    const b=gameAthlete(id),origin=new Vector3(),transfer=createStrideTransfer(b);
+    const j=side>0?Joint.LFoot:Joint.RFoot,other=side>0?Joint.RFoot:Joint.LFoot;
+    const low=[.05,.032,.02,.016,.025,.06,.11];
+    const shoes=low.map((lift,i)=>{
+      const p=rest(b);
+      p[j-2].at.set(6*side,42,0);
+      p[j-1].at.set(6*side,22,11);
+      p[j].at.set(9*side,ankleY+lift/b.unit,(i<5?0:-.095)/b.unit);
+      p[other].at.set(-9*side,ankleY,0);
+      transfer(p,origin,1/60,true,{running:true,heading:0,driving:true,
+        stepping:true,freeRun:i<6,speed:3.1});
+      return [(p[j].at.y-ankleY)*b.unit,p[j].at.z*b.unit];
+    });
+    for(const [lift,travel] of shoes.slice(2,5)){
+      assert.ok(Math.abs(lift)<.005&&Math.abs(travel)<.005);
+    }
+    assert.ok(shoes[5][0]>.04&&shoes[5][1]<-.02&&shoes[5][1]>-.055);
+    assert.ok(shoes[6][0]>.09&&shoes[6][1]<-.085);
+  }
+});
+
 test('a route, catch, handle and finish inherit phase while reserving action hands',async()=>{
   const {A,createStrideClock,strideMode}=await rig;
   const clock=createStrideClock(1.82);
