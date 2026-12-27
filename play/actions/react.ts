@@ -67,11 +67,16 @@ export function createReaction(){
         if(Math.abs(cross)>.12&&jumpSell)side=sign(cross);
       }
       out.commit=commit;
-      const bite=owner&&mark===owner&&s.phase===P.Shot&&s.ultimate&&(p.actionFlags&F.Ultimate)
+      const bite=owner&&mark===owner&&(s.phase===P.Tell||s.phase===P.Shot&&s.ultimate)&&(p.actionFlags&F.Ultimate)
         ?shotBite(owner.ultName):undefined;
       if(bite){
         side=bite.side;
         out.phrase=bite.phrase;
+        // The wrong foot lands .42 seconds after this specific fake.
+        if(p.actionSpan>.42){
+          const age=p.actionAge;
+          out.phase=age<=.42?.51*age/.42:.51+.49*(age-.42)/(p.actionSpan-.42);
+        }
         out.weight=1;
         out.groundedRead=out.moving=true;
         out.vx=vx;out.vy=vy;

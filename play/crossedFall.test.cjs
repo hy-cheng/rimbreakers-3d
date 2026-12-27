@@ -19,19 +19,23 @@ for(const id of ['mina_takahashi','malik'])for(const direction of [-1,1]){
     const face=direction===1?0:Math.PI;
     for(const paired of [true,false]){
       const p={index:1,id,actionId:paired?A.DefenderBite:A.AnkleBroken,actionFlags:paired?F.Ultimate:0,
-        actionSpan:paired?52/60:.8,actionPartner:0,actionSide:direction,actionSerial:direction===1?3:2};
+        actionSpan:paired?110/60:.8,actionPartner:0,actionSide:direction,actionSerial:direction===1?3:2};
       const s={players:[{ultName:'Shammgod'},p],phase:paired?P.Shot:P.Carry,owner:0,ultimate:paired};
       const side=paired?-1:-direction;
       let anchor;
-      const end=paired?52:48;
+      const end=paired?110:48;
       for(let i=0;i<=end;i++){
         p.actionPhase=i/end;
+        if(paired){
+          s.phase=i<23?P.Tell:P.Shot;
+          s.ultimate=i>=23;
+        }
         const t=Math.min(1,i/(paired?25:18)),move=t*t*(3-2*t)/b.unit;
-        const f={pose:rest(b),origin:v(direction*side*move*.91,0,direction*move*.23)};
+        const f={pose:rest(b),origin:v(direction*side*move*.91,0,direction*move*-.98)};
         apply(s,p,f,face,!i);
         const joints=f.pose;
         if(i===0||i===end)assert.equal(joints[Joint.Hip].at.y,55.1);
-        if(p.actionPhase>=.47&&p.actionPhase<=.58){
+        if(paired?i>=24&&i<=36:p.actionPhase>=.47&&p.actionPhase<=.58){
           const hand=joints[armJoint(side)+2].at.clone().add(f.origin);
           assert.ok(hand.y<3,'wrist height '+hand.y);
           anchor??=hand;

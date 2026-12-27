@@ -16,7 +16,7 @@ export function createCrossedFall(b:Body){
   let caught=false,planted=false,serial=-1;
   return (s:MatchState,p:PlayerState,frame:Frame,face:number,init:boolean)=>{
     const paired=p.actionId===A.DefenderBite&&!!(p.actionFlags&F.Ultimate)&&
-      s.phase===P.Shot&&s.ultimate&&p.actionPartner===s.owner&&s.players[s.owner]?.ultName==='Shammgod';
+      (s.phase===P.Tell||s.phase===P.Shot&&s.ultimate)&&p.actionPartner===s.owner&&s.players[s.owner]?.ultName==='Shammgod';
     // The gameplay read separates a full ankle break from a lighter bite.
     const broken=p.actionId===A.AnkleBroken;
     if(!(paired||broken)||p.index===s.owner||s.stop||p.down||p.air||p.z>.01){
@@ -25,7 +25,13 @@ export function createCrossedFall(b:Body){
     }
     if(init||serial!==p.actionSerial) caught=planted=false;
     serial=p.actionSerial;
-    const u=p.actionPhase,side=(paired||p.actionSide>=0)?-1:1;
+    // Pair the hand brace with the yank, then let the defender stay down
+    // during the escape. Only the recovery stretches to the full shot clock.
+    const age=p.actionPhase*p.actionSpan;
+    const u=paired&&p.actionSpan>.86
+      ?age<=.43?.5*age/.43:.5+.5*(age-.43)/(p.actionSpan-.43)
+      :p.actionPhase;
+    const side=(paired||p.actionSide>=0)?-1:1;
     const span=(a:number,b:number)=>smooth((u-a)/(b-a));
     const weight=span(0,.29)*(1-span(.73,1));
     if(!weight)return;

@@ -39,8 +39,8 @@ for(const id of ['mina_takahashi','malik']){
             assert.ok(left.distanceTo(plant)*u<.01);
           }
           if(ultName==='Shammgod'){
-            if(i===58)pull={x:f.ball.x,hip:hip.x};
-            if(i===64){
+            if(i===44)pull={x:f.ball.x,hip:hip.x};
+            if(i===50){
               assert.ok(pull.x-f.ball.x>26);
               assert.ok(pull.hip-hip.x>9);
               assert.ok(left.x>hip.x+24);
