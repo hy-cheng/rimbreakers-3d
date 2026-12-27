@@ -168,7 +168,9 @@ export function createNaturalGait(b:Body){
         const swing=step?clamp(((step.cycle+offset+1)%1-step.duty)/(1-step.duty)):
           mix(t,swings[i],free[i]);
         const open=dribbling?carry:cutting?free[i]:1;
-        const effort=smooth((speed-1.65)/1.42)*(.86+.14*fast);
+        // The reference is already driving at a jog. Reach the full
+        // shape by 3 m/s and let the distance clock accelerate it.
+        const effort=smooth((speed-1.65)/1.35);
         f.swing=swing;
         f.arc=enter*open*aligned*effort*smooth(swing/.16)*(1-smooth((swing-.47)/.39));
       }
