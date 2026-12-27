@@ -1,3 +1,4 @@
+import { shotBite } from './shotBite';
 import { EWebAction as A, PlayPhase as P, WebActionFlags as F, type MatchState, type PlayerState } from '../../../../src/sim/types';
 import { clamp, mix, smooth } from '../../../../src/render/toon/mesh';
 import type { Side } from '../../../../src/render/toon/roster';
@@ -66,7 +67,15 @@ export function createReaction(){
         if(Math.abs(cross)>.12&&jumpSell)side=sign(cross);
       }
       out.commit=commit;
-      if(jumpSell){
+      const bite=owner&&mark===owner&&s.phase===P.Shot&&s.ultimate&&(p.actionFlags&F.Ultimate)
+        ?shotBite(owner.ultName):undefined;
+      if(bite){
+        side=bite.side;
+        out.phrase=bite.phrase;
+        out.weight=1;
+        out.groundedRead=out.moving=true;
+        out.vx=vx;out.vy=vy;
+      }else if(jumpSell){
         // Distant help opens the trailing shoulder and adjusts on the floor.
         // A late defender shows one hand and can still contest the real rise.
         const hop=smooth((commit-.29)/.56);
