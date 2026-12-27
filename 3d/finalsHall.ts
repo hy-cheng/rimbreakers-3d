@@ -79,14 +79,12 @@ export function finalsHall(g:Gallery,near:boolean) {
   // A low run of cabinets keeps the whole front row visible.
   g.place(0,0,-10.8);
   for(const side of sides) {
-    for(let i=0;i<3;i++) {
-      const x = side*(2.332+i*4.664);
-      g.box(x,.604,.337,4.66,1.208,.547,ink);
-      g.ribbon(x,.623,.619,4.466,1.028);
-      g.box(x,1.181,.44,4.63,.044,.446,metal(.77));
-      g.box(x,.082,.582,4.66,.048,.127,metal(.46));
-      g.box(side*(i+1)*4.664,.643,.475,.169,1.286,.534,0x202f49);
-    }
+    const x = side*2.332;
+    g.box(x,.604,.337,4.66,1.208,.547,ink);
+    g.ribbon(x,.623,.619,4.466,1.028);
+    g.box(x,1.181,.44,4.63,.044,.446,metal(.77));
+    g.box(x,.082,.582,4.66,.048,.127,metal(.46));
+    g.box(side*4.664,.643,.475,.169,1.286,.534,0x202f49);
   }
   g.box(0,.614,.655,3.354,.996,.056,ink);
   g.lettering(0,.61,.69,3.286,.854,'F I N A L S','#fdd102','#0b1222');

@@ -10,7 +10,7 @@ import { lowerWaves } from './solsticeTrim';
 import { Gallery, undercroft } from './bowlGallery';
 import { finalsEntrance, finalsHall } from './finalsHall';
 import { upperLevel } from './bowlUpper';
-import { gametimeBoards, replayStation } from './gametimePress';
+import { gametimeBoards } from './gametimePress';
 
 type Clock = { value: number };
 const clocks = new WeakMap<Object3D, Clock>();
@@ -484,12 +484,41 @@ export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?
 
     upperLevel(gallery,near);
     if (id==='solstice') lowerWaves(gallery,near);
-    if (near && game) replayStation(gallery);
+    if (finals) {
+      // Each bank owns its chairs, fans and shadows so cutaways clear all three.
+      function row(m: Matrix4, start: number, count: number, step: number) {
+        gallery.portal(m);
+        for (let i=0;i<count;i++) {
+          const x=start+i*step;
+          gallery.box(x,.445,0,.51,.095,.45,upholstery);
+          gallery.box(x,.686,-.205,.51,.49,.076,pad);
+          for (const side of [-1,1]) {
+            gallery.rod([x+side*.2,.02,-.18],[x+side*.2,.421,.16],.035,steel);
+            gallery.rod([x+side*.2,.02,.18],[x+side*.2,.421,-.16],.035,steel);
+          }
+          shadows.place(m,x,.009,.19,1.04,1,1.16);
+          const sheet=random()<.52?'bleachers':'curbside';
+          paintFan(m,x,.016,.322,-Math.sign(x)*.14,sheet,pick(sheet),
+            1.24+random()*.15,.76+random()*.15,random()<.5?house:other);
+        }
+      }
+      const sideline=new Matrix4().makeRotationY(near?Math.PI:0).setPosition(0,0,near?9.94:-9.94);
+      for(const side of [-1,1]) {
+        const start=game ? (near ? .64 : 3.48) : near ? 4.16 : 5.24;
+        const count=Math.floor(((near?12.4:13.65)-start)/.68)+1;
+        row(sideline,side*start,count,side*.68);
+        if(!near) {
+          const end=new Matrix4().makeRotationY(-side*Math.PI*.5).setPosition(side*15.26,0,0);
+          // Break at the basket support and leave the diagonal walkout clear.
+          for(const wing of [-1,1]) row(end,wing*2.16,wing*side===entrySide?7:11,wing*.68);
+        }
+      }
+    }
     if (id==='finals') finalsHall(gallery,near);
     if (!near) {
       // The photographers are seated or kneeling on the apron. Turn their
       // lenses inwards on each wing, including during a possession change.
-      for (const end of [-1,1]) {
+      if (!finals) for (const end of [-1,1]) {
         const m = new Matrix4().makeRotationY(-end*Math.PI*.5).setPosition(end*15.11,0,0);
         for (const wing of [-1,1]) {
           // Leave a direct path from the angled portal to the apron.

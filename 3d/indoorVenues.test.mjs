@@ -284,6 +284,24 @@ try {
       if(id!=='finals') checkPassage(root,id==='gametime'?1:-1,portal);
     } else detailVenue(root,id,undefined,art.get('summer-park'));
     const update = mountFans(root,id,art);
+    if (id==='gametime' || id==='finals') {
+      assert.equal(root.getObjectByName('Spectators press'),undefined);
+      const rows=[0,0,0,0];
+      root.traverse(node=>{
+        if (!['Spectators bleachers','Spectators curbside'].includes(node.name)) return;
+        const p=node.geometry.attributes.position;
+        for(let i=0;i<p.count;i+=4) {
+          if (p.getY(i)>.03) continue;
+          const x=p.getX(i),z=p.getZ(i);
+          if (Math.abs(Math.abs(x)-14.938)<.01) rows[Number(x>0)]++;
+          if (Math.abs(Math.abs(z)-9.618)<.01) {
+            if (id==='finals' && z>0) assert.ok(Math.abs(x)>4,'seat overlaps gold pedestal');
+            rows[2+Number(z>0)]++;
+          }
+        }
+      });
+      assert.deepEqual(rows,id==='gametime'?[18,18,30,36]:[18,18,26,26],id+' courtside rows');
+    }
     const cam={lens:new PerspectiveCamera(),getCameraMode:()=>'2k'};
     if (bowl) checkCutaway(root,cam,mountBowlSightlines(root,id));
     else if (id==='retrogym') checkGym(root,cam,update);
