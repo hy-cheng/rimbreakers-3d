@@ -1,6 +1,6 @@
 import type {Vector3} from 'three';
 import type {MatchState} from '../../../sim/types';
-import {Joint,armJoint,legJoint,hipY,kneeY,ankleY,shoulderY,armLength,foreLength,smooth,v} from '../../toon/mesh';
+import {Joint,armJoint,legJoint,hipY,kneeY,ankleY,shoulderY,armLength,foreLength,smooth,mix,v} from '../../toon/mesh';
 import {along,grip,place,reach,rest,torso,yawPitch,type Pose} from '../../toon/rig';
 import {blendPose} from '../../toon/bridge';
 import type {Body,Side} from '../../toon/roster';
@@ -16,9 +16,87 @@ const copy=(pose:Pose)=>pose.map(j=>({at:j.at.clone(),rotation:j.rotation.clone(
 export function createStopImpact(){
   let before:Pose|undefined,actor=-1,last=-1;
   const from=v(),away=v();
-  function reset(){before=undefined;actor=-1;last=-1;}
+  let fallSide:Side=1,freeAt=-1;
+  let fallen=-1,elapsed=0,hold=0;
+  function reset(){before=undefined;actor=fallen=-1;last=freeAt=-1;elapsed=hold=0;}
+
+  // tt-7645147683379776781 F88-136. Chest opens, feet slide through,
+  // seat strikes first, then the back rolls down with the chin tucked.
+  function land(a:Actor,age:number,release:number,side:Side){
+    const g=a.frame;
+    if(!before||!g)return;
+    const pose=rest(a.b),start=copy(before),offset=from.clone().sub(g.origin);
+    for(const joint of start)joint.at.add(offset);
+    const yaw=Math.atan2(-away.x,-away.z),axis=yawPitch(yaw);
+    const local=(x:number,y:number,z:number)=>v(x,y,z).applyQuaternion(axis);
+    const phase=(lo:number,hi:number)=>smooth((age-lo)/(hi-lo));
+    const open=phase(0,.14),drop=Math.min(1,age/.32)**2;
+    const roll=phase(.27,.46),slide=phase(.04,.48),brace=phase(.12,.32);
+    const bounce=4*phase(.32,.366)*(1-phase(.366,.47));
+    const hip=start[Joint.Hip].at.clone().add(local(side*6*slide,0,-12*open-24*slide));
+    hip.y=mix(hip.y,9,drop)+bounce;
+    const tilt=-.67*open-.84*roll;
+    torso(pose,hip,yawPitch(yaw,-.46*open-.88*roll),
+      yawPitch(yaw+side*.18*open,tilt,side*.09*open*(1-roll)),
+      yawPitch(yaw,-.35*open-.76*roll));
+    for(const h of [-1,1] as const){
+      const lead=h===side,leg=legJoint(h),arm=armJoint(h);
+      const foot=start[leg+2],kick=phase(lead?.09:.18,lead?.33:.42);
+      const pitch=-1.12*kick,rot=foot.rotation.clone().slerp(yawPitch(yaw+h*.16,pitch),kick);
+      const heel=hip.clone().add(local(h*(lead?12:9),0,lead?48:41));
+      heel.y=soleHeight(pitch)+(lead?9:3)*Math.sin(Math.PI*phase(.29,.56));
+      const target=foot.at.clone().lerp(heel,kick);
+      const ankle=reach(pose,leg,along(pose[Joint.Hip],h*a.b.hip,0),target,
+        local(h*.24,kick,1-kick),hipY-kneeY,kneeY-ankleY,local(1,0,0));
+      place(pose,leg+2,ankle,rot);
+      const shoulder=along(pose[Joint.Chest],h*a.b.shoulder,shoulderY-72);
+      const palm=shoulder.clone().add(local(h*23,lead?8:-4,9));
+      const floor=hip.clone().add(local(h*(lead?35:26),0,lead?-10:-25));
+      floor.y=3;
+      palm.lerp(floor,lead?phase(.23,.455):brace);
+      const wrist=reach(pose,arm,shoulder,palm,local(h*.6,.2,-1),armLength,foreLength,local(1,0,0));
+      grip(pose,arm,wrist,local(h,0,.2),local(0,-1,0),.08,.9);
+    }
+    const fall=blendPose(start,pose,phase(0,.102));
+    if(release<=.08){g.pose=fall;return;}
+    // Roll up behind one posted hand, fold the near knee first, and
+    // return to the live stance as the knockdown clock runs out.
+    const sit=smooth((release-.08)/.25),stand=smooth((release-.285)/.335);
+    const center=start[Joint.Hip].at.clone().lerp(hip,1-.48*sit-.52*stand);
+    center.y=9+4*sit+37*stand;
+    const recovering=rest(a.b);
+    torso(recovering,center,yawPitch(yaw,-.28+.42*stand),
+      yawPitch(yaw+side*.17*(1-stand),-.36+.98*sit-.37*stand),
+      yawPitch(yaw,.14));
+    for(const h of [-1,1] as const){
+      const leg=legJoint(h),arm=armJoint(h),near=h===side;
+      const fold=smooth((release-(near?.11:.22))/.25);
+      const pitch=-1.12*(1-fold);
+      const goal=center.clone().add(local(h*11,0,mix(near?48:41,near?18:-9,fold)));
+      goal.y=soleHeight(pitch);
+      const ankle=reach(recovering,leg,along(recovering[0],h*a.b.hip,0),goal,
+        local(h*.35,1-fold,fold),hipY-kneeY,kneeY-ankleY,local(1,0,0));
+      place(recovering,leg+2,ankle,yawPitch(yaw+h*.18,pitch));
+      const shoulder=along(recovering[Joint.Chest],h*a.b.shoulder,shoulderY-72);
+      const hand=center.clone().add(local(h*21,0,near?18:-13));
+      hand.y=near?center.y+8:3;
+      hand.lerp(shoulder.clone().add(local(h*7,-18,8)),stand);
+      const wrist=reach(recovering,arm,shoulder,hand,local(h,0,-1),armLength,foreLength,local(1,0,0));
+      grip(recovering,arm,wrist,local(h,0,1),local(0,-1,0),.12,.8);
+    }
+    g.pose=blendPose(blendPose(fall,recovering,sit),g.pose,smooth((release-hold)/.14));
+  }
   function apply(s:MatchState,actors:readonly Actor[],ball:Vector3){
     const k=s.stop;
+    if(!k&&fallen>=0){
+      const q=s.players[fallen];
+      if(!q?.down&&freeAt<0)freeAt=s.live;
+      const recovery=hold-(q?.down??0)+(freeAt<0?0:s.live-freeAt);
+      if(q&&recovery>=0&&recovery<hold+.14){
+        land(actors[fallen],elapsed+recovery,recovery,fallSide);
+        return;
+      }
+    }
     if(!k||k.kind==='dive'||k.hit<=0||k.actor!==k.receiver)return reset();
     const guard=actors[k.actor],victim=actors[k.victim],f=guard?.frame,g=victim?.frame;
     const p=s.players[k.actor],q=s.players[k.victim];
@@ -81,21 +159,10 @@ export function createStopImpact(){
     if(!q.down){
       before=copy(g.pose);from.copy(g.origin);
       away.set(q.x-p.x,0,q.y-p.y).normalize();
-    }else if(before&&after>=0&&after<.34){
-      const recoil=smooth(after/.115),drop=smooth((after-.045)/.285);
-      const start=copy(before),pivot=start[Joint.Hip].at.clone();
-      const tilt=yawPitch(Math.atan2(-away.x,-away.z),-.56*recoil);
-      tilt.multiply(yawPitch(-Math.atan2(-away.x,-away.z)));
-      const delta=from.clone().sub(g.origin).addScaledVector(away,.21*recoil/victim.b.unit);
-      for(let i=0;i<start.length;i++){
-        const joint=start[i];
-        if(i>=Joint.Spine&&i<=Joint.Head||i>=Joint.RArm&&i<Joint.LThigh||i>=Joint.LArm){
-          joint.at.sub(pivot).applyQuaternion(tilt).add(pivot);
-          joint.rotation.premultiply(tilt);
-        }
-        joint.at.add(delta);
-      }
-      g.pose=blendPose(start,g.pose,drop);
+    }else if(before&&after>=0){
+      if(fallen<0){fallen=k.victim;hold=q.down;fallSide=side;}
+      elapsed=after;
+      land(victim,after,0,fallSide);
     }
   }
   return {apply,reset};

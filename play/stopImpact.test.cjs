@@ -20,7 +20,7 @@ for(const id of ['mina_takahashi','malik'])for(const side of [-1,1]){
       const s={players:[{x:0,y:0,faceX:0,faceY:1},{x:0,y:.64,z:0,down:0}],
         stop:{kind,hit,side,actor:0,receiver:0,victim:1,contactZ:kind==='rip'?1:3.16,duration:hit+(kind==='rip'?.39:.48)}};
       let peak=0;
-      for(let i=-18;i<=21;i++){
+      for(let i=-18;i<=32;i++){
         const actors=s.players.map(p=>({b,frame:{pose:rest(b),origin:v(0,0,p.y/u)}}));
         const ball=v(0,1,.3),pose=actors[1].frame.pose;
         s.stop.age=hit+i/60;
@@ -44,7 +44,14 @@ for(const id of ['mina_takahashi','malik'])for(const side of [-1,1]){
           assert.ok(g[0].at.y>48);
           assert.ok(g[Joint.Head].at.z>10);
         }
-        if(i===21)assert.ok(g[0].at.y<16);
+        if(i===20){
+          assert.ok(g[0].at.y<13&&g[Joint.Head].at.y>26,'seat lands before back');
+        }
+        if(i===29){
+          assert.ok(g[Joint.Head].at.y<18&&g[Joint.Head].at.y>6,'roll with chin tucked');
+          for(const foot of [7,14])assert.ok(g[0].at.z-g[foot].at.z>36,'heels ahead of hips');
+          for(const hand of [10,17])assert.ok(g[hand].at.y>1,'palms above floor');
+        }
       }
     }
   });
