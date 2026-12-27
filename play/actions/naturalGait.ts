@@ -25,7 +25,7 @@ const recovery=[
 ];
 
 function recover(u:number,weight:number,direction:Vector3,ankle:Vector3,hip:Vector3,
-                 pitch:number){
+                 pitch:number,drive:number){
   let i=1;
   while(i<recovery.length-1&&recovery[i][0]<u)i++;
   const a=recovery[i-1],b=recovery[i];
@@ -37,9 +37,12 @@ function recover(u:number,weight:number,direction:Vector3,ankle:Vector3,hip:Vect
     return mix(a[k],b[k],smooth(t))+(b[0]-a[0])*t*(1-t)*((1-t)*left-t*right);
   }
   const depth=ankle.dot(direction)-hip.dot(direction);
-  ankle.addScaledVector(direction,(value(1)-depth)*weight);
-  ankle.y=mix(ankle.y,hip.y-value(2),weight);
-  return mix(pitch,value(3),weight);
+  // Finish pushing through the toe before folding the heel. Keep the
+  // ordinary passing position and strike even on a hard second step.
+  const push=drive*(1-smooth((u-.22)/.24));
+  ankle.addScaledVector(direction,(mix(value(1),-33-10*u,push)-depth)*weight);
+  ankle.y=mix(ankle.y,hip.y-mix(value(2),37-10*u,push),weight);
+  return mix(pitch,mix(value(3),.63+u,push),weight);
 }
 
 // Preserve the distance clock, the contact pins used by actions and the ball
@@ -342,7 +345,7 @@ export function createNaturalGait(b:Body){
   }
   // Solve the airborne arc after all support and interruption checks. Never
   // feed the lifted ankle back into next tick's contact or braking decisions.
-  function finishSwing(pose:Pose,dt:number,reset:boolean){
+  function finishSwing(pose:Pose,dt:number,reset:boolean,drive=0){
     for(const side of sides){
       const i=side>0?1:0,f=shoes[i],j=legJoint(side);
       const shoe=pose[j+2],hip=pose[j].at;
@@ -355,7 +358,7 @@ export function createNaturalGait(b:Body){
       }
       goal.copy(shoe.at);
       const blend=f.arc*smooth((clearance-.65)/3.8);
-      const tip=recover(f.swing,blend,pushLine,goal,hip,pitch);
+      const tip=recover(f.swing,blend,pushLine,goal,hip,pitch,drive);
       // A partial stride can change owners mid-flight. Limit added motion,
       // tapering to zero ahead of the strike even on a shortened step.
       const limit=dt*(4.1+2.8*smooth((clearance-3)/6))/b.unit;
@@ -1004,17 +1007,34 @@ export function createDrivePost(b:Body){
   };
 }
 
+// Load on the acceleration beat, then sustain the line at cruising speed.
+// Heading is relative to travel so a retreat never inherits a forward dive.
+export function createForwardDrive(){
+  let previous=0,load=0;
+  return (speed:number,alignment:number,dt:number,active:boolean,sprinting:boolean)=>{
+    const acceleration=(speed-previous)/Math.max(.001,dt);
+    previous=speed;
+    if(!active||dt<=0||dt>.05)return load=0;
+    const launch=smooth((acceleration-2)/6)*smooth((speed-.5)/1.55);
+    const stride=smooth((speed-3.1)/1.75);
+    const target=Math.max(sprinting?launch:0,stride)*smooth((alignment-.42)/.42)*smooth((acceleration+6)/5);
+    load+=clamp(target-load,-dt*9,dt*10);
+    if(load<.001)load=0;
+    return smooth(load);
+  };
+}
+
 // TempoChase C2-4. Drive the chest over the pushing foot, following the
 // actual run even while the head is still turning to look up the court.
 // Keep the stance, support and defender's shuffle in their own solvers.
 export function createRunLean(){
   let angle=0,previous=0;
   const axis=v(),turn=yawPitch(0),gaze=yawPitch(0),offset=v();
-  return (pose:Pose,speed:number,bearing:number,dt:number,open:boolean,turbo:boolean,room:number)=>{
+  return (pose:Pose,speed:number,bearing:number,dt:number,open:boolean,turbo:boolean,room:number,drive:number)=>{
     const change=(speed-previous)/Math.max(dt,.001);
     previous=speed;
     if(!open||dt<=0||dt>.05){angle=0;return;}
-    if(!angle&&(!turbo||change<2.5))return;
+    if(!angle&&!drive&&(!turbo||change<2.5))return;
     const hip=pose[Joint.Hip].at,head=pose[Joint.Head].at;
     const x=Math.sin(bearing),z=Math.cos(bearing);
     offset.subVectors(head,hip);
@@ -1022,12 +1042,13 @@ export function createRunLean(){
     const face=axis.set(0,0,1).applyQuaternion(pose[Joint.Chest].rotation);
     const reach=smooth((x*face.x+z*face.z+.53)/.97);
     const effort=turbo?smooth((change-1.4)/8)*smooth((speed-.62)/1.68)*smooth((room-1.1)/.55):0;
-    const goal=effort*reach*clamp(.565-pitch,0,.297);
-    angle=mix(angle,goal,1-Math.exp(-(goal>angle?25:15)*dt));
+    const goal=Math.max(effort*reach*clamp(.565-pitch,0,.297),
+      drive*reach*clamp(.97-pitch,0,.68));
+    angle=mix(angle,goal,1-Math.exp(-(drive?42:goal>angle?25:15)*dt));
     if(angle<.001){angle=0;return;}
     axis.set(z,0,-x);
     turn.setFromAxisAngle(axis,angle);
-    gaze.setFromAxisAngle(axis,.36*angle);
+    gaze.setFromAxisAngle(axis,.18*angle);
     for(let j=Joint.Spine;j<pose.length;++j){
       if(j>=Joint.RThigh&&j<=Joint.RFoot||j>=Joint.LThigh&&j<=Joint.LFoot)continue;
       const joint=pose[j];

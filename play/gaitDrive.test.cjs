@@ -4,7 +4,7 @@ const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({
   stdin:{resolveDir:__dirname,contents:`
     export {Quaternion,Vector3} from 'three';
-    export {createNaturalGait,createBrakeStep} from './actions/naturalGait';
+    export {createNaturalGait,createBrakeStep,createForwardDrive,createRunLean} from './actions/naturalGait';
     export {profiles} from '../../playerProfiles';
     export {gameAthlete} from './size';
     export {Joint,hipY,kneeY,ankleY} from '../toon/mesh';
@@ -38,14 +38,17 @@ for(const id of ['mina','malik'])for(const sign of [-1,1]){
         gait.sample(p,origin,0,.2,speed,0,dt,false,true,false,step,[],true,speed>5,false);
         const at=j=>p[j].at;
         const left=at(Joint.LFoot).clone(),right=at(Joint.RFoot).clone();
-        gait.finishSwing(p,dt,false);
+        gait.finishSwing(p,dt,false,speed>5?1:0);
         assert.deepEqual(at(Joint.RFoot),right);
         if(speed<1)assert.deepEqual(at(Joint.LFoot),left);
         else if(tick===11){
           const knee=at(Joint.LShin);
           assert.ok(knee.z*sign < -6);
           if(speed===3)jogExtension=knee.z;
-          else assert.ok(Math.abs(knee.z-jogExtension)<.1,'full extension already present at the jog');
+          else {
+            assert.ok(knee.z*sign<jogExtension*sign-1,'push past the ordinary jog before folding');
+            assert.ok(at(Joint.LFoot).distanceTo(at(Joint.LThigh))>48);
+          }
           assert.ok(Math.abs(knee.distanceTo(at(Joint.LThigh))-(hipY-kneeY))<1e-6);
           assert.ok(Math.abs(knee.distanceTo(at(Joint.LFoot))-(kneeY-ankleY))<1e-6);
         }
@@ -72,3 +75,34 @@ for(const id of ['mina','malik'])for(const sign of [-1,1]){
     }
   });
 }
+
+test('forward acceleration leads both knees through push-off and settles on braking',async()=>{
+  const {createForwardDrive,createRunLean,Joint,Vector3,Quaternion}=await rig;
+  for(const dt of [1/30,1/60,1/120])for(const heading of [0,.82,Math.PI]){
+    const effort=createForwardDrive(),lean=createRunLean();
+    const ahead=new Vector3(Math.sin(heading),0,Math.cos(heading));
+    const yaw=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),heading);
+    function sample(speed,alignment,sprint){
+      const pose=Array.from({length:19},()=>({at:new Vector3(),rotation:yaw.clone()}));
+      const at=j=>pose[j].at;
+      at(Joint.Head).set(0,34,12).applyQuaternion(yaw);
+      at(Joint.RShin).set(3,-15,20).applyQuaternion(yaw);
+      at(Joint.LShin).set(-3,-18,-12).applyQuaternion(yaw);
+      at(Joint.LFoot).set(-4,-39,-29).applyQuaternion(yaw);
+      const planted=at(Joint.LFoot).clone();
+      const weight=effort(speed,alignment,dt,true,sprint);
+      lean(pose,speed,heading,dt,true,sprint,3,weight);
+      assert.deepEqual(at(Joint.LFoot),planted);
+      return [weight,at(Joint.Head).dot(ahead)-at(Joint.RShin).dot(ahead)];
+    }
+    assert.equal(sample(3,1,false)[0],0);
+    for(let i=1;i<=Math.round(.5/dt);i++){
+      const [weight,lead]=sample(Math.min(6,3+i*dt*15),1,true);
+      if(i*dt>=.2){assert.equal(weight,1);assert.ok(lead>8);}
+    }
+    for(let i=1;i<=Math.round(.45/dt);i++)sample(Math.max(1,6-i*dt*15),1,false);
+    assert.equal(sample(1,1,false)[0],0);
+    for(const alignment of [0,-1])assert.equal(effort(6,alignment,dt,true,true),0);
+    assert.equal(effort(6,1,dt,false,true),0);
+  }
+});

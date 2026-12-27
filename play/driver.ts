@@ -5,7 +5,7 @@ import { createRetreatPlant } from './actions/retreatPlant';
 import { createPressureStep } from './actions/pressureStep';
 import { createIdleHandle, createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
-import { createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
+import { createForwardDrive, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
@@ -1212,6 +1212,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const supportExit=createSupportExit(b);
   const drivePost=createDrivePost(b),runLine=createRunLine(b);
   const runLean=createRunLean();
+  const forwardDrive=createForwardDrive();
   const freeGait=createFreeGait(b,naturalGait.free,naturalGait.brake,naturalGait.swings);
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
@@ -3010,8 +3011,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         }
       }
     }
-    runLean(frame.pose,speed,travel,dt,!!(!init&&travelling&&!guard&&a>=A.Walk&&a<=A.Sprint&&
-      !frame.contact&&!frame.guided&&!holding&&s.owner!==p.index&&p.actionPartner<0),p.sprinting,nearest);
+    const sprintCarry=movingBall&&!slow&&!drag&&!crossing?.pitch;
+    const sprintFree=a>=A.Walk&&a<=A.Sprint&&!frame.contact&&!frame.guided&&!holding&&s.owner!==p.index&&p.actionPartner<0;
+    const advancing=!init&&travelling&&!guard&&!s.ultimate;
+    const thrust=forwardDrive(speed,Math.cos(face-travel),dt,!!(advancing&&(sprintCarry||sprintFree)),p.sprinting);
+    runLean(frame.pose,speed,travel,dt,advancing&&sprintFree,p.sprinting,nearest,thrust);
     frame.turn=mix(frame.turn,init?0:clamp(turn,-1,1),ease(16));
     expression.focus=mix(expression.focus,guard||holding||block?.76:.34,ease(12));
     expression.effort=mix(expression.effort,clamp(.62*pace+.39*air+(down?.6:0)),ease(15));
@@ -3059,7 +3063,33 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     boardExit=holding&&a===A.ReboundGrab;
     quickTake(s,p,frame,dt,init);
     postStroke=partialPost?undefined:postBounce(s,p,frame,hand,r,unit);
-    naturalGait.finishSwing(frame.pose,dt,init);
+    // The bounce has already been solved. Drive the shoulders into the
+    // outgoing lane and reconnect the elbows to those same hand targets.
+    if(sprintCarry&&thrust){
+      const chain=frame.pose,hip=chain[Joint.Hip].at;
+      const spine=chain[Joint.Head].at.clone().sub(hip).normalize();
+      const target=v(Math.sin(travel),.64,Math.cos(travel)).normalize();
+      const tilt=yawPitch(0).slerp(yawPitch(0).setFromUnitVectors(spine,target),thrust);
+      for(let j=Joint.Spine;j<=Joint.Head;j++){
+        chain[j].at.sub(hip).applyQuaternion(tilt).add(hip);
+        if(j!==Joint.Head)chain[j].rotation.premultiply(tilt);
+      }
+      for(const side of sides){
+        const j=armJoint(side),wrist=chain[j+2].at;
+        const shoulder=chain[j].at.clone().sub(hip).applyQuaternion(tilt).add(hip);
+        // Carry the free swing with its shoulder. As either hand nears
+        // the ball, keep the original wrist and solve only the elbow.
+        // Measure across the floor so a descending bounce never releases
+        // the handling arm into a free swing at the bottom of the dribble.
+        const gap=Math.hypot(wrist.x+origin.x-frame.ball.x,wrist.z+origin.z-frame.ball.z)*unit;
+        const free=smooth((gap-.26)/.22);
+        const goal=wrist.clone().addScaledVector(shoulder.clone().sub(chain[j].at),free);
+        const pole=chain[j+1].at.clone().sub(chain[j].at);
+        const cuff=reach(chain,j,shoulder,goal,pole,armLength,foreLength,across);
+        if(cuff.distanceToSquared(wrist)>1e-8)carryPalm(chain,side,cuff,yawPitch(0));
+      }
+    }
+    naturalGait.finishSwing(frame.pose,dt,init,thrust);
     brakeStep.plant(frame.pose,origin);
     retreatPlant.finish(frame.pose,origin);
     dragEntry(frame.pose,origin,drag?p.actionPhase:-1,dt,init);
