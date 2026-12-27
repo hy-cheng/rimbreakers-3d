@@ -4,7 +4,6 @@ import {mobileBudget} from '../../../src/render/mobileBudget';
 import type {CourtCast} from '../../../src/renderMatch';
 import {drawArchetypeDisc} from '../../../src/render/2d/archetypeDisc';
 import {clamp,ink} from '../../../src/render/2d/ink';
-import {drawAwaySpecialBehind,drawAwaySpecialFront} from '../../../src/render/2d/moves/awaySpecials';
 import {drawHomeSpecialBehind,drawHomeSpecialFront} from '../../../src/render/2d/moves/homeSpecials';
 import {classifyBasketballMove,drawBasketballMoveFloor} from '../../../src/render/2d/moves/basketballMoves';
 import {trackAlertBall,trackAlertHead} from '../../../src/render/2d/actionAlerts';
@@ -148,8 +147,8 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     const catchActor=s.stop?.shot&&s.stop.kind==='catch'?s.stop.actor:-1;
     for(const p of s.players){
       drawBasketballMoveFloor(c,cam,p,s,classifyBasketballMove(p,s));
-      (p.team?drawAwaySpecialBehind:drawHomeSpecialBehind)(c,cam,p,s,time);
-      if(p.index===catchActor)(p.team?drawAwaySpecialFront:drawHomeSpecialFront)(c,cam,p,s,time);
+      drawHomeSpecialBehind(c,cam,p,s,time);
+      if(p.index===catchActor)drawHomeSpecialFront(c,cam,p,s,time);
     }
     const {width:w,height:h}=c.canvas;
     if(w!==renderer.domElement.width||h!==renderer.domElement.height){
@@ -171,7 +170,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     renderer.render(scene,cam.lens);
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
     for(const p of s.players)if(p.index!==catchActor)
-      (p.team?drawAwaySpecialFront:drawHomeSpecialFront)(c,cam,p,s,time);
+      drawHomeSpecialFront(c,cam,p,s,time);
   };
   function reset(){
     last=undefined;

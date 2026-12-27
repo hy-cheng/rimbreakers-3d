@@ -2,6 +2,7 @@ import { EWebAction, PlayPhase, type MatchState, type PlayerState } from '../../
 import type { CourtCamera } from '../court';
 import type { ContactLayers, Pose } from '../cartoonRig';
 import type { Leg } from './body';
+import { hasOrbitalThree } from '../abilities';
 import { clamp } from './ink';
 
 interface Arrival {
@@ -21,13 +22,13 @@ type Sole = (a: Pose, leg: Leg) => { x: number; lift: number };
 // shoe over the same court point until the opposite foot has landed.
 export function orbitalSupport(cam: CourtCamera, p: PlayerState, s: MatchState,
     a: Pose | undefined, sole: Sole) {
-  if (p.id !== 'camille_laurent') return;
+  if (s.owner !== p.index || !hasOrbitalThree(p.ultName)) return;
   const from = arrivals.get(cam);
   arrivals.delete(cam);
   let st = plants.get(cam);
   plants.delete(cam);
   if (!a?.illustrated || a.view !== 'side' || a.dir !== -1 || cam.getCameraMode() !== 'sideline' ||
-      s.owner !== p.index || p.stun || p.down || p.air || p.z || s.blocked || s.oop || p.hold || p.lay ||
+      p.stun || p.down || p.air || p.z || s.blocked || s.oop || p.hold || p.lay ||
       !(a.scale > 0)) return;
   if (s.phase === PlayPhase.Carry && p.actionId === EWebAction.Dribble && p.vx < -2) {
     arrivals.set(cam, { index:p.index, serial:p.actionSerial, time:s.live, x:p.x, y:p.y,

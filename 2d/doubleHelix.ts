@@ -21,7 +21,7 @@ function spin(t:number,start:number,end:number) {
 const turn = (t:number) => 2*Math.PI*(spin(t,.30,28/30)+spin(t,1,1.60));
 
 export function isHelix(s:MatchState) {
-  return hasDoubleHelix(s.players[s.owner]?.id) && s.playElapsed!=null &&
+  return hasDoubleHelix(s.players[s.owner]?.ultName) && s.playElapsed!=null &&
     (s.phase===PlayPhase.Tell || (s.phase===PlayPhase.Shot && s.ultimate && !s.blocked && !s.rimHit));
 }
 export function helixAttached(s:MatchState) {
@@ -50,7 +50,7 @@ export function helixBall(cam:CourtCamera,s:MatchState,raw:ProjectedPoint,size:n
   if(age>=.31) return raw;
   if(age<=.00001){
     const root=cam.project(p.x,p.y,p.z);
-    const local=socket(t,11*ballScale/size,p.id==='ari'?-1:1);
+    const local=socket(t,11*ballScale/size,p.ultName==='Mirage'?-1:1);
     if(age>=-.09) anchors.set(cam,{owner:s.owner,live:s.live,x:p.x,y:p.y,z:p.z,
       dx:s.ballX,dy:s.ballY,dz:s.ballZ});
     return {x:root.x+dir*local.x*root.scale*size,y:root.y+local.y*root.scale*size,scale:ballScale*root.scale};
@@ -96,7 +96,7 @@ export function helixPose(a:JointPose,s:MatchState,view:JointPose['view']) {
   if(!isHelix(s)) return false;
   const t=time(s);
   if(t>2.6) return false;
-  const spinDir=s.players[s.owner]?.id==='ari'?-1:1;
+  const spinDir=s.players[s.owner]?.ultName==='Mirage'?-1:1;
   const theta=spinDir*turn(t), swing=Math.sin(theta), face=Math.cos(theta);
   const depth=view==='side'?swing:(view==='front'?1:-1)*face;
   const across=view==='side'?face:(view==='front'?-1:1)*swing;
@@ -108,8 +108,8 @@ export function helixPose(a:JointPose,s:MatchState,view:JointPose['view']) {
   const jump=ramp(1.79,2.09,t)*(1-ramp(2.22,2.44,t));
   const land=ramp(2.28,2.44,t)*(1-ramp(2.44,2.6,t));
   const fade=ramp(1.68,2.02,t)*(1-ramp(2.24,2.48,t));
-  const shooter=s.players[s.owner].id;
-  const arch=shooter==='dante'?.36:shooter==='ari'?.48:.44;
+  const shooter=s.players[s.owner].ultName;
+  const arch=shooter==='Velvet Fade'?.36:shooter==='Mirage'?.48:.44;
   a.twist=.65+.32*Math.abs(depth);
   a.lean=mirror*(side*(.14*face-arch*fade+.08*land)+.10*swing);
   a.tilt=mirror*(-.05-.09*swing+.21*fade);
@@ -123,7 +123,7 @@ export function helixPose(a:JointPose,s:MatchState,view:JointPose['view']) {
     const lift=Math.max(0,phase*mirror*swing)*7;
     const stride=(sign*(8+4*Math.abs(face))+5*swing*mirror)*side;
     const trail=sign!==spinDir;
-    const split=shooter==='dante'?6:shooter==='ari'?11:9;
+    const split=shooter==='Velvet Fade'?6:shooter==='Mirage'?11:9;
     const ax=mix(stride+sign*(1-side)*12,sign*split+side*8,jump);
     const ay=-5-lift-jump*(trail?split:3);
     const root=sign*5.4*a.twist,y=a.hip+1;
@@ -133,7 +133,7 @@ export function helixPose(a:JointPose,s:MatchState,view:JointPose['view']) {
     // component as the hips wrap, without flipping the knee pole when
     // the camera switches between profile and a square stance.
     const forward=(.17+.36*Math.abs(across))*(1-.68*Math.abs(swing));
-    const fold=bend*(sign*.29+forward)*(1-(shooter==='dante'?.56:.25)*jump);
+    const fold=bend*(sign*.29+forward)*(1-(shooter==='Velvet Fade'?.56:.25)*jump);
     return [root+dx*.5+dy*fold,y+dy*.5-dx*fold,ax,ay,.03*lift+.28*jump];
   }
   a.left=leg(-1); a.right=leg(1);

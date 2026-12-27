@@ -170,7 +170,7 @@ export function rimOffset(cam: CourtCamera, p: PlayerState, s: MatchState) {
 }
 
 export function orbitalGrip(s: MatchState) {
-  if (s.phase === PlayPhase.Tell) return hasOrbitalThree(s.players[s.owner]?.id);
+  if (s.phase === PlayPhase.Tell) return hasOrbitalThree(s.players[s.owner]?.ultName);
   return orbitalShot(s)
     && (s.playApex ?? 0) > 0 && (s.playElapsed ?? Infinity) <= s.playApex!;
 }
@@ -314,9 +314,9 @@ const pickups = new WeakMap<CourtCamera, OrbitalPickup>();
 
 function trackOrbital(cam: CourtCamera, s: MatchState) {
   const p = s.players[s.owner], v = pickups.get(cam);
-  if (!v && p?.id !== 'camille_laurent') return;
+  if (!v && !hasOrbitalThree(p?.ultName)) return;
   pickups.delete(cam);
-  if (p?.id !== 'camille_laurent' || s.paused || s.freeze || s.blocked || s.oop ||
+  if (!p || !hasOrbitalThree(p.ultName) || s.paused || s.freeze || s.blocked || s.oop ||
       p.stun || p.down || p.lay || p.hold) return;
   const mode = cam.getCameraMode();
   if (s.phase === PlayPhase.Carry && p.actionId === EWebAction.Dribble && !p.crossAge &&
@@ -506,14 +506,14 @@ export function ballPoint(cam: CourtCamera, s: MatchState) {
   if (p && orbitalShot(s) && s.playApex && s.playElapsed != null) {
     const age = s.playElapsed - s.playApex;
     if (age >= .23) return raw;
-    const root = cam.project(p.x, p.y, age <= 0 ? p.z : 2);
+    const root = cam.project(p.x, p.y, age <= 0 ? p.z : 1.5);
     const size = root.scale * actorScale(p);
     const u = ease(s.playElapsed / s.playApex);
     const x = root.x + facing(cam,p).dir * size * (-18 + 13*u);
     const y = root.y - size * (69 + 37*u);
     if (age <= 0) return { x, y, scale: root.scale * ballScale };
     // Carry the release offset onto the simulated arc without losing velocity.
-    const socket = cam.project(p.x, p.y, 4.2);
+    const socket = cam.project(p.x, p.y, 3.7);
     const weight = 1 - ease(age / .23);
     raw.x += (x - socket.x) * weight;
     raw.y += (y - socket.y) * weight;
@@ -550,7 +550,7 @@ export function ballPoint(cam: CourtCamera, s: MatchState) {
   } else if (driveTell(s)) {
     const { lift, drive } = gatherBeats(s);
     x = 19 - 13 * lift + 10 * drive;
-    y = -59 - 36 * lift + (p.id === 'kira' ? 14 : 9) * drive;
+    y = -59 - 36 * lift + (p.ultName === 'Shooting Star' ? 14 : 9) * drive;
   } else if (s.phase === PlayPhase.Tell && orbitalGrip(s)) {
     x = -18;
     y = -69;
@@ -718,7 +718,7 @@ export function basketball(c: Ctx, cam: CourtCamera, s: MatchState, b = ballPoin
   c.restore();
   oval(c, -4.5, -7.2, 1.65, .48, '#FFE6BC', 0, -.58);
   oval(c, 0, 0, 11, 11, '', .82);
-  if (s.ultimate && s.phase !== PlayPhase.Dunk && !driveTell(s) && !hasOrbitalThree(s.players[s.owner]?.id))
+  if (s.ultimate && s.phase !== PlayPhase.Dunk && !driveTell(s) && !hasOrbitalThree(s.players[s.owner]?.ultName))
     shape(c, 'M-11 -4Q-6 -14 5 -10', '', 2, gold);
   c.restore();
 }

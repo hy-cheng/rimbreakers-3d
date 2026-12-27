@@ -1,3 +1,4 @@
+import { createOrbital } from './actions/orbital';
 import { createPostPower } from './actions/postPower';
 import { createDragEntry, dragShot } from './actions/dragShot';
 import { createCatchSwing } from './actions/catchSwing';
@@ -1274,7 +1275,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const reactionCue=createReaction(),accent=createEnsemble(),releasePose=createGatherRelease();
   const readOpen=createOpenFlow();
   let scoringHand:Side=-1;
-  const rise=riseTrack(b);
+  const rise=riseTrack(b),orbital=createOrbital(b);
   const rockShot=createShotRoll(b);
   let openRelease=0;
   const transport=boundedTurn();
@@ -3406,6 +3407,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     driveLane(p,frame.pose,frame.ball,origin,hand,dt,!!mayGuideDribble,!!ordinary,Math.max(radius,s.ballZ));
     pullStep.finish(p,frame.pose,origin,frame.ball,dt,!!(!init&&holding&&s.phase===P.Carry&&frame.contact&&
       !frame.guided&&!p.stun&&!p.down&&!s.stop&&!s.freeze&&!s.ultimate&&!s.oop&&!s.blocked),radius);
+    orbital(s,p,frame,face,r,init);
     return frame;
   }
   return {sample,reset};

@@ -26,16 +26,16 @@ const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 export function ultimateHandle(s:MatchState, radius:number) {
   const tell = s.phase === PlayPhase.Tell;
   if (!tell && (s.phase !== PlayPhase.Dunk || !s.ultimate)) return;
-  const id=s.players[s.owner]?.id;
-  if (tell && (id==='sina_taufa' || id==='zane')) {
+  const name=s.players[s.owner]?.ultName;
+  if (tell && (name==='Seismic Slam' || name==='Redline')) {
     const u=(s.playElapsed??0)/(s.playDuration||.75);
     const load=ease(u/.60), drive=ease((u-.60)/.40);
     // Gather into the hip, then lift to the first Landslide socket.
-    const pocket=id==='zane'?14:9;
+    const pocket=name==='Redline'?14:9;
     return {x:mix(mix(25,pocket,load),21,drive), y:mix(mix(-50,-39,load),-58,drive),
       left:0,weight:1,fake:0,power:true};
   }
-  const keys=id==='dani_reyes'?dani:id==='tala_dizon'?tala:id==='ji_yeon_park'?ji:undefined;
+  const keys=name==='Breakaway Swing'?dani:name==='Ankle Tax'?tala:name==='Vanishing Act'?ji:undefined;
   if (!keys) return;
   if (!tell && s.dunkClip !== (keys===dani?'UpAndUnder':keys===ji?'PivotSpinDunk':'ShammgodDunk')) return;
   const plant=s.dunkTakeoff ?? 0;
