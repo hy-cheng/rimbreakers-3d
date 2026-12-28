@@ -121,14 +121,17 @@ export function fitLimbs(id:string,b:Body,k:Kit,f:Pattern){
         mask.setY(i,mask.getY(i)+.154*tuck+.2*bell(h-2.69,.51));
       }
       if(id==='kitt'){
-        pleat+=.164*bell(y-71.02,4.4)+.06*bell(y-62.44-off*.44,1.7);
+        const swing=.66+.34*smooth((off+.55)/1.42);
+        const q=y+.52*off-.35*z;
+        pleat+=swing*(.317*bell(y-71.02,4.4)+.25*bell(q-62.11,1.49)
+          -.14*bell(q-64.22,.96)+.243*bell(q-67.73,1.72)+.116*bell(q-57.69,1.26));
         pleat-=.13*bell(y-57.1+.3*z,1.9);
       }
       const shoulder=dropShoulder?smooth((74.44-y)/2.49):is.gi(id)?smooth((79.83-y)/9.45):smooth((80.18-y)/6.41);
       const fullness=id==='kitt'?1.31:baggy?1.24:knit?1.69:1;
       const scale=1+square+(slack+pleat+gather)*fullness*smooth(h/(b.mens?.51:.96))*shoulder;
       const jersey=id==='goro'||is.cop(id)||is.rescue(id);
-      const settle=is.cop(id)?b.mens?.53:.22:is.rescue(id)?id==='chief'?.94:.72:id==='goro'?1.07:is.gi(id)?.24:b.mens?.65:.2;
+      const settle=id==='kitt'?.52:is.cop(id)?b.mens?.53:.22:is.rescue(id)?id==='chief'?.94:.72:id==='goro'?1.07:is.gi(id)?.24:b.mens?.65:.2;
       const drop=smooth((y-70.76)/7.03)*settle;
       const outer=smooth((off/b.muscle+.56)/3.27);
       if(scale!==1||drop){

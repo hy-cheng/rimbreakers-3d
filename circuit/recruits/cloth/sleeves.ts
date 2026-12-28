@@ -117,6 +117,15 @@ function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
       line(c,white,.49,'M0 51L1.3 63Q2.3 73-.7 81');
       band(c,cream,base,.67);
     }
+    if(id==='kitt'){
+      // Scuff the crown of each pushed sleeve with a narrow reflected
+      // edge. The lower roll is broader where the wrist bunches it.
+      c.save();c.scale(s,1);if(back)c.transform(1,-.21,0,1,0,-1.16);
+      fill(c,'#0D091D77','M-4 66.38Q.1 63.51 3.94 65.38L1.29 63.96L3.74 63.98Q.51 62.3-4 66.38ZM-4 57.8Q-.2 60.66 4 60.92L1.16 59.48L3.97 59.83L-2.11 58.09Z');
+      fill(c,'#FFE5CA3A','M-3.41 69.3Q1.8 65.24 4.61 66.73Q2.85 66.52 .17 67.95L.57 67.25ZM-2.8 62.76Q.73 60.53 4 62.9Q1.88 62.11 .67 61.37ZM-3.61 56.33Q.48 58.75 3.64 56.83Q2.44 57.29-1.2 56.43Z');
+      line(c,'#E9D0BA61',.102,'M-2.45 70.11Q-.17 68.21 2.78 68.38M-1.74 54.35Q-1.6 55-.91 55.26');
+      c.restore();
+    }
     if(id==='kitt'||id==='leni'){
       band(c,'#100B205A',base,2.42);
       for(let i=-17;i<18;i++)bar(c,'#FFFFFF32',i*.34,base,.068,2.31);
@@ -201,7 +210,11 @@ export function legs(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
         line(c,shadow,.18,'M1.4 12.27H9.7M2.31 10.72H8.77');
       }
       if(id==='kitt'){
-        line(c,cream,.24,'M8.5 50Q7.3 36 8.6 28L6.9 11');
+        const piping='M8.5 50Q7.5 45 8 42C9.6 38 6.55 33 8.82 29.32Q9.69 27.11 7.69 24L8.31 22.4Q7.54 18.16 6.84 12.41';
+        fill(c,'#0F0B1E80','M1 30.8L8.9 36.2Q8.56 33.2 4.85 31.1L6 31.57L1.9 28.3ZM1 18.31L9.62 26.12L5.87 20.26L9.61 22.79Q5.21 18.91 2 18.22Z');
+        fill(c,'#FADBC83F','M2.33 32L7.88 35.66L5.88 35.47L8.83 38.52ZM2.66 23.79L8.26 27.12L5.67 24.61L6.79 24.86ZM2.01 16.96L6.75 18Q4.5 17.16 3.31 15.36Z');
+        line(c,'#191324',.57,piping);line(c,cream,.228,piping);
+        line(c,'#CCB2AB91',.13,'M8.4 48Q6.14 42.57 1.45 37.83M1.04 15.68Q5 15.54 8.81 14.2');
         bar(c,'#251A325E',0,8,12,4.5);
       }
       if(id==='nae'||id==='bly'){

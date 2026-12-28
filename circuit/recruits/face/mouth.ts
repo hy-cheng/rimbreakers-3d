@@ -10,14 +10,14 @@ const dark='#33131E',enamel:Point=[1,0,-1];
 // same underlying surface as the tooth line and its expression targets.
 export function lips(head:Sculpt,form:Form,fit:Portrait,skin:string){
   const {smile,effort,call,laugh,set,clench=0,rouge=0,finish:[,tint,volume,gloss]}=fit;
-  const focus:Mouth=[set[0],Math.min(-5.177,smile[1]-.043),.084,set[1],smile[4]*.25];
+  const focus:Mouth=[set[0],Math.min(-5.177,smile[1]-.043),.084,set[1],fit.drive?effort[4]*.63:smile[4]*.25];
   const quiet=smile[2]<.195;
   const position=(key:Mouth,t:number,edge:number,rise=0,push=0):Point=>{
     const [half,y,h,lift,tilt]=key;
     const x=half*t+.567*tilt*(1-t*t);
     const grin=key===smile&&!quiet;
-    const bite=key===effort&&!call;
-    const width=bite?5.3:grin?2.938+2.362*clench:2.254;
+    const bite=key===effort&&!call&&(!fit.drive||h>.24);
+    const width=bite?(fit.drive?2.4+2.9*smooth(.32,.94,h):5.3):grin?2.938+2.362*clench:2.254;
     const shape=Math.max(0,1-Math.abs(t)**width)**(bite?.512:grin?.684-.172*clench:.684);
     const returnAtCorner=(grin?.167+.149*clench:bite?.316:.211)*h*t**8;
     const base=y+lift*t*t+tilt*t-returnAtCorner;
@@ -52,7 +52,7 @@ export function lips(head:Sculpt,form:Form,fit:Portrait,skin:string){
       const inside=dye(tooth,dark,.347);
       return vertex(k=>{
         const speaking=k===smile?laugh:k===effort&&call;
-        const closed=k===focus||k===smile&&quiet;
+        const closed=k===focus||k===smile&&quiet||k===effort&&fit.drive&&effort[2]<.24;
         const canine=fit.lowerTeeth?.119*Math.exp(-234*(a-.664)**2):0;
         const edge=closed?.44:speaking?.074+.203*v+(.084*t**4+canine)*v:.104+.746*v+.044*Math.sin(11*u)*v;
         return position(k,t,edge,0,.083);

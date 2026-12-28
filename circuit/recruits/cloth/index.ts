@@ -146,6 +146,18 @@ function legCut(g:BufferGeometry,id:string,b:Body,sock:boolean){
           const volume=(id==='nae'?1.97:id==='bly'?2.34:1.37)+.2*Math.cos(5*a-.32*q);
           slack+=(volume+crease)*outer*smooth(q/3.73)*smooth((48.26-h)/6.1);
           slack+=.31*bell(q-1.19,.61)-.27*bell(q-2.23,.45);
+          if(id==='kitt'){
+            // Broad nylon breaks stack diagonally on the gathered ankle.
+            // Ease out towards the inside so the two legs can pass.
+            const outside=smooth((dx+2.5)/3.48);
+            const suspend=smooth((h-12.2)/4.21)*smooth((47.7-h)/5.48);
+            const stretch=h+dx*.77+s*.44;
+            const knee=h-dx*.74;
+            const crease=.93*bell(stretch-23.61,1.63)-.58*bell(stretch-26.14,1.09)
+              +.79*bell(knee-31.2,1.84)-.57*bell(knee-34.38,1.38)+.6*bell(h-39.73+.53*dx,2.23);
+            slack+=suspend*outside*(1.06+crease+.24*Math.sin(3*a-.35*h));
+            slack+=outside*(.49*bell(h-15.35-.31*dx,.97)-.38*bell(h-12.92,.71));
+          }
           if(id==='nae'){
             const roll=4.76+.31*bell(h-14.79,.46)-Math.hypot(dx,z+.13);
             slack=mix(slack,roll,smooth((h-10.18)/1.31)*smooth((16.3-h)/1.21));
@@ -348,7 +360,9 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
           const lip=bell(a-edge,.28)*smooth(z/2);
           if(id==='kitt'){
             const pull=smooth((a-edge+.31)/1.98)*smooth((79.4-y)/4.93);
-            const puff=.113+.081*bell(y-64.3-.49*x,.86)-.063*bell(y-65.78-.52*x,.7);
+            const lower=smooth((y-61.54)/2.68);
+            const puff=.108+lower*(.147+.097*bell(y-64.3-.49*x,.86)-.068*bell(y-65.78-.52*x,.7));
+            dy-=.82*pull*bell(y-64.4,2.13);
             dx+=pull*x*puff;dz+=pull*z*puff;
           }
           const quilt=id==='lux'?(1.08+.37*Math.cos((y-69.7)*1.66))*smooth((y-67.53)/.71)*smooth((81.7-y)/2.58):
@@ -383,6 +397,13 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
           const drape=full*((hoodie?.168:.117)+.047*Math.sin(x*.81+y*.46)+
             (hoodie?.04*bell(y-64.1+x*.29,.74):0));
           dx+=x*drape;dz+=z*drape;
+          if(id==='ro'){
+            // The cut fleece has a live edge, without an elastic pull-in.
+            const reach=smooth((y-h+.65)/.94)*smooth((76.13-y)/7.65);
+            const folds=.126+.058*bell(y-67.1+x*.36,.76)-.046*bell(y-68.4+x*.31,.59);
+            dx+=x*reach*folds;dz+=z*reach*(folds+.071);
+            dy+=reach*bell(y-h,3.54)*(-.89+.47*Math.cos(x*.63));
+          }
           dy+=full*bell(y-h,3.6)*.74*Math.sin(x*.44-.5);
         }
       }else if(panel==='belt'){
@@ -412,7 +433,7 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
           const loose=id==='jace'||id==='andre'||id==='rui'||is.plaid(id)||id==='ro'||id==='leni'||id==='mako'||id==='trip'||id==='relay'||id==='drew'||id==='bly'||id==='kitt'||id==='nae'||id==='remy'||id==='rhea';
           const slim=id==='zia'||is.ninja(id)||id==='vivi'||is.pleats(id);
 
-          const amount=id==='zia'?.009:id==='bram'?.024:loose?.098:slim?(f.pants?-.068:-.012):id==='paz'||id==='della'?.064:f.pants?-.03:.046;
+          const amount=id==='ro'?.155:id==='kitt'?.173:id==='zia'?.009:id==='bram'?.024:loose?.098:slim?(f.pants?-.068:-.012):id==='paz'||id==='della'?.064:f.pants?-.03:.046;
           dx+=s*ax*amount*down*smooth((out+.76)/1.69);
           dz+=amount*z*down;
           if(id==='jace'||id==='andre'||id==='rui'){
@@ -433,6 +454,11 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
           if(loose){
             dy+=down*(.34*Math.sin(.77*z+.14*x)+.19*Math.cos(x*1.17))*(id==='bram'?.43:1);
             dz+=.26*Math.sin(x*1.64+.33*y)*smooth(Math.abs(z)/5.25)*down;
+          }
+          if(id==='ro'){
+            const press=bell(y-51.8+ax*.57,1.23)-.77*bell(y-53.31+ax*.62,.99);
+            dz+=.51*press*smooth((z-.6)/3.25);
+            dy+=.45*down*Math.sin(1.08*x-.39*z);
           }
           if(is.plaid(id)||id==='ro'){
             const h=y-f.hem!-1.91;

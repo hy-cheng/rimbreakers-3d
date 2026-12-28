@@ -33,7 +33,9 @@ function brow(head:Sculpt,form:Form,fit:Portrait,side:number){
     const frown=1-smooth(.05,.697,t);
     const at=(force:number)=>{
       const pressure=mix(.486,.86,smooth(-1.09,-.419,inner))-.127*heavy;
-      const tilt=side*lift*(1-force*.713)-force*(frown*pressure-.095);
+      const tension=force*(fit.drive?.[0]??1);
+      const arch=force*side*(fit.drive?.[2]??0)*bell((t-.55)/.37);
+      const tilt=side*lift*(1-tension*.713)-tension*(frown*pressure-.095)+arch;
       return form.at(push)(side*(x-.136*frown*force),y+tilt+h*width*r);
     };
     return {p:at(0),c,art:orbit,morph:{focus:{p:at(.817)},effort:{p:at(1)}}};
@@ -72,7 +74,9 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
     const turn=(key==='focus'?.274:key==='effort'?.309:0)*(t-.5);
     // The play driver holds ordinary movement near .34 attention and
     // reaches .76 on ball. Open a laughing eye earlier in that range.
-    const open=height*(1+s*(fit.expressionBias??0)*(key==='rest'?1:.28))*(key==='focus'?(squint?1.194:.866):key==='effort'?1.116:1);
+    const effortScale=fit.drive?.[1]??1;
+    const aperture=key==='rest'?1:key==='focus'?mix(1,effortScale,.7):effortScale;
+    const open=height*aperture*(1+s*(fit.expressionBias??0)*(key==='rest'?1:.28))*(key==='focus'?(squint?1.194:.866):key==='effort'?1.116:1);
     const h=wave**mix(inside,outside,t);
     const mid=.414+.238*arch+.297*(.476-t)-.093*t*t;
     const upper=mid+upperTurn*(1-wave);

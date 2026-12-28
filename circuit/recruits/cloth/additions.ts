@@ -67,7 +67,12 @@ export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
         line(c,cream,.34,opening);
       });
       both(c,()=>{for(let i=0;i<21;i++)line(c,cream,.11,'M'+(6+i*.133)+' '+(80-i*.38)+'l.59 .19')});
-      band(c,cream,65.66,.22);
+      band(c,cream,65.66,.38);
+      line(c,'#B19F7E',.13,'M-9 66.18H9');
+      both(c,()=>{
+        fill(c,'#091A1AAC','M9.6 69Q6.13 66.42 1.16 66.39L5.29 67.18L4.74 66.79Q7.12 67.74 9.6 69Z');
+        fill(c,'#B5CC9A55','M7.06 70.27Q5.72 68.4 2.76 68.06L5.49 69.13L5.2 68.68Z');
+      });
     }
     return;
   }
@@ -119,6 +124,11 @@ export function matchShorts(c:Ctx,id:string,back:boolean,p:Pattern){
       bar(c,cream,7.4,h,6,22);
       for(let i=0;i<14;i++)for(let j=0;j<4;j++)if((i+j)%2===0)bar(c,'#33422E',7.4+1.48*j,h+1.48*i,1.51,1.51);
       line(c,'#602E1D94',.18,'M7.4 39V61');
+      if(!back){
+        fill(c,'#61241161','M.46 56Q4 56.36 7.8 53.71L4.2 54.84L6.52 52.51L1.48 54.47ZM1.1 53.48Q5.51 51.46 6.83 47.03Q5.15 49.02 4.05 49.17L5.3 48L1.2 50.57Z');
+        fill(c,'#FFF3BA82','M1.26 53.82L4.93 52.95L7.1 51.47Q4.76 52.71 1.26 53.82ZM2.51 49.33Q4.37 48.74 6.94 44.48L4.6 46.3L5.48 44.76Z');
+      }
+      line(c,'#67322199',.14,'M.15 40.26H7.3M.21 40.57H7.14');
     }
     if(id==='mako'){
       fill(c,'#241F2B','M2 38L11 51V38Z');line(c,cream,.32,'M2 38L11 51');
