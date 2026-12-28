@@ -8,7 +8,7 @@ import { createRetreatPlant } from './actions/retreatPlant';
 import { createPressureStep } from './actions/pressureStep';
 import { createIdleHandle, createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
-import { softPush, createStrideTransfer, createForwardDrive, drivePressure, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
+import { createSidePush, softPush, createStrideTransfer, createForwardDrive, drivePressure, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
@@ -1256,6 +1256,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const supportExit=createSupportExit(b);
   const drivePost=createDrivePost(b),runLine=createRunLine(b);
   const runLean=createRunLean();
+  const sidePush=createSidePush(b);
+  let beforePush:Pose|undefined;
   const strideTransfer=createStrideTransfer(b);
   const forwardDrive=createForwardDrive();
   let driveHeading=0,carriedTilt=0,releaseTilt=0,priorMove=-1,nod=0,passSerial=-1;
@@ -1356,7 +1358,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const crossEntry=!init&&s.owner===p.index&&s.phase===P.Carry&&!p.actionFlags&&p.actionPhase<.037&&
       (p.actionId===A.Crossover_L||p.actionId===A.Crossover_R)?
       [frame.pose[Joint.RPalm].at.clone(),frame.pose[Joint.LPalm].at.clone()]:undefined;
-    const priorPose=frame.pose;
+    const priorPose=beforePush??frame.pose;
     frame.pose=pose;
     frame.ball=ball;
     const ease=(rate:number)=>init?1:1-Math.exp(-rate*dt);
@@ -3442,6 +3444,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       !frame.guided&&!p.stun&&!p.down&&!s.stop&&!s.freeze&&!s.ultimate&&!s.oop&&!s.blocked),radius);
     orbital(s,p,frame,face,r,init);
     combo(s,p,frame,face,r,init);
+    beforePush=frame.pose;
+    frame.pose=sidePush(frame.pose,origin,dt,grounded,!!(movingBall&&freeCarry&&frame.contact&&!frame.guided&&
+      p.pose==='None'&&!inStride&&!ordinary&&!walkSplit&&!split&&!retreat&&!crossing?.pitch),carrySpeed,travel,face);
     fallOver(s,p,frame,face,init);
     return frame;
   }
