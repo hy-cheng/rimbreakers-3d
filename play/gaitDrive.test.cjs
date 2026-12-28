@@ -4,7 +4,7 @@ const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({
   stdin:{resolveDir:__dirname,contents:`
     export {Quaternion,Vector3} from 'three';
-    export {createNaturalGait,createBrakeStep,createForwardDrive,createRunLean,drivePressure,createSupportExit,createStrideTransfer,createSidePush,softPush} from './actions/naturalGait';
+    export {createNaturalGait,createBrakeStep,createForwardDrive,createRunLean,drivePressure,createSupportExit,createStrideTransfer,createStartLoad,createSidePush,softPush} from './actions/naturalGait';
     export {createProtectDribble} from './actions/protectDribble';
     export {createDriveLane,createCatchRelease} from './actions/handles';
     export {createPullStep} from './actions/pullStep';
@@ -131,6 +131,48 @@ test('a last off-ball plant steps to the idle stance after the opposite shoe tak
     assert.ok(drift<.005);
     assert.ok(step<.16);
     assert.ok(Math.abs(previous.z*b.unit-.16)<1e-5);
+  }
+});
+
+test('a grounded start loads the supporting knee before the first swing without disturbing contacts',async()=>{
+  const {gameAthlete,rest,Joint,createStartLoad,soleHeight,hipY,kneeY,ankleY}=await rig;
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120])for(const stance of [-1,1]){
+    const b=gameAthlete(id),load=createStartLoad(b),dt=1/hz;
+    const pose=rest(b),support=stance===1?Joint.LThigh:Joint.RThigh;
+    const free=stance===1?Joint.RThigh:Joint.LThigh;
+    for(const j of [Joint.Hip,Joint.RThigh,Joint.LThigh])pose[j].at.y=46;
+    for(const j of [support,free]){
+      pose[j+2].at.set(j===support?stance*9:-stance*9,soleHeight(0),0);
+    }
+    const sample=(speed,eligible=true,grounded=true,route=false)=>load(pose,dt,grounded,eligible,speed,0,route);
+    for(let i=0;i<hz/5;i++)assert.equal(sample(0),pose);
+    let drop=0;
+    for(let i=1;i<=hz/2;i++){
+      if(i>hz/30)pose[free+2].at.y=soleHeight(0)+2;
+      const step=sample(i*10*dt);
+      if(i<=hz/30)assert.ok(step[Joint.Hip].at.y<46,'load while both shoes are down');
+      if(i===hz/12){
+        drop=46-step[Joint.Hip].at.y;
+        assert.ok(drop>2&&drop<3);
+        assert.ok(step[Joint.Hip].at.x*stance>0);
+        assert.ok(Math.abs(step[support].at.distanceTo(step[support+1].at)-(hipY-kneeY))<1e-5);
+        assert.ok(Math.abs(step[support+1].at.distanceTo(step[support+2].at)-(kneeY-ankleY))<1e-5);
+      }
+      for(const j of [Joint.RFoot,Joint.LFoot,Joint.RPalm,Joint.LPalm])assert.deepEqual(step[j],pose[j]);
+      if(i>hz/4)assert.equal(step,pose);
+    }
+    sample(0);
+    assert.equal(sample(1),pose,'one slow frame cannot restart the load');
+    assert.notEqual(sample(1.2,true,true,true),pose,'a grounded route entry can take weight');
+    assert.equal(sample(1.4,false),pose,'yield immediately to an authored gather');
+    assert.equal(sample(1.6),pose);
+    for(let i=0;i<hz/5;i++)sample(0);
+    assert.equal(sample(.3,true,false),pose,'no priming in the air');
+    assert.equal(sample(.5),pose);
+    for(let i=0;i<hz/5;i++)sample(0);
+    sample(.2);
+    pose[Joint.Hip].at.y-=4;
+    assert.equal(sample(.4),pose,'a deeper existing bend supplies its own load');
   }
 });
 

@@ -2214,6 +2214,83 @@ export function softPush(pose:Pose,b:Body,heading:number,speed:number){
   }
 }
 
+// Move the belt over the support without moving the ball or the guard hand.
+function shiftTorso(pose:Pose,offset:Vector3,width:Vector3,pole:Vector3){
+  for(let j=Joint.Hip;j<=Joint.Head;j++)pose[j].at.addScaledVector(offset,j===Joint.Hip?1:j===Joint.Spine?.87:.73);
+  for(const side of sides){
+    const arm=armJoint(side),root=pose[arm].at;
+    pole.subVectors(pose[arm+1].at,root);
+    root.addScaledVector(offset,.73);
+    const palm=pose[arm+2].at;
+    root.sub(palm).clampLength(0,armLength+foreLength-.01).add(palm);
+    reach(pose,arm,root,palm,pole,armLength,foreLength,width);
+  }
+}
+
+// Start at the first acceleration, including the few ticks still labelled Idle.
+// The existing stride owns the feet. Only fill the missing part of its load.
+export function createStartLoad(b:Body){
+  const pose=rest(b),offset=v(),width=v(),pole=v(),toe=v();
+  let still=0,age=1,height=0,lastSpeed=0,wasRoute=false,shift=0,rise=0;
+  function clearance(shoe:Pose[number]){
+    toe.set(0,0,1).applyQuaternion(shoe.rotation);
+    return (shoe.at.y-soleHeight(Math.asin(clamp(-toe.y,-1,1))))*b.unit;
+  }
+  return (source:Pose,dt:number,grounded:boolean,eligible:boolean,speed:number,face:number,route:boolean)=>{
+    const hip=source[Joint.Hip].at;
+    const accelerating=speed>lastSpeed+dt*2;
+    const entry=route&&!wasRoute&&speed>.65&&speed<3.6;
+    wasRoute=route;
+    lastSpeed=speed;
+    if(!grounded||dt<=0||dt>.05){
+      still=0;age=1;
+      return source;
+    }
+    const start=still>=.075&&speed>.08;
+    still=speed<=.08?still+dt:0;
+    if(!eligible){
+      age=1;
+      return source;
+    }
+    if(age>.24&&accelerating&&(start||entry)){
+      age=0;
+      height=rise=hip.y;
+      shift=0;
+    }
+    age+=dt;
+    if(age>=.24)return source;
+
+    const right=source[Joint.RFoot],left=source[Joint.LFoot];
+    const r=clearance(right),l=clearance(left);
+    // Do not manufacture a second plant when both shoes are in flight.
+    if(Math.min(r,l)>.012){age=1;return source;}
+    // As the gait bends the knee, let it absorb this early drop.
+    // Limit the rise into a taller walking stance while both feet are down.
+    const press=smooth(age/.073)*(1-smooth((age-.085)/.095));
+    const depth=Math.max(0,Math.min(2.55*press,hip.y-height+2.55));
+    rise=Math.min(hip.y-depth,rise+dt*60);
+    const drop=Math.min(3,hip.y-rise)*(1-smooth((age-.18)/.06));
+    if(drop<=0){age=1;return source;}
+    // When both feet share weight, start centrally. Follow the shoe that
+    // stays down as the other lifts, independent of handedness.
+    const bias=clamp((r-l)/.024,-1,1);
+    shift+=clamp(bias-shift,-dt*25,dt*25);
+    width.set(Math.cos(face),0,-Math.sin(face));
+    offset.subVectors(left.at,right.at).setY(0).normalize().multiplyScalar(shift*drop*.52);
+    offset.y=-drop;
+    for(let j=0;j<source.length;j++)place(pose,j,source[j].at,source[j].rotation);
+    shiftTorso(pose,offset,width,pole);
+    for(const side of sides){
+      const j=legJoint(side),socket=pose[j].at;
+      pole.subVectors(pose[j+1].at,socket);
+      socket.add(offset);
+      reach(pose,j,socket,pose[j+2].at,pole,hipY-kneeY,kneeY-ankleY,width);
+    }
+    return pose;
+  };
+}
+
+
 // X09 F2–15, X10 F11–29. The shoe opposite travel loads first.
 // Distance sets the next catch. The bounce and the hand switch have
 // their own clocks and cannot swap the supporting leg.
@@ -2287,16 +2364,10 @@ export function createSidePush(b:Body){
       offset.addScaledVector(axis,1.1*w*extend);
       offset.y+=1.05*w*extend;
     }
-    for(let j=Joint.Hip;j<=Joint.Head;j++)pose[j].at.addScaledVector(offset,j===Joint.Hip?1:j===Joint.Spine?.87:.73);
     forward.set(Math.sin(face),0,Math.cos(face));
     width.set(forward.z,0,-forward.x);
+    shiftTorso(pose,offset,width,pole);
     for(const side of sides){
-      const arm=armJoint(side),root=pose[arm].at;
-      pole.subVectors(pose[arm+1].at,root);
-      root.addScaledVector(offset,.73);
-      const palm=pose[arm+2].at;
-      root.sub(palm).clampLength(0,armLength+foreLength-.01).add(palm);
-      reach(pose,arm,root,pose[arm+2].at,pole,armLength,foreLength,width);
       const j=legJoint(side),socket=pose[j].at,shoe=pose[j+2];
       const rear=side===sign;
       const f=pins[side>0?1:0];

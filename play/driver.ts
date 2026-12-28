@@ -8,7 +8,7 @@ import { createRetreatPlant } from './actions/retreatPlant';
 import { createPressureStep } from './actions/pressureStep';
 import { createIdleHandle, createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
-import { createSidePush, softPush, createStrideTransfer, createForwardDrive, drivePressure, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
+import { createStartLoad, createSidePush, softPush, createStrideTransfer, createForwardDrive, drivePressure, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
@@ -1256,7 +1256,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const supportExit=createSupportExit(b);
   const drivePost=createDrivePost(b),runLine=createRunLine(b);
   const runLean=createRunLean();
-  const sidePush=createSidePush(b);
+  const startLoad=createStartLoad(b),sidePush=createSidePush(b);
   let beforePush:Pose|undefined;
   const strideTransfer=createStrideTransfer(b);
   const forwardDrive=createForwardDrive();
@@ -3445,8 +3445,16 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     orbital(s,p,frame,face,r,init);
     combo(s,p,frame,face,r,init);
     beforePush=frame.pose;
-    frame.pose=sidePush(frame.pose,origin,dt,grounded,!!(movingBall&&freeCarry&&frame.contact&&!frame.guided&&
-      p.pose==='None'&&!inStride&&!ordinary&&!walkSplit&&!split&&!retreat&&!crossing?.pitch),carrySpeed,travel,face);
+    const openDribble=!!(movingBall&&freeCarry&&frame.contact&&!frame.guided&&
+      p.pose==='None'&&!inStride&&!ordinary&&!walkSplit&&!split&&!retreat&&!crossing?.pitch);
+    // A replay half tick can move the root before velocity supplies a heading.
+    // Do not plant a lateral foot from the idle facing on that sample.
+    frame.pose=sidePush(frame.pose,origin,dt,grounded,openDribble&&speed>.01,carrySpeed,travel,face);
+    const freeStep=!holding&&!frame.contact&&!frame.guided&&!s.blocked&&!s.oop&&
+      (a>=A.Idle&&a<=A.Sprint||a>=A.GuardStance&&a<=A.Closeout||a===A.DenyStance||pursuitRun);
+    const startable=frame.pose===beforePush&&!freeMove?.load&&!brakeLoad&&
+      (freeStep||openDribble&&Math.abs(Math.sin(travelAngle))<.81);
+    frame.pose=startLoad(frame.pose,dt,grounded,startable,speed,face,routeRun||scramble);
     fallOver(s,p,frame,face,init);
     return frame;
   }
