@@ -1,4 +1,5 @@
 import { Bone, Group, type Material } from 'three';
+import { aimEyes } from '../../toon/atelier/women';
 import type { createHead } from '../../toon/heads';
 import { clamp } from '../../toon/heads/mesh';
 import { Sculpt } from '../../toon/heads/sculpt';
@@ -9,7 +10,7 @@ import { central } from './central';
 import { newHair } from './newhair';
 import { south } from './south';
 import { clearJacket, plait } from './plaits';
-import { additionalLook,type Recruit } from './profiles';
+import { additionalLook, profiles, type Recruit } from './profiles';
 import {finishPortrait} from './cel';
 import type { Style } from './style';
 
@@ -19,7 +20,8 @@ export function recruitHead(id:Recruit, skin:string, material:Material):ReturnTy
   if(additionalLook(id))finishPortrait(material);
   const root=new Group(), face=new Sculpt(), fitted=new Sculpt();
   root.name=id+' • portrait';
-  const form=recruitFace(id,face,skin);
+  const form=recruitFace(id,face,skin,material);
+  fitted.lobe=face.lobe;
   const {mesh,act}=face.finish(material,id+' • face');
   root.add(mesh);
 
@@ -45,10 +47,13 @@ export function recruitHead(id:Recruit, skin:string, material:Material):ReturnTy
     return {pivot,side,strand,mount};
   });
   const bones=sections.flatMap(({strand})=>strand.joints);
+  const woman=!profiles[id].mens;
   let then=NaN,pace=0,yaw=0,height=0;
   const update:ReturnType<typeof createHead>['update']=(time,speed,turn,lift,look=0,pitch=0,acting={},pose,air)=>{
     const {gazeX=0,gazeY=0,...expression}=acting;
-    act?.({...expression,gazeX:gazeX*.88,gazeY:gazeY*(gazeY>0?.64:.8)});
+    const controls={...expression,gazeX:gazeX*.88,gazeY:gazeY*(gazeY>0?.64:.8)};
+    act?.(controls);
+    if(woman)aimEyes(material,controls);
     if(!sections.length)return;
     const dt=time-then;
     then=time;

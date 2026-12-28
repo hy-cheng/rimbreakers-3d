@@ -2,7 +2,7 @@ import { reflect } from '../../../toon/heads/mane';
 import { mix, tau, type Knot, type Point } from '../../../toon/heads/mesh';
 import { line, smooth, type Sculpt } from '../../../toon/heads/sculpt';
 import { lock, metal, roots, type Hair } from '../../heads/styles';
-import type { Style } from '../style';
+import { earring, type Style } from '../style';
 import { tie } from './band';
 
 const aubergine:Hair={
@@ -16,7 +16,7 @@ export const rhea:Style=({head,loose})=>{
   roots(head,dusk,c=>-1.194+(c>0?5.111:3.382)*c,.741);
   const front=loose('fringe'),tail=loose('drape');
   for(const s of [-1,1]){
-    ring(head,s);
+    earring(head,[s*4.647,-3.983,.462],()=>ring(head,s));
     // One gathered side folds over the temple and wraps around the knot.
     for(let j=0;j<3;j++){
       const y=4.297-1.019*j;

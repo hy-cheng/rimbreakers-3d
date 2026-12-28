@@ -8,6 +8,9 @@ const cloth:Point=[.296,0,.055],hem='#190D22';
 // top seam just below the lower lid, then dip it under each ear lobe.
 export function veil(head:Sculpt,form:Form,nico:boolean){
   const floor=form.cuts[0][0];
+  // Yori's folded hem turns into the bridge while the loose cloth below
+  // it stands away from the nose tip and the moving mouth.
+  const inset=nico?0:6.332-form.z(0,-2.778)-.48;
   const clothAt=(a:number,v:number,push=0):Point=>{
     const s=Math.sin(a),c=Math.cos(a),h=Math.abs(s);
     const f=Math.max(c,0),r=Math.max(-c,0);
@@ -20,7 +23,7 @@ export function veil(head:Sculpt,form:Form,nico:boolean){
     const zi=.743-.411*v;
     const cheek=f**.568*(front-zi)-(.836+.542*v)*h*f**1.616;
     const back=mix(3.946,5.118,v);
-    const z=zi+cheek-r*(back+zi)+push*c;
+    const z=zi+cheek-r*(back+zi)+push*c-inset*f*f*smooth(.39,1,v);
     return [s*(w+push),y,z];
   };
   const color=nico?'#4E2C54':'#49244E';

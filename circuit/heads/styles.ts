@@ -78,18 +78,19 @@ export function roots(head:Sculpt,hair:Hair,lineAt:(c:number,a:number)=>number,b
 
 export function hoops(head:Sculpt,width=.54,length=.86,start=-4.07) {
   for(const side of [-1,1]){
-    const base:Point=[side*4.67,start,.25];
-    const arc=(a:number,extra=0):Point=>[base[0]+width*Math.sin(a)+side*.2*(1-Math.cos(a)),
-      start-length*(1-Math.cos(a)),base[2]-side*width*Math.sin(a)*.7+extra];
+    const base:Point=head.lobe?.(side)??[side*4.67,start,.25];
+    const [x,y,z]=base;
+    const arc=(a:number,extra=0):Point=>[x+width*Math.sin(a)+side*.2*(1-Math.cos(a)),
+      y-length*(1-Math.cos(a)),z-side*width*Math.sin(a)*.7+extra];
     head.oval(base,[.23,.25,.2],'#6E372B',metal,14,9);
-    head.oval([base[0],start+.03,.37],[.169,.19,.16],gold,metal,14,9);
+    head.oval([x,y+.03,z+.12],[.169,.19,.16],gold,metal,14,9);
     const end=head.pendant(base);
     const path:Knot[]=Array.from({length:21},(_,i)=>[...arc(tau*i/20),.133]);
     head.tube(path,'#5A251A',metal,undefined,2,8);
     head.tube(path.map(([x,y,z])=>[x,y,z+.039,.12]),gold,metal,undefined,2,8);
     end();
-    head.oval([base[0],start+.078,.551],[.053,.044,.052],'#FFF8DA',line,10,6);
-    head.oval([base[0],start-.291,.273],[.136,.161,.131],gold,metal,12,7);
+    head.oval([x,y+.078,z+.301],[.053,.044,.052],'#FFF8DA',line,10,6);
+    head.oval([x,y-.291,z+.023],[.136,.161,.131],gold,metal,12,7);
     const finish=head.pendant(base);
     for(const t of [.41,2.84,4.31]){
       head.tube([[...arc(t,.163),.004],[...arc(t+.22,.163),.063],

@@ -1,12 +1,13 @@
 import { mix, tau, type Knot, type Point } from '../../../toon/heads/mesh';
 import { dye, gold, line, type Sculpt, type Tint } from '../../../toon/heads/sculpt';
 import { metal } from '../../heads/styles';
+import { earring } from '../style';
 import { sides } from './trims';
 
 // The post goes through the lobe, with the free hoop turned partly into
 // profile. Its inside edge is darker than the outer face of the wire.
 export function silverHoops(head:Sculpt){
-  for(const s of sides){
+  for(const s of sides)earring(head,[4.67*s,-4.07,.31],()=>{
     const centre:Point=[4.79*s,-5.33,.13];
     head.oval([4.66*s,-4.07,.36],[.17,.24,.13],'#45323A',metal,12,7);
     head.oval([4.67*s,-4.03,.44],[.11,.17,.11],'#F4F2FD',metal,12,7);
@@ -20,7 +21,7 @@ export function silverHoops(head:Sculpt){
       return {p,c,art:metal};
     },false,true);
     end();
-  }
+  });
 }
 
 function smoothArc(a:number){
@@ -31,7 +32,7 @@ function smoothArc(a:number){
 // Domed gold with a heavier lower arc. Turning the plane of the ring
 // keeps its opening visible beside the cheek in a three-quarter view.
 export function goldHoops(head:Sculpt,width:number,length:number,gauge:number){
-  for(const s of sides){
+  for(const s of sides)earring(head,[4.67*s,-4.11,.28],()=>{
     head.oval([4.67*s,-4.07,.34],[.19,.23,.17],'#57311D',metal,12,7);
     head.oval([4.67*s,-4.04,.43],[.16,.19,.14],gold,metal,12,7);
     const arc=(a:number,b:number):Point=>{
@@ -52,7 +53,7 @@ export function goldHoops(head:Sculpt,width:number,length:number,gauge:number){
       head.tube([[...p(a),.004],[...p(a+.23),.073],[...p(a+.51),.006]],'#FFFBE2',line,undefined,3,7);
     }
     end();
-  }
+  });
 }
 
 // Chamfered enamel. The projection can wrap the entire star around

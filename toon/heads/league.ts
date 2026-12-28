@@ -47,7 +47,11 @@ function ribbon(m:Sculpt){
     const y=1.44+(t-.5)*(2.116+.301*c)+1.32*(c-1)+x*(.62+.26*c);
     const edge=Math.min(t,1-t);
     const r=Math.sqrt(Math.max(.22,1-(y/8.29)**2));
-    const out=.09*smooth(0,.06,edge)-.69*smooth(.042,0,edge);
+    // Follow the brow under the sweep. Turn the bottom edge in under
+    // the hairline so there is no daylight through the far temple.
+    const brow=smooth(.32,.88,c)*smooth(.96,.02,t);
+    const out=.09*smooth(0,.06,edge)-.69*smooth(.042,0,edge)
+      -brow*(.73+.62*smooth(.084,0,t));
     const body=dye('#F1F1FF','#8687BA',.29*(1-c)+.31*smooth(.23,.05,t));
     return {p:[(5.84*r+out)*x,y,-.59+(6.98*r+out)*c],
       c:edge<.054?'#827DA9':body,art:[.64,0,.054]};

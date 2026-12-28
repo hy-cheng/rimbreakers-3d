@@ -49,7 +49,9 @@ function refine({points,faces}:ReturnType<typeof head>) {
 // Project the actual cheek and brow triangles once. Every lash, eyelid,
 // expression and lip samples the same surface, independent of the camera.
 function relief(points:Point[],index:number[]) {
-  const rate=40,width=161,height=301;
+  // Continue the same projection up the forehead for headbands, face
+  // paint and glasses. Keep row zero on the original eye sampling grid.
+  const rate=40,width=221,height=641,above=320;
   const h=new Float32Array(width*height);
   for(let k=0;k<index.length;k+=3){
     const a=points[index[k]],b=points[index[k+1]],c=points[index[k+2]];
@@ -59,21 +61,44 @@ function relief(points:Point[],index:number[]) {
     if(det<1e-9)continue;
     const left=Math.max(0,Math.ceil(rate*Math.min(a[0],b[0],c[0])));
     const right=Math.min(width-1,Math.floor(rate*Math.max(a[0],b[0],c[0])));
-    const top=Math.max(0,Math.ceil(-rate*Math.max(a[1],b[1],c[1])));
-    const bottom=Math.min(height-1,Math.floor(-rate*Math.min(a[1],b[1],c[1])));
+    const top=Math.max(-above,Math.ceil(-rate*Math.max(a[1],b[1],c[1])));
+    const bottom=Math.min(height-1-above,Math.floor(-rate*Math.min(a[1],b[1],c[1])));
     for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
       const u=x/rate-a[0],v=-y/rate-a[1];
       const r=(u*ey-v*ex)/det,s=(v*dx-u*dy)/det;
       if(r< -1e-6||s< -1e-6||r+s>1.000001)continue;
-      const i=y*width+x;
+      const i=(y+above)*width+x;
       h[i]=Math.max(h[i],a[2]+r*(b[2]-a[2])+s*(c[2]-a[2]));
     }
   }
   return (x:number,y:number)=>{
-    const u=clamp(Math.abs(x)*rate,0,width-1.001),v=clamp(-y*rate,0,height-1.001);
-    const i=Math.floor(u),j=Math.floor(v),a=j*width+i,b=a+width;
+    const u=clamp(Math.abs(x)*rate,0,width-1.001),v=clamp(-y*rate,-above,height-above-1.001);
+    const i=Math.floor(u),j=Math.floor(v),a=(j+above)*width+i,b=a+width;
     return mix(mix(h[a],h[a+1],u-i),mix(h[b],h[b+1],u-i),v-j);
   };
+}
+
+// Measure the same skull for fitted caps and mask returns. A slice
+// intersects the edges of the actual surface, including the nape.
+function sections(points:Point[],index:number[]) {
+  let low=Infinity,high=-Infinity;
+  for(const [,y] of points){low=Math.min(low,y);high=Math.max(high,y);}
+  const count=52,step=(high-low)/count;
+  const cuts=Array.from({length:count+1},(_,i)=>[low+i*step,0,-Infinity,Infinity]);
+  for(let i=0;i<index.length;i++){
+    const a=points[index[i]],b=points[index[i%3===2?i-2:i+1]];
+    if(b[1]<=a[1])continue;
+    const first=Math.max(0,Math.ceil((a[1]-low)/step-1e-7));
+    const last=Math.min(count,Math.floor((b[1]-low)/step+1e-7));
+    for(let j=first;j<=last;j++){
+      const cut=cuts[j],t=clamp((cut[0]-a[1])/(b[1]-a[1]));
+      const x=mix(a[0],b[0],t),z=mix(a[2],b[2],t);
+      cut[1]=Math.max(cut[1],Math.abs(x));
+      cut[2]=Math.max(cut[2],z);
+      cut[3]=Math.min(cut[3],z);
+    }
+  }
+  return cuts;
 }
 
 function fit() {
@@ -84,7 +109,7 @@ function fit() {
     const normal=cross(sub(points[c],points[a]),sub(points[d],points[b]));
     for(const i of [a,b,c,d])normals[i]=add(normals[i],normal);
   }
-  return {points,index,normals:normals.map(n=>unit(n)),depth:relief(points,index)};
+  return {points,index,normals:normals.map(n=>unit(n)),depth:relief(points,index),cuts:sections(points,index)};
 }
 
 let fitted:ReturnType<typeof fit>|undefined;

@@ -2,7 +2,7 @@ import { reflect } from '../../../toon/heads/mane';
 import { type Knot, type Point } from '../../../toon/heads/mesh';
 import { gold, line, type Sculpt } from '../../../toon/heads/sculpt';
 import { hoops, lock, metal, roots, type Hair } from '../../heads/styles';
-import type {Style} from '../style';
+import { earring, type Style } from '../style';
 import { band, sides } from './trims';
 
 const oat:Hair={
@@ -90,8 +90,10 @@ export const tess:Style=({head,loose})=>{
   roots(head,sand,(c,a)=>-1.37+(c>0?4.41*c**.79:3.37*c)-.63*Math.exp(-39*(a-.23)**2),.56);
   hoops(head,.43,.71);
   for(const s of sides){
-    head.oval([4.67*s,-4.09,.53],[.19,.17,.16],gold,metal,12,7);
-    head.oval([4.61*s,-4.01,.66],[.063,.051,.049],'#F9F6ED',line,10,6);
+    earring(head,[4.67*s,-4.07,.25],()=>{
+      head.oval([4.67*s,-4.09,.53],[.19,.17,.16],gold,metal,12,7);
+      head.oval([4.61*s,-4.01,.66],[.063,.051,.049],'#F9F6ED',line,10,6);
+    });
     // Pulled-back layers turn under the band rather than crossing it.
     for(let i=0;i<=9;i++){
       if(!i&&s===1)continue;

@@ -2,7 +2,7 @@ import { reflect } from '../../../toon/heads/mane';
 import { type Knot, type Point } from '../../../toon/heads/mesh';
 import { gold, line, type Sculpt } from '../../../toon/heads/sculpt';
 import { lock, metal, roots, type Hair } from '../../heads/styles';
-import type {Style} from '../style';
+import { earring, type Style } from '../style';
 import { star } from './hardware';
 import { lengths, napeSweep } from './lengths';
 import { sides } from './trims';
@@ -15,14 +15,14 @@ const berry:Hair={...petal,base:'#E86193',light:'#FB86AE',return:'#A83365',edge:
 const blush:Hair={...petal,base:'#FF96B4',light:'#FFBCD2',return:'#E0628A'};
 
 function earrings(head:Sculpt){
-  for(const s of sides){
+  for(const s of sides)earring(head,[s*4.69,-4.09,.36],()=>{
     head.oval([s*4.69,-4.09,.36],[.23,.24,.19],'#74341D',metal,12,7);
     head.oval([s*4.69,-4.07,.47],[.178,.18,.146],gold,metal,12,7);
     head.oval([s*4.64,-4.01,.61],[.062,.062,.051],'#FFF4CD',line,10,6);
     head.tube(reflect([[4.68,-4.11,.42,.093],[4.77,-4.53,.46,.092],
       [4.88,-4.87,.52,.088],[4.92,-5.11,.58,.094]],s),gold,metal);
     star(head,(x,y,d)=>[s*4.94+x+.29*s*d,-5.81+y,.52-.41*s*x+d],5,.99,-.13*s);
-  }
+  });
 }
 
 function train(part:Sculpt){

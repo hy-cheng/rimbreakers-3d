@@ -1,4 +1,3 @@
-import { ribbonEye } from '../../heads/ribbonEyes';
 import { clamp, mix, type Point } from '../../../toon/heads/mesh';
 import { catchlight, cornea, lashEdge, pupil } from '../../../toon/heads/iris';
 import type { Form } from '../../../toon/heads/portrait';
@@ -197,14 +196,9 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
   }
 }
 
-export function expressionEyes(head:Sculpt,form:Form,fit:Portrait,skin:string,ribbon:boolean){
-  const [inner,peak,tail,width,apex,lift]=fit.brow;
-  const relaxed:Portrait=ribbon?{...fit,brow:[
-    mix(inner,-1.028,.45),mix(peak,-.62,.52),mix(tail,-.845,.47),width*.71,apex,lift
-  ]}:fit;
+export function expressionEyes(head:Sculpt,form:Form,fit:Portrait,skin:string){
   for(const s of [-1,1]){
-    brow(head,form,relaxed,s);
-    if(ribbon)ribbonEye(head,form,s,skin,fit);
-    else eye(head,form,fit,skin,s);
+    brow(head,form,fit,s);
+    eye(head,form,fit,skin,s);
   }
 }

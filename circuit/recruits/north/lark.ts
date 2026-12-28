@@ -40,7 +40,7 @@ function part(head:Sculpt){
 }
 
 function earWire(head:Sculpt,s:number){
-  const seat:Point=[s*4.578,-3.917,.447];
+  const seat:Point=head.lobe?.(s)??[s*4.578,-3.917,.447];
   const hoop:Knot[]=Array.from({length:21},(_,i)=>{
     const a=tau*i/20,d=.607*(1-Math.cos(a));
     return [seat[0]+s*(.281*Math.sin(a)+.11*d),seat[1]-d,seat[2]-.311*Math.sin(a),.114,.074];

@@ -3,7 +3,7 @@ import {gold} from '../../../toon/heads/sculpt';
 import {roots,hoops,raven,metal,type Hair} from '../../heads/styles';
 import {plait} from '../central/plait';
 import {shear} from '../central/blunt';
-import type {Style} from '../style';
+import {earring,type Style} from '../style';
 import {type Kit,cos,sin,PI,shade,leather,sides,color,stud,tuft} from './brush';
 
 const rose=color('#773C74','#C478B8','#472246','#C584B2','#D793D7');
@@ -82,12 +82,14 @@ export const relay:Style=k=>{
   cornrows(k,-4.25,0,9,charcoal,.71);
   bun(k,0,-4.88,-7.36,3.09);
   for(const s of sides){
-    const finish=k.head.pendant([s*4.77,-4.05,.34]);
-    k.head.tube(Array.from({length:20},(_,j)=>{
-      const a=j*tau/19;
-      return [s*(4.74+.24*sin(a)),-4.68+.71*cos(a),.21+.49*sin(a),.092] as Knot;
-    }),'#F2ECDE',metal);
-    finish();
+    earring(k.head,[s*4.77,-4.05,.34],()=>{
+      const finish=k.head.pendant([s*4.77,-4.05,.34]);
+      k.head.tube(Array.from({length:20},(_,j)=>{
+        const a=j*tau/19;
+        return [s*(4.74+.24*sin(a)),-4.68+.71*cos(a),.21+.49*sin(a),.092] as Knot;
+      }),'#F2ECDE',metal);
+      finish();
+    });
     stud(k.head,s);
   }
 };

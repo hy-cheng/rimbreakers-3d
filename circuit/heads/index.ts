@@ -1,10 +1,11 @@
 import { Bone, Group, type Material } from 'three';
+import { aimEyes } from '../../toon/atelier/women';
 import type { createHead } from '../../toon/heads';
 import { clamp } from '../../toon/heads/mesh';
 import { Sculpt } from '../../toon/heads/sculpt';
 import { dressHair, hairMotion } from '../../toon/heads/strands';
 import type { OpponentId } from '../lineup';
-import { portrait } from './faces';
+import { isWoman, portrait } from './faces';
 import { type Cut, type Length } from './styles';
 import { mimic, specs, twins } from './cuts';
 import { kahuna, streamer, blackout } from './performers';
@@ -20,7 +21,8 @@ const styles: Record<OpponentId,Cut> = {
 export function createCircuitHead(id:OpponentId,skin:string,material:Material):ReturnType<typeof createHead> {
   const root=new Group(), face=new Sculpt(), fitted=new Sculpt();
   root.name=id+' • portrait';
-  const form=portrait(id,face,skin);
+  const form=portrait(id,face,skin,material);
+  fitted.lobe=face.lobe;
   const {mesh,act}=face.finish(material,id+' • face');
   root.add(mesh);
 
@@ -47,10 +49,13 @@ export function createCircuitHead(id:OpponentId,skin:string,material:Material):R
     root.position.y=5.6*(scale-1);
   }
 
+  const woman=isWoman(id);
   let then=NaN,pace=0,yaw=0,height=0;
   const update:ReturnType<typeof createHead>['update']=(time,speed,turn,lift,look=0,pitch=0,acting={},pose,air)=>{
     const {gazeX=0,gazeY=0,...expression}=acting;
-    act?.({...expression,gazeX:gazeX*.88,gazeY:gazeY*(gazeY>0?.64:.8)});
+    const controls={...expression,gazeX:gazeX*.88,gazeY:gazeY*(gazeY>0?.64:.8)};
+    act?.(controls);
+    if(woman)aimEyes(material,controls);
     if(!sections.length)return;
     const dt=time-then;
     then=time;

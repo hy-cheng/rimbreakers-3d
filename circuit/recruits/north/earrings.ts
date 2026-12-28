@@ -5,7 +5,7 @@ import { dye, gold, line, type Sculpt } from '../../../toon/heads/sculpt';
 const underside=dye(gold,'#5D2619',.88);
 
 function stud(head:Sculpt,side:number){
-  const p:Point=[4.611*side,-3.949,.491];
+  const p:Point=head.lobe?.(side)??[4.611*side,-3.949,.491];
   head.oval(p,[.191,.213,.198],underside,metal,14,8);
   head.oval(add(p,[side*.045,.02,.103]),[.157,.18,.149],gold,metal,14,8);
   head.oval(add(p,[.019,.092,.229]),[.059,.066,.048],'#FFFAEB',line,8,6);

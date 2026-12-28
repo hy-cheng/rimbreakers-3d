@@ -149,8 +149,9 @@ function ribbons(m:Sculpt) {
 }
 
 function drops(head:Sculpt,s:number) {
-  head.oval([4.57*s,-3.96,.49],[.207,.249,.201],gold,[.58,0,.36],16,10);
-  head.oval([4.61*s,-3.89,.657],[.079,.093,.057],'#FFFAEA',line,10,6);
+  head.oval([0,0,0],[.207,.249,.201],gold,[.58,0,.36],16,10);
+  head.oval([.04*s,.07,.167],[.079,.093,.057],'#FFFAEA',line,10,6);
+  const end=head.pendant([0,-.04,0]);
   // A hollow drop thickens below the opening. Turn its plane partly
   // toward the profile, so the hollow remains legible on the near ear.
   head.grid(12,48,(u,v)=>{
@@ -158,9 +159,10 @@ function drops(head:Sculpt,s:number) {
     const r=.106+.101*(1-c),x=(.59-.19*c+r*d)*h,z=.83*r*Math.sin(a);
     const highlight=.93*smooth(.73,.99,Math.sin(a-.63))*smooth(.39,.07,Math.abs(c+.43));
     const c0=dye(gold,'#924124',.55*smooth(.22,-.95,d)+.21*(1-Math.sin(a)));
-    return {p:[s*(4.57+.09*(1-c)+.81*x+.586*z),-5.52+(1.52+r*d)*c,.49-.586*x+.81*z],
+    return {p:[s*(.09*(1-c)+.81*x+.586*z),-1.56+(1.52+r*d)*c,-.586*x+.81*z],
       c:dye(c0,'#FFFEF3',highlight),art:[.61,0,.49]};
   },true,s<0);
+  end();
 }
 
 function spiral(fringe:Sculpt,s:number) {
@@ -190,7 +192,7 @@ export function hair(head:Sculpt,fasten:Fasten) {
   bow(head);
   const fringe=fasten([-1.28,5.91,3.41],.09,0,'fringe');
   for(const s of sides){
-    drops(head,s);
+    head.offset(head.lobe?.(s)??[4.57*s,-3.96,.49],()=>drops(head,s));
     spiral(fringe,s);
   }
   ribbons(fasten([0,0,-6.74],0,0,'ribbon'));

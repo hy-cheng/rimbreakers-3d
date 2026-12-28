@@ -188,31 +188,41 @@ function mouth(head:Sculpt,id:Extended,form:Form) {
 
 // The right brow hooks into a single fine fold on Nadège. Saran's two
 // creases press down together, with a higher peak on her physical left.
-function furrows(head:Sculpt,id:Extended,form:Form,skin:string) {
+function furrows(head:Sculpt,id:Extended,at:Form['at'],skin:string) {
   if(id!=='nadege' && id!=='saran')return;
   for(const side of id==='nadege'?[-1]:[-1,1]){
     head.grid(1,13,(u,v)=>{
       const width=.033*Math.sin(Math.PI*v)*(2*u-1);
       const x=side*(.237+.217*(1-v)**5+.117*v*v)+width;
       const y=-1.771+v*(1.062+side*.114);
-      const fold=(stress:number)=>form.at(.044)(x+side*stress*(v-.35)*.113,y-stress*(.523-.254*v));
+      const fold=(stress:number)=>at(.044)(x+side*stress*(v-.35)*.113,y-stress*(.523-.254*v));
       return {p:fold(0),c:dye(skin,ink,.59),art:[.71,1,0],
         morph:{focus:{p:fold(.669)},effort:{p:fold(1),c:dye(skin,ink,.78)}}};
     });
   }
 }
 
-export function portrait(id:Extended,head:Sculpt,skin:string) {
-  const form=formFor(fits[id]);
-  sculptFace(head,false,skin,form,true);
-  if(id==='roxy')head.disc(-2.89,-3.166,.216,.213,form.at(.042),'#361926');
+export function portraitMarks(id:Extended,head:Sculpt,skin:string,form:Form,size=1) {
+  // Project the edges of each mark and every pose onto the fitted cheek
+  // or bridge. Scale the drawing coordinates before sampling its depth.
+  const at:Form['at']=push=>{
+    const draw=form.at(push*size);
+    return (x,y)=>draw(x*size,y*size);
+  };
+  if(id==='roxy')head.disc(-2.89,-3.166,.216,.213,at(.042),'#361926');
   if(id==='kira'){
     for(const side of [-1,1])for(const [x,y,r] of [
       [1.75,-3.021,.043],[2.041,-3.236,.06],[2.41,-3.114,.052],[2.66,-3.391,.074],
       [2.914,-3.035,.059],[3.12,-3.266,.036],[2.219,-3.564,.032],[3.27,-3.052,.036]
-    ])head.disc(side*x,y+side*.045*Math.sin(6*x),r,r*.87,form.at(.039),'#FFDECE',[.87,1,0]);
+    ])head.disc(side*x,y+side*.045*Math.sin(6*x),r,r*.87,at(.039),'#FFDECE',[.87,1,0]);
   }
-  furrows(head,id,form,skin);
+  furrows(head,id,at,skin);
+}
+
+export function portrait(id:Extended,head:Sculpt,skin:string) {
+  const form=formFor(fits[id]);
+  sculptFace(head,false,skin,form,true);
+  portraitMarks(id,head,skin,form);
   const flat:Form={...form,at:push=>(x,y)=>[x,y,push]};
   const brush=new BrowInk(head,id,form);
   for(const side of [-1,1]){

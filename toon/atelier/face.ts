@@ -1,6 +1,7 @@
 import { clamp, mix, tau, type Point } from '../heads/mesh';
 import { dye, gold, line, skinTone, smooth, type Sculpt, type Tint } from '../heads/sculpt';
 import { valSurface } from './valSurface';
+import type { WomanFit } from './women';
 
 const bell=(x:number)=>Math.exp(-x*x);
 const pi=Math.PI;
@@ -12,7 +13,7 @@ const irisCenter=2.174;
 const z=(x:number,y:number)=>valSurface().depth(x,y);
 const at=(x:number,y:number,d:number):Point=>[x,y,z(x,y)+d];
 
-export function atelierFace(head:Sculpt,skin:string,painted=false) {
+export function atelierFace(head:Sculpt,skin:string,painted=false,fit?:WomanFit) {
   const {points,normals,index}=valSurface();
   head.surface(points,normals,index,([x,y,z],normal)=>{
     const a=Math.abs(x),front=smooth(1,3,z);
@@ -25,10 +26,10 @@ export function atelierFace(head:Sculpt,skin:string,painted=false) {
   head.stroke([[.018,-3.91,.001],[.058,-4.008,.022],[.145,-4.102,.003]],
     (x,y)=>at(x,y,.014),'#b05f59');
   for(const s of [-1,1]){
-    hoop(head,s);
-    eye(head,s,skin,painted);
+    if(!fit)hoop(head,s);
+    eye(head,s,skin,painted,fit);
   }
-  head.slide(z,()=>mouth(head,skin));
+  head.slide(z,()=>mouth(head,skin,fit));
 }
 
 function hoop(head:Sculpt,s:number) {
@@ -44,12 +45,19 @@ function hoop(head:Sculpt,s:number) {
   end();
 }
 
-function eye(head:Sculpt,s:number,skin:string,painted:boolean) {
+function eye(head:Sculpt,s:number,skin:string,painted:boolean,fit?:WomanFit) {
   // The inner corner sits low. Keep the outer lid relaxed in repose,
   // and reserve the sharper diagonal for the defensive stare.
   const x0=1.275,w=2.032;
+  const lash=fit?.lash??'#3E1424';
+  const rim=fit?dye(lash,fit.brow,.31):'#892933';
+  const pigment=s<0&&fit?.right?fit.right:fit;
   const lid=(t:number,k:number)=>{
     const a=Math.sin(t*pi),base=-1.86+.138*t;
+    if(fit?.wink===s&&k!==2){
+      const closed=base-.062+.337*a+(k===1?(t-.58)*.294:0);
+      return [closed,closed];
+    }
     // A short inner return rather than a pointed wedge of sclera.
     // Ease into the original curve by the inner edge of the iris.
     const inner=1-smooth(.04,.38,t);
@@ -82,7 +90,7 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean) {
         return p;
       };
       const c=part==='white'?dye('#fffaf3','#906e80',.54*smooth(.55,1,v)+.19*(1-a))
-        :part==='lash'?dye('#3E1424','#892933',.47*v+.24*bell((u-.79)/.17)):dye(skin,'#aa5148',upper?.27+.39*bell((v-.83)/.09):.34*v*v);
+        :part==='lash'?dye(lash,rim,.47*v+.24*bell((u-.79)/.17)):dye(skin,'#aa5148',upper?.27+.39*bell((v-.83)/.09):.34*v*v);
       return {p:pose(0),c,art:part==='white'&&painted?sclera:part==='white'||part==='lash'?eyeArt:skinTone,morph:{
         attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
       }};
@@ -96,7 +104,7 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean) {
       const y=lid(t,k)[0]+(.443*v-.094)*(1-u)+.175*u+.085*u*u;
       return at(s*(x0+w*.956+.481*u),y,.094-.071*u);
     };
-    return {p:pose(0),c:'#281319',art:eyeArt,morph:{
+    return {p:pose(0),c:fit?lash:'#281319',art:eyeArt,morph:{
       attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
     }};
   },false,s<0);
@@ -106,14 +114,14 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean) {
       const t=.863+.087*u;
       return at(s*(x0+w*t+.17*u),lid(t,k)[0]+.193+.245*u+.113*v*(1-u),.098-.063*u);
     };
-    return {p:pose(0),c:'#552231',art:eyeArt,morph:{
+    return {p:pose(0),c:fit?rim:'#552231',art:eyeArt,morph:{
       attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
     }};
   },false,s<0);
   head.grid(28,2,(u,v)=>{
     const t=.718+.282*u;
     const pose=(k:number)=>dome(t,lid(t,k)[1]+(v-.5)*(.097+.169*u*u)*Math.sin(pi*u)**.55,.064);
-    return {p:pose(0),c:'#632532',art:eyeArt,morph:{
+    return {p:pose(0),c:fit?rim:'#632532',art:eyeArt,morph:{
       attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
     }};
   },false,s<0);
@@ -137,6 +145,14 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean) {
       // A warm suspended pupil, with a crescent of transmitted gold below
       // it. Keep the upper iris in the same red-brown shadow as the lashes.
       const light=smooth(.12,-.53,b)+.029*Math.cos(17*theta+3*r);
+      if(pigment){
+        const dark=dye(pigment.iris,'#09051a',.78);
+        const dyed=dye(pigment.iris,pigment.light,light);
+        const bright=dye(dyed,'#fff8ce',.42*bell((r-.68)/.22)*smooth(-.16,-.57,b));
+        const ring=dye(bright,dark,smooth(.82,.98,r));
+        const pupil=dye(dark,pigment.iris,.61*smooth(.19,-.36,b));
+        return dye(dye(ring,pupil,smooth(.449,.364,r)),dark,.92*smooth(.042,.53,b));
+      }
       const honey=dye('#6C2012','#FFC933',light);
       const glow=dye(honey,'#FFED76',bell((r-.68)/.22)*smooth(-.16,-.57,b));
       const rim=dye(glow,'#63301D',smooth(.82,.98,r));
@@ -146,30 +162,36 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean) {
     });
     iris(-.477*s,.136,.125,.073,.063,()=>'#fffdf5');
     iris(.356*s,-.284,.041,.047,.061,()=>'#fff1c3');
+    if(fit?.star){
+      iris(-.477*s,.136,.037,.176,.066,()=>'#fffdf5');
+      iris(-.477*s,.136,.178,.028,.069,()=>'#fffdf5');
+    }
   }
   head.grid(42,5,(u,v)=>{
     const a=Math.sin(pi*u),x=.664+2.906*u;
     const pose=(k:number)=>at(s*x,-1.028+.183*u+.294*a+.169*(v-.51)*a**.61*(1.43-u)
       +[.059*s,-.23*(1-u),-.374*(1-u)][k],.024+.011*Math.sin(pi*v));
-    return {p:pose(0),c:dye('#501722','#962438',v),art:line,morph:{focus:{p:pose(1)},effort:{p:pose(2)}}};
+    return {p:pose(0),c:fit?dye(fit.brow,lash,.41*(1-v)):dye('#501722','#962438',v),art:line,morph:{focus:{p:pose(1)},effort:{p:pose(2)}}};
   });
 }
 
-function mouth(head:Sculpt,skin:string) {
+function mouth(head:Sculpt,skin:string,fit?:WomanFit) {
+  const call=fit?.mood==='call',smirk=fit?.mood==='smirk';
   for(const part of ['inside','upper','lower'] as const){
     head.grid(56,12,(u,v)=>{
       const t=2*u-1,r=Math.abs(t),a=1-t*t;
       const pose=(k:number)=>{
         const x=t*[.92,.855,1.128][k];
-        const mid=-5.151+[.102*t*t+.048*t,.046*t*t+.025*t,-.119*t*t][k]-.016*bell(t/.152);
-        const open=[.018,.028,.227][k]*a**.726;
+        const mid=-5.151+[.102*t*t+(smirk?.139:.048)*t,.046*t*t+.025*t,-.119*t*t][k]-.016*bell(t/.152);
+        const open=[call?.193:.018,.028,.227][k]*a**.726;
         if(part==='inside')return at(x,mid+open*(2*v-1),.033);
         const top=part==='upper',h=top?v:1-v;
         const span=top?.106+.029*bell((r-.237)/.164):.15;
         return at(x,mid+(top?1:-1)*(open+span*a*h),.041*(1-h)+a*(.007+.019*Math.sin(pi*(.14+.86*h))));
       };
       const upper=part==='upper',h=upper?v:1-v;
-      const tint=dye(upper?'#c05b58':'#f59287',skin,.95*h*h+.36*r**5);
+      const color=fit?.lip?(upper?fit.lip:dye(fit.lip,skin,.39)):upper?'#c05b58':'#f59287';
+      const tint=dye(color,skin,.95*h*h+.36*r**5);
       const c=part==='inside'?'#54212c':dye(tint,'#ffe7d9',upper?0:.46*bell((t+.145)/.27)*bell((v-.61)/.108));
       return {p:pose(0),c,art:part==='inside'?line:skinTone,morph:{
         focus:{p:pose(1)},effort:{p:pose(2),c:part==='inside'&&v>.58?'#ffead7':c}

@@ -1,7 +1,7 @@
 import {type Knot,type Point,tau} from '../../../toon/heads/mesh';
 import {dye,type Sculpt} from '../../../toon/heads/sculpt';
 import {type Hair,lock,metal} from '../../heads/styles';
-import type {Style} from '../style';
+import {earring,type Style} from '../style';
 export type Kit=Parameters<Style>[0];
 export const {sin,cos,PI}=Math;
 export const sides=[-1,1] as const;
@@ -18,8 +18,10 @@ export function tuft(h:Sculpt,c:Hair,path:Knot[],axis:Point=[0,0,1],twist=.2){
   lock(h,path,c,{axis,twist,gleam:[.38,-.5,.3],thin:path[1][3]<.675});
 }
 export function stud(h:Sculpt,s:number,c='#DBD8DF',y=-4.05){
-  h.oval([s*4.77,y,.34],[.243,.245,.215],c,metal,14,10);
-  h.oval([s*4.72,y+.089,.512],[.083,.073,.062],'#FFF8E8',metal,10,7);
+  earring(h,[s*4.77,-4.05,.34],()=>{
+    h.oval([s*4.77,y,.34],[.243,.245,.215],c,metal,14,10);
+    h.oval([s*4.72,y+.089,.512],[.083,.073,.062],'#FFF8E8',metal,10,7);
+  });
 }
 export function terry(h:Sculpt,c:string,trim:string,high:number,w:number,d=.48) {
   h.grid(100,18,(u,v)=>{

@@ -60,7 +60,9 @@ function band(head:Sculpt){
     const gather=smooth(.77,.03,Math.abs(s))*smooth(-.54,-.92,c);
     const crease=Math.abs(t-.51-.24*s*s)-.18*(1-gather);
     const press=smooth(.135,.014,Math.abs(crease))*gather;
-    const rim=.104*smooth(.032,.095,edge)-.93*smooth(.071,0,edge)-.09*press;
+    const brow=smooth(.35,.86,c)*smooth(.95,.02,t);
+    const rim=.104*smooth(.032,.095,edge)-.93*smooth(.071,0,edge)-.09*press
+      -brow*(.79+.69*smooth(.095,0,t));
     const cloth=dye(mint,fold,.35*(1-c)*.5+.44*press+.31*smooth(.26,.065,t));
     const shine=dye(cloth,'#F1FFF0',.41*smooth(.059,.006,Math.abs(t-.855-.054*s))+.09*t);
     return {p:[(6.01*r+rim)*s,y,-.59+(7.17*r+rim)*c],

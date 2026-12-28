@@ -80,26 +80,47 @@ export const pointOn=(f:Frame,a:number,push=0):Point=>
 /** One indexed draw for every piece sharing a rigid transform.
  *  Expression changes upload only the vertices of the eyes, brow and mouth. */
 export class Sculpt {
+  lobe?:(side:number)=>Point;
+  private size=1;
+  private origin:Point=zero;
+
+  // Fit a whole portrait to the socket once at assembly. Carry the same
+  // transform through its morph deltas, sliding lips and pendant pivots.
+  // Nothing about the actor's head joint or the hair skeleton changes.
+  fit(size:number,draw:()=>void){
+    const previous=this.size;
+    this.size*=size;
+    try{draw();}finally{this.size=previous;}
+  }
+  offset(by:Point,draw:()=>void){
+    const previous=this.origin;
+    this.origin=add(previous,scale(by,this.size));
+    try{draw();}finally{this.origin=previous;}
+  }
+  private place(p:Point):Point{
+    return this.size===1&&this.origin===zero?p:add(this.origin,scale(p,this.size));
+  }
   private positions:number[]=[];
   private pendants:{pivot:Point;start:number;end:number}[]=[];
   // Capture only loose jewelry. Studs and the lobe remain on the head.
   pendant(pivot:Point){
     const start=this.positions.length;
-    return ()=>{this.pendants.push({pivot,start,end:this.positions.length});};
+    const pin=this.place(pivot);
+    return ()=>{this.pendants.push({pivot:pin,start,end:this.positions.length});};
   }
   private normals:number[]=[];
   private colors:number[]=[];
   private materials:number[]=[];
   private faces:number[]=[];
   private patches:Patch[]=[];
-  private moving:{index:number;vertex:Sample}[]=[];
+  private moving:{index:number;vertex:Sample;size:number}[]=[];
   private slides:{first:number;last:number;surface:(x:number,y:number)=>number}[]=[];
 
   // Keep the artist's shared vertices and smooth normals on a fitted mesh.
   surface(points:Point[],normals:Point[],indices:number[],tint:(p:Point,n:Point)=>Tint,art:Point) {
     const base=this.positions.length/3;
     points.forEach((p,i)=>{
-      this.positions.push(...p);
+      this.positions.push(...this.place(p));
       this.normals.push(...normals[i]);
       this.colors.push(...rgb(tint(p,normals[i])));
       this.materials.push(...art);
@@ -110,9 +131,11 @@ export class Sculpt {
   // Slide the lips and teeth along the cheek. A straight line between
   // poses cuts through a convex surface at half-open expressions.
   slide(surface:(x:number,y:number)=>number,draw:()=>void) {
-    const first=this.positions.length;
+    const first=this.positions.length,size=this.size,[dx,dy,dz]=this.origin;
     draw();
-    this.slides.push({first,last:this.positions.length,surface});
+    const depth=size===1&&this.origin===zero?surface:
+      (x:number,y:number)=>dz+size*surface((x-dx)/size,(y-dy)/size);
+    this.slides.push({first,last:this.positions.length,surface:depth});
   }
 
   grid(cols:number,rows:number,sample:(u:number,v:number,i:number,j:number)=>Sample,wrap=false,flip=false) {
@@ -130,11 +153,11 @@ export class Sculpt {
           const dy=sub(pts[Math.min(rows,j+1)][i].p,pts[Math.max(0,j-1)][i].p);
           normal=scale(unit(cross(dx,dy)),flip?-1:1);
         }
-        this.positions.push(...v.p);
+        this.positions.push(...this.place(v.p));
         this.normals.push(...normal);
         this.colors.push(...rgb(v.c));
         this.materials.push(...(v.art??zero));
-        if(v.morph)this.moving.push({index:idx*3,vertex:v});
+        if(v.morph)this.moving.push({index:idx*3,vertex:v,size:this.size});
         if(j===rows || (!wrap && i===cols)) continue;
         if(flip)this.faces.push(idx,idx+size,adj, adj,idx+size,adj+size);
         else this.faces.push(idx,adj,idx+size, adj,adj+size,idx+size);
@@ -222,8 +245,8 @@ export class Sculpt {
         const p=new Float32Array((end-i)*3);
         let c:Float32Array|undefined;
         for(;i<end;i++){
-          const {index,vertex}=this.moving[i],target=vertex.morph![key]!,off=index-start.index;
-          for(let j=0;j<3;j++)p[off+j]=target.p[j]-vertex.p[j];
+          const {index,vertex,size}=this.moving[i],target=vertex.morph![key]!,off=index-start.index;
+          for(let j=0;j<3;j++)p[off+j]=(target.p[j]-vertex.p[j])*size;
           if(target.c){
             c??=new Float32Array(p.length);
             const to=rgb(target.c),from=rgb(vertex.c);
@@ -243,7 +266,9 @@ export class Sculpt {
       next[3]=clamp(gazeX)*open;next[4]=clamp(-gazeX)*open;
       next[5]=clamp(gazeY)*open;next[6]=clamp(-gazeY)*open;
       next[7]=next[0]*open;next[8]=e*open;
-      if(next.every((v,i)=>v===old[i]))return;
+      // Painted irises track gaze in the shader. A glance alone must
+      // not rebuild or upload the lids, lips and jewelry around them.
+      if(next.every((v,i)=>v===old[i]||!deltas[i].length))return;
       const p=pos.array,c=color.array;
       const recolor=shades&&(next[0]!==old[0]||next[1]!==old[1]);
       p.set(rest,begin);

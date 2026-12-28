@@ -12,9 +12,10 @@ const ginger:Hair={
 };
 const brandy:Hair={...ginger,base:'#AE4622',light:'#E6743C',return:'#742522',gloss:.16};
 
-export const liv:Style=({head,loose})=>{
+export const liv:Style=({head,form,loose})=>{
   roots(head,brandy,c=>-1.72+(c>0?5.21:3.07)*c,.57);
-  glasses(head,true);
+  // Seat the back of the acetate nose pads against the bridge.
+  head.offset([0,0,form.z(.441,-2.16)-(5.844-.194)],()=>glasses(head,true));
   const curls=loose('bob'),fringe=loose('fringe');
   witchHat(head,curls);
   // A short upswept roll supports the crown behind her ear. The free

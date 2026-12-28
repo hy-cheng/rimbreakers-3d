@@ -1,7 +1,7 @@
 import { mix, tau, type Point } from '../../toon/heads/mesh';
 import type { Form } from '../../toon/heads/portrait';
 import { dye, line, section, skinTone, smooth, type Brush, type Sculpt, type Tint } from '../../toon/heads/sculpt';
-import type { OpponentId } from '../lineup';
+import type { LocalFaceId } from './faces';
 
 const bell=(x:number)=>Math.exp(-x*x);
 
@@ -43,12 +43,21 @@ function ear(head:Sculpt,skin:string,s:number,older:boolean){
   draw([[.116,.858,.002],[.497,.735,.046],[.768,.479,.003]],'#FFEFDE');
 }
 
+export function cheekStrokes(head:Sculpt,form:Form,s:number,tone:Tint,size=1){
+  const cheek=form.at(.046*size);
+  for(let i=0;i<5;i++){
+    const x=s*(2.151+i*.147);
+    head.stroke([[x,-3.274,.002],[x+.065,-3.158,.025],[x+.124,-3.022,.003]],
+      (x,y)=>cheek(x*size,y*size),tone);
+  }
+}
+
 // Skin follows the same sections as the fitted orbital and mouth strokes.
 // The cheek hollows, lower lid and chin are part of the rotating volume.
 // No painted shadow is placed across the uncovered brow or hairline.
-export function complexion(id:OpponentId,head:Sculpt,form:Form,skin:string) {
+export function complexion(id:LocalFaceId,head:Sculpt,form:Form,skin:string) {
   const older=id.startsWith('unc-'),rugged=older||id==='landlord'||id==='kahuna';
-  const deep=id==='unc-afro'||id==='landlord'||id==='kahuna'||id==='blackout'||id==='streamer';
+  const deep=id==='unc-afro'||id==='landlord'||id==='kahuna';
   const blush=dye(skin,deep?'#6B2626':'#D75D4E',deep?.46:.581);
   const shadow=dye(skin,'#4D1825',.729),tip=dye(skin,'#FFEBD6',deep?.189:.394);
   const under=dye(skin,'#501522',.304);
@@ -89,11 +98,7 @@ export function complexion(id:OpponentId,head:Sculpt,form:Form,skin:string) {
     if(!rugged){
       head.stroke([[s*.184,-4.098,.003],[s*.384,-4.017,.042],[s*.553,-4.076,.004]],
         form.at(.056),dark);
-      if(id!=='blackout')for(let i=0;i<5;i++){
-        const x=s*(2.151+i*.147);
-        head.stroke([[x,-3.274,.002],[x+.065,-3.158,.025],[x+.124,-3.022,.003]],
-          form.at(.046),blush);
-      }
+      cheekStrokes(head,form,s,blush);
     } else {
       const broad=id==='landlord'||id==='unc-brace';
       head.stroke([[s*.529,-3.307,.004],[s*.696,-3.702,.117],[s*.887,-3.908,.002]],

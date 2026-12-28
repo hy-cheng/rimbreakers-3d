@@ -117,21 +117,23 @@ function bangs(fringe:Sculpt) {
 }
 
 function earrings(head:Sculpt) {
-  for(const s of sides) {
-    head.oval([4.69*s,-3.92,.27],[.253,.327,.236],gold,[.56,0,.54],14,10);
+  for(const s of sides)head.offset(head.lobe?.(s)??[4.69*s,-3.92,.27],()=>{
+    head.oval([0,0,0],[.253,.327,.236],gold,[.56,0,.54],14,10);
+    const end=head.pendant([.02*s,-.15,0]);
     // A hollow drop. Tilt its plane away from the cheek so the opening
     // remains visible from the sideline as well as the front.
     head.grid(12,48,(u,v)=>{
       const a=v*tau,b=u*tau,h=Math.sin(a),k=Math.cos(a);
       const radius=.161+.078*(1-k),w=(.72-.117*k)*h+radius*h*Math.cos(b);
       const z=radius*Math.sin(b);
-      const p:Point=[s*(4.71+.13*(1-k)+.83*w+.558*z),-5.34+(1.27+radius*Math.cos(b))*k,
-        .27-.558*w+.83*z];
+      const p:Point=[s*(.02+.13*(1-k)+.83*w+.558*z),-1.42+(1.27+radius*Math.cos(b))*k,
+        -.558*w+.83*z];
       const low=dye('#7D351D',gold,.55+.44*Math.cos(b-.81)+.14*k);
       const flash=smooth(.73,.98,Math.cos(a*2+.51))*smooth(.1,.98,Math.sin(b));
       return {p,c:dye(low,'#FFF9E9',flash),art:[.61,0,.66]};
     },true,s<0);
-  }
+    end();
+  });
 }
 
 function tail(pony:Sculpt) {
