@@ -249,13 +249,6 @@ const fragmentShader = /* glsl */`
         #endif
         paper = mix(paper, mark.rgb, mark.a);
       #endif
-      #ifdef CAPTAIN
-        float band=abs(vLocal.y-72.1+.15*vLocal.z);
-        float width=max(.03,fwidth(band));
-        float badge=1.-smoothstep(1.1-width,1.1+width,band);
-        float trim=1.-smoothstep(.088-width,.088+width,abs(band-.86));
-        paper=mix(paper,mix(vec3(.078,.009,.023),vec3(.98,.54,.105),trim),badge);
-      #endif
       float shadow = getShadowMask();
       float key = ndl + .092*facing + .045 - .86*occ;
       // Smooth skin gets a broad lit cheek. Protect lashes and pupils.
@@ -359,6 +352,15 @@ const fragmentShader = /* glsl */`
       #endif
       ${studio}
       ${textile}
+      #ifdef HARDWARE
+        // Split the reflection into gold, a dark return and a white glint.
+        float brass=smoothstep(.36,.68,gloss)*smoothstep(.09,.38,paper.r-paper.b);
+        float facet=dot(world,normalize(vec3(-.28,.82,.56)));
+        float flash=cut(facet,.69,.052);
+        vec3 metal=paper*mix(vec3(.54,.32,.26),vec3(1.18,.99,.64),cut(facet,.02,.053));
+        metal+=vec3(.88,.71,.46)*(flash*.72+.47*cut(facing,.96,.018));
+        base=mix(base,metal,brass*.88);
+      #endif
       gl_FragColor = vec4(mix(base,paper,protectedInk),1.);
     #endif
     #include <colorspace_fragment>
@@ -390,7 +392,7 @@ export function createPaint() {
     const defines:Record<string,number>={PRINT:1};
     if(!texture)defines.PLAIN=1;
     if(body)defines.BODY=1;
-    if(label==='jacket')defines.CAPTAIN=1;
+    if(label==='zip'||label==='loops'||label==='strap')defines.HARDWARE=1;
     if(label==='vest')defines.JERSEY=1;
     if(label==='inset')defines.GUSSET=1;
     if(label==='shorts')defines.SHORTS=1;

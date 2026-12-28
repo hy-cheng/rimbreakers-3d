@@ -1,3 +1,4 @@
+import {captainTrim} from './atelier/captain';
 import type { Vector3 } from 'three';
 import { type Body, type Colors, sides, chalk, starter } from './roster';
 import { bell, blend, clamp, Joint, legJoint, mix, ring, sculpt, smooth, Tailor, tau, v, type Row } from './mesh';
@@ -268,6 +269,11 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
   if(val){
     foldedHood(m,c);
     m.panel('zip');
+    captainTrim(m,shirt,neckLine,hem,collar,[
+      ...Array.from({length:half},(_,i)=>panel(-1,.5-i/along,1)),
+      ...Array.from({length:under},(_,i)=>shirt(1,at(-1,i))),
+      ...Array.from({length:half},(_,i)=>panel(-1,1-i/along,1))
+    ]);
     for(const s of sides){
       // Two tapes, actual teeth and hanging sliders in a separate material.
       const zip=(t:number,offset:number,up:number)=>{
@@ -307,13 +313,39 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
   if(val){
     const clip=waist(59.04,.341,.49);
     buckle(m,clip.x,clip.y,clip.z,.765,.85,.055);
+    // A recessed tongue through the gold frame, and four rolled eyelets
+    // on the front placket. The crossed tapes pass over one another.
+    m.cord([clip.clone().add(v(0,-.82,.08)),clip.clone().add(v(0,.82,.08))],.091,gold,8);
+    for(const s of sides){
+      for(const h of [58.37,59.75]){
+        const eye=waist(h,s*.087,.35);
+        hoop(m,eye.x,h,eye.z,.154,.154,0,.057);
+      }
+      const cord=Array.from({length:13},(_,i)=>{
+        const k=i/12;
+        return waist(58.37+k*1.38,s*(.087-.174*k),.42+(.19+s*.086)*Math.sin(k*Math.PI));
+      });
+      m.finishMask=[0,.016,.44,.34];
+      m.cord(cord,.119,carbon,7);
+      m.cord(cord.map(p=>p.clone().add(v(0,0,.082))),.088,gold,8);
+    }
     m.panel('drawstring');
     for(const s of sides){
-      const end=v(s*.625,s>0?53.87:52.69,7.52);
-      const path=[v(0,57.84,5.35),v(.23*s,56.91,6.06),v(.37*s,55.2,6.82),end];
+      const end=v(s*.665,s>0?53.87:52.69,7.52);
+      const tape=Array.from({length:14},(_,i)=>{
+        const t=i/13,roll=Math.sin(t*3.9+.24*s);
+        const mid=v(s*(.31+.355*t+.083*roll),mix(57.86,end.y,t),
+          mix(5.35,end.z,t)+.22*Math.sin(t*Math.PI));
+        return [-.283,-.207,.184,.283].map(x=>
+          mid.clone().add(v(x,.13*s*x,x*.47*roll+.104*(1-Math.abs(x)/.283))));
+      });
       m.finishMask=[0,.04,.136,.51];
-      piping(m,path,carbon,.32);piping(m,path.map(p=>p.clone().add(v(0,0,.073))),merlot,.283);
-      piping(m,[end.clone(),end.clone().add(v(.03*s,-.61,.052))],gold,.124);
+      m.grid(tape,a=>a<1?carbon:a<3?merlot:'#87182E',false);
+      for(const i of [0,3])m.cord(tape.map(row=>row[i]),.041,carbon,5);
+      m.finishMask=[0,0,.76,.32];
+      m.cord([end.clone().add(v(0,.11,0)),end,end.clone().add(v(.03*s,-.47,.052)),
+        end.clone().add(v(.03*s,-.59,.052))],[.263,.257,.212,.159],
+        (_,j)=>j===0?carbon:j===2?linen:gold,8);
     }
   }
 
@@ -373,6 +405,29 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
     }));
     m.grid(cut,shorts.primary,false);
     m.print=undefined;
+    if(val){
+      // Wrap the side insert directly onto the cut rows. It shares both
+      // the thigh blend and the hem flare, including the lifted corner.
+      const facing=cut.slice(5,-1).map((row,j)=>{
+        const t=j/(cut.length-7);
+        const width=6.6-3.55*t+1.16*Math.sin(Math.PI*t)+1.64*bell(t,.16);
+        const edge=(col:number,d:number)=>{
+          const i=Math.floor(col),a=-s*Math.PI/2+col*tau/64;
+          return row[i].clone().lerp(row[i+1],col-i).add(v(d*Math.sin(a),0,d*Math.cos(a)));
+        };
+        const face=Array.from({length:15},(_,i)=>edge(32+width*(i/7-1),.155));
+        const trim=(sign:number)=>[.12,.33,.48,.76,.88].map((u,i)=>
+          edge(32+sign*(width+u),[.2,.236,.26,.228,.06][i]));
+        return [...trim(-1).reverse(),...face,...trim(1)];
+      });
+      m.finishMask=[0,.018,.112,.31];
+      m.grid(facing,a=>{
+        const i=Math.floor(a*25/tau),edge=Math.min(i,23-i);
+        return edge===0||edge===4?carbon:edge<4?linen:merlot;
+      },false);
+      m.cord(facing[0],.087,linen,6);
+      for(const i of [5,19])m.cord(facing.map(row=>row[i]),.048,'#A13345',5);
+    }
     const rim=[...cuff.filter(row=>row[0]<end+(val?1.18:1.39))];
     const hem:Row[]=[
       [end+.16,r*.79,5.04,.26,xs],
@@ -412,6 +467,17 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
     }
     buckle(m,-4.52,57.46,5.24,.94,.78,.72);
     hoop(m,-6.72,53.82,5.1,.65,.86,-.65,.12);
+    // Fold the leather back over the keeper. The end ferrule follows
+    // the same swinging strap as the contrasting edge tape.
+    const cap=(i:number)=>[-.75,-.5,.5,.75].map(x=>chain(x,.158)[i]);
+    m.finishMask=[0,.012,.71,.39];
+    m.grid([cap(10),cap(11)],gold,false);
+    m.cord(cap(10),.075,carbon,6);
+    m.cord(cap(11),.061,linen,6);
+    for(const i of [3,4,5]){
+      const q=chain(0,.155)[i];
+      hoop(m,q.x,q.y,q.z,.088,.101,.31,.035);
+    }
     m.bind=Joint.Hip;
     m.panel('loops');
     for(const s of sides) {

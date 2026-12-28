@@ -203,20 +203,23 @@ export function wardrobe(b:Body,c:Colors) {
     if(val){
       // The shell, hood and the entire sleeve share one bolt of cloth.
       // Keep Val's crest and flash on the sternum, clear of both sockets.
-      paint('M-6 75.8Q-4.8 73 -.82 72.7L-2.63 72.49L2.97 69.47L-2.28 70.39Q-5.55 71.03 -6 75.8Z',dye('#BF0C1B',c.fold));
-      paint('M-4.83 74.11L.07 70.96L-1.81 71.23L2.6 67.96L-.91 69.39L.12 68.1L-3.87 70.47Z',ox);
-      paint('M-2.8 73.5L-.47 72.34L-1.11 72.3L1.33 70.49L.34 70.7L2.74 68.45L-1.21 71.23L-.41 71.08Z',cream);
-      paint('M-5.83 68.85Q-1.85 66.84 4.55 68L2.48 67.12L5.1 67.82L1.24 66.19Z',dye('#C50915',c.fold));
+      // Bias-cut satin inset and the shadow of the raised lightning tape.
+      const insert='M-6.32 75.62Q-3.67 75.46 -1.78 75.03L.77 73.6L-.47 73.72Q3.36 71.1 7.26 65.6L3.21 66.02L-3.67 69.68L-1.88 67.48L-5.86 69.96Z';
+      paint(insert,dye('#650F2A',c.deep),'#300C245E',.077);
+      g.save();g.clip(new Path2D(insert));
+      paint('M-6 76L-1.09 75.35L6.84 66.32Q2.61 70 -6 73.34Z','#F44A5738');
+      paint('M-7 73.38L1.19 69.45L-.58 70.8L6.66 66.15L-4 67Z','#190D2566');
+      for(let i=-8;i<7;i+=1.13)mirror(i,1,()=>{
+        for(let y=66;y<76;y+=1.33)line('M-.42 '+y+'l.42 .32 .42 -.32','#FFC29322',.092);
+      });
+      g.restore();
+      line('M-5.4 69.51L-2.14 67.61M-3.48 69.34L2.93 66.03','#FF908E9E',.063);
+      paint('M-5.9 67.4Q-2.11 66.41 2.6 66.71L.42 66.03L-3.49 66.09Z','#4F001C66');
       mirror(back,1,()=>{
         paint('M-5.63 69.82L-.71 68.43L5.15 70.25L1.2 68.42L5.73 68.97L-.52 66.38Z',dye('#C80F20',c.fold));
       });
-      mirror(-3.41,1,()=>{
-        for(const [r,color] of [[1.39,coal],[1.28,gold],[1.03,coal]] as const){
-          g.beginPath();g.arc(0,74.61,r,0,tau);g.fillStyle=color;g.fill();
-        }
-        arrows(0,74.42,1.18);
-        line('M-.85 75.4Q-.46 75.77 -.17 75.8',cream,.074);
-      });
+      g.beginPath();g.ellipse(-3.36,74.32,1.52,1.49,0,0,tau);
+      g.fillStyle='#3309218C';g.fill();
     }else{
       for(const [x,sign] of [[0,1],[back,-1]])mirror(x,sign,()=>{
         g.globalAlpha=.56;

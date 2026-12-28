@@ -1,3 +1,4 @@
+import {shellFold} from './captain';
 import { Vector3, type BufferGeometry } from 'three';
 import type { athleteKit } from '../kit';
 import { Tailor } from '../mesh';
@@ -53,6 +54,7 @@ function topstitch(g:BufferGeometry,panel:'vest'|'jacket'|'belt'){
   m.include(g.clone());
   const p=g.getAttribute('position'),n=g.getAttribute('normal');
   const b=g.getAttribute('skinIndex'),w=g.getAttribute('skinWeight');
+  const anchors:number[]=[];
   const width=panel==='jacket'?64:128;
   const id=(x:number,y:number)=>g.index!.getX(6*(y*width+x%width));
   const point=(i:number)=>new Vector3().fromBufferAttribute(p,i)
@@ -67,7 +69,8 @@ function topstitch(g:BufferGeometry,panel:'vest'|'jacket'|'belt'){
       if(a.distanceToSquared(z)>1)continue;
       m.bind=q=>{
         const v=q.distanceToSquared(a)<q.distanceToSquared(z)?i:j;
-        return [b.getX(v),b.getY(v),w.getY(v)];
+        anchors.push(v);
+        return 0;
       };
       m.cord([a.clone().lerp(z,.11),a.clone().lerp(z,.88)],.036,
         panel==='belt'?'#AF5362':'#F87962',5);
@@ -87,6 +90,12 @@ function topstitch(g:BufferGeometry,panel:'vest'|'jacket'|'belt'){
     line(0,11,128);
   }
   const sewn=m.finish();
+  // The third and fourth channels include sleeve and blouse springs.
+  for(let i=0;i<anchors.length;i++){
+    const v=anchors[i],j=p.count+i;
+    sewn.attributes.skinIndex.setXYZW(j,b.getX(v),b.getY(v),b.getZ(v),b.getW(v));
+    sewn.attributes.skinWeight.setXYZW(j,w.getX(v),w.getY(v),w.getZ(v),w.getW(v));
+  }
   for(const [k,a] of Object.entries(sewn.attributes))g.setAttribute(k,a);
   g.setIndex(sewn.index);
   sewn.dispose();
@@ -271,15 +280,7 @@ export function tailor(kit:Kit){
           +.22*outer*peak(t-6,3.4));
       });
     }else if(panel==='vest'){
-      sculpt(g,0,66.45,76,(x,y,z,a)=>{
-        const side=Math.abs(Math.sin(a)),height=y-68;
-        const clearZip=1-rise((z+.3)/2)*peak(side-.76+.022*height,.19);
-        return zone(y,66.45,76,1.3)*clearZip*(
-          .24*tuck(height-.25-.27*x+.05*x*x,.68)*peak(x-3,4.2)
-          +.17*tuck(height-1.04+.43*x,.59)*peak(x+4,3.4)
-          +.145*Math.cos(8*a+.46*height)*peak(height,1.57)
-          +.14*tuck(height-3.12+.25*Math.abs(x),.72)*rise(-z/2));
-      });
+      sculpt(g,0,66.45,76,shellFold);
     }else if(panel==='torso'){
       // Shallow linea alba and obliques on the strip between rib and welt.
       sculpt(g,0,60.7,65,(x,y,z)=>zone(y,60.7,65,1)*rise(z/3)*(

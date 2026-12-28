@@ -66,11 +66,14 @@ function ear(head:Sculpt,s:number,skin:string) {
 }
 
 function eye(head:Sculpt,s:number,skin:string) {
-  const x0=.89,w=2.58;
+  // The inner corner sits low. Keep the outer lid relaxed in repose,
+  // and reserve the sharper diagonal for the defensive stare.
+  const x0=1.046,w=2.35;
   const lid=(t:number,k:number)=>{
-    const a=Math.sin(t*pi),base=-2.31+.45*t;
-    const hi=base+(.426+.13*t)*a**.83,lo=base-(.314+.094*t)*a**.84;
-    const tilt=(t-.58)*.178;
+    const a=Math.sin(t*pi),base=-2.216+.087*t;
+    const arch=a**.63*(.415+.084*t)+.018*smooth(.2,.64,t)*a;
+    const hi=base+arch,lo=base-(.369+.085*t)*a**.98;
+    const tilt=(t-.58)*.294;
     if(k===1)return [hi+tilt-.092*a,lo+tilt+.053*a];
     if(k===2)return [hi+tilt+.054*a,lo+tilt-.051*a];
     if(k===3)return [lo+.074*a,lo+.074*a];
@@ -85,7 +88,7 @@ function eye(head:Sculpt,s:number,skin:string) {
       const pose=(k:number)=>{
         const [hi,lo]=lid(u,k);
         if(part==='white')return dome(u,mix(lo,hi,v),0);
-        if(part==='lash')return dome(u,hi+(.236*v-.052)*(.09+u*.88+.38*a),.118+.034*v);
+        if(part==='lash')return dome(u,hi+(.289*v-.05)*(.13+.84*u+.39*a),.118+.034*v);
         const y=upper?hi+v*(.386+.46*(k===3?1:0))*a:lo-(1-v)*.188*a;
         const distance=upper?v:1-v;
         const p=dome(u,y,.063+.069*Math.sin(pi*distance)*a);
@@ -93,7 +96,7 @@ function eye(head:Sculpt,s:number,skin:string) {
         return p;
       };
       const c=part==='white'?dye('#fffaf3','#906e80',.54*smooth(.55,1,v)+.19*(1-a))
-        :part==='lash'?'#281319':dye(skin,'#aa5148',upper?.27+.39*bell((v-.83)/.09):.34*v*v);
+        :part==='lash'?dye('#311A29','#72323A',.52*v+.21*bell((u-.79)/.17)):dye(skin,'#aa5148',upper?.27+.39*bell((v-.83)/.09):.34*v*v);
       return {p:pose(0),c,art:part==='white'||part==='lash'?eyeArt:skinTone,morph:{
         attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
       }};
@@ -104,16 +107,26 @@ function eye(head:Sculpt,s:number,skin:string) {
   head.grid(22,4,(u,v)=>{
     const pose=(k:number)=>{
       const t=.956+.044*Math.min(1,u*3);
-      const y=lid(t,k)[0]+(.21*v-.05)*(1-u)+.32*u*u;
-      return at(s*(x0+w*.956+.39*u),y,.18-.128*u);
+      const y=lid(t,k)[0]+(.306*v-.048)*(1-u)+.124*u+.162*u*u;
+      return at(s*(x0+w*.956+.43*u),y,.18-.128*u);
     };
     return {p:pose(0),c:'#281319',art:eyeArt,morph:{
       attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
     }};
   },false,s<0);
+  // A short second lash at the turn, rooted in the animated liner.
+  head.grid(10,2,(u,v)=>{
+    const pose=(k:number)=>{
+      const t=.863+.087*u;
+      return at(s*(x0+w*t+.17*u),lid(t,k)[0]+.124+.257*u+.093*v*(1-u),.189-.087*u);
+    };
+    return {p:pose(0),c:'#552231',art:eyeArt,morph:{
+      attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
+    }};
+  },false,s<0);
   head.grid(28,2,(u,v)=>{
-    const t=.48+.52*u;
-    const pose=(k:number)=>dome(t,lid(t,k)[1]+(v-.5)*.044*Math.sin(pi*u),.102);
+    const t=.57+.43*u;
+    const pose=(k:number)=>dome(t,lid(t,k)[1]+(v-.5)*.036*Math.sin(pi*u),.102);
     return {p:pose(0),c:'#854840',art:eyeArt,morph:{
       attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
     }};
@@ -123,8 +136,8 @@ function eye(head:Sculpt,s:number,skin:string) {
     head.grid(rx>.3?54:16,rx>.3?32:8,(u,v)=>{
       const a=-Math.cos(pi*u),b=(2*v-1)*Math.sin(pi*u);
       const pose=(k:number,h=0,j=0)=>{
-        const t=clamp((2.085+rx*a+dx+.38*h*s-x0)/w),[hi,lo]=lid(t,k);
-        return dome(t,clamp(-2.023+ry*b+dy+.208*j,lo,hi),d);
+        const t=clamp((2.144+rx*a+dx+.31*h*s-x0)/w),[hi,lo]=lid(t,k);
+        return dome(t,clamp(-2.108+ry*b+dy+.194*j,lo,hi),d);
       };
       return {p:pose(0),c:color(a,b),art:eyeArt,morph:{
         attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)},
@@ -132,18 +145,18 @@ function eye(head:Sculpt,s:number,skin:string) {
       }};
     },false,s<0);
   }
-  iris(0,0,.588,.659,.033,(a,b)=>{
+  iris(0,0,.617,.64,.033,(a,b)=>{
     const r=Math.hypot(a,b),theta=Math.atan2(b,a);
     const fibers=.068*Math.sin(31*theta+3*r)+.039*Math.cos(53*theta-6*r);
-    const honey=dye('#9a3015','#ffb12e',smooth(.28,-.55,b)+fibers);
+    const honey=dye('#a73a21','#ffc64b',smooth(.28,-.55,b)+fibers);
     const glow=dye(honey,'#fff5b0',.85*bell((r-.71)/.147)*smooth(-.21,-.65,b));
-    return dye(glow,'#29151e',smooth(.8,.979,r)+smooth(.44,.29,r)+.92*smooth(.03,.67,b));
+    return dye(glow,'#472036',smooth(.832,.984,r)+smooth(.401,.302,r)+.93*smooth(-.14,.46,b));
   });
-  iris(-.234*s,.162,.112,.087,.063,()=>'#fffdf5');
-  iris(.257*s,-.188,.047,.038,.061,()=>'#fff6dc');
+  iris(-.276*s,.057,.111,.082,.063,()=>'#fffdf5');
+  iris(.315*s,-.215,.059,.042,.061,()=>'#fff6dc');
   head.grid(42,5,(u,v)=>{
     const a=Math.sin(pi*u),x=.664+2.906*u;
-    const pose=(k:number)=>at(s*x,-1.213+.579*u+.286*a+.22*(v-.51)*a**.61*(1.43-u)
+    const pose=(k:number)=>at(s*x,-1.028+.183*u+.294*a+.169*(v-.51)*a**.61*(1.43-u)
       +[.059*s,-.23*(1-u),-.374*(1-u)][k],.04+.023*Math.sin(pi*v));
     return {p:pose(0),c:dye('#501722','#962438',v),art:line,morph:{focus:{p:pose(1)},effort:{p:pose(2)}}};
   });
