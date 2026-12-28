@@ -40,6 +40,17 @@ const studio=`{
     float portraitWeight=face*illustration*(1.-illustration);
     base=mix(base,paper*mix(vec3(.81,.61,.61),vec3(1.02,.97,.95),lit),
       1.94*portraitWeight);
+    // The face mask follows head yaw. Keep normal-driven highlights off
+    // the cheeks and confine the light accent to a small nasal plane.
+    float cheek=vLocal.x*sign(vSunLocal.x)+.22*sin(vLocal.y*1.2);
+    float cutoff=mix(-5.4,.4,smoothstep(.21,.65,azimuth));
+    float mask=min(directFace,smoothstep(cutoff-.065,cutoff+.065,cheek));
+    vec3 plane=paper*mix(vec3(.82,.57,.61),vec3(1.01,.975,.99),mask);
+    plane*=1.-.22*fringe;
+    vec2 tip=(vLocal.xy-vec2(.105*sign(vSunLocal.x),-3.79))/vec2(.21,.32);
+    float glint=1.-smoothstep(.75,1.06,abs(tip.x)+abs(tip.y));
+    plane=mix(plane,vec3(1.,.92,.82),glint*(.28+.42*directFace));
+    base=mix(base,plane,face*portraitMask);
   #endif
 }`;
 
@@ -58,6 +69,7 @@ export function valStudy(body:Body,paint:Paint){
   });
   const model=assembleModel(kit,head,portrait,paint);
   const illustration={value:0};
+  const portraitMask={value:0};
   const lines:Mesh[]=[];
   const seen=new Set<ShaderMaterial>();
   model.group.traverse(o=>{
@@ -78,10 +90,12 @@ export function valStudy(body:Body,paint:Paint){
         float shadow = getShadowMask();`);
     }
     mat.uniforms.illustration=illustration;
-    mat.fragmentShader='uniform float illustration;\n'+mat.fragmentShader.replace(output,studio+output);
+    mat.uniforms.portraitMask=portraitMask;
+    mat.fragmentShader='uniform float illustration, portraitMask;\n'+mat.fragmentShader.replace(output,studio+output);
   });
-  function light(mode:'natural'|'hybrid'|'anime'){
-    illustration.value=mode==='natural'?0:mode==='hybrid'?.52:1;
+  function light(mode:'natural'|'hybrid'|'anime'|'portrait'){
+    illustration.value=mode==='natural'?0:mode==='anime'?1:.52;
+    portraitMask.value=mode==='portrait'?.93:0;
     for(const edge of lines)edge.visible=mode!=='natural';
   }
   light('natural');

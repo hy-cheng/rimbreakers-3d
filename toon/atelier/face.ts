@@ -10,7 +10,7 @@ const eyeArt:Point=[1,0,-3];
 const form=faceForm(false);
 const cuts=form.cuts.map(([y,w,f,b])=>[
   y+.22*smooth(-5.1,-7.11,y),
-  mix(w,2.98*Math.sqrt(Math.max(.00001,1-((y+4.23)/2.88)**2)),smooth(-4.48,-6.96,y)),
+  mix(w,2.97*Math.pow(Math.max(.00001,1-((y+4.23)/2.88)**2),.69),smooth(-4.48,-6.96,y)),
   f+.072*bell((y+6.47)/.52),b
 ]);
 function depth(x:number,y:number,c:number,f:number,b:number) {
@@ -33,7 +33,7 @@ export function atelierFace(head:Sculpt,skin:string) {
     const [,w,f,b]=section(cuts,y),t=(u-.5)*tau,r=t-.6*Math.sin(t);
     const x=w*Math.sin(r),a=Math.abs(x),c=Math.cos(r);
     const blush=.115*bell((a-2.78)/1.07)*bell((y+3.43)/.85)+.13*bell(a/.68)*bell((y+3.98)/.41);
-    const hollow= .18*bell((a-2.16)/1.39)*bell((y+1.79)/.74)+.19*bell(a/.7)*bell((y+4.18)/.18);
+    const hollow=.18*bell((a-2.16)/1.39)*bell((y+1.79)/.74)+.1*bell(a/.7)*bell((y+4.18)/.18);
     const tint=dye(skin,'#e66062',smooth(.12,.55,c)*blush);
     return {p:[x,y,depth(x,y,c,f,b)],c:dye(tint,'#883944',smooth(.1,.51,c)*hollow+.21*smooth(.3,-.64,c)),art:skinTone};
   },true);
@@ -67,7 +67,7 @@ function eye(head:Sculpt,s:number,skin:string) {
   const x0=.89,w=2.58;
   const lid=(t:number,k:number)=>{
     const a=Math.sin(t*pi),base=-2.31+.45*t;
-    const hi=base+(.53+.132*t)*a**.83,lo=base-(.36+.097*t)*a**.84;
+    const hi=base+(.426+.13*t)*a**.83,lo=base-(.314+.094*t)*a**.84;
     const tilt=(t-.58)*.178;
     if(k===1)return [hi+tilt-.092*a,lo+tilt+.053*a];
     if(k===2)return [hi+tilt+.054*a,lo+tilt-.051*a];
@@ -83,7 +83,7 @@ function eye(head:Sculpt,s:number,skin:string) {
       const pose=(k:number)=>{
         const [hi,lo]=lid(u,k);
         if(part==='white')return dome(u,mix(lo,hi,v),0);
-        if(part==='lash')return dome(u,hi+(.216*v-.052)*(.09+u*.88+.33*a),.118+.034*v);
+        if(part==='lash')return dome(u,hi+(.236*v-.052)*(.09+u*.88+.38*a),.118+.034*v);
         const y=upper?hi+v*(.386+.46*(k===3?1:0))*a:lo-(1-v)*.188*a;
         const distance=upper?v:1-v;
         const p=dome(u,y,.063+.069*Math.sin(pi*distance)*a);
@@ -152,8 +152,8 @@ function mouth(head:Sculpt,skin:string) {
     head.grid(56,12,(u,v)=>{
       const t=2*u-1,r=Math.abs(t),a=1-t*t;
       const pose=(k:number)=>{
-        const x=t*[1.194,1.043,1.128][k];
-        const mid=-5.151+[.234*t*t+.077*t,.136*t*t+.056*t,-.119*t*t][k]-.031*bell(t/.152);
+        const x=t*[.92,.855,1.128][k];
+        const mid=-5.151+[.102*t*t+.048*t,.046*t*t+.025*t,-.119*t*t][k]-.016*bell(t/.152);
         const open=[.018,.028,.227][k]*a**.726;
         if(part==='inside')return at(x,mid+open*(2*v-1),.057);
         const top=part==='upper',h=top?v:1-v;
