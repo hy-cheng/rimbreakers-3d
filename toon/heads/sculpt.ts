@@ -1,4 +1,5 @@
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Mesh, type Material } from 'three';
+import type { Patch } from '../courtDetail';
 import { add, clamp, cross, dot, front, lerp, mix, scale, sub, tau, unit, up,
   type Knot, type Point } from './mesh';
 
@@ -90,6 +91,7 @@ export class Sculpt {
   private colors:number[]=[];
   private materials:number[]=[];
   private faces:number[]=[];
+  private patches:Patch[]=[];
   private moving:{index:number;vertex:Sample}[]=[];
   private slides:{first:number;last:number;surface:(x:number,y:number)=>number}[]=[];
 
@@ -114,6 +116,7 @@ export class Sculpt {
   }
 
   grid(cols:number,rows:number,sample:(u:number,v:number,i:number,j:number)=>Sample,wrap=false,flip=false) {
+    if(cols>=4||rows>=4)this.patches.push({start:this.faces.length,width:cols,height:rows,layout:flip?'reverse':'hair'});
     const size=cols+(wrap?0:1), first=this.positions.length/3;
     const pts=Array.from({length:rows+1},(_,j)=>
       Array.from({length:size},(_,i)=>sample(i/cols,j/rows,i,j)));
@@ -177,6 +180,8 @@ export class Sculpt {
     geometry.setAttribute('color',color);
     geometry.setAttribute('headArt',new Float32BufferAttribute(this.materials,3));
     geometry.setIndex(this.faces);
+    // Expressions and lids must retain their exact topology at every distance.
+    if(!this.moving.length&&!label.endsWith(' • face'))geometry.userData.patches=this.patches;
     const mesh=new Mesh(geometry,material);
     mesh.name=label;
     if(this.pendants.length){
@@ -188,7 +193,7 @@ export class Sculpt {
     const count=end-begin;
     pos.setUsage(DynamicDrawUsage);
     color.setUsage(DynamicDrawUsage);
-    const rest=pos.array.slice(begin,end), shades=color.array.slice(begin,end);
+    const rest=pos.array.slice(begin,end);
     const slides=this.slides.map(({first,last,surface})=>{
       const w=90,h=70;
       const table=new Float32Array((w+1)*(h+1));
@@ -203,41 +208,55 @@ export class Sculpt {
       return {first,last,sample,offset};
     });
     const channels:Key[]=['focus','effort','blink','gazeX','left','gazeY','down','attention','exert'];
+    // A blink moves only the lids, a glance only the irises. Pack the
+    // contiguous runs instead of allocating nine whole-face delta buffers
+    // and walking through the unmoving cheek and ear between the eyes.
     const deltas=channels.map(key=>{
-      let first=count,last=0,changed=false;
-      const p=new Float32Array(count),c=new Float32Array(count);
-      for (const {index,vertex} of this.moving) {
-        const target=vertex.morph?.[key];
-        if(!target) continue;
-        const off=index-begin;
-        first=Math.min(first,off);
-        last=off+3;
-        for (let j=0;j<3;j++) {
-          p[off+j]=target.p[j]-vertex.p[j];
-          if(target.c) {
-            c[off+j]=rgb(target.c)[j]-rgb(vertex.c)[j];
-            changed=true;
+      const runs:{first:number;p:Float32Array;c?:Float32Array}[]=[];
+      for(let i=0;i<this.moving.length;){
+        const start=this.moving[i];
+        if(!start.vertex.morph?.[key]){i++;continue;}
+        let end=i+1;
+        while(end<this.moving.length && this.moving[end].index===this.moving[end-1].index+3 &&
+          this.moving[end].vertex.morph?.[key])end++;
+        const p=new Float32Array((end-i)*3);
+        let c:Float32Array|undefined;
+        for(;i<end;i++){
+          const {index,vertex}=this.moving[i],target=vertex.morph![key]!,off=index-start.index;
+          for(let j=0;j<3;j++)p[off+j]=target.p[j]-vertex.p[j];
+          if(target.c){
+            c??=new Float32Array(p.length);
+            const to=rgb(target.c),from=rgb(vertex.c);
+            for(let j=0;j<3;j++)c[off+j]=to[j]-from[j];
           }
         }
+        runs.push({first:start.index,p,c});
       }
-      return {first,last,p,c:changed?c:undefined};
+      return runs;
     });
-    const old=channels.map(()=>0);
+    const old=new Float64Array(channels.length),next=old.slice();
+    const tinted=deltas.some(runs=>runs.some(r=>r.c));
+    const shades=tinted?color.array.slice(begin,end):undefined;
     function act({focus=0,effort=0,blink=0,gazeX=0,gazeY=0}:Expression) {
       const f=clamp(focus),e=clamp(effort),open=1-clamp(blink);
-      const next=[f*(1-e),e,1-open,clamp(gazeX)*open,clamp(-gazeX)*open,clamp(gazeY)*open,clamp(-gazeY)*open,f*(1-e)*open,e*open];
-      if (next.every((v,i)=>v===old[i]))return;
+      next[0]=f*(1-e);next[1]=e;next[2]=1-open;
+      next[3]=clamp(gazeX)*open;next[4]=clamp(-gazeX)*open;
+      next[5]=clamp(gazeY)*open;next[6]=clamp(-gazeY)*open;
+      next[7]=next[0]*open;next[8]=e*open;
+      if(next.every((v,i)=>v===old[i]))return;
       const p=pos.array,c=color.array;
-      const recolor=next[0]!==old[0] || next[1]!==old[1];
+      const recolor=shades&&(next[0]!==old[0]||next[1]!==old[1]);
       p.set(rest,begin);
-      if(recolor)c.set(shades,begin);
+      if(recolor&&shades)c.set(shades,begin);
       for(let i=0;i<deltas.length;i++) {
-        const d=deltas[i],w=next[i];
-        old[i]=w;
+        const w=next[i];
         if(!w)continue;
-        for(let j=d.first;j<d.last;j++) p[begin+j]+=d.p[j]*w;
-        if(d.c && recolor)for(let j=d.first;j<d.last;j++)c[begin+j]+=d.c[j]*w;
+        for(const d of deltas[i]){
+          for(let j=0;j<d.p.length;j++)p[d.first+j]+=d.p[j]*w;
+          if(d.c&&recolor)for(let j=0;j<d.c.length;j++)c[d.first+j]+=d.c[j]*w;
+        }
       }
+      old.set(next);
       if((f>0&&f<1)||(e>0&&e<1))for(const {first,last,sample,offset} of slides) {
         for(let j=first;j<last;j+=3)p[j+2]=sample(p[j],p[j+1])+offset[(j-first)/3];
       }

@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Uint16BufferAttribute, Vector3 } from 'three';
 import type { Body, Side } from './roster';
+import type { Patch } from './courtDetail';
 
 export const v = (x=0,y=0,z=0)=>new Vector3(x,y,z);
 export const clamp = (x:number,a=0,b=1)=>Math.min(b,Math.max(a,x));
@@ -92,6 +93,7 @@ export const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 export type Cut = {name:string; start:number; width:number; height:number};
 export class Tailor {
   private cuts:Cut[]=[];
+  private patches:Patch[]=[];
   private tailoring:number[]=[];
   finishMask:Finish|((p:Vector3,n:Vector3)=>Finish)=[0,0,.055,1];
   private positions:number[]=[];
@@ -134,6 +136,8 @@ export class Tailor {
     if(cut)this.cuts.push({name:cut,start:this.indices.length,
       width:rows[0].length-(closed?0:1),height:rows.length-1});
     const w=rows[0].length, h=rows.length;
+    if(w>=5||h>=5)this.patches.push({start:this.indices.length,width:closed?w:w-1,height:h-1,
+      layout:'cloth',cap:cap&&closed});
     const samples=rows.map((row,j)=>row.map((p,i)=>{
       const a=row[i===0 ? (closed?w-1:0) : i-1];
       const b=row[i===w-1 ? (closed?0:w-1) : i+1];
@@ -229,6 +233,7 @@ export class Tailor {
     const groups=this.panels.map(p=>({...p}));
     if(!groups.length||groups[0].start)groups.unshift({name:'plain',start:0});
     g.userData.cuts=this.cuts;
+    g.userData.patches=this.patches;
     g.userData.panels=groups.map(p=>p.name);
     groups.forEach((p,j)=>g.addGroup(p.start,(groups[j+1]?.start??this.indices.length)-p.start,j));
     return g;
