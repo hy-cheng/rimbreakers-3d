@@ -4,6 +4,7 @@ import {
 } from 'three';
 import type { CourtCamera } from '../court';
 import { addFan, fanBank, hallColors, tunnelGuests } from './arenaFans';
+import { parkShell, parkTunnel } from './floodlightPark';
 import { foundryShell, foundryTunnel } from './foundry';
 import { haloShell, haloTunnel } from './halo';
 import { pavilionPlanter, pavilionShell, pavilionTunnel } from './pavilion';
@@ -20,6 +21,10 @@ const style = {
   halo: {
     shell:haloShell, arch:haloTunnel, chair:0x44474a, shade:0x18191b,
     stone:0x606162, tread:0x868584, metal:0x303134, rail:0x96989b, light:0xfafaf7, wash:0xe4e5e6,
+  },
+  floodlightpark: {
+    shell:parkShell, arch:parkTunnel, chair:0x523686, shade:0x171332,
+    stone:0x393457, tread:0x766a94, metal:0x282641, rail:0xabb5d4, light:0xffe4b5, wash:0xa09aff,
   },
   pavilion: {
     shell:pavilionShell, arch:pavilionTunnel, chair:0x185248, shade:0x10242a,
@@ -220,6 +225,34 @@ function corner(end:Bank,side:Bank,sx:number,sz:number) {
   }
 }
 
+// A cantilevered second tier on the long sides only. Keep each balcony
+// with the lower bank so a camera cut never leaves a floating rail or fan.
+function upperDeck(b:Bank,s:number) {
+  const {light,metal,stone,rail}=b.tone;
+  const front=sideLine+rows*run+.18;
+  const box=(x:number,y:number,d:number,w:number,h:number,t:number,c:number)=>
+    b.box(x,y,s*(front+d),w,h,t,c);
+  box(0,4.02,0,34,.96,.4,metal);
+  box(0,4.06,-.22,34,.63,.05,b.team);
+  for(const y of [3.7,4.42]) box(0,y,-.25,34,.044,.06,0xd7bcff);
+  for(let x=-17;x<=17;x+=1.7) box(x,4.87,0,.045,.88,.05,rail);
+  for(const y of [4.76,5.29]) box(0,y,0,34,.04,.045,rail);
+  for(let i=0;i<9;i++){
+    const d=.65+i*run, y=4.52+i*.52;
+    box(0,y-.46,d,34,.92,run,stone);
+    for(let j=-26;j<=26;j++){
+      const x=j*.63;
+      if(Math.abs(j)===12 || Math.abs(j)===13){
+        box(x,y+.128,d+.19,.63,.255,.39,metal);
+        box(x,y+.228,d-.01,.47,.038,.03,light);
+      } else chair(b,x,y,s*(front+d),0,s,i+5);
+    }
+    for(const x of [-17,17]) box(x,y+.46,d,.05,.94,.05,rail);
+  }
+  for(const y of [9.1,9.6]) box(0,y,7.4,34,.055,.06,rail);
+  for(let x=-17;x<=17;x+=1.7) box(x,9.15,7.4,.05,1,.05,rail);
+}
+
 function entrance(root:Object3D,id:Hall,accent?:Color) {
   // The passage is still visible along the sideline after the near
   // baseline seats cut away during a change of possession.
@@ -293,6 +326,7 @@ function entrance(root:Object3D,id:Hall,accent?:Color) {
     const cap=(dx:number,h:number,size:number,color:number)=>
       b.bar([x+s*dx,toe+h,-start],[x+s*dx,crown+h,-end],size,color);
     cap(-reveal/2+.045,0,.105,stone);
+    if(id==='floodlightpark') cap(-reveal/2+.045,.068,.036,0xc8bbff);
     cap(-reveal/2-.005,-.112,.044,b.team);
     for(let i=0;i<=4;i++){
       const t=i/4, z=-start-span*t, y=toe+(crown-toe)*t;
@@ -338,6 +372,7 @@ export function mountSingleBowl(root:Object3D,id:Hall,accent?:Color) {
       group.name=(end?'End seating ':'Sideline seating ')+s;
       const bank=new Bank(group,id,(end?3203:9721)+s*283,accent);
       grandstand(bank,end,s);
+      if (!end && id==='floodlightpark') upperDeck(bank,s);
       if(end && id==='pavilion') for(const z of [-5.83,5.83]) pavilionPlanter(group,14.33*s,0,z,.96);
       return bank;
     });
@@ -348,10 +383,10 @@ export function mountSingleBowl(root:Object3D,id:Hall,accent?:Color) {
     corner(end,side,sides[i],sides[j]);
   }
   for(const b of [...ends,...flanks]) b.finish();
-  const roof=root.getObjectByName('Pro roof')!;
+  const roof=root.getObjectByName('Pro roof');
   return (cam:CourtCamera)=>{
     // The contact patches leave with the stanchions on a possession turn.
     goalShadows.set(+cam.isGoalVisible(-1),+cam.isGoalVisible(1));
-    roof.visible=cam.getCameraMode()!=='sideline' && cam.lens.position.y<11.58;
+    if (roof) roof.visible=cam.getCameraMode()!=='sideline' && cam.lens.position.y<11.58;
   };
 }

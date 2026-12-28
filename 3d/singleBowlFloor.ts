@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { haloY, radiusX, radiusZ } from './halo';
 
-type Hall = 'foundry' | 'halo' | 'pavilion';
+type Hall = 'foundry' | 'halo' | 'pavilion' | 'floodlightpark';
 const length = 30.8, depth = 20.3;
 const finishes = {
   foundry: {
@@ -13,6 +13,10 @@ const finishes = {
   halo: {
     key: 0x3d5063, apron: 0x28292b, scorer: 0xadc0ce,
     wood: ['#d6a97d','#e3b687','#dfb285','#e3b78f','#d2a479','#dbad7e','#e5ba8d'],
+  },
+  floodlightpark: {
+    key: 0x673cb1, apron: 0x332253, scorer: 0xbc9aff,
+    wood: ['#e5a367','#e6aa6f','#efb77f','#e0a366','#e8ad70','#eaae73','#dda061'],
   },
   pavilion: {
     key: 0x124b40, apron: 0x397f70, scorer: 0x70d5be,
@@ -133,6 +137,17 @@ const lighting = {
     vec2 c = vec2(min(side.x,abs(side.x-5.86)),side.y-8.71)*vec2(.49,.72);
     float banks = exp(-min(dot(a,a),min(dot(b,b),dot(c,c))));
     vec3 sheen = vec3(.063)*halo + vec3(.087)*banks;
+  `,
+  floodlightpark: `
+    vec2 bank = abs(p + slope*8.9) - vec2(21.7,13.2);
+    float shine = exp(-dot(bank,bank)*.13);
+    float sky = smoothstep(.45,2.4,length(slope));
+    float rim = exp(-abs(abs(p.y+4.3*slope.y)-17.)*1.75);
+    // Reflections from the upper fascia stretch across the gloss at grazing angles.
+    vec2 fascia = abs(p + slope*4.4);
+    float ribbon = exp(-abs(fascia.y-17.3)*.85)*(1.-smoothstep(15.,18.,fascia.x));
+    vec3 sheen = vec3(.037,.046,.098)*sky + vec3(.46,.52,.68)*shine + vec3(.081,.037,.15)*rim
+      + vec3(.056,.041,.11)*ribbon + vec3(.062,.044,.093)*exp(-abs(q.y-6.88)*1.7);
   `,
   pavilion: `
     ${wallHit}

@@ -316,7 +316,7 @@ function crowdMaterial(state: Vector4, map: CanvasTexture) {
 }
 
 const spill: Record<string,number> = {
-  foundry: 0xd9544d, halo: 0x9a9b9c, pavilion: 0x4fbdab,
+  foundry: 0xd9544d, halo: 0x9a9b9c, pavilion: 0x4fbdab, floodlightpark: 0x9965eb,
   finals: 0x7897e4, gametime: 0x56b9ee, solstice: 0xb790ff, retrogym: 0xec9e91,
   underground: 0xbd87fc, trenchline: 0x93badd, sakura: 0xe08cbc, rooftop: 0xa38ee7,
   boardwalk: 0x77b9c7, streetcourt: 0x789daf, cage: 0x75b7db, projects: 0x9aabce,

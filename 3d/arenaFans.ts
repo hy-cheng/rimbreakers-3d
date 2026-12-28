@@ -23,10 +23,10 @@ export type Artwork = Map<Illustration, Texture>;
 // fetching unrelated sheets or making a second copy of shared city art.
 const bowl = ['bleachers','rally','press','curbside','block-crowd'] as const;
 // Standalone games use house colours. Live supplies the home uniform instead.
-export const hallColors = { foundry: 0xbb2934, halo: 0x62666b, pavilion: 0x197963 };
+export const hallColors = { foundry: 0xbb2934, halo: 0x62666b, pavilion: 0x197963, floodlightpark: 0x814dcc };
 const artByVenue: Record<string, readonly Illustration[]> = {
   finals: bowl, gametime: bowl, solstice: bowl,
-  foundry: bowl, halo: bowl, pavilion: bowl,
+  foundry: bowl, halo: bowl, pavilion: bowl, floodlightpark: bowl,
   retrogym: ['bleachers','rally','park-crowd','press','summer-park'],
   underground: ['bleachers','rally','block-crowd'],
   trenchline: ['winter','alpine'],
@@ -140,7 +140,8 @@ function showPortrait(id: string, f: Fan, index: number) {
   if (index === 0 && (id === 'sakura' || id === 'boardwalk')) return true;
   // At hardwood level there is no fascia hiding the seated figures. Paint
   // both courtside rows, then taper off to the lightweight crowd up high.
-  const chance = Object.hasOwn(hallColors,id) ? (f.y < .1 ? 1 : f.y < .6 ? .64 : f.y < 1.4 ? .37 : .13)
+  const chance = id==='floodlightpark' && f.y>.6 ? (f.y<3.5 ? .42 : .24)
+    : Object.hasOwn(hallColors,id) ? (f.y < .1 ? 1 : f.y < .6 ? .64 : f.y < 1.4 ? .37 : .13)
     : artByVenue[id] === bowl ? (f.y < .64 ? 1 : f.y < 1.4 ? .58 : f.y < 2.3 ? .29 : f.y < 4 ? .14 : .045)
     : id === 'retrogym' || id === 'underground' ? (f.y < .55 ? 1 : f.y < 1 ? .8 : f.y < 1.7 ? .59 : .41)
     : id === 'cage' || id === 'projects' ? Math.abs(f.z) > 10 ? .13 : .37

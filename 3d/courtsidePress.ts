@@ -2,7 +2,7 @@ import { CanvasTexture, Color, FrontSide, SRGBColorSpace, type Object3D, type Te
 import { addFan, fanBank } from './arenaFans';
 import { Facades } from './facades';
 
-type Venue = 'foundry' | 'halo' | 'pavilion';
+type Venue = 'foundry' | 'halo' | 'pavilion' | 'floodlightpark';
 type Point = [number,number,number];
 type Paint = CanvasRenderingContext2D;
 const sides = [-1,1];
@@ -12,6 +12,7 @@ const gold = '#FDD102';
 const finishes = {
   foundry: { panel:0x8e2231, cap:0x623929, edge:0xbb724c, light:0xffbd88, cast:0xffeee0 },
   halo: { panel:0x3d5063, cap:0x26272a, edge:0x73767a, light:0xfafaf7, cast:0xfaf8f5 },
+  floodlightpark: { panel:0x432677, cap:0x26233d, edge:0xa385ff, light:0x90dfff, cast:0xe9ecff },
   pavilion: { panel:0x124b40, cap:0x634438, edge:0xd78e54, light:0x89e6cd, cast:0xedf8ff },
 };
 
@@ -71,6 +72,24 @@ function lightbox(id: Venue) {
       for (const [i,tint] of ['#454b53','#65717a','#5b96ba','#e8f1f3','#93a3ae','#565d63'].entries()) {
         c.fillStyle = tint;
         c.fillRect(118+i*97,0,98,h);
+      }
+      return;
+    }
+    if (id==='floodlightpark') {
+      const dusk=c.createLinearGradient(0,0,w,0);
+      dusk.addColorStop(0,'#6750d6');
+      dusk.addColorStop(.4,'#231e55');
+      dusk.addColorStop(.6,'#241b4b');
+      dusk.addColorStop(1,'#a4428c');
+      c.fillStyle=dusk;
+      c.fillRect(0,0,w,h);
+      c.fillStyle='#fff5e9';
+      c.font='italic 900 64px Arial';
+      c.textAlign='center';
+      c.fillText('FLOODLIGHT PARK',w/2,71,580);
+      for(const x of [16,44,72,w-88,w-60,w-32]){
+        c.fillStyle='#c9c2ff';
+        c.fillRect(x,17,13,62);
       }
       return;
     }
