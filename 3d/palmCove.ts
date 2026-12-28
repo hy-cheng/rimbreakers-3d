@@ -66,7 +66,7 @@ function panel(p:Paint,a:Point,b:Point,h:number,index:number){
 }
 
 // Bent segmented trunks and folded fronds; the leaflets separate near their tips.
-function palm(p:Paint,x:number,y:number,z:number,h:number,lean:number){
+export function palm(p:Paint,x:number,y:number,z:number,h:number,lean:number){
   const trunk=(t:number):Point=>[x+lean*t*t,y+h*t,z-.45*t];
   const n=Math.ceil(h*3);
   for(let i=0;i<n;i++){

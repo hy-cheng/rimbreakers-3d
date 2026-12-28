@@ -53,7 +53,8 @@ const wear = `
 export function weatherCourt(root: Object3D, id: string) {
   const timber = id === 'boardwalk' || id === 'sakura' || id === 'trenchline';
   if (!timber && !['cage', 'projects', 'rooftop', 'streetcourt', 'undertow', 'quartier',
-    'blocs', 'palmcove', 'platform', 'nightstore', 'dockyard', 'waterfront'].includes(id)) return;
+    'blocs', 'palmcove', 'platform', 'nightstore', 'dockyard', 'waterfront',
+    'financialdistrict', 'firehouse', 'musclebeach', 'moonveilmanor', 'cinemasquare', 'highschooltrack'].includes(id)) return;
   const amount = timber ? .6 : 1;
   const map = grain(id);
   const seen = new Set<MeshStandardMaterial>();
