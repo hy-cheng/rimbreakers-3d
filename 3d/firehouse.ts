@@ -56,7 +56,7 @@ function yard(root:Object3D,rand:()=>number){
   }
   for(const d of [-1,1]){
     grime(16.5*d,5.62,2.63,2.88,'#26193776');
-    grime(8*d,14.61,3.5,4.95,'#261937d9');
+    grime(4*d,10.51,4.6,.87,'#2619376e');
     grime(10.61*d,-10.11,4.07,1.03,'#351e2cba');
     grime(d*9.49,-9.6,.87,.61,'#261a28cd');
     for(let j=-11;j<=11;j++){
@@ -254,26 +254,19 @@ export function buildVenue(root:Object3D,_art:Artwork){
   yard(root,rand);
   const equipment=new Paint();
   for(const d of [-1,1]){
-    // A low drainage trench and spare hose lines on the near service apron.
-    for(let j=0;j<12;j++){
-      const x=d*(.54+j*1.08);
-      equipment.box(x,.029,8.7,1.058,.03,.28,0x493839);
-      for(let k=-5;k<=5;k++)equipment.box(x+k*.091,.05,8.7,.043,.018,.27,0x90817a);
-    }
-    hose(equipment,d*9.72,9.91,-d);
-    hose(equipment,d*15.73,-6.23,-d);
+    hose(equipment,d*14.18,-10.68,-d);
     for(let j=0;j<3;j++){
-      const x=d*(2.89+j*1.29);
-      equipment.box(x,.37,10.35,1.18,.69,.8,j===1?0x61312d:0xa02729);
-      equipment.box(x,.76,10.35,1.23,.12,.84,0x363240);
+      const x=d*(10.07+j*1.29);
+      equipment.box(x,.37,-9.71,1.18,.69,.8,j===1?0x61312d:0xa02729);
+      equipment.box(x,.76,-9.71,1.23,.12,.84,0x363240);
       for(const t of [-1,1]){
-        equipment.box(x+t*.39,.421,10.35,.06,.82,.85,0x92817b);
-        equipment.box(x+t*.39,.64,10.8,.14,.18,.067,chrome);
+        equipment.box(x+t*.39,.421,-9.71,.06,.82,.85,0x92817b);
+        equipment.box(x+t*.39,.64,-9.26,.14,.18,.067,chrome);
       }
-      equipment.box(x,.46,10.77,.33,.107,.067,ink);
+      equipment.box(x,.46,-9.29,.33,.107,.067,ink);
     }
   }
-  equipment.mount(root,'Drains, reserve hose and rescue cases');
+  equipment.mount(root,'Station-side reserve hose and rescue cases');
   for(const s of [-1,1]){
     for(const end of [false,true]){
       const n=end?15:24;
@@ -362,16 +355,13 @@ export function buildVenue(root:Object3D,_art:Artwork){
       p.post(11,-.51,9.21,9.36,.82,brass);
       for(let k=0;k<3;k++)window(11,1.43+k*2.42,1.43);
     }else{
-      for(let i=-17;i<=17;i++){
-        p.post(i,.15,0,1.11,.04,ink);
-        for(const h of [.35,1.05])p.box(i,h,.15,1.03,.061,.06,ink);
-      }
       townStreet(p,trees,rand);
-      lockers(p,-8,-1.1);
-      lockers(p,8,-1.58);
       for(const d of [-1,1]){
-        hose(p,d*4.35,1.67,d);
-        for(let i=0;i<4;i++)addSilhouette(group,'block-crowd',i+1,d*(1.2+i*.91),0,.65,0,1.69+rand()*.19,.77);
+        for(let i=0;i<6;i++){
+          const guest=i%3===1?addSilhouette:addFan;
+          guest(group,i%2?'park-crowd':'block-crowd',(i+3+d)%10,d*(1.2+i*.95),0,
+            1.6+rand()*.62,0,1.69+rand()*.19,.85);
+        }
       }
     }
     for(const d of [-1,1]){
