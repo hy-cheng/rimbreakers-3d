@@ -183,7 +183,8 @@ function oleander(p:Paint,x:number,y:number,z:number,r:Rand) {
   }
 }
 
-export function blocs(parent:Object3D,_art:Artwork) {
+export function blocs(parent:Object3D,art:Artwork) {
+  const pieces=art.get('blocs-pieces')!, tags=art.get('blocs-tags')!;
   let seed=3085;
   const rand=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
   const map=facade(rand),mural=mistral(rand);
@@ -211,13 +212,15 @@ export function blocs(parent:Object3D,_art:Artwork) {
       for(let j=-1;j<=1;j++)oleander(flank,s*(18+j*.67),2.05,z,rand);
     }
     const rail=new Paint();
-    for(const start of [-9,-2,5]){
+    for(const [index,start] of [-9,-2,5].entries()){
       const a=start,b=a+4,x=s*15.94;
       flank.box(16*s,.94,a+2,.105,.84,4,limestone);
-      const left=start===-9?0:start===-2?.28:.54;
-      rail.skin([x,.52,a],[x,.52,b],[x,1.36,b],[x,1.36,a],left,.255,left+.46,.494);
+      // Alternate three different hands behind each hoop.
+      const row=(s<0?[0,1,4]:[2,3,0])[index];
+      const left=s<0?.006:.506;
+      rail.skin([x,.52,a],[x,.52,b],[x,1.36,b],[x,1.36,a],left,row/6+.006,left+.488,(row+1)/6-.006);
     }
-    rail.mount(end,'Blocs · tagged end parapets',_art.get('coast-walls')!);
+    rail.mount(end,'Blocs · tagged end parapets',tags);
     flank.mount(end,'Blocs · promenade');
     const edge=courtsideSection(parent,'z',s*9.4);
     const p=new Paint(),skin=new Paint();
@@ -246,7 +249,7 @@ export function blocs(parent:Object3D,_art:Artwork) {
       guest(edge,sign*9.5,3.2,s*12.92);
     }
     p.box(0,1.57,s*13.37,23.2,3.26,3.12,limestone);
-    skin.skin([s*11.6,0,s*11.8],[-s*11.6,0,s*11.8],[-s*11.6,3.2,s*11.8],[s*11.6,3.2,s*11.8],0,0,1,1);
+    skin.skin([s*11.6,0,s*11.8],[-s*11.6,0,s*11.8],[-s*11.6,3.2,s*11.8],[s*11.6,3.2,s*11.8],0,s<0?0:.84,1,s<0?1:.994);
     for(let k=-7;k<=7;k++)p.post(k*1.61,s*12.07,3.2,4.36,.041,navy);
     for(let i=-70;i<=70;i++)p.box(i*.161,3.74,s*12.07,.017,1.07,.017,navy);
     for(const y of [3.26,4.29])p.box(0,y,s*12.07,22.55,.051,.05,navy);
@@ -267,19 +270,25 @@ export function blocs(parent:Object3D,_art:Artwork) {
       p.box(x,4.11,z,2.27,.57,1.48,0x394a5b);
       p.box(x,4.41,z,2.34,.1,1.51,chalk);
     }
-    const tags=new Paint();
+    const panels=new Paint(),risers=new Paint();
     for(const sign of [-1,1]){
       const z=s*11.785,a=sign*7.8,b=sign*11.6;
-      const l=sign<0?.006:.526;
-      tags.skin([a,0,z],[b,0,z],[b,3.17,z],[a,3.17,z],l,.254,l+.466,.495);
+      const u=sign<0?.006:.506,t=s<0?.006:.506;
+      panels.skin([a,0,z],[b,0,z],[b,3.17,z],[a,3.17,z],u,t,u+.488,t+.488);
+      // Each stack of three risers reveals one continuous piece.
+      const row=s<0?(sign<0?2:4):(sign<0?3:1);
+      const l=sign<0?.006:.506;
       for(let step=0;step<3;step++){
         const y=step*.43,v=s*(9.69+step*.62);
-        tags.skin([sign*4.42,y,v],[sign*8.86,y,v],[sign*8.86,y+.41,v],[sign*4.42,y+.41,v],
-          l,.278+(2-step)*.07,l+.46,.347+(2-step)*.07);
+        const top=row/6+.006+(2-step)*.051;
+        risers.skin([sign*4.42,y,v],[sign*8.86,y,v],[sign*8.86,y+.41,v],[sign*4.42,y+.41,v],
+          l,top,l+.488,top+.051);
       }
     }
-    tags.mount(edge,'Blocs · graffiti on terraces',_art.get('coast-walls')!);
+    risers.mount(edge,'Blocs painted steps',tags);
+    panels.mount(edge,'Blocs · graffiti on terraces',pieces);
     p.mount(edge,'Blocs · tribunes and scooters');
-    skin.mount(edge,'Blocs · Le Mistral',mural);
+    if(s>0)skin.mount(edge,'Blocs violet and gold',tags);
+    else skin.mount(edge,'Blocs · Le Mistral',mural);
   }
 }

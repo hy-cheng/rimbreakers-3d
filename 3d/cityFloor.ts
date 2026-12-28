@@ -35,6 +35,10 @@ function pool(c: Brush, x: number, z: number, w: number, h: number, color: strin
   c.restore();
 }
 
+function coastalCourt(id: Floor) {
+  return id === 'blocs' || id === 'undertow' || id === 'quartier' || id === 'palmcove';
+}
+
 function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
   const [surface, key] = outdoorPaint[id];
   c.fillStyle = surface;
@@ -42,10 +46,6 @@ function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
   for (const side of [-1,1]) {
     c.fillStyle = key;
     c.fillRect(7 * side, -1.97, 5 * side, 3.94);
-  }
-  for (let i = 0; i < 210; ++i) {
-    pool(c, roll()*30-15, roll()*20-10, .4 + roll()*2.7, .34 + roll()*1.7,
-      roll() < .44 ? '#2c36541a' : '#e3d7bd13');
   }
   if (id === 'undertow') {
     c.save();
@@ -56,32 +56,17 @@ function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
     for(let j=-16;j<17;j+=2)c.fillRect(j,2,.08,.46);
     c.restore();
   }
-  if(id==='blocs'||id==='quartier'||id==='palmcove'||id==='undertow'){
-    // Exposed aggregate and old repairs below the regulation line mesh.
-    if(id==='quartier'||id==='undertow'){
-      const x=id==='quartier'?-5.3:8.1,z=id==='quartier'?5.4:-4.6;
-      c.save();
-      c.translate(x,z);
-      c.rotate(.08);
-      c.fillStyle='#24202c8a';c.fillRect(-1,-.64,2,1.28);
-      c.fillStyle='#7c736ec9';c.fillRect(-.96,-.6,1.92,1.2);
-      for(let j=0;j<870;j++){
-        c.fillStyle=j%2?'#3938415e':'#dbceb94f';
-        c.fillRect(roll()*2-1,roll()*1.28-.64,.02+roll()*.06,.031);
-      }
-      c.restore();
-    }
-    const bare=id==='palmcove'?'#efd6aac2':id==='blocs'?'#c69676c4':'#968373ae';
-    for(let i=0;i<170;i++){
-      const x=roll()*24-12,z=roll()*15-7.5;
-      const size=(.1+.6*roll()**3)*(Math.abs(z)>5||Math.abs(x)>8?1:.52);
-      pool(c,x,z,size*1.7,size,'#362f3950');
-      for(let j=0;j<54;j++){
-        const a=roll()*6.28,d=size*roll()**2;
-        c.fillStyle=j%4?bare:'#e4cfac70';
-        c.fillRect(x+Math.cos(a)*d,z+.68*Math.sin(a)*d,.035+size*roll()*.24,.018+size*roll()*.15);
-      }
-    }
+  if (coastalCourt(id)) {
+    // Broad sun bleaching leaves the ball and court markings legible.
+    pool(c, -5, 2, 12, 8, '#f6dfb938');
+    pool(c, 8, -3, 9, 7, '#f4d6b532');
+    pool(c, 1, 6, 15, 4, '#392d4214');
+    concreteCracks(c, roll);
+    return;
+  }
+  for (let i = 0; i < 210; ++i) {
+    pool(c, roll()*30-15, roll()*20-10, .4 + roll()*2.7, .34 + roll()*1.7,
+      roll() < .44 ? '#2c36541a' : '#e3d7bd13');
   }
   // Irregular brush marks and aggregate cluster around a few worn spots.
   // Keep the area between them quiet even at oblique viewing angles.
@@ -96,6 +81,10 @@ function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
       c.fillRect(x + r*Math.cos(a), z + r*Math.sin(a)*.6, size, size * (.3 + roll()*.7));
     }
   }
+  concreteCracks(c, roll);
+}
+
+function concreteCracks(c: Brush, roll: Random) {
   c.lineWidth = .018;
   c.strokeStyle = '#23283775';
   for (const [x, z, angle] of [[-11.2,-7.6,1.18], [-1,7.5,-2.09], [5,-7.5,2.4],
@@ -198,6 +187,10 @@ function paint(id: Floor, span: number, depth: number) {
       pool(c, 1 + 2.6*s,-8.9,2.1,3.2,'#ffdcb279');
       continue;
     }
+    if (coastalCourt(id)) {
+      pool(c, 0, 9*s, 19, 1.7, '#17233969');
+      continue;
+    }
     if (id === 'dockyard') {
       pool(c, 0,8.9*s,19,3,'#18173770');
       pool(c, 13*s,-5,6,12,'#ff965421');
@@ -297,7 +290,7 @@ export function detailCityFloor(root: Object3D, id: Floor) {
   root.add(apron);
   const polished = id === 'penthouse';
   const trim = id === 'nightstore' ? null : new Color(polished ? '#1c293e' : outdoorPaint[id][2]);
-  const coastal = id === 'blocs' || id === 'undertow' || id === 'quartier' || id === 'palmcove';
+  const coastal = coastalCourt(id);
   const border = trim ? `
     vec3 apr = vec3(${trim.toArray().map(x=>x.toFixed(5)).join(',')});
     outgoingLight = apr * (${coastal ? '.48 + 1.27 * diffuseColor.r' : '.35 + 5. * diffuseColor.r'});` : '';

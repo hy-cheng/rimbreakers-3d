@@ -18,7 +18,7 @@ const hooks = registerHooks({
 });
 
 const expected = {
-  quartier: [], blocs: [], palmcove: [], undertow: ['mural'],
+  quartier: [], blocs: ['pieces', 'tags'], palmcove: [], undertow: ['mural'],
   platform: ['backdrop', 'express', 'station', 'concourse'],
   nightstore: ['backdrop', 'stock', 'street', 'block'],
   dockyard: ['backdrop', 'steel', 'terminal'],
@@ -99,6 +99,21 @@ function verifyScene(id, root, update) {
       sight.set(new Vector3(x, 8, z), new Vector3(0, -1, 0));
       const hit = sight.intersectObject(root)[0];
       assert.ok(hit && hit.point.y < 0, id + ' obstruction at ' + [x, z]);
+    }
+    if (id === 'blocs') {
+      // Three risers form a single design. No design should recur behind
+      // either basket or on another set of steps.
+      const crops = new Set();
+      for (const mesh of meshes) {
+        const steps = mesh.name.endsWith('painted steps');
+        if (!steps && !mesh.name.endsWith('tagged end parapets')) continue;
+        const uv = mesh.geometry.attributes.uv;
+        for (let i = 0; i < uv.count; i += steps ? 12 : 4) {
+          crops.add(Math.floor(uv.getX(i)*2) + ':' + Math.floor((1-uv.getY(i))*6));
+        }
+      }
+      assert.equal(crops.size, 10);
+      assert.notEqual(one('Le Mistral').material.map, one('violet and gold').material.map);
     }
     if (id === 'undertow') {
       const bridge = bounds('curved motorway, girders and drainpipes');

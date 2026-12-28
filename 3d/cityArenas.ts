@@ -35,7 +35,7 @@ export async function loadCityArt(id: CityVenue | PreviewCourt) {
     if (id === 'undertow' || id === 'quartier' || id === 'blocs' || id === 'palmcove') {
       sheets.push('coast-ridge', 'coast-bay', 'coast-walls');
       if (id !== 'undertow') sheets.push('lower-town');
-      if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
+      if (id === 'blocs') sheets.push('stoop-seats', 'curbside', 'blocs-pieces', 'blocs-tags');
       if (id === 'undertow') sheets.push('undertow-mural');
     }
     if (id === 'dockyard') sheets.push('dockyard-backdrop', 'dockyard-steel', 'dockyard-terminal');
