@@ -1,40 +1,9 @@
+import { drawShotRail as drawRail } from '../../shotRail';
 import { shotCoverageLabels, type MatchState, type PlayerState } from '../../sim/types';
 import type { CourtCamera } from '../court';
-import { clamp, feedbackAlpha, feedbackLifetime, feedbackText, gold, ink, lime, paper, red, shape, star, type Ctx } from './ink';
+import { clamp, feedbackAlpha, feedbackLifetime, ink, lime, paper, red, shape, type Ctx } from './ink';
 
 const coverageColors = [lime, lime, red, red];
-const travel = 104;
-
-function drawRail(c: Ctx, p: PlayerState, side: number, timeS: number) {
-  const marker = -travel * clamp(p.shotProgress);
-  const half = p.shotWindow / 2;
-  const top = -travel * clamp(p.shotSweetSpot + half);
-  const bottom = -travel * clamp(p.shotSweetSpot - half);
-  const delta = p.shotProgress - p.shotSweetSpot;
-  const perfect = Math.abs(delta) <= half;
-  const late = delta > half;
-  const flash = perfect && Math.sin(timeS * 36) > 0;
-
-  c.save();
-  c.transform(side, 0, -0.14 * side, 1, 0, 0);
-  shape(c, 'M-10 -102L-3 -109H10V2L3 8H-10Z', ink);
-  c.fillStyle = '#35425F';
-  c.fillRect(-6, -travel, 12, travel);
-  c.fillStyle = late ? red : flash ? '#FFFFFF' : gold;
-  c.fillRect(-6, marker, 12, -marker);
-  shape(c, 'M-6 -104H6L-6 -92Z', '#FFFFFF55');
-
-  // Keep the solid band at the exact simulation width, even for a tight contest.
-  c.fillStyle = lime;
-  c.shadowColor = lime;
-  c.shadowBlur = perfect ? 10 : 5;
-  c.fillRect(-10, top, 20, bottom - top);
-  c.shadowBlur = 0;
-  c.translate(0, marker);
-  if (perfect) shape(c, 'M18 -4L26 -11L23 -3ZM19 0L32 -2L29 2ZM18 4L23 3L26 11Z', lime, 1.5);
-  shape(c, 'M-14 -2H9L16 -6V6L9 2H-14Z', late ? red : flash ? gold : '#FFFFFF', 2);
-  c.restore();
-}
 
 function drawQuality(c: Ctx, p: PlayerState) {
   const color = coverageColors[p.shotCoverage];
@@ -68,16 +37,15 @@ function drawFeedback(c: Ctx, p: Feedback, compact: boolean, age: number) {
   if (compact && perfect) label = 'GREEN!';
   if (!compact && good) label = p.shotProgress < p.shotSweetSpot ? 'SLIGHTLY EARLY' : 'SLIGHTLY LATE';
   const color = perfect || good ? lime : tag === 'EARLY' || tag === 'LATE' ? red : coverageColors[p.shotCoverage];
-  const pop = 1 + 0.15 * Math.sin(Math.PI * clamp(age / 0.18));
   c.globalAlpha *= feedbackAlpha(age);
   c.translate(0, -30 * age);
-  c.rotate(-0.09);
-  c.scale(pop, pop);
-  if (perfect) {
-    shape(c, 'M-61 9L-48 2L-66 -9L-43 -7L-51 -22L-14 -10L35 -16L57 -26L49 -8L66 -12L52 4L61 15L25 10L-43 17L-39 9Z', gold, 3);
-    star(c, 51, -16, 10, 0.23, paper);
-  }
-  feedbackText(c, label, color);
+  c.font = '800 15px Tomorrow, sans-serif';
+  const half = Math.min(75, Math.ceil(c.measureText(label).width / 2) + 10);
+  c.fillStyle = ink;
+  c.fillRect(-half, -13, half * 2, 26);
+  c.fillStyle = color;
+  c.fillRect(-half, 11, half * 2, 2);
+  c.fillText(label, 0, 0, half * 2 - 12);
 }
 
 /** Call in screen space with the projected actor origin and positive pose scale. */
@@ -161,7 +129,7 @@ export function drawShotMeterAndQuality(
     ctx.scale(k, k);
     drawFeedback(ctx, feedback, width < 600, age);
     ctx.restore();
-    // Let player callouts clear the moving timing badge, including its burst.
+    // Let player callouts clear the moving timing badge.
     return { x: labelX, y: top - 30 * age * k, half: 78 * k, height: 30 * k };
   }
   ctx.restore();

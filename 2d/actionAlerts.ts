@@ -416,7 +416,7 @@ function drawExhaustion(c: Ctx, w: number, h: number, s: MatchState, notices: nu
   }
 }
 
-export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, notices: number, charges: readonly Charge[] = []) {
+export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, notices: number, charges: readonly Charge[] = [], showCallouts = true) {
   const cam = camera;
   if (!cam) return;
   const occupied: { x: number; y: number; half: number; height: number }[] = [];
@@ -555,6 +555,11 @@ export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, not
     c.ellipse(point.x,point.y,14,6,0,0,2*Math.PI);
     c.stroke();
     c.restore();
+  }
+  // Keep boundary and fatigue indicators independent of comic lettering.
+  if (!showCallouts) {
+    if (alerts.winded.size) drawExhaustion(c, w, h, s, notices);
+    return;
   }
   // Use the same spend as the burning card. A lob receiver or target can
   // share the Ultimate flag without spending a meter.

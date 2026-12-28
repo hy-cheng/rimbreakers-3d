@@ -204,12 +204,31 @@ const ultimateType: Record<string, string> = {
 };
 export const cardSlant = 6;
 const statRowHeight = 18;
+const moveHeight = 15;
+
+function moveName(c: Ctx, p: PlayerState, x: number, y: number, width: number, color: string, twoLines = false) {
+  const name = p.ultName?.trim().toUpperCase();
+  if (!name) return;
+  if (twoLines && name.length > 8) {
+    const mid = name.length / 2;
+    let split = -1;
+    for (let i = 1; i < name.length; i++)
+      if (name[i] === ' ' && Math.abs(i-mid) < Math.abs(split-mid)) split = i;
+    if (split > 0) {
+      label(c, name.slice(0, split), x, y-5, width, 11, color, 'center', 'broadcast');
+      label(c, name.slice(split+1), x, y+5, width, 11, color, 'center', 'broadcast');
+      return;
+    }
+  }
+  label(c, name, x, y, width, twoLines ? 11 : 13, color, 'center', 'broadcast');
+}
 const portraitWidth = 138;
 
 function ultimateTab(c: Ctx, p: PlayerState, width: number, age: number, extra: number, activated: boolean, face: HudFace) {
   const inverted = activated && Math.floor(age * 4) % 2 === 0;
   const reveal = activated ? 1 : 1 - (1 - clamp(age / .2)) ** 3;
-  const type = ultimateType[p.id];
+  // A club can deal a different move to this athlete.
+  const type = face === 'broadcast' ? undefined : ultimateType[p.id];
   const text = activated ? 'ULTIMATE ACTIVATED' : (width < 116 ? 'Ult' : 'Ultimate') + (type ? ' ' + type : '') + ' Ready!';
   c.save();
   c.translate(-cardSlant*extra/50, 50+extra);
@@ -236,9 +255,10 @@ function athlete(c: Ctx, p: PlayerState, s: MatchState, width: number, stackScal
   const pulse = 0.45 + 0.35 * Math.sin(s.live * 10 + p.index);
   const { activated } = charge;
   const row = s.cardStats?.[p.index];
-  const extra = row?.text ? statRowHeight : 0;
+  const stats = row?.text ? statRowHeight : 0;
+  const extra = stats + (face === 'broadcast' ? moveHeight : 0);
   const offset = cardSlant*extra/50;
-  cachedTile(c, plates, color + selected + '/' + activated + '/' + extra + '/' + !!row, width + 2, 52+extra, 4, (target) => {
+  cachedTile(c, plates, color + selected + '/' + activated + '/' + extra + '/' + !!row, width + 2, 52+extra, Math.ceil(offset)+2, (target) => {
     // One continuous silhouette avoids a seam at fractional canvas scales.
     plate(target, -offset, 0, width+offset, 50+extra, activated ? gold : row ? liveCard : standaloneCard,
       cardSlant+offset, selected ? paper : '');
@@ -256,7 +276,10 @@ function athlete(c: Ctx, p: PlayerState, s: MatchState, width: number, stackScal
     portraitImage(c, p, mood, activated || charge.ready ? 'ready' : 'normal');
     c.restore();
   }
-  if (row && extra) {
+  if (face === 'broadcast') {
+    moveName(c, p, (width-cardSlant-offset)/2, 50+stats+moveHeight/2, width-cardSlant-7, activated ? ink : gold);
+  }
+  if (row && stats) {
     label(c,row.flash || row.text,(width-cardSlant-offset)/2,59,width-cardSlant-6,
       row.flash ? 16 : 14,activated ? '#000' : row.flash ? lime : paper,'center', face);
   }
@@ -281,7 +304,7 @@ function athlete(c: Ctx, p: PlayerState, s: MatchState, width: number, stackScal
   meter(c, 37, room - dx, remaining, activated ? '#000' : gold, charge.ready ? pulse : 0);
 }
 
-export function cardLayout(w: number, h: number, teamSize: number, stats=false) {
+export function cardLayout(w: number, h: number, teamSize: number, stats=false, club=false) {
   // Flank the clock on wide courts and move below it on smaller displays.
   const below = w < 396 + teamSize * 164;
   const stacked = w < teamSize * 208 && h > 450;
@@ -309,7 +332,7 @@ export function cardLayout(w: number, h: number, teamSize: number, stats=false) 
     h <= 450 ? (h * 0.13 - 6) / 50 : Infinity);
   const width = k <= 0 ? 0 : compact ? Math.min(156, Math.floor(available / k)) : Math.round(available / k * 100) / 100;
   const step = (compact ? Math.floor(width * k) : available) + gap;
-  const height = Math.ceil((50 + (stats ? statRowHeight : 0)) * k);
+  const height = Math.ceil((50 + (stats ? statRowHeight : 0) + (club ? moveHeight : 0)) * k);
   // Reserve tab space between stacked cards so a charge never moves another player.
   const tab = Math.ceil(tabHeight * k);
   const rowStep = height + gap + (stacked ? tab : 0);
@@ -323,13 +346,13 @@ export function compactLiveLayout(w: number, h: number, count: number) {
   const gap = 3;
   const step = Math.floor((w - (below ? 10 : center) - 10) / (2 * count));
   const margin = below ? Math.floor((w - count * step * 2 - 10) / 2) : 5;
-  return { below, stacked:false, gap, k:1, width:step-gap, step, height:34,
+  return { below, stacked:false, gap, k:1, width:step-gap, step, height:step-gap < 96 ? 55 : 48,
     top:below ? 48 : 8, tab:0, rowStep:0, homeX:margin, awayX:w-margin-count*step+gap };
 }
 
 export function hudCards(w:number,h:number,s:MatchState,live:boolean) {
   const compact=live && (w<=960 || h<=500);
-  const layout=compact ? compactLiveLayout(w,h,s.teamSize) : cardLayout(w,h,s.teamSize,!!s.cardStats);
+  const layout=compact ? compactLiveLayout(w,h,s.teamSize) : cardLayout(w,h,s.teamSize,!!s.cardStats,live);
   return {compact, ...layout};
 }
 
@@ -346,7 +369,7 @@ export function drawHud(c: Ctx, w: number, h: number, s: MatchState, rosterOpen 
   const hudBottom = top + (stacked ? s.teamSize - 1 : 0) * rowStep + height + gap +
     (charges.some(slot => slot.ready || slot.activated) ? tab : 0);
   if (!clubs) scoreboard(c, w, s);
-  drawActionAlert(c, w, h, s, below ? hudBottom : 50, charges);
+  drawActionAlert(c, w, h, s, below ? hudBottom : 50, charges, !clubs);
   drawRuling(c,w,below && !stacked ? hudBottom+5 : 55,s,clubs,stacked);
   // Retain expression/selection variants only for the current layout.
   const size = [w, h, width, k, c.getTransform().a].join('/');
@@ -370,6 +393,7 @@ export function drawHud(c: Ctx, w: number, h: number, s: MatchState, rosterOpen 
       charge.paintedHeight = height;
       plate(c, 0, 0, width, height, liveCard, 4);
       label(c, shortName(p), width/2, 10, width-7, 16, teamColor(p.team), 'center', 'broadcast');
+      moveName(c, p, width/2-1, (32+height)/2, width-7, gold, height===55);
       c.translate(4, 0);
       const remaining = charge.progress >= 0 ? 1 - charge.progress : p.meter / Math.max(1, p.maxMeter);
       turboMeter(c, p, 19, width-10, .45 + .35*Math.sin(s.live*10 + p.index));
