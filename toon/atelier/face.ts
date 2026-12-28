@@ -5,22 +5,21 @@ import { dye, gold, line, section, skinTone, smooth, type Sculpt, type Tint } fr
 const bell=(x:number)=>Math.exp(-x*x);
 const pi=Math.PI;
 const eyeArt:Point=[1,0,-3];
-const cuts=faceForm(false).cuts.map(([y,w,f,b])=>[
-  y,w*(1+.32*bell((y+6.98)/.66)+.032*bell((y+5.72)/.83)),f+.135*bell((y+6.48)/.36),b
+// Round the chin into the cheek with one continuous arc. Keep the ear,
+// eye and hair seats in the same coordinate system as the playing rig.
+const form=faceForm(false);
+const cuts=form.cuts.map(([y,w,f,b])=>[
+  y+.22*smooth(-5.1,-7.11,y),
+  mix(w,2.98*Math.sqrt(Math.max(.00001,1-((y+4.23)/2.88)**2)),smooth(-4.48,-6.96,y)),
+  f+.072*bell((y+6.47)/.52),b
 ]);
-
-// Keep Val's cap and neck seats. The nasal bridge, ala, cheekbone, socket
-// and chin are continuous with the skull so the profile can take real light.
 function depth(x:number,y:number,c:number,f:number,b:number) {
-  const a=Math.abs(x);
-  const g=(x0:number,y0:number,w:number,h:number)=>bell((a-x0)/w)*bell((y-y0)/h);
-  const orbit=-.33*g(2.11,-2.04,1.44,1.06)+.12*g(1.75,-1.06,1.47,.4);
-  const cheek=.122*g(2.42,-3.18,1.41,.88)-.061*g(2.64,-4.35,1.07,.92);
-  const bridge=.57*g(0,-3.1,.415,1.3)+.684*g(0,-3.845,.463,.402);
-  const nose=.23*g(.48,-4.01,.248,.243)-.093*g(.314,-4.102,.162,.074);
-  const lip=.064*g(.16,-4.596,.108,.31)-.104*g(1.21,-5.18,.42,.35)-.095*g(0,-5.906,.86,.224);
-  const round=c<=0?c:c**(.71-.235*bell((y+2.13)/1.29)*smooth(.18,.58,c));
-  return (f+b+(f-b)*round)/2+smooth(.06,.47,c)*(orbit+cheek+bridge+nose+lip);
+  const eye=bell((y+2.09)/1.24)*smooth(.12,.44,c);
+  const round=c<=0?c:c**(.68-.31*eye);
+  const d=form.planes(x,y);
+  const soften=bell(x/.52)*bell((y+3.88)/.61);
+  const tip=(form.planes(x,y-.16)+form.planes(x,y+.16)+d)/3;
+  return (f+b+(f-b)*round)/2+.89*mix(d,.95*tip,soften)*smooth(.06,.4,c);
 }
 function z(x:number,y:number) {
   const [,w,f,b]=section(cuts,y);
@@ -34,17 +33,13 @@ export function atelierFace(head:Sculpt,skin:string) {
     const [,w,f,b]=section(cuts,y),t=(u-.5)*tau,r=t-.6*Math.sin(t);
     const x=w*Math.sin(r),a=Math.abs(x),c=Math.cos(r);
     const blush=.115*bell((a-2.78)/1.07)*bell((y+3.43)/.85)+.13*bell(a/.68)*bell((y+3.98)/.41);
-    const hollow=.29*bell((a-2.16)/1.39)*bell((y+1.79)/.74)+.19*bell(a/.7)*bell((y+4.18)/.18);
+    const hollow= .18*bell((a-2.16)/1.39)*bell((y+1.79)/.74)+.19*bell(a/.7)*bell((y+4.18)/.18);
     const tint=dye(skin,'#e66062',smooth(.12,.55,c)*blush);
     return {p:[x,y,depth(x,y,c,f,b)],c:dye(tint,'#883944',smooth(.1,.51,c)*hollow+.21*smooth(.3,-.64,c)),art:skinTone};
   },true);
-  for(const side of [-1,1]){
-    head.grid(20,4,(u,v)=>{
-      const x=side*(.195+.304*u),y=-4.133+.038*u+.049*Math.sin(pi*u)+(v-.5)*.073*Math.sin(pi*u);
-      return {p:at(x,y,.02),c:dye('#763336','#af5950',v),art:line};
-    },false,side<0);
-    ear(head,side,skin);
-  }
+  head.stroke([[.018,-3.88,.001],[.051,-4.01,.029],[.16,-4.14,.003]],
+    (x,y)=>at(x,y,.034),'#AC5050');
+  for(const side of [-1,1])ear(head,side,skin);
   for(const side of [-1,1])eye(head,side,skin);
   head.slide(z,()=>mouth(head,skin));
 }
@@ -72,7 +67,7 @@ function eye(head:Sculpt,s:number,skin:string) {
   const x0=.89,w=2.58;
   const lid=(t:number,k:number)=>{
     const a=Math.sin(t*pi),base=-2.31+.45*t;
-    const hi=base+(.455+.142*t)*a**.83,lo=base-(.31+.118*t)*a**.84;
+    const hi=base+(.53+.132*t)*a**.83,lo=base-(.36+.097*t)*a**.84;
     const tilt=(t-.58)*.178;
     if(k===1)return [hi+tilt-.092*a,lo+tilt+.053*a];
     if(k===2)return [hi+tilt+.054*a,lo+tilt-.051*a];
@@ -102,6 +97,25 @@ function eye(head:Sculpt,s:number,skin:string) {
       }};
     },false,s<0);
   }
+  // Taper the liner beyond the outer corner. Its root follows the lid
+  // through the blink and its tip stays pinned to the temple.
+  head.grid(22,4,(u,v)=>{
+    const pose=(k:number)=>{
+      const t=.956+.044*Math.min(1,u*3);
+      const y=lid(t,k)[0]+(.21*v-.05)*(1-u)+.32*u*u;
+      return at(s*(x0+w*.956+.39*u),y,.18-.128*u);
+    };
+    return {p:pose(0),c:'#281319',art:eyeArt,morph:{
+      attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
+    }};
+  },false,s<0);
+  head.grid(28,2,(u,v)=>{
+    const t=.48+.52*u;
+    const pose=(k:number)=>dome(t,lid(t,k)[1]+(v-.5)*.044*Math.sin(pi*u),.102);
+    return {p:pose(0),c:'#854840',art:eyeArt,morph:{
+      attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
+    }};
+  },false,s<0);
   // Vertical chords keep the iris and both catchlights beneath the same lid.
   function iris(dx:number,dy:number,rx:number,ry:number,d:number,color:(a:number,b:number)=>Tint) {
     head.grid(rx>.3?54:16,rx>.3?32:8,(u,v)=>{
@@ -116,7 +130,7 @@ function eye(head:Sculpt,s:number,skin:string) {
       }};
     },false,s<0);
   }
-  iris(0,0,.567,.621,.033,(a,b)=>{
+  iris(0,0,.588,.659,.033,(a,b)=>{
     const r=Math.hypot(a,b),theta=Math.atan2(b,a);
     const fibers=.068*Math.sin(31*theta+3*r)+.039*Math.cos(53*theta-6*r);
     const honey=dye('#9a3015','#ffb12e',smooth(.28,-.55,b)+fibers);
@@ -139,15 +153,15 @@ function mouth(head:Sculpt,skin:string) {
       const t=2*u-1,r=Math.abs(t),a=1-t*t;
       const pose=(k:number)=>{
         const x=t*[1.194,1.043,1.128][k];
-        const mid=-5.233+[.209*t*t+.068*t,-.044*t*t,-.119*t*t][k]-.031*bell(t/.152);
+        const mid=-5.151+[.234*t*t+.077*t,.136*t*t+.056*t,-.119*t*t][k]-.031*bell(t/.152);
         const open=[.018,.028,.227][k]*a**.726;
         if(part==='inside')return at(x,mid+open*(2*v-1),.057);
         const top=part==='upper',h=top?v:1-v;
-        const span=top?.185+.067*bell((r-.237)/.164):.227;
-        return at(x,mid+(top?1:-1)*(open+span*a*h),.064*(1-h)+a*(.026+.085*Math.sin(pi*(.14+.86*h))));
+        const span=top?.106+.029*bell((r-.237)/.164):.15;
+        return at(x,mid+(top?1:-1)*(open+span*a*h),.064*(1-h)+a*(.019+.034*Math.sin(pi*(.14+.86*h))));
       };
       const upper=part==='upper',h=upper?v:1-v;
-      const tint=dye(upper?'#b24d51':'#e07b76',skin,.95*h*h+.36*r**5);
+      const tint=dye(upper?'#c05b58':'#f59287',skin,.95*h*h+.36*r**5);
       const c=part==='inside'?'#54212c':dye(tint,'#ffe7d9',upper?0:.46*bell((t+.145)/.27)*bell((v-.61)/.108));
       return {p:pose(0),c,art:part==='inside'?line:skinTone,morph:{
         focus:{p:pose(1)},effort:{p:pose(2),c:part==='inside'&&v>.58?'#ffead7':c}

@@ -36,8 +36,10 @@ const studio=`{
   #endif
   base=mix(soft,base,illustration);
   #ifndef PRINT
-    vec2 bridge=(vLocal.xy-vec2(.25,-3.63))/vec2(.69,.84);
-    base=mix(base,soft,.74*illustration*face*exp(-dot(bridge,bridge)));
+    // Let the hand-shaped face mask lead while cloth keeps its soft key.
+    float portraitWeight=face*illustration*(1.-illustration);
+    base=mix(base,paper*mix(vec3(.81,.61,.61),vec3(1.02,.97,.95),lit),
+      1.94*portraitWeight);
   #endif
 }`;
 
