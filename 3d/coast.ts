@@ -16,7 +16,7 @@ const districts = { quartier, blocs, palmcove: palmCove, undertow };
 export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts) {
   const y = id === 'undertow' ? -1.65 : id === 'blocs' ? -6 : -12;
   const horizon = new Paint(), coast = new Paint(), quay = new Paint();
-  const offset = {quartier:-.23, blocs:-.27, palmcove:-.11, undertow:.05}[id];
+  const offset = {quartier:.055, blocs:.004, palmcove:.148, undertow:.05}[id];
   const rim = (i:number,h:number):Point => {
     const a = Math.PI*i/64+offset;
     return [125*Math.sin(a),y+h,-125*Math.cos(a)];
@@ -27,7 +27,9 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
   for(let i=-64;i<64;++i) {
     const u = (n:number) => 1-Math.abs((n+80)%64-32)/32;
     const arc=i>=-16 && i<16?horizon:ridge;
-    arc.skin(rim(i,-1),rim(i+1,-1),rim(i+1,50),rim(i,50),u(i),0,u(i+1),.786);
+    // Extend the clear upper sky beyond the top of a low sideline view.
+    arc.skin(rim(i,50),rim(i+1,50),rim(i+1,129),rim(i,129),u(i),0,u(i+1),.012);
+    arc.skin(rim(i,-1),rim(i+1,-1),rim(i+1,50),rim(i,50),u(i),.012,u(i+1),.786);
   }
   ridge.mount(root,'Outer bay hills',art.get('coast-ridge')!);
   horizon.mount(root,'Mediterranean skyline',art.get('coast-bay')!);
