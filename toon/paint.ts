@@ -21,16 +21,22 @@ const surfaceFinish = /* glsl */`
       float metal=smoothstep(.61,.87,hair);
       float locks=smoothstep(.035,.11,hair)*(1.-metal);
       float sweep=smoothstep(-.52,.79,dot(normalize(vLocal+vec3(0.,1.,.44)),vSunLocal));
-      float plane=mix(sweep,smoothstep(-.32,.59,key),.28);
-      vec3 fibre=paper*mix(vec3(.54,.48,.69),vec3(1.08,1.015,1.03),plane);
-      vec3 glint=vec3(.048,.043,.061)+paper*.34;
+      // Group locks by the crown's light direction. The individual
+      // facet only steers the edge of the large painted shadow.
+      float mass=.88*sweep+.12*smoothstep(-.32,.59,key);
+      float plane=cut(mass,.44,.024);
+      vec3 fibre=paper*mix(vec3(.46,.37,.61),vec3(1.06,1.01,1.02),plane);
+      fibre*=.75+.25*cut(mass,.16,.024);
+      fibre+=vec3(.004,.002,.01)*(1.-plane);
+      vec3 glint=vec3(.046,.042,.072)+paper*.43;
       float split=1.-smoothstep(.06,.17,abs(band+.26));
       // A dark lock has less diffuse return. Let its authored edge
       // carry the shape instead of painting a pale stripe across it.
       float reflection=mix(.39,1.,smoothstep(.025,.30,max(paper.r,max(paper.g,paper.b))));
-      fibre+=glint*(reflection*(ribbon*(.45+.55*plane)*(.68+.32*closeUp)
-        +.28*split*closeUp*smoothstep(.34,.86,sheen))+.81*rim);
-      base=mix(base,fibre,locks*.79);
+      float breakUp=cut(sheen+.18*sin(phase*1.7),.39,.065);
+      fibre+=glint*(reflection*(ribbon*(.32+.68*breakUp)*(.66+.34*plane)
+        +.22*split*closeUp*breakUp)+.63*rim);
+      base=mix(base,fibre,locks*.94);
       base+=metal*(vec3(.38,.34,.26)*cut(sheen,.913,.033)+rim*paper*.4);
       float skinArea=skin;
     #else
@@ -111,8 +117,16 @@ const vertexShader = /* glsl */`
       float ink = clamp(1.06 - .46 * n.y + .12 * n.x, .54, 1.4);
       ink *= mix(1.04,.76,smoothstep(-.18,.86,n.y));
       float strength = vMaterial.w * (1. - .76*vHead.x);
+      strength *= mix(1.52,1.08,smoothstep(-.46,.73,n.y-.25*n.x));
       #ifdef PRINT
         strength *= 1.12 + .17 * vMaterial.x;
+        strength*=1.+.42*vMaterial.x*smoothstep(.12,.77,n.y);
+      #else
+        // Pale, paint-protected locks need an ink floor where the
+        // normal turns upward. Exclude linework, eyes and jewellery.
+        float pearl=step(.005,vHead.z)*(1.-step(.42,vHead.z))
+          *smoothstep(.43,.78,vPaint.g)*smoothstep(.28,.76,vHead.x);
+        strength=max(strength,pearl*1.14/max(.48,ink));
       #endif
       gl_Position.xy += axis * pixel * ink * strength * gl_Position.w;
       gl_Position.z += (isOrthographic ? .000094 : .000009) * gl_Position.w;
@@ -191,8 +205,8 @@ const fragmentShader = /* glsl */`
     #ifdef CONTOUR
       // Thinner and warmer on the key side, deep plum on the shadow side.
       float upper=smoothstep(-.63,.8,n.y-.22*n.x);
-      vec3 ink=mix(vec3(.016,.011,.034),vec3(.106,.024,.036),skin)
-        +paper*mix(.034,.105,upper);
+      vec3 ink=mix(vec3(.009,.005,.022),vec3(.069,.013,.024),skin)
+        +paper*mix(.016,.068,upper);
       gl_FragColor = vec4(ink, 1.);
     #else
       if(!gl_FrontFacing) n = -n;
@@ -244,7 +258,7 @@ const fragmentShader = /* glsl */`
         float azimuth = abs(atan(vSunLocal.x,vSunLocal.z))/PI;
         if(vSunLocal.x>0.) uv.x = 1.-uv.x;
         float reach=texture2D(faceMask,uv).r+.049*vSunLocal.y;
-        float directFace=cut(reach-azimuth,0.,.015);
+        float directFace=cut(reach-azimuth,0.,.009);
         lit=mix(lit,.165+.835*directFace,face);
         occ+=ambient*face;
         satin*=1.-face;
@@ -314,12 +328,12 @@ const fragmentShader = /* glsl */`
         float phase=vLocal.x*.91+vLocal.z*.54;
         float band=vLocal.y+.064*vLocal.x*vLocal.x+.24*sin(phase)-2.04
           +.038*vLocal.z*(vLocal.z-4.);
-        ribbon=(1.-cut(abs(band),.34,.21))*smoothstep(.05,.74,facing);
+        ribbon=(1.-cut(abs(band),.32,.065))*smoothstep(.05,.74,facing);
       #endif
     ${gouache}
     ${surfaceFinish}
       #ifndef PRINT
-        base*=1.-fringe*vec3(.32,.51,.48)*(.76+.24*lit);
+        base*=1.-cut(fringe,.45,.08)*vec3(.22,.39,.34)*(.66+.34*lit);
       #endif
       gl_FragColor = vec4(mix(base,paper,protectedInk),1.);
     #endif
