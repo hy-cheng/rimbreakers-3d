@@ -331,6 +331,22 @@ try {
       verifyPenthouse(room, mountCity(room, id, art));
     }
   }
+  // A reused scene must follow both the control side and a new matchup.
+  const { broadcastUniforms } = await import('../2d/teamUniform.ts');
+  const { detailCityFloor } = await import('./cityFloor.ts');
+  const scene = new Group();
+  broadcastUniforms('#dd2244','#22bb77');
+  const refresh = detailCityFloor(scene,'cinemasquare');
+  const shader = { uniforms:{},vertexShader:'',fragmentShader:'' };
+  scene.getObjectByName('Courtside apron').material.onBeforeCompile(shader);
+  const paint = shader.uniforms.opponentPaint.value;
+  for (const [human,hex] of [[1,'dd2244'],[0,'22bb77'],[-1,'dd2244']]) {
+    refresh(human);
+    assert.equal(paint.getHexString(),hex);
+  }
+  broadcastUniforms('#3377cc','#889900');
+  refresh(1);
+  assert.equal(paint.getHexString(),'3377cc');
   console.log('PASS sixteen preview court layouts, sight lines, assets and three existing city venues');
 } finally {
   mock.restoreAll();

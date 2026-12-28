@@ -75,11 +75,16 @@ function skyline(root: Object3D, id: CityVenue, art: Artwork) {
 
 export function mountCity(root: Object3D, id: CityVenue | PreviewCourt, art: Artwork,
   build?: (root: Object3D, art: Artwork) => void) {
-  detailCityFloor(root, id);
+  const updatePaint=detailCityFloor(root, id);
   if (isPreviewCourt(id)) {
     if (!build) throw new Error('Missing venue builder for ' + id);
     build(root, art);
-    return mountFans(root, id, art);
+    const fans=mountFans(root,id,art);
+    if(!updatePaint)return fans;
+    return (cam:CourtCamera,state?:MatchState)=>{
+      updatePaint(state?.human);
+      fans(cam,state);
+    };
   }
   skyline(root, id, art);
   let update: ((cam: CourtCamera, time: number) => void) | undefined;

@@ -99,7 +99,10 @@ function sidelineCarpets(root:Object3D){
   });
   for(const side of [-1,1]){
     const a=side*sideline,b=side*12.36;
-    carpet.skin([-13.84,.014,a],[13.84,.014,a],[13.84,.014,b],[-13.84,.014,b],0,0,1,1);
+    const x=side*12.06,u=side*16.86;
+    // Mitred corners keep the gold piping continuous around both baselines.
+    carpet.skin([x,.014,-sideline],[x,.014,sideline],[u,.014,12.36],[u,.014,-12.36],0,0,1,1);
+    carpet.skin([-12.06,.014,a],[12.06,.014,a],[16.86,.014,b],[-16.86,.014,b],0,0,1,1);
   }
   carpet.mount(root,'Sideline premiere carpets',cloth);
 }
@@ -373,6 +376,28 @@ export function buildVenue(root:Object3D,_art:Artwork){
         }
         p.box(u,.91,-.78,3.54,.037,.1,light);
       }
+      // Fill the far corner between the press line and the baseline stand.
+      for(let row=0;row<4;row++){
+        const z=-1.64-.81*row,y=row*.27;
+        if(row)p.box(11.94,y*.5,z,3.93,y,.82,ink);
+        for(let k=0;k<5;k++){
+          const x=10.31+.8*k+.16*(row%2);
+          if(row>=2&&Math.abs(x-12.2)<.48)continue;
+          const guest=row===0||(row===1&&k%2)?addFan:addSilhouette;
+          guest(g,(k+row)%2?'park-crowd':'block-crowd',(2*k+row)%10,
+            x,y,z,-.77,1.65+.16*Math.sin(x+row),.94-row*.16,k%2===1);
+        }
+      }
+      // Wrap the crowd around the corner beyond the last festival banner.
+      for(let row=0;row<4;row++){
+        for(let k=0;k<4;k++){
+          const x=14.13+.76*k+.18*(row%2);
+          const z=-1.24-row*.82+.16*k;
+          const fan=row===0||(row===1&&k%2)?addFan:addSilhouette;
+          fan(g,k%2?'park-crowd':'block-crowd',(k+row*3+5)%10,x,0,z,
+            -.82,1.63+.08*row+.08*Math.cos(x),.89-row*.14,k%2===1);
+        }
+      }
       // Connect the press pen to the spectators below the festival screen.
       for(let row=0;row<4;row++){
         const y=.29*row,z=-1.19-.83*row;
@@ -406,6 +431,7 @@ export function buildVenue(root:Object3D,_art:Artwork){
         p.box(u,.51,-.89,2.46,.94,.083,0xc7bcb9);
         banners.skin([u-1.17,.14,-.834],[u+1.17,.14,-.834],[u+1.17,.91,-.834],[u-1.17,.91,-.834],0,j%2*.5,1,j%2*.5+.5);
         for(let k=0;k<3;k++){
+          if(premiere&&side>0)break;
           const person=k===1?addSilhouette:addFan;
           person(g,k===2?'block-crowd':'park-crowd',(j*3+k+side+1)%10,u+(k-1)*.78,0,-1.55-r()*.33,
             -.53*side,1.65+r()*.24,.76,k===1);
