@@ -1,3 +1,4 @@
+import { pedestrians } from './streetWalkers';
 import { CanvasTexture, SRGBColorSpace, type Object3D } from 'three';
 import { Paint, type Point, type Rand } from './platformMesh';
 import { fanBank, addFan, addSilhouette, type Artwork } from './arenaFans';
@@ -284,6 +285,9 @@ export function buildVenue(root:Object3D,_art:Artwork){
       c.box(i,-.001,-1.25,.68,.015,2.49,0xdbc9ba);
       c.box(i,-.001,-6.01,.095,.013,1.53,0xdcc4a5);
     }
+    pedestrians(p,-5.26,.124,-9.27,3,1,end?5:2);
+    pedestrians(p,3.56,.124,-9.16,2,-1,s+6);
+    if(!end)pedestrians(p,10,.124,-9.49,2,-1,4);
     c.box(0,.051,-9.7,2*length,.14,2.5,0xbcac9f);
     for(const d of [-1,1]){
       cab(p,d*(end?3.21:5.04),-5.68,d===s?0x425069:gold);

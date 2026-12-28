@@ -1,6 +1,7 @@
+import { pedestrians } from './streetWalkers';
 import { AdditiveBlending, Sprite, SpriteMaterial, Group, type CanvasTexture, type Object3D } from 'three';
 import { Paint, type Point, type Rand } from './platformMesh';
-import { addFan, fanBank, type Artwork } from './arenaFans';
+import { addSilhouette, addFan, fanBank, type Artwork } from './arenaFans';
 import { foliage, summerLeaves } from './summerLeaves';
 import { Concrete, dryConcrete } from './coastConcrete';
 
@@ -11,7 +12,7 @@ function plaza(root:Object3D,r:Rand){
   const paving=scenicMap(1536,1152,c=>{
     c.fillStyle='#292c40';c.fillRect(0,0,1536,1152);
     for(let i=0;i<32;i++)for(let j=0;j<24;j++){
-      c.fillStyle=['#525567','#545667','#464e63','#495168'][Math.floor(4*r())];
+      c.fillStyle=['#353443','#393944','#353846','#373442'][Math.floor(4*r())];
       c.fillRect(i*48,j*48,47,47);
     }
     for(const x of [107,226,350,527,866,1020,1150,1260,1390]){
@@ -24,15 +25,32 @@ function plaza(root:Object3D,r:Rand){
         }
       }
     }
+    // Inlaid stone bands continue around all four edges of the event plaza.
+    for(let j=0;j<5;j++){
+      c.strokeStyle=j%2?'#ca9969':'#201927';c.lineWidth=j%2?2:6;
+      c.strokeRect(138+j*7,129+j*7,1260-j*14,894-j*14);
+    }
+    for(const x of [94,1442,477,1059])for(const y of [109,1043]){
+      const g=c.createRadialGradient(x,y,0,x,y,121);
+      g.addColorStop(0,'#ffdd998a');g.addColorStop(1,'#ffb28200');
+      c.fillStyle=g;c.fillRect(x-121,y-121,242,242);
+      for(const radius of [62,70,87]){
+        c.strokeStyle='#ebbd81';c.lineWidth=2;c.beginPath();c.arc(x,y,radius,0,6.29);c.stroke();
+      }
+    }
     for(let i=0;i<35000;i++){
       c.fillStyle=i%2?'#c6daff19':'#1c1b302a';c.fillRect(1536*r(),1152*r(),r()*12,1);
     }
   });
   const p=new Paint();
   const foundation=new Paint();
-  foundation.box(0,-.64,0,40,1.22,30,0x3e3d4c);
+  foundation.box(0,-.64,0,136,1.22,136,0x131523);
   foundation.mount(root,'Downtown plaza curb');
   p.skin([-20,-.023,15],[20,-.023,15],[20,-.023,-15],[-20,-.023,-15],0,0,1,1);
+  for(const s of [-1,1]){
+    p.skin([20*s,-.024,34],[58*s,-.024,34],[58*s,-.024,-34],[20*s,-.024,-34],0,0,1,1,.31);
+    p.skin([-20,-.024,15*s],[20,-.024,15*s],[20,-.024,49*s],[-20,-.024,49*s],0,0,1,1,.33);
+  }
   p.mount(root,'Rain on slate paving',paving);
 }
 
@@ -55,31 +73,6 @@ function posters(){
       c.restore();
     }
   });
-}
-
-function limousine(p:Paint){
-  const body=0x272d42;
-  p.box(0,-.009,0,4.97,.016,2.03,0x1e2034);
-  p.box(0,.16,0,3.84,.22,1.6,ink);
-  p.box(0,.56,0,4.81,.64,1.87,body);
-  p.box(0,.98,0,2.87,.59,1.64,0x354661);
-  p.box(-.1,1.31,0,2.73,.12,1.69,body);
-  for(const s of [-1,1]){
-    const a=s*1.4,b=s*1.92;
-    p.quad([a,1.32,-.81],[a,1.32,.81],[b,.86,.87],[b,.86,-.87],0x3d4b64);
-    p.box(s*2.411,.54,0,.04,.17,.52,0xbdac99);
-    p.box(s*2.416,.32,0,.043,.036,1.8,0x958782);
-    p.box(.99,1.01,s*.96,.18,.12,.24,body);
-    for(const x of [-1.15,.14])p.box(x,.803,s*.944,.18,.037,.038,0xc5b7ae);
-    p.box(0,.87,s*.94,4.51,.045,.04,0x9a98a1);
-    p.box(-.13,1.07,s*.833,.094,.46,.05,body);
-    for(const x of [-1.52,1.52]){
-      p.rod([x,.38,s*.73],[x,.38,s*.986],.39,0x141325,.39,14);
-      p.rod([x,.38,s*.99],[x,.38,s*1.01],.237,0xa4a7b1,.21,12);
-      p.rod([x,.38,s*1.013],[x,.38,s*1.02],.164,ink);
-    }
-    for(const x of [-1,1])p.box(x*2.41,.69,s*.59,.06,.15,.58,x<0?0xff3237:light);
-  }
 }
 
 function theater(root:Object3D,poster:CanvasTexture,finish:CanvasTexture){
@@ -122,28 +115,33 @@ function theater(root:Object3D,poster:CanvasTexture,finish:CanvasTexture){
       c.fillStyle=j%2?'#ffdac917':'#3811281e';
       c.fillRect(j*173%384,(j*139)%769,3+6*Math.sin(j),1);
     }
+    for(const y of [172,447,701]){
+      const spill=c.createRadialGradient(110,y,0,110,y,206);
+      spill.addColorStop(0,'#ffedbdad');spill.addColorStop(1,'#ff702000');
+      c.fillStyle=spill;c.fillRect(0,y-210,384,420);
+    }
     for(const x of [14,20,364,370]){
       c.fillStyle='#ffb663';c.fillRect(x,0,1.5,768);
     }
     for(let j=0;j<5;j++)for(const x of [8,376]){
-      const y=768-(.5+j*1.18)*110;
+      const y=768-(.5+j*2.08)*70;
       const shade=c.createRadialGradient(x,y,0,x,y,43);
       shade.addColorStop(0,'#1e081de7');shade.addColorStop(1,'#270b1c00');
       c.fillStyle=shade;c.fillRect(x-43,y-43,86,86);
     }
   });
   const runner=new Paint();
-  runner.skin([-1.89,.023,6.98],[1.89,.023,6.98],[1.89,.023,0],[-1.89,.023,0],0,0,1,1);
+  runner.skin([-1.89,.023,10.98],[1.89,.023,10.98],[1.89,.023,0],[-1.89,.023,0],0,0,1,1);
   runner.mount(root,'Velvet arrival carpet',velvet);
   for(const x of [-1.82,1.82]){
-    p.box(x,.025,3.49,.038,.004,6.98,0xffb355);
+    p.box(x,.025,5.49,.038,.004,10.98,0xffb355);
     for(let i=0;i<5;i++){
-      const z=.5+1.18*i;
+      const z=.5+2.08*i;
       p.post(x,z,0,.96,.04,bronze);
       p.post(x,z,0,.08,.18,ink,.09);
       p.post(x,z,.92,1.03,.077,light);
       if(i<4)for(let j=0;j<6;j++){
-        const at=(a:number):Point=>[x,.93-.24*Math.sin(Math.PI*a),z+1.18*a];
+        const at=(a:number):Point=>[x,.93-.24*Math.sin(Math.PI*a),z+2.08*a];
         p.rod(at(j/6),at((j+1)/6),.034,red);
       }
     }
@@ -170,35 +168,6 @@ function theater(root:Object3D,poster:CanvasTexture,finish:CanvasTexture){
   wall.mount(root,'Deco granite');
   sign.mount(root,'First run posters',poster);
   p.mount(root,'Premiere entrance');
-}
-
-function cafe(root:Object3D){
-  const p=new Paint();
-  p.box(0,3,-3,11,6,6,0x82615d);
-  for(let j=-5;j<=5;j++){
-    const x=.92*j;
-    p.box(x,1.48,.08,.87,2.89,.16,0x9c5132);
-    p.box(x,1.7,.18,.79,1.93,.04,j%3?0xd48742:0xffb65c);
-    p.box(x,1.69,.23,.049,2,.05,ink);
-    p.box(x,4.45,.08,.67,1.84,.16,ink);
-    p.box(x,4.45,.18,.56,1.69,.08,0x454363);
-  }
-  for(let i=-14;i<=14;i++){
-    const x=i*.38,c=i%2?0x754755:0xe5bb91;
-    p.quad([x-.19,3,.18],[x+.19,3,.18],[x+.19,2.44,2],[x-.19,2.44,2],c);
-    p.box(x,2.34,2,.38,.22,.06,c);
-  }
-  for(let i=-2;i<=2;i++){
-    const x=2.17*i,z=2.92+.38*Math.sin(i);
-    p.post(x,z,.01,.8,.068,ink);p.post(x,z,.79,.86,.51,0xbf8050);
-    for(const s of [-1,1]){
-      const u=x+s*.73;
-      p.box(u,.46,z,.43,.08,.48,bronze);
-      for(const d of [-1,1])p.post(u+s*.2,z+d*.2,0,1,.026,ink);
-      p.box(u+s*.2,.84,z,.07,.26,.44,bronze);
-    }
-  }
-  p.mount(root,'Cafe on the square');
 }
 
 export function buildVenue(root:Object3D,_art:Artwork){
@@ -229,193 +198,243 @@ export function buildVenue(root:Object3D,_art:Artwork){
       }
     }
   }
-  front.mount(root,'Near velvet rope');
+  for(const x of [-9.3,-6.5,6.7,8.1]){
+    const z=11.02,y=1.36+.11*Math.sin(x);
+    for(const a of [0,2.1,4.2])front.rod([x+.47*Math.sin(a),0,z+.46*Math.cos(a)],[x,y,z],.033,ink);
+    front.box(x,y,z,.34,.32,.64,0x151522);
+    front.rod([x,y,z-.3],[x,y,z-.67],.128,ink,.162);
+    front.box(x+.27,y+.12,z+.14,.27,.18,.12,ink);
+    front.box(x+.27,y+.12,z+.21,.21,.124,.018,0x70899a);
+    front.box(x,y+.205,z,.12,.08,.2,light);
+  }
+  const observers=new Group();
+  root.add(observers);
+  for(const s of [-1,1])for(let j=0;j<7;j++){
+    const x=s*(4.55+.79*j);
+    addSilhouette(observers,j%2?'park-crowd':'block-crowd',j,x,0,11.75+r()*.22,
+      Math.PI,1.62+r()*.21,.42,j%2===0);
+  }
+  front.mount(root,'Near velvet rope and press cameras');
   const finish=dryConcrete(),poster=posters(),canopy=summerLeaves(r);
+  // Glass towers surround the paved square beyond the festival perimeter.
+  const windows=scenicMap(1536,1536,c=>{
+    c.fillStyle='#070914';c.fillRect(0,0,1536,1536);
+    for(let row=0;row<40;row++){
+      const y=row*38.4,occupied=r();
+      c.fillStyle='#1b2030';c.fillRect(0,y,1536,2);
+      for(let j=0;j<48;j++){
+        const x=32*j;
+        const on=r()<occupied*.77;
+        c.fillStyle=on?['#93988d','#b9baa2','#e3c594','#8898ac'][j%4]:r()<.4?'#151b26':'#0c101c';
+        c.fillRect(x+2,y+4,29,25);
+        if(on){
+          c.fillStyle='#fffee6';c.fillRect(x+4,y+6,22,3);
+          c.fillStyle='#14192abd';c.fillRect(x+2,y+12+r()*8,29,12);
+          c.fillRect(x+12,y+3,2,26);
+        }
+      }
+    }
+  });
+  const skyline=new Paint();
+  for(let j=0;j<28;j++){
+    const a=j*Math.PI/14,d=48+r()*15,w=6+r()*6,h=18+r()*54;
+    const point=(offset:number,y:number,depth:number):Point=>[
+      Math.sin(a)*depth+Math.cos(a)*offset,y,-Math.cos(a)*depth+Math.sin(a)*offset];
+    const top=1-h/78;
+    skyline.skin(point(-w,-1,d),point(w,-1,d),point(w,h,d),point(-w,h,d),0,top,w/15,1,1.12);
+    for(const s of [-1,1]){
+      skyline.skin(point(s*w,-1,d),point(s*w,-1,d+13),point(s*w,h,d+13),point(s*w,h,d),.55,top,.84,1,.39);
+    }
+  }
+  skyline.mount(root,'Offices beyond the festival plaza',windows);
+  const festival=scenicMap(1024,512,c=>{
+    c.fillStyle='#eee6dd';c.fillRect(0,0,1024,256);
+    c.fillStyle='#bf2037';c.textAlign='center';c.font='bold 97px sans-serif';
+    c.fillText('WESTHAVEN',512,119);
+    c.fillStyle='#2b1c30';c.font='bold 53px sans-serif';
+    c.fillText('F I L M   F E S T I V A L',512,202);
+    c.fillStyle='#b21830';c.fillRect(0,256,1024,256);
+    c.fillStyle='#fff2dc';c.font='italic bold 108px Georgia';
+    c.fillText('Premiere',512,424);
+  });
+  const screen=scenicMap(1280,512,c=>{
+    const g=c.createLinearGradient(0,0,1160,512);
+    ['#2b1232','#ac153c','#f95735','#ffd485'].forEach((color,i)=>g.addColorStop(i/3,color));
+    c.fillStyle=g;c.fillRect(0,0,1280,512);
+    for(let i=0;i<80;i++){
+      c.strokeStyle='#ffeaa481';c.lineWidth=3;c.beginPath();
+      c.moveTo(0,244+i*6);c.bezierCurveTo(720,560,740,i*7,1280,480-i*9);c.stroke();
+    }
+    c.fillStyle='#fff6da';c.font='bold 128px Georgia';c.fillText('WESTHAVEN',64,177);
+    c.font='bold 58px sans-serif';c.fillText('INTERNATIONAL FILM FESTIVAL',72,252);
+    c.font='italic 83px Georgia';c.fillText('Opening Night',74,393);
+    for(let i=0;i<512;i+=4){c.fillStyle='#180e191c';c.fillRect(0,i,1280,1);}
+  });
   for(const end of [false,true])for(const s of [-1,1]){
-    const d=end?14.75:9.25;
+    const d=end?14.75:9.25,span=end?9:14;
     const g=fanBank(root,end?'x':'z',s*d);
     g.rotation.y=end?-s*Math.PI/2:s>0?Math.PI:0;
     g.position.set(end?s*d:0,0,end?0:s*d);
-    const p=new Paint(),leaves=new Paint();
-    const layer=(x:number,z:number)=>{
-      const child=new Group();
-      child.position.set(x,0,z);g.add(child);return child;
-    };
-    downtown(g,end?9:14,r,s);
-    if(!end&&s<0){
-      const entry=layer(6.35,-5.38);
+    const p=new Paint(),leaves=new Paint(),banners=new Paint();
+    const premiere=!end&&s<0;
+    if(end||premiere){
+      const led=new Paint();
+      const screenX=end?-5.8:-7.95,screenZ=end?-7.9:-4.75;
+      p.box(screenX,2.31,screenZ,8.35,3.51,.42,ink);
+      p.box(screenX,.29,screenZ,8.62,.56,1.02,0x252331);
+      led.skin([screenX-4,.68,screenZ+.23],[screenX+4,.68,screenZ+.23],
+        [screenX+4,3.91,screenZ+.23],[screenX-4,3.91,screenZ+.23],0,0,1,1,1.4);
+      led.mount(g,'Opening night LED wall',screen);
+    }
+    if(!end&&!premiere){
+      for(const side of [-1,1]){
+        const u=side*3.1;
+        p.box(u,.29,-3.27,4.68,.64,1.9,0x716472);
+        p.box(u,.59,-3.27,4.79,.12,2.03,0xd1b49b);
+        p.box(u,.46,-2.28,4.67,.053,.075,light);
+        for(let k=0;k<26;k++){
+          foliage(leaves,u+r()*4-2,.75+r()*.48,-3.91+r()*1.07,.67,.42,r);
+        }
+        p.post(u,-3.36,.62,4,.138,0x47383d);
+        for(let k=0;k<15;k++)foliage(leaves,u+r()*3-1.5,3+r()*1.77,-3.9+r(),1.16,.39,r);
+        for(let k=0;k<4;k++){
+          const a=u+(k-1.5)*.97;
+          addFan(g,k%2?'block-crowd':'park-crowd',k+(side===1?3:5),a,0,-1.45-r()*.41,0,1.64+r()*.18,.82);
+        }
+      }
+    }
+    if(premiere){
+      const entry=new Group();
+      entry.position.set(4.8,0,-9.38);g.add(entry);
       theater(entry,poster,finish);
       for(const x of [-7.5,-4.83,-2.16])glow(entry,x,1.64,2.22,1.67,true);
       for(let j=-5;j<=5;j++)glow(entry,j,2.73,3.12,1.26);
-      for(const x of [-1.82,1.82])glow(entry,x,1.03,5.22,.62);
-      cafe(layer(-13.16,-5.29));
-      const car=layer(-3.03,-3.57),body=new Paint();
-      car.rotation.y=.41;limousine(body);body.mount(car,'Arrival');
-    }else if(end&&s>0){
-      // Freestanding poster cases frame the street at the end line.
-      const cases=new Paint();
-      for(const x of [-5.8,5.8]){
-        const stall=layer(x,-3.6);
-        stall.rotation.y=x<0?.32:-.32;
-        kiosk(stall,poster);
-        glow(stall,0,2.07,.94,1.83);
+      for(const side of [-1,1]){
+        // The lit front row hugs the carpet. Stagger the darker tiers so
+        // heads remain visible from the low baseline and the high sideline.
+        for(let row=0;row<5;row++){
+          const x=4.8+side*(2.41+row*.79),y=Math.max(0,row-1)*.27;
+          if(y)p.box(x,y*.5,-4.02,.81,y,5.62,0x241e2c);
+          for(let j=0;j<8;j++){
+            const z=-6.57+j*.724+(row%2)*.28+r()*.13;
+            if((row>2&&side>0&&z>-2.16)||z>-1.57)continue;
+            const near=row===0||((row===1||row===2)&&j%3===1);
+            const fan=near?addFan:addSilhouette;
+            fan(g,(j+row)%2?'park-crowd':'block-crowd',(j*3+row*7+side+2)%10,
+              x+(r()-.5)*.16,y,z,-side*1.21,1.62+r()*.29,
+              near?.99:.75-row*.095,r()<.5,near?0xffefdc:0xbebbd3);
+          }
+        }
+      }
+      // Keep the front of the risers behind the press rail.
+      for(const side of [-1,1]){
+        const u=4.8+side*3.82;
+        p.box(u,.45,-.78,3.48,.87,.088,0xb11f38);
+        for(let k=-2;k<=2;k++){
+          const x=u+k*.67;
+          addFan(g,k%2?'block-crowd':'park-crowd',k+3+side,x,0,-1.05,0,1.68+.13*r(),.87,k>0);
+          p.post(x,-.77,.02,.94,.018,light);
+        }
+        p.box(u,.91,-.78,3.54,.037,.1,light);
+      }
+      // Connect the press pen to the spectators below the festival screen.
+      for(let row=0;row<4;row++){
+        const y=.29*row,z=-1.19-.83*row;
+        if(row)p.box(-3.79,y*.5,z,4.31,y,.84,0x231d2c);
+        for(let j=0;j<6;j++){
+          const fan=row===0||(row===1&&j%2)?addFan:addSilhouette;
+          fan(g,j%2?'block-crowd':'park-crowd',(j+3*row)%10,-5.56+j*.72+row%2*.22,
+            y,z-r()*.11,.36,1.64+r()*.23,.88-row*.155,j%2===0);
+        }
+      }
+    }
+    // Light towers, perimeter rail and press pen leave the central promenade open.
+    for(const side of [-1,1]){
+      const x=side*(span-1.8),z=-3.7;
+      for(const offset of [-.21,.21])p.post(x+offset,z,0,4.14,.042,0xb6b1b1);
+      for(let j=0;j<9;j++){
+        const u=j%2?.21:-.21;
+        p.rod([x+u,.45*j,z],[x-u,.45*(j+1),z],.027,0x847e86);
+      }
+      p.box(x,.22,z,.88,.44,.83,ink);
+      p.box(x,4.13,z,3.4,.13,.16,ink);
+      for(let j=-3;j<=3;j++){
+        const u=x+j*.46;
+        p.box(u,3.89,z,.39,.39,.44,ink);
+        p.box(u,3.89,z+.24,.32,.31,.025,0xfff9da);
+        glow(g,u,3.87,z+.31,1.45,j%2===0);
       }
       for(let j=0;j<3;j++){
-        if(j===1)continue;
-        const x=(j-1)*2.92;
-        glow(g,x,2.78,-3,1.21);
-        p.box(x,.13,-3.3,1.8,.26,.78,ink);
-        p.box(x,1.54,-3.3,1.68,2.72,.32,bronze);
-        p.box(x,1.54,-3.12,1.61,2.61,.05,ink);
-        p.box(x,2.82,-3.04,1.52,.05,.14,light);
-        cases.skin([x-.75,.44,-3.08],[x+.75,.44,-3.08],[x+.75,2.7,-3.08],[x-.75,2.7,-3.08],
-          (j+.004)/3,0,(j+.996)/3,1);
+        const u=side*(span-1.8-j*2.48);
+        if(premiere&&side>0&&u<11)continue;
+        p.box(u,.51,-.89,2.46,.94,.083,0xc7bcb9);
+        banners.skin([u-1.17,.14,-.834],[u+1.17,.14,-.834],[u+1.17,.91,-.834],[u-1.17,.91,-.834],0,j%2*.5,1,j%2*.5+.5);
+        for(let k=0;k<3;k++){
+          const person=k===1?addSilhouette:addFan;
+          person(g,k===2?'block-crowd':'park-crowd',(j*3+k+side+1)%10,u+(k-1)*.78,0,-1.55-r()*.33,
+            -.53*side,1.65+r()*.24,.76,k===1);
+        }
       }
-      cases.mount(g,'Sidewalk movie posters',poster);
-    }else{
-      cafe(layer(end?1:6,-5.67));
-      if(!end){
-        const car=layer(-5,-3.1),body=new Paint();limousine(body);body.mount(car,'Town car');
+      if(!premiere||side<0){
+        const cx=side*(end?4.91:9.67);
+        for(let row=0;row<(end?4:2);row++){
+          const y=.37+row*.42;
+          p.box(cx,y*.5,-2.49-row*.89,5.69,y,.92,0x2f2935);
+          p.box(cx,y,-2.04-row*.89,5.7,.061,.04,0xffce82);
+          for(let seat=0;seat<7;seat++){
+            if(r()<.13)continue;
+            const audience=row>=2||(seat+row)%2?addSilhouette:addFan;
+            audience(g,row?'park-crowd':'block-crowd',(seat+row*5+2+side)%10,
+              cx+(seat-3)*.74,y,-2.54-row*.89,-side*.36,1.62+.24*r(),.76-row*.14,seat%2===0);
+          }
+        }
+        if(side>0){
+          for(const bay of [0,1]){
+            const u=2.92+bay*5.36,z=end?-7.35:-6.3;
+            p.box(u,1.28,z-1.94,5.26,2.56,.08,0xffeace);
+            p.box(u,.53,z+.75,4.36,1.06,1,0xc6ad8f);
+            p.box(u,1.09,z+.75,4.52,.1,1.15,light);
+            for(const t of [-1,1]){
+              p.post(u+2.63*t,z+1.86,0,2.76,.05,0xf7e2cb);
+              p.quad([u-2.68,2.73,z+t*2],[u+2.68,2.73,z+t*2],[u,4.27,z],[u,4.27,z],t>0?0xfff3da:0xbcb2ae);
+              p.quad([u+t*2.68,2.73,z-2],[u+t*2.68,2.73,z+2],[u,4.27,z],[u,4.27,z],0xcab8ba);
+            }
+            p.box(u,2.58,z+2,5.37,.31,.12,0xffefdc);
+            for(let k=-3;k<=3;k++){
+              p.post(u+k*.66,z+1.89,2.3,2.45,.092,0xfff5be);
+              glow(g,u+k*.66,2.36,z+2.06,.93);
+              if(k%2)addFan(g,'park-crowd',k+4+bay, u+k*.58,0,z-.26,0,1.73,.77);
+            }
+          }
+        }
+        for(const t of [-1,1]){
+          const u=side*(end?10.52:14.48)+t*1.31,v=-5.39;
+          for(let j=0;j<3;j++)p.box(u,.15+j*.27,v,2.62,.29,3.6-j*.55,0x72636a);
+          p.box(u,.8,v+1.24,2.59,.046,.075,light);
+          for(let j=0;j<12;j++)foliage(leaves,u+r()*2-1,.94+r()*.42,v+r()-.5,.81,.42,r);
+          p.post(u,v,0,4.1,.15,0x392c31);
+          for(let j=0;j<16;j++)foliage(leaves,u+r()*3-1.5,3.3+1.72*r(),v+r()*2-1,1.38,.27,r);
+        }
+        const mast=side*(end?8.63:13.5);
+        for(let k=0;k<12;k++)p.box(mast,k*.41+.2,-2.1,.41,.411,.44,
+          [0xf8e6d7,0x95253b,0xf9ead2,0xdb8a23,0x234643,0xede7d1][k%6]);
+        pedestrians(p,side*1.17,-.02,-11.4,3,side,4+side);
+        pedestrians(p,side*8.27,-.02,-13.4,2,-side,7+side);
+        for(let j=0;j<5;j++){
+          const u=side*(j*4.1+2),v=-17-r()*6;
+          p.post(u,v,0,4,.16,0x151323);
+          for(let k=0;k<12;k++)foliage(leaves,u+r()*3.6-1.8,3.9+r()*2.1,v+r()*2,1.7,.14,r);
+        }
+        for(let j=0;j<4;j++){
+          const u=side*(2+j*4.6);
+          p.post(u,-14.5,0,2.78,.042,ink);
+          p.post(u,-14.5,2.69,3.01,.17,0xfffadb,.14);
+          glow(g,u,2.86,-14.24,1.99,true);
+        }
       }
     }
-    const span=end?9:14;
-    for(let i=-span;i<=span;i++){
-      const x=i+.17;
-      if(!(!end&&s<0&&Math.abs(x-6.35)<2.35)&&Math.abs(i)>1&&r()<.37){
-        p.post(x,-.48,-.02,-.014,.32,0x2c283f,0);
-        addFan(g,i%2?'block-crowd':'park-crowd',(i+20)%10,x,-.018,-.48,r()-.5,1.66+r()*.24,.72);
-      }
-    }
-    for(const sign of [-1,1]){
-      const x=sign*(span-1.1);
-      glow(g,x,3.67,-1.63,3.7);
-      for(const u of [-1,1]){
-        const a=x+u*.62;
-        p.box(a,.28,-1.91,1.12,.61,1.13,0x373044);
-        p.box(a,.58,-1.91,1.17,.072,1.17,bronze);
-        for(let n=0;n<12;n++)foliage(leaves,a+(r()-.5)*.94,.75+r()*.25,-2+r()*.72,.44,.43,r);
-      }
-      p.post(x,-1.9,0,3.55,.054,ink);p.post(x,-1.9,0,.51,.149,ink,.09);
-      p.post(x,-1.9,3.47,3.98,.14,light,.24);p.post(x,-1.9,3.98,4.19,.28,ink,.025);
-      {
-        p.post(x,-3.6,0,4.2,.19,0x3f313a,.1);
-        for(let j=0;j<10;j++)foliage(leaves,x+r()*2.8-1.4,4+r()*2,-4.1+r()*1.6,1.65,.36,r);
-      }
-    }
-    p.mount(g,'Rainy square');
-    leaves.mount(g,'Evening plane trees',canopy);
+    p.mount(g,'Festival perimeter and floodlight rigs');
+    banners.mount(g,'Film festival press rails',festival);
+    leaves.mount(g,'Plane trees along the far promenade',canopy);
   }
-}
-
-// Each perimeter bank cuts away with its own sidewalk and the block behind it.
-function downtown(g:Object3D,span:number,r:Rand,side:number){
-  const p=new Paint(),signs=new Paint();
-  const signsMap=scenicMap(1024,512,c=>{
-    c.textAlign='center';
-    c.font='bold 66px sans-serif';
-    ['GRAND HOTEL','BRASSERIE','RECORDS','LATE SHOW'].forEach((name,j)=>{
-      c.fillStyle=['#7d213a','#235055','#273454','#8b3429'][j];
-      c.fillRect(0,j*128,1024,128);
-      c.fillStyle='#ffebb1';
-      c.fillRect(3,j*128+7,1018,3);
-      c.fillRect(3,j*128+118,1018,3);
-      c.fillText(name.split('').join(' '),512,j*128+88);
-    });
-  });
-  p.box(0,-.26,-9.2,span*2+12,.19,8,0x292a40);
-  p.box(0,-.14,-14,span*2+14,.24,3.1,0x626072);
-  for(let j=-span-5;j<span+5;j+=2.9)p.box(j,-.154,-9.05,1.36,.01,.074,0xd6ad6e);
-  for(const s of [-1,1]){
-    for(let j=0;j<10;j++)p.box(s*(span+2),-.153,-5.99-j*.67,2.48,.01,.36,0xbab1ab);
-    for(let j=0;j<8;j++){
-      const x=s*(span+.7+j*.59);
-      p.post(x,-5.31,-.13,.65,.065,ink);
-      p.post(x,-5.31,.54,.59,.066,light);
-    }
-  }
-  if(span===9&&side>0){
-    for(const s of [-1,1]){
-      const car=new Group(),coach=new Paint();
-      car.position.set(s*6.65,-.18,s>0?-7.3:-10.7);
-      car.rotation.y=s>0?0:Math.PI;
-      g.add(car);
-      limousine(coach);
-      coach.mount(car,'Evening traffic');
-    }
-    for(const x of [-7.45,7.45]){
-      p.post(x,-5.34,-.07,3.44,.07,ink);
-      p.box(x,2.66,-5.28,.47,1.2,.33,ink);
-      for(let j=0;j<3;j++){
-        const y=3.04-j*.38;
-        p.rod([x,y,-5.12],[x,y,-5.09],.139,j===0?0xff3e32:0x343445,0,14);
-      }
-    }
-  }
-  for(let j=-3;j<=3;j++){
-    const x=j*8.4, z=-14.8-r()*1.4, floors=5+Math.floor(r()*8);
-    const color=[0x624752,0x48475d,0x514d67,0x795957][(j+3)%4];
-    p.box(x,floors*1.53,z-4.5,8.42,floors*3.1,9,color);
-    for(let k=1;k<floors;k++){
-      const y=3.1*k;
-      p.box(x,y+.14,z+.09,8.4,.18,.38,0x35334c);
-      for(let h=-2;h<=2;h++){
-        const u=x+h*1.51;
-        p.box(u,y+1.53,z+.05,1.17,2,.15,ink);
-        p.box(u,y+1.55,z+.14,1.016,1.76,.067,r()<.37?0xf5b173:0x394462);
-        p.box(u,y+1.96,z+.19,1.1,.072,.04,ink);
-        p.box(u,y+1.56,z+.19,.048,1.82,.05,ink);
-        p.box(u,y+.56,z+.18,1.29,.112,.32,0x8c7380);
-      }
-    }
-    const shop=(j+5+side+(span===9?1:0))%4;
-    for(let h=-3;h<=3;h++){
-      const u=x+h*1.08;
-      p.box(u,1.28,z+.07,1.06,2.56,.22,ink);
-      p.box(u,1.34,z+.21,.96,2.17,.1,shop%2?0xc58554:0x596489);
-      for(let k=0;k<4;k++){
-        p.box(u,1.82-k*.36,z+.28,.96,.045,.06,bronze);
-        for(let b=-1;b<=1;b++)p.box(u+b*.24,.84+k*.35,z+.3,.17,.08+r()*.26,.06,
-          [0x71444b,0x423e4d,0xdeaa86,0x415160][Math.floor(r()*4)]);
-      }
-    }
-    const front=z+.6;
-    p.box(x,2.95,z+.31,8.1,.94,.56,ink);
-    signs.skin([x-3.94,2.53,front],[x+3.94,2.53,front],[x+3.94,3.37,front],[x-3.94,3.37,front],0,shop*.25,1,(shop+1)*.25);
-    for(const u of [x-3.96,x+3.96])p.box(u,1.32,z+.24,.2,2.68,.43,0xaca09b);
-  }
-  p.mount(g,'Theater district and evening traffic');
-  signs.mount(g,'Illuminated shop fronts',signsMap);
-}
-
-// Brass ticket booths with backlit listings, counter grilles and scalloped crowns.
-function kiosk(root:Object3D,poster:CanvasTexture){
-  const p=new Paint(),art=new Paint();
-  const wine=0x682133;
-  p.box(0,.13,0,2.68,.27,1.56,ink);
-  p.box(0,.65,0,2.5,.98,1.37,wine);
-  p.box(0,1.49,-.45,2.48,1.54,.51,0xc57635);
-  for(let j=-7;j<=7;j++)p.box(j*.16,.63,.7,.018,.8,.038,bronze);
-  for(const x of [-1.2,-.67,.67,1.2]){
-    p.post(x,.68,.24,2.32,.064,bronze);
-    for(const y of [.32,1.13,1.98,2.18])p.post(x,.68,y,y+.073,.094,light);
-  }
-  for(const s of [-1,1]){
-    const x=s*.93;
-    art.skin([x-.21,1.22,.68],[x+.21,1.22,.68],[x+.21,1.99,.68],[x-.21,1.99,.68],
-      s<0?0:.667,0,s<0?.333:1,1);
-  }
-  for(let i=-7;i<=7;i++)p.post(i*.08,.61,1.13,2.13,.011,bronze);
-  for(const y of [1.12,2.15])p.box(0,y,0,2.76,.095,1.79,bronze);
-  p.box(0,2.36,0,2.9,.39,1.86,wine);
-  for(const y of [2.22,2.51])for(let i=-11;i<=11;i++)p.box(i*.12,y,.95,.066,.068,.068,light);
-  const name=scenicMap(512,80,c=>{
-    c.fillStyle='#681c30';c.fillRect(0,0,512,80);
-    c.font='bold 64px Georgia';c.textAlign='center';c.fillStyle='#ffecb3';
-    c.fillText('B O X   O F F I C E',256,62,490);
-  });
-  const sign=new Paint();
-  sign.skin([-1.14,2.25,.96],[1.14,2.25,.96],[1.14,2.48,.96],[-1.14,2.48,.96],0,0,1,1);
-  sign.mount(root,'Box office lettering',name);
-  art.mount(root,'Ticket booth programs',poster);
-  p.mount(root,'Brass ticket window');
 }

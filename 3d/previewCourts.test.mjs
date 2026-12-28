@@ -311,6 +311,7 @@ try {
     if (!Object.hasOwn(tourCourts,id) && !paintings.includes('backdrop')) sheets.push('coast-ridge', 'coast-bay', 'coast-walls');
     if (id === 'blocs' || id === 'quartier' || id === 'palmcove') sheets.push('lower-town');
     if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
+    if (id === 'weightroom' || id === 'firehouse') sheets.push('brick-row');
     if (id === 'platform') sheets.push('summer-park');
     assert.deepEqual(new Set(art.keys()), new Set(sheets), id);
     for (const map of art.values()) assert.equal(map.colorSpace, SRGBColorSpace);

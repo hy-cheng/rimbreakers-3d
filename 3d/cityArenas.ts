@@ -46,6 +46,7 @@ export async function loadCityArt(id: CityVenue | PreviewCourt) {
       if (id === 'blocs') sheets.push('stoop-seats', 'curbside', 'blocs-pieces', 'blocs-tags');
       if (id === 'undertow') sheets.push('undertow-mural');
     }
+    if (id === 'weightroom' || id === 'firehouse') sheets.push('brick-row');
     if (id === 'musclebeach' || id === 'moonveilmanor') sheets.push(id === 'musclebeach' ? 'musclebeach-backdrop' : 'moonveilmanor-backdrop');
     if (id === 'dockyard') sheets.push('dockyard-backdrop', 'dockyard-steel', 'dockyard-terminal');
     if (id === 'nightstore') sheets.push('nightstore-backdrop', 'nightstore-stock', 'nightstore-street', 'nightstore-block');

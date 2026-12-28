@@ -62,7 +62,7 @@ const lighting: Record<string, typeof standard> = {
   weightroom: { ...standard, sky: 0xc2d5da, ambient: 0xfff4ed, key: 0xffe3bb, intensity: 2.3, power: 23 },
   musclebeach: { ...standard, sky: 0x1686ee, ambient: 0xdcf4ff, key: 0xfff1ce, intensity: 2.3, power: 23 },
   moonveilmanor: { ...standard, sky: 0x101834, ambient: 0xadbaff, key: 0xc5c6ff, intensity: 2.3, power: 23 },
-  cinemasquare: { ...standard, sky: 0x343c69, ambient: 0xccdaff, key: 0xffd9b2, intensity: 2.3, power: 23 },
+  cinemasquare: { ...standard, sky: 0x060813, ambient: 0xccdaff, key: 0xffd9b2, intensity: 2.3, power: 23 },
   highschooltrack: { ...standard, sky: 0xf5bd91, ambient: 0xf6eceb, key: 0xffe4b7, intensity: 2.3, power: 23 },
   platform: { ...standard, sky: 0xacddff, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
   nightstore: {

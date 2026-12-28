@@ -1,4 +1,6 @@
+import { pedestrians } from './streetWalkers';
 import { CanvasTexture, SRGBColorSpace, RepeatWrapping, type Object3D } from 'three';
+import { scenicMap } from './scenicMap';
 import { Paint, type Point } from './platformMesh';
 import { fanBank, addFan, addSilhouette, type Artwork } from './arenaFans';
 import { Concrete, dryConcrete } from './coastConcrete';
@@ -233,8 +235,8 @@ function hydrant(p:Paint,x:number,z:number){
   p.rod([x,.78,z],[x,.78,z+.26],.121,brass);
 }
 
-export function buildVenue(root:Object3D,_art:Artwork){
-  const finish=dryConcrete(),brick=masonry();
+export function buildVenue(root:Object3D,art:Artwork){
+  const finish=dryConcrete(),brick=masonry(),shopfronts=townMap(art);
   let seed=871;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   const canopy=summerLeaves(rand);
@@ -344,7 +346,7 @@ export function buildVenue(root:Object3D,_art:Artwork){
       p.post(11,-.51,9.21,9.36,.82,brass);
       for(let k=0;k<3;k++)window(11,1.43+k*2.42,1.43);
     }else{
-      townStreet(p,trees,rand);
+      townStreet(group,p,trees,rand,shopfronts);
       for(const d of [-1,1]){
         for(let i=0;i<6;i++){
           const guest=i%3===1?addSilhouette:addFan;
@@ -381,15 +383,19 @@ export function buildVenue(root:Object3D,_art:Artwork){
         guest(end,k%2?'block-crowd':'park-crowd',(k+4+2*d)%10,x,0,2.76+rand()*.34,Math.atan2(-x,16),1.61+rand()*.23,.84);
       }
     }
-    townStreet(p,trees,rand);
+    townStreet(end,p,trees,rand,shopfronts);
     p.mount(end,'Station gates and neighborhood street');
     trees.mount(end,'Plane trees and hedge',canopy);
   }
 }
 
-function townStreet(p:Paint,trees:Paint,rand:()=>number){
-  p.box(0,-.18,-7.74,62,.22,5.64,0x474656);
-  p.box(0,-.108,-12.26,62,.18,3.52,0xada093);
+function townStreet(bank:Object3D,p:Paint,trees:Paint,rand:()=>number,map:CanvasTexture){
+  const face=new TownFaces(p);
+  face.tile(0,1536,2048,330,true).box(0,-.18,-7.74,62,.22,5.64,0x474656);
+  face.tile(0,1866,2048,180,true).box(0,-.108,-12.26,62,.18,3.52,0xada093);
+  pedestrians(p,-4.47,-.016,-11.32,3,1,5);
+  pedestrians(p,3.37,-.016,-11.07,2,-1,2);
+  pedestrians(p,-2.9,.026,-4.1,2,1,7);
   for(let i=-10;i<=10;i++){
     p.box(i*2.8,-.053,-7.8,1.46,.008,.084,0xffda81);
     p.box(i*2.8,-.022,-5,2.76,.06,.29,0xd0bdb2);
@@ -398,12 +404,13 @@ function townStreet(p:Paint,trees:Paint,rand:()=>number){
   for(let i=-4;i<=4;i++){
     const x=i*6.4,h=9+Math.floor(rand()*4)*3;
     const paint=[0xab6148,0xd7a778,0xb47a62,0xd5b498,0xa1594b][(i+5)%5];
-    p.box(x,h*.5,-16.6,6.39,h,7,paint);
+    const u=((i+4)%4)*512;
+    face.tile(u,0,512,912).box(x,h*.5,-16.6,6.39,h,7,paint);
     for(const y of [3.29,h-.45,h])p.box(x,y,-13.05,6.47,.19,.52,cream);
     for(let row=0;row<(h-3)/3;row++)for(const sign of [-1,0,1]){
       const u=x+sign*1.92,y=4.89+row*3;
       p.box(u,y,-13.04,1.36,2.1,.19,cream);
-      p.box(u,y,-12.93,1.17,1.91,.08,rand()>.6?0x626676:glass);
+      face.tile(((i+row+sign+8)%4)*512+68,90,105,151).box(u,y,-12.93,1.17,1.91,.08,rand()>.6?0x626676:glass);
       p.box(u,y+.23,-12.86,1.18,.064,.051,cream);
       p.box(u,y-.98,-12.81,1.55,.11,.34,cream);
       if(rand()<.52)p.box(u,y+.72,-12.84,1.19,.44,.05,0xb5aaa0);
@@ -412,15 +419,16 @@ function townStreet(p:Paint,trees:Paint,rand:()=>number){
     for(let j=-2;j<=2;j++){
       const u=x+j*1.13;
       p.box(u,1.38,-12.97,1.12,2.76,.29,ink);
-      p.box(u,1.54,-12.79,.98,1.97,.05,0x475163);
+      face.tile(((i+4)%4)*512+40+(j+2)*86,919,86,200).box(u,1.54,-12.79,.98,1.97,.05,0x475163);
       p.box(u,1.88,-12.73,1,.048,.04,chrome);
       p.box(u,.49,-12.77,1.04,.49,.09,awning);
       for(let k=0;k<3;k++)p.box(u-.32+k*.31,.91,-12.72,.25,.23+.26*rand(),.07,rand()<.5?rust:0xcba67f);
     }
     for(let j=-7;j<=7;j++){
       const a=x+j*.384,col=j%2||i%2===0?awning:cream;
-      p.quad([a-.192,3,-12.92],[a+.192,3,-12.92],[a+.192,2.41,-11.53],[a-.192,2.41,-11.53],col);
-      p.box(a,2.31,-11.53,.384,.21,.05,col);
+      face.panels.skin([a-.192,2.41,-11.53],[a+.192,2.41,-11.53],[a+.192,3,-12.92],[a-.192,3,-12.92],
+        (u+(j+7)*34)/2048,1180/2048,(u+(j+8)*34)/2048,1534/2048);
+      face.tile(u+(j+7)*34,1120,34,58).box(a,2.31,-11.53,.384,.21,.05,col);
     }
   }
   for(const sign of [-1,1]){
@@ -441,4 +449,77 @@ function townStreet(p:Paint,trees:Paint,rand:()=>number){
     p.post(sign*3.07,-.24,0,1.15,.11,red);
     p.post(sign*3.07,-.24,.8,1.01,.114,cream);
   }
+  face.panels.mount(bank,'Painted neighborhood shops and paving',map);
+}
+
+// Route the visible face of each existing box to the atlas. The other
+// five faces retain their original shaded colors and dimensions.
+class TownFaces extends Paint {
+  readonly panels=new Paint();
+  private rect=[0,0,1,1];
+  private top=false;
+  private solid:Paint;
+  constructor(solid:Paint){super();this.solid=solid;}
+  tile(x:number,y:number,w:number,h:number,top=false){
+    this.rect=[x+1,y+1,x+w-1,y+h-1].map(k=>k/2048);
+    this.top=top;
+    return this;
+  }
+  override quad(a:Point,b:Point,c:Point,d:Point,color:number,light=1){
+    const [l,t,r,u]=this.rect;
+    if(this.top && a[1]===b[1] && a[0]===b[0])this.panels.skin(b,c,d,a,l,t,r,u);
+    else if(!this.top && a[1]<c[1] && a[2]===b[2] && a[0]<b[0])this.panels.skin(a,b,c,d,l,t,r,u);
+    else this.solid.quad(a,b,c,d,color,light);
+  }
+}
+
+function townMap(art:Artwork){
+  const source=art.get('brick-row')!.image as HTMLImageElement;
+  let seed=341;
+  const roll=()=> (seed=seed*16807%2147483647)/2147483647;
+  return scenicMap(2048,2048,c=>{
+    for(let j=0;j<4;j++){
+      const x=j*512;
+      c.fillStyle=['#a36b53','#ddc7a1','#cf9478','#b66c4a'][j];
+      c.fillRect(x,0,512,918);
+      for(let k=0;k<76;k++)for(let i=-1;i<19;i++){
+        c.fillStyle=roll()>.5?'#51232724':'#ffeba82e';
+        c.fillRect(x+28*i+k%2*14,k*12,27,11);
+      }
+      for(let i=0;i<64;i++){
+        c.fillStyle='#49213614';c.fillRect(x+roll()*510,roll()*700,2+roll()*6,roll()*200);
+      }
+      // Sample the existing neighborhood artwork for window reflections and shop interiors.
+      const w=source.width/4,h=source.height;
+      c.drawImage(source,j*w+w*.14,h*.144,w*.2,h*.143,x+65,87,111,157);
+      c.drawImage(source,j*w+w*.059,h*.794,w*.88,h*.202,x,916,512,205);
+      const fabric=['#205e51','#ad4636','#304c70','#98602f'][j];
+      c.fillStyle=fabric;c.fillRect(x,1120,512,416);
+      for(let k=0;k<15;k++){
+        c.fillStyle=j%2&&k%2?'#ffe4b8':'#ffffff0c';
+        c.fillRect(x+k*34,1180,34,356);
+        c.fillStyle='#16112244';c.fillRect(x+k*34,1180,3,356);
+      }
+      const shade=c.createLinearGradient(0,1180,0,1536);
+      shade.addColorStop(0,'#1e122987');shade.addColorStop(1,'#fff0c924');
+      c.fillStyle=shade;c.fillRect(x,1180,512,356);
+      c.fillStyle='#ffedc9';c.font='bold 42px Georgia';c.textAlign='center';
+      c.fillText(['LAUREL MARKET','PANETTERIA','WEST BOOKS','CAFE LUNA'][j],x+255,1163,456);
+    }
+    c.fillStyle='#494854';c.fillRect(0,1536,2048,330);
+    c.fillStyle='#b6a696';c.fillRect(0,1866,2048,182);
+    for(let j=0;j<2048;j+=44){
+      c.fillStyle='#50424788';c.fillRect(j,1866,1.7,182);
+      c.fillStyle='#fffad758';c.fillRect(j+2,1866,2,182);
+    }
+    for(const y of [1536,1820,1866]){
+      const shade=c.createLinearGradient(0,y,0,y+46);
+      shade.addColorStop(0,'#24192c85');shade.addColorStop(1,'#26173100');
+      c.fillStyle=shade;c.fillRect(0,y,2048,46);
+    }
+    for(let k=0;k<94000;k++){
+      c.fillStyle=k%2?'#26122b26':'#fff9cd26';
+      c.fillRect(roll()*2048,roll()*2048,1+roll()*4,1+roll()*2);
+    }
+  });
 }

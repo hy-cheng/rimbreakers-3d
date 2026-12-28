@@ -1,5 +1,6 @@
 import { CanvasTexture, SRGBColorSpace, type Mesh, type MeshBasicMaterial, type Object3D } from 'three';
 import { fanBank, addFan, type Artwork } from './arenaFans';
+import { foliage, summerLeaves } from './summerLeaves';
 import { Paint } from './platformMesh';
 
 const iron=0x202431,chrome=0xbac3cc,ruby=0xb42733,skin=0xd5ac94,mat=0x49424a;
@@ -161,7 +162,7 @@ function pulley(p:Paint,x:number,z:number){
   p.post(x,z+.92,0,.62,.086,chrome);
 }
 
-export function buildVenue(root:Object3D,_art:Artwork){
+export function buildVenue(root:Object3D,art:Artwork){
   const sign=lettering(), floor=new Paint();
   floor.box(0,-.14,0,33,.22,27,0xbc8158);
   for(let i=-75;i<=75;i++)floor.box(0,-.027,i*.18,33,.003,.009,0x84504a);
@@ -181,11 +182,25 @@ export function buildVenue(root:Object3D,_art:Artwork){
       for(let j=0;j<count;j++)
         panel(-w+(j+.5)*2*w/count,0,z+.004,2*w/count,2.48,1026,258,2045,765,.9);
       for(let j=0;j<count;j++)
-        panel(-w+(j+.5)*2*w/count,2.48,z+.004,2*w/count,2.48,1026,258,2045,765);
+        panel(-w+(j+.5)*2*w/count,2.48,z+.004,2*w/count,end?2.48:1.04,1026,258,2045,765);
     }
     if(!end && s>0){
-      // The near sideline is a solid gym wall with full-height impact pads.
-      p.box(0,4.56,z-.13,w*2,9.2,.26,skin);
+      // Open the clerestory above the pads for parallax through the glass.
+      p.box(0,1.74,z-.13,w*2,3.56,.26,skin);
+      p.box(0,6.89,z-.13,w*2,4.62,.26,skin);
+      for(let i=-4;i<4;i++)p.box((i+.5)*3.47,4.05,z-.13,.55,1.06,.26,skin);
+      for(const side of [-1,1])p.box(side*15.67,4.05,z-.13,.66,1.06,.26,skin);
+      const city=new Paint();
+      city.skin([-28,-2,-19],[28,-2,-19],[28,17,-19],[-28,17,-19],0,0,1,1,.84);
+      city.mount(bank,'Brick apartments across the street',art.get('brick-row'));
+      const branches=new Paint();
+      let seed=177;
+      const random=()=> (seed=seed*16807%2147483647)/2147483647;
+      for(const x of [-14,-6,3,12]){
+        p.post(x,-15,0,4.35,.16,0x4e3834,.08);
+        for(let j=0;j<12;j++)foliage(branches,x+random()*3-1.5,3+random()*2,-15+random(),1.56,.9,random);
+      }
+      branches.mount(bank,'Gym street canopy',summerLeaves(random));
       p.box(0,1.17,z+.035,w*2,2.34,.069,iron);
       const panel=w/18;
       for(let j=0;j<36;j++){
@@ -300,13 +315,18 @@ export function buildVenue(root:Object3D,_art:Artwork){
       p.box(0,3.29,z+.06,w*2,.136,.12,ruby);
       for(let i=-4;i<=4;i++){
         const x=i*3.47;
-        p.box(x,4.05,z+.07,2.92,1.06,.1,iron);
-        panel(x,3.568,z+.167,2.77,.96,1028,772,1788,1020);
+        for(const side of [-1,1])p.box(x+side*1.43,4.05,z+.07,.08,1.07,.18,iron);
+        p.box(x,4.55,z+.07,2.92,.073,.18,iron);
+        glass.quad([x-1.41,3.52,z],[x+1.41,3.52,z],[x+1.41,4.58,z],[x-1.41,4.58,z],0x9ce3ff);
+        glass.quad([x-.97,3.55,z+.01],[x-.61,3.55,z+.01],[x+.05,4.54,z+.01],[x-.31,4.54,z+.01],0xffffff);
         p.box(x,3.52,z+.136,3.01,.095,.317,0x805240);
         for(const offset of [-.46,.46])p.box(x+offset,4.05,z+.2,.058,1,.058,iron);
-        for(const offset of [-.92,0,.92])p.box(x+offset,4.05,z+.13,.866,.96,.053,0xfad297);
         p.box(x,4.19,z+.16,2.91,.053,.045,iron);
       }
+    }
+    if(!end&&s>0){
+      glass.mount(bank,'Clerestory glazing',undefined,true);
+      ((bank.children.at(-1)! as Mesh).material as MeshBasicMaterial).opacity=.18;
     }
     label.mount(bank,'WESTHAVEN COMMUNITY CENTER',sign);
     p.rod([-w,5.03,z+.36],[w,5.03,z+.36],.198,steelColor);
