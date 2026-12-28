@@ -6,14 +6,17 @@ import { dressHair, hairMotion, type Mount } from '../../toon/heads/strands';
 import { recruitFace } from './face';
 import { north } from './north';
 import { central } from './central';
+import { newHair } from './newhair';
 import { south } from './south';
 import { clearJacket, plait } from './plaits';
-import type { Recruit } from './profiles';
+import { additionalLook,type Recruit } from './profiles';
+import {finishPortrait} from './cel';
 import type { Style } from './style';
 
-const styles:Record<Recruit,Style> = {...north,...central,...south};
+const styles:Record<Recruit,Style> = {...north,...central,...south,...newHair};
 
 export function recruitHead(id:Recruit, skin:string, material:Material):ReturnType<typeof createHead> {
+  if(additionalLook(id))finishPortrait(material);
   const root=new Group(), face=new Sculpt(), fitted=new Sculpt();
   root.name=id+' • portrait';
   const form=recruitFace(id,face,skin);

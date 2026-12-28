@@ -1,4 +1,3 @@
-import {gold} from '../../../2d/ink';
 import type {Pair} from './pairs';
 
 export type Brush=CanvasRenderingContext2D;
@@ -93,7 +92,7 @@ export function front(c:Brush,d:Pair,id:string){
   // Leather under the crossing ribbons turns darker where it is recessed.
   const channel='M-1.61 4.19 L-1.46 7.87 Q0 8.59 1.46 7.87 L1.61 4.19Z';
   fill(cut==='gi'||cut==='office'||cut==='ren'?'#58475C74':
-    cut==='witch'?'#776871':cut==='paloma'?'#AF947C':cut==='reina'?'#9B2B33':cut==='street'?'#EC6E16':'#140E2558',channel);
+    cut==='witch'?'#776871':cut==='paloma'?'#AF947C':cut==='reina'?'#9B2B33':cut==='street'&&id!=='kitt'&&id!=='drew'&&id!=='reef'?'#EC6E16':'#140E2558',channel);
   line('#140B2266',.095,'M-1.48 4.38 Q0 4.57 1.48 4.38 M-1.31 7.89 Q0 8.45 1.31 7.89');
   const tongueEdge='M-1.37 7.71 Q-1.7 10.37 -1.34 10.53 Q0 10.87 1.34 10.53 Q1.7 10.37 1.37 7.71';
   line(ink,.19,tongueEdge);
@@ -101,14 +100,14 @@ export function front(c:Brush,d:Pair,id:string){
   const patch='M-.64 8.24 L-.98 10.77 L.98 10.77 L.64 8.24Z';
   switch(badge){
     case 'star':
-      panel(gold,'M0 10.53 L.29 9.79 L1.11 9.77 L.47 9.22 L.69 8.42 L0 8.88 L-.69 8.42 L-.47 9.22 L-1.11 9.77 L-.29 9.79Z');
+      panel(d.hardware,'M0 10.53 L.29 9.79 L1.11 9.77 L.47 9.22 L.69 8.42 L0 8.88 L-.69 8.42 L-.47 9.22 L-1.11 9.77 L-.29 9.79Z');
       fill('#FFFFFF85','M0 10.28 L.03 9.53 L-.77 9.69 L-.21 9.7Z');
       break;
     case 'bolt':
-      panel(gold,'M.18 10.58 L-.78 9.24 L-.13 9.28 L-.37 8.37 L.82 9.83 L.09 9.77 L.67 10.58Z');
+      panel(d.hardware,'M.18 10.58 L-.78 9.24 L-.13 9.28 L-.37 8.37 L.82 9.83 L.09 9.77 L.67 10.58Z');
       break;
     case 'hourglass':
-      panel(gold,'M-.83 10.35 L.83 10.35 L.31 9.43 L.78 8.51 L-.78 8.51 L-.32 9.43Z');
+      panel(d.hardware,'M-.83 10.35 L.83 10.35 L.31 9.43 L.78 8.51 L-.78 8.51 L-.32 9.43Z');
       fill(dark,'M-.41 10.11 L.42 10.11 L.03 9.52Z M-.42 8.71 L.02 9.32 L.42 8.71Z');
       line('#FFF2CAAA',.085,'M-.59 10.27 L.52 8.63');
       break;
@@ -116,10 +115,10 @@ export function front(c:Brush,d:Pair,id:string){
       if(cut==='work')panel(base,patch);
       if(cut==='security'){
         panel(navy,'M-.69 9.31 L-.89 10.77 L.89 10.77 L.69 9.31Z');
-        panel(gold,'M-.96 9.96 Q0 9.71 .96 9.96 L.76 9.11 Q.67 8.68 0 8.48 Q-.67 8.68 -.76 9.11Z');
+        panel(d.hardware,'M-.96 9.96 Q0 9.71 .96 9.96 L.76 9.11 Q.67 8.68 0 8.48 Q-.67 8.68 -.76 9.11Z');
         line(shadow,.09,'M-.57 9.59 Q0 9.43 .57 9.59 M-.32 9.21 L0 8.88 L.32 9.21');
       }else{
-        panel(cut==='work'?bone:gold,'M-.46 10.1 Q0 10.26 .46 10.1 L.21 9 L0 8.86 L-.21 9Z');
+        panel(cut==='work'?bone:d.hardware,'M-.46 10.1 Q0 10.26 .46 10.1 L.21 9 L0 8.86 L-.21 9Z');
         line(shadow,.09,'M0 9.01 L0 10.08');
       }
       break;
@@ -130,12 +129,12 @@ export function front(c:Brush,d:Pair,id:string){
         break;
       }
       panel(cut==='cheer'?dark:cut==='vivi'?base:trim,patch);
-      line(cut==='cheer'?gold:paper,.215,'M-.43 9.97 L-.04 9.02 L.46 10.06');
+      line(cut==='cheer'?d.hardware:paper,.215,'M-.43 9.97 L-.04 9.02 L.46 10.06');
       break;
     case 'stripe':
       panel(cut==='pit'&&id==='zola'?'#1B788D':cut==='weights'?dark:paper,
         'M-.29 8.18 L-.46 10.89 L.46 10.89 L.29 8.18Z');
-      if(cut==='weights'||cut==='pit'||cut==='idris')dot(0,9.66,.16,cut==='weights'?gold:glint);
+      if(cut==='weights'||cut==='pit'||cut==='idris')dot(0,9.66,.16,cut==='weights'?d.hardware:glint);
       break;
     case 'split':
       if(cut==='lad'){
@@ -151,7 +150,7 @@ export function front(c:Brush,d:Pair,id:string){
     case 'tab':
       panel(cut==='lark'?bone:cut==='highLow'?dark:'#F4EEFF',patch);
       if(cut==='lark')dot(0,9.47,.22,'#A54147');
-      if(cut==='highLow')line(gold,.26,'M0 9 L0 10.37');
+      if(cut==='highLow')line(d.hardware,.26,'M0 9 L0 10.37');
       break;
     case 'plain':
       if(cut!=='oxford')line('#FFFFFF91',.14,'M-.76 10.24 Q-.19 10.42 .49 10.27');
@@ -170,7 +169,7 @@ export function front(c:Brush,d:Pair,id:string){
   if(cut==='rescue'||cut==='pit'){
     panel(dark,'M1.26 7.45 L2.89 7.26 L2.78 8.88 L1.46 8.62Z');
     line(glint,.11,'M1.42 7.58 L2.33 7.44 M1.55 8.22 L2.47 8.27');
-    dot(1.89,7.87,.24,ink);dot(1.89,7.87,.17,gold);dot(1.89,7.87,.081,dark);
+    dot(1.89,7.87,.24,ink);dot(1.89,7.87,.17,d.hardware);dot(1.89,7.87,.081,dark);
   }
   c.restore();
 }

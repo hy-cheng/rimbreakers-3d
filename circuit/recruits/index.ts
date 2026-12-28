@@ -10,7 +10,8 @@ import { fitGear } from './gear';
 import { sculptBuild } from './form';
 import { shapeArms } from './strength';
 import { recruitHead } from './portrait';
-import type { Recruit } from './profiles';
+import { additionalLook,type Recruit } from './profiles';
+import {celPaint} from './cel';
 
 // Teo already has a varsity cut. Keep its open front, pockets and snaps
 // with the Cheer Squad, including when he signs for the visiting team.
@@ -21,6 +22,7 @@ export function cheerJacket(body:Body,paint:Paint,club:Uniform){
 }
 
 export function dressRecruit(id:Recruit,body:Body,paint:Paint,club?:Uniform) {
+  if(additionalLook(id))paint=celPaint(paint);
   const {gear,wear,shirt,edge,accent,cut}=uniform(id,club);
   const {socks,...shoes}=footwear(id);
   const b:Body={...body,...wear,socks,accent,gear:gear.tights??gear.sleeveColor??edge,

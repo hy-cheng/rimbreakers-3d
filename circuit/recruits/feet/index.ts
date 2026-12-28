@@ -1,5 +1,4 @@
 import {CanvasTexture,Color,SRGBColorSpace,type BufferGeometry} from 'three';
-import {gold} from '../../../2d/ink';
 import {mobileBudget} from '../../../mobileBudget';
 import type {athleteKit} from '../../../toon/kit';
 import {clamp,smooth} from '../../../toon/mesh';
@@ -11,6 +10,8 @@ import {oxfordSole} from './oxford';
 import {design,type Pair} from './pairs';
 import {knit} from './socks';
 import {sidewall} from './soles';
+import {additionalLook} from '../profiles';
+import {lasts,signature} from './signature';
 import {upper} from './uppers';
 
 export {footwear} from './pairs';
@@ -24,7 +25,9 @@ function print(d:Pair,id:string){
   if(!c)return;
   c.setTransform(unit,0,0,-unit,left*unit,top*unit);
   c.lineCap='round';c.lineJoin='round';
-  upper(c,d,id);front(c,d,id);
+  if(additionalLook(id))signature(c,d,id);
+  else upper(c,d,id);
+  front(c,d,id);
   if(d.cut!=='oxford')sidewall(c,d,id);
   if(d.cut==='rescue'||d.cut==='oxford')polished(c,d,id);
   const texture=new CanvasTexture(canvas);
@@ -92,7 +95,7 @@ function fit(g:BufferGeometry,b:Body,d:Pair,id:string){
     if(!r.count)continue;
     r.x/=r.count;r.y/=r.count;r.z/=r.count;
   }
-  const [rise,bulk]=last(d,id),tie=bow(d,id);
+  const [rise,bulk,tie,foamLift]=additionalLook(id)?lasts[id]:[...last(d,id),bow(d,id),0];
   const office=d.cut==='office';
   const [dark,base,trim,lace]=d.shoe.map(hex=>new Color(hex));
   const crest=new Color(b.outfit?.crest??linen);
@@ -101,7 +104,7 @@ function fit(g:BufferGeometry,b:Body,d:Pair,id:string){
   const shade=lace.clone().multiplyScalar(rescue?.113:.33).lerp(dark,.22);
   const tread=rubber.clone().lerp(trim,d.cut==='work'||d.cut==='rescue'||d.cut==='oxford'?.055:.32);
   const edge=d.cut==='work'||d.cut==='reina'||d.cut==='splash'?base:dark;
-  const brass=new Color(gold),nickel=new Color('#8C8188'),shine=new Color('#E2DAD7');
+  const brass=new Color(d.hardware),nickel=new Color('#8C8188'),shine=new Color('#E2DAD7');
   const eye=oxford?dark:base;
   const matches=(i:number,c:Color)=>Math.abs(color.getX(i)-c.r)+Math.abs(color.getY(i)-c.g)+Math.abs(color.getZ(i)-c.b)<.00001;
   const dye=(i:number,c:Color)=>color.setXYZ(i,c.r,c.g,c.b);
@@ -111,6 +114,11 @@ function fit(g:BufferGeometry,b:Body,d:Pair,id:string){
     // Project in the original last before reshaping. Turn around the
     // counter to allow a stitched rear tab on the curved heel.
     let u=z-2.18*smooth((-z-1.11)/2.28)*(1-clamp(Math.abs(a)/2.43)),v=y;
+    // Roll the foam up into the toe without moving the contact patch.
+    if(foamLift&&y>.36&&y<4.45){
+      const roll=smooth((y-.36)/1.42)*smooth((4.45-y)/2.37);
+      p.setXYZ(i,x+a*foamLift*.042*roll,y+foamLift*roll,z);
+    }
     if(kind!==58&&kind!==31&&y>4.45){
       const h=clamp((y-4.45)/4.11),k=smooth(h),slope=6*h*(1-h)/4.11;
       const wide=1+bulk*k;

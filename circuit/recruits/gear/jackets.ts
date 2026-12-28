@@ -84,16 +84,18 @@ export function zipJacket(g:Detail,id:string){
   if(pip)whistle(g);
 }
 
-function hood(g:Detail,remy:boolean){
-  const c=g.cloth,shell=g.team?.primary??(remy?navy:green);
-  const fold=g.team?.shadow??(remy?'#172050':'#0D2B24'),lining=remy?orange:g.team?.shine??'#346049';
-  const width=remy?5.78:5.19;
+function hood(g:Detail,remy:boolean,id=''){
+  const c=g.cloth,shell=g.team?.primary??(remy?navy:id==='fader'?'#282437':id==='kitt'?'#362E38':id==='ro'?'#293A32':green);
+  const dark=id==='fader'||id==='kitt';
+  const fold=g.team?.shadow??(remy?'#172050':dark?'#191727':'#0D2B24');
+  const lining=remy?orange:g.team?.shine??(dark?'#494050':'#346049');
+  const width=remy?5.78:id?6:5.19;
   // A folded hood gathers behind the nape and settles on the back. The
   // opening has a separate lining and two shoulders anchored to the vest.
   const rows=steps(23,t=>steps(32,u=>{
     const side=2*u-1, span=1-.91*side*side;
     const y=79.3+span*mix(-8.38,1.61,t)+.171*Math.sin(side*4);
-    const drape=1.96*Math.sin(t*Math.PI)**.73+.69*bell(t-.73+.18*side,.117);
+    const drape=(id?3.17:1.96)*Math.sin(t*Math.PI)**.73+.69*bell(t-.73+.18*side,.117);
     const tuck=.43*bell(t-.59-.171*side,.086);
     const p=c.front(-side*width,y,.097+span*(drape-tuck)+(remy?.24*t*t:0),true);
     return p;
@@ -104,6 +106,24 @@ function hood(g:Detail,remy:boolean){
   // The opening falls away at the sternum, leaving a visible neck.
   // The turned collar shows the inside of the hood all the way to the
   // neck. Meet the orange lining below the roll on the two shoulders.
+  if(id){
+    for(const side of sides){
+      // Carry the folded hood from behind the neck over the shoulder
+      // seam, returning under the drawcord at the collar bone.
+      const roll=steps(24,t=>steps(10,u=>{
+        const s=side>0?u:1-u;
+        const x=(id==='kitt'?3.71:2.63)+1.39*t+(1.63+.67*t)*s;
+        const angle=mix(.62+.13*s,2.47-.11*s,t);
+        const radius=.14+Math.sin(s*Math.PI)**.64*(id==='kitt'?.53:.71+1.06*Math.sin(Math.PI*t));
+        return c.shoulder(side*x,angle,radius);
+      }));
+      g.grid(roll,a=>{
+        const i=Math.floor(a*11/tau);
+        return i===0||i===9?fold:i===(side>0?2:7)?lining:shell;
+      });
+    }
+  }
+  if(id==='kitt')return;
   const inner=remy?lining:shell;
   stand(g,remy?78.63:76.77,82.66,[fold,inner,inner,inner,lining,lining,lining,fold],
     remy?.87:0,.66,remy?1.27:3.42,remy?.29:0);
@@ -124,12 +144,47 @@ function hood(g:Detail,remy:boolean){
   for(const s of sides){
     const cord=steps(25,t=>c.front(s*(3.28+.526*t+.19*Math.sin(t*4.61)),
       78.94-(8.91+s*.414)*t,.382+.328*(1-t)**5+.251*t));
-    g.line(cord,.193,fold);
-    g.line(cord.map(p=>shift(p,0,0,.098)),.144,'#FFEBCF');
+    g.line(cord,id==='drew'?.319:.193,fold);
+    g.line(cord.map(p=>shift(p,0,0,.136)),id==='drew'?.246:id==='ro'?.17:.144,id==='fader'?'#F23C80':'#FFEBCF');
     const tip=cord.at(-1)!;
+    if(id==='ro')g.oval(g.mount(tip.x,tip.y,.82),.39,.36,.33,linen);
     g.stud(g.mount(cord[0].x,cord[0].y,.632),.267,linen);
     g.line([tip,shift(tip,.032*s,-.731,.058)],.185,linen,metal);
   }
+}
+
+export function trackLayers(g:Detail,id:string){
+  if(id==='drew'||id==='ro'||id==='fader'||id==='kitt'){
+    hood(g,false,id);
+    if(id==='kitt'){
+      for(const s of sides){
+        // The zipper follows the curved edge of the open track jacket.
+        const placket=steps(41,t=>steps(8,u=>{
+          const a=s>0?u:1-u;
+          const x=4.6+5*t-7.5*t*t+.16*Math.sin(t*6.24);
+          const lip=.34*Math.sin(a*Math.PI)+.5*bell(t-.18,.21);
+          return g.cloth.front(s*(x+a*(.96+.61*(1-t))),82-20*t-2*t*t,.118+lip);
+        }));
+        const shade=g.team?.shadow??'#211A28',face=g.team?.primary??'#4C3B47';
+        g.grid(placket,a=>Math.sin(a*.5)<.48?shade:face);
+        const points=placket.map(row=>row[s>0?0:8]);
+        g.line(points,.29,iron);
+        g.line(points.map(v=>shift(v,0,0,.135)),.109,steel,metal);
+        for(const p of points.slice(4,-1)){
+          g.line([shift(p,-.118,.05,.2),shift(p,.118,-.05,.2)],.061,linen,metal,4);
+        }
+        if(s<0)pull(g,-2.34,61.97,steel,.56,.22);
+      }
+    }
+    return;
+  }
+  const dye=g.team?.primary??(id==='buzzer'?'#20382B':id==='nae'?'#951F32':'#71775F');
+  const trim=id==='buzzer'?orange:steel;
+  const top=id==='super'?81.71:84.21;
+  stand(g,78.7,top,[iron,dye,dye,dye,dye,dye,dye,iron]);
+  const w=id==='buzzer'?.29:.19,base=id==='nae'?73.1:61.35;
+  facing(g,[[base,-w,w],[77,-w,w],[79,-w,w,.35],[top-.21,-w,w,.5]],[iron,trim,trim,trim,iron],.151,.12);
+  pull(g,0,top-.65,trim,.64,.085);
 }
 
 function varsity(g:Detail){

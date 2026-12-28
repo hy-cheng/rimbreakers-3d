@@ -43,7 +43,8 @@ export function lips(head:Sculpt,form:Form,fit:Portrait,skin:string){
     head.grid(42,10,(u,v)=>{
       const t=(2*u-1)*.922,a=Math.abs(t);
       const shade=.573*smooth(.661,.965,a)+.469*smooth(.336,0,v);
-      const tooth=dye('#FFFEFD','#826878',shade);
+      const tooth=fit.expressionBias===undefined?dye('#FFFEFD','#826878',shade):
+        dye('#FFF7E8','#986162',.72*smooth(.61,.945,a)+.46*smooth(.42,.09,v));
       const gnash=.123+.632*smooth(.248,.752,a);
       const bite=dye(tooth,'#806177',gnash*smooth(.148,.017,Math.abs(v-.562+.024*Math.sin(u*21))));
       // Collapse the enamel strip as the lips close. Retain enough

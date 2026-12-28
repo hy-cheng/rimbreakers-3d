@@ -17,6 +17,16 @@ function brow(head:Sculpt,form:Form,fit:Portrait,side:number){
     [root+.583*span,mix(inner,peak,.602)+bend,.932],[root+.813*span,mix(inner,peak,.87)+bend*.51,.827],
     [apex,peak,.664],[mix(apex,3.79,.612),mix(peak,tail,.49)+fall,.323],[3.786,tail,.011],
   ];
+  // Let the pressure morph sweep smoothly through the arch.
+  if(fit.expressionBias!==undefined){
+    const ease=[.18,.61,.94,.96,.84,.686,.396,.036];
+    for(let i=0;i<keys.length;i++){
+      const k=keys[i],t=(k[0]-root)/(3.79-root),a=span/(3.79-root);
+      const h=t<a?mix(inner,peak,Math.sin(t/a*1.571)):mix(peak,tail,((t-a)/(1-a))**1.45);
+      k[1]=h+start*.19*(1-t)**5+bend*Math.sin(t*Math.PI)+fall*t*t;
+      k[2]=ease[i];
+    }
+  }
   const tip=dye(hair,ink,.811),glow=dye(hair,'#FFF1E2',.088+.179*age);
   const trace=(t:number,h:number,push:number,c:Tint)=>{
     const [x,y,r]=curve(keys,t);
@@ -62,7 +72,7 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
     const turn=(key==='focus'?.274:key==='effort'?.309:0)*(t-.5);
     // The play driver holds ordinary movement near .34 attention and
     // reaches .76 on ball. Open a laughing eye earlier in that range.
-    const open=height*(key==='focus'?(squint?1.194:.866):key==='effort'?1.116:1);
+    const open=height*(1+s*(fit.expressionBias??0)*(key==='rest'?1:.28))*(key==='focus'?(squint?1.194:.866):key==='effort'?1.116:1);
     const h=wave**mix(inside,outside,t);
     const mid=.414+.238*arch+.297*(.476-t)-.093*t*t;
     const upper=mid+upperTurn*(1-wave);
@@ -133,6 +143,14 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
     const grain=Math.cos(44*u+1.38*Math.sin(6*u));
     const pool=dye(iris,reflection,smooth(.636,.133,v)+.173*grain*(1-v));
     const sheen=dye(pool,'#FFF9EB',.424*bell((v-.177)/.114)*(1-(2*u-1)**2));
+    if(fit.expressionBias!==undefined){
+      // Cool upper-lid shadow, warm lower crescent and dark limbal ring.
+      const x=Math.cos(u*Math.PI),y=(2*v-1)*Math.sin(u*Math.PI);
+      const rim=smooth(.71,.98,Math.hypot(x,y));
+      const hue=dye(iris,reflection,.78*smooth(.02,-.68,y)+.112*grain);
+      const silver=dye(hue,'#FFF4D7',.54*bell((y+.64)/.12)*smooth(.81,.24,Math.abs(x)));
+      return dye(silver,ink,Math.max(rim*.88,.83*smooth(.14,.47,y)));
+    }
     return dye(sheen,ink,.899*smooth(.479,.972,v)+.497*(2*u-1)**4);
   },28,12);
   chord(radius*(round?.41:.354),half*.553,0,.059,.066,()=>ink,16,8);

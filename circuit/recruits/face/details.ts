@@ -79,6 +79,17 @@ export function details(head:Sculpt,form:Form,fit:Portrait,skin:string,id:string
     head.stroke([[x,y,.003],[x+.066*t,y+h*.467,.033],[x+.149*t+.074*Math.sin(i*11.78),y+h,.003]],
       form.at(.05),dark,[.633,.51,0]);
   }
+  if(id==='ro'||id==='drew'){
+    freckles(head,form,skin,id==='ro');
+    if(id==='drew'){
+      const tint=dye(skin,'#6B3522',.58);
+      for(let i=0;i<57;i++){
+        const x=3.26*Math.sin(2.4*i);
+        const y=-7.58+.12*x*x+.93*((i*.618)%1);
+        head.stroke([[x,y,.003],[x+.024*x,y+.067,.021],[x+.043*x,y+.123,.001]],form.at(.042),tint);
+      }
+    }
+  }
   if(id==='liv'||id==='len')freckles(head,form,skin,id==='len');
   if(id==='riggs'||id==='dash')stains(head,form,skin,id==='riggs');
 }

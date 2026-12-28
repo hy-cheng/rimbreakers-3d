@@ -12,6 +12,30 @@ const men=(...p:Dimensions)=>fit(true,p);
 const women=(...p:Dimensions)=>fit(false,p);
 
 export const profiles = {
+  kitt: women('#DE8646','',.944,.929,.967,.86,-.12,.992),
+  imani: women('#8A492F','',.941,1.092,.924,.879,-.096,1.037),
+  ro: women('#FAAD76','',.989,1.02,1.016,.974,-.04,1.048),
+  nae: women('#EDA16E','',.932,.986,.916,.854,-.11,.985),
+  zia: women('#C97748','',1.002,1.045,1.05,.966,-.02,1.118),
+  indy: women('#B76639','',1.041,1.153,1.065,.941,.024,1.079),
+  leni: women('#EC9D65','',.915,.912,.943,.875,-.13,.952),
+  mako: women('#F3A46E','',.986,1.055,.982,.917,-.06,1.009),
+  bly: women('#995032','',.955,.982,.989,.877,-.08,1.022),
+  jace: men('#B96136','',.949,1.288,1.044,.82,-.101,1.057),
+  andre: men('#814125','',1.23,1.858,1.215,1.108,.26,1.182),
+  rui: men('#F7B480','',.869,1.052,.945,.89,-.095,.928),
+  drew: men('#F1A97B','',1.092,1.395,1.083,.978,.036,1.096),
+  taz: men('#C16A3A','',1.033,1.41,1.058,.914,-.074,1.045),
+  buzzer: men('#A95931','',.89,1.018,.928,.88,-.07,.959),
+  super: men('#E7A573','',1.166,1.54,1.126,1.247,2.78,1.143),
+  skip: men('#D4844C','',.85,1.039,.907,.839,-.09,.916),
+  reef: men('#97502E','',1.073,1.484,1.137,.951,.03,1.119),
+  flip: women('#C47F56','',.921,.928,.871,.815,-.11,.895),
+  facet: men('#BC7B54','',1.119,1.548,1.15,.969,.061,1.083),
+  cue: women('#FFCEAE','',.89,.895,.922,.852,-.107,.936),
+  fader: men('#88442A','',1.101,1.534,1.128,1.025,.095,1.106),
+  trip: men('#9F5233','',.91,1.095,.946,.857,-.08,.971),
+  relay: women('#81422D','',1.114,1.284,1.093,.993,.046,1.134),
   //                              width     arm    ribs   waist   front     leg
   koa:       men('#CE7844', '77',  1.119,  1.495,  1.087,  0.996,  0.130,  1.044),
   bram:      men('#FFB389', '88',  1.257,  1.992,  1.253,  1.092,  0.460,  1.338),
@@ -66,6 +90,37 @@ export const profiles = {
 };
 
 export type Recruit = keyof typeof profiles;
+// Art-only dimensions for preview and substitutions until a roster height exists.
+export const visualInches = {
+  kitt:69,
+  imani:75,
+  ro:72,
+  nae:71,
+  zia:74,
+  indy:73,
+  leni:68,
+  mako:70,
+  bly:76,
+  jace:74,
+  andre:82,
+  rui:73,
+  drew:79,
+  taz:77,
+  buzzer:71,
+  super:76,
+  skip:71,
+  reef:76,
+  flip:70,
+  facet:78,
+  cue:66,
+  fader:76,
+  trip:71,
+  relay:77,
+} as const;
+export type AdditionalLook = keyof typeof visualInches;
+export function additionalLook(id:string):id is AdditionalLook {
+  return Object.hasOwn(visualInches,id);
+}
 export const recruitIds = Object.keys(profiles) as Recruit[];
 export function isRecruit(id:string):id is Recruit {
   return Object.hasOwn(profiles,id);

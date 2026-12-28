@@ -3,7 +3,8 @@ import {CanvasTexture,SRGBColorSpace} from 'three';
 import {mobileBudget} from '../../../mobileBudget';
 import {bell} from '../../../toon/mesh';
 import type {Body} from '../../../toon/roster';
-import {is,jerseyNumber,pattern,type Pattern,white,black,ink,cream} from './design';
+import {warmup,matchShorts,trainingFolds} from './additions';
+import {numberless,is,jerseyNumber,pattern,type Pattern,white,black,ink,cream} from './design';
 import {band,bar,both,gold,line,number,type Ctx} from './ink';
 import {fittedTop,fittedBottom,relay} from './fitted';
 import {workTop,workBottom} from './work';
@@ -108,8 +109,14 @@ export function prints(id:string,b:Body,p=pattern(id)){
         c.rect(-13,p.crop-.03,26,21);c.clip();
       }
     }
-    fittedTop(c,id,back,p);workTop(c,id,b,back,p);profession(c,id,b,back,p);sportTop(c,id,back,p);
-    shirtFolds(c,id,back,p);border(c,id,b,back,p);
+    if(numberless(id))warmup(c,id,b,back,p);
+    else {fittedTop(c,id,back,p);workTop(c,id,b,back,p);profession(c,id,b,back,p);sportTop(c,id,back,p);}
+    if(['kitt','ro','drew','fader','cue','jace','reef'].includes(id))trainingFolds(c,id,back,p);
+    else{
+      c.save();if(numberless(id))c.globalAlpha=.48;
+      shirtFolds(c,id,back,p);c.restore();
+    }
+    if(!numberless(id))border(c,id,b,back,p);
     if(scallop){
       line(c,'#4D1022',.84,scallop);
       line(c,'#ED6873',.31,scallop);
@@ -120,8 +127,11 @@ export function prints(id:string,b:Body,p=pattern(id)){
   });
 
   draw('shorts',(c,back)=>{
-    fittedBottom(c,id,back,p);workPants(c,id,p);sportBottom(c,id,back,p);
-    trouserFolds(c,id,back,p);workBottom(c,id,b,back,p);
+    if(numberless(id))matchShorts(c,id,back,p);
+    else {fittedBottom(c,id,back,p);workPants(c,id,p);sportBottom(c,id,back,p);}
+    c.save();
+    if(numberless(id))c.globalAlpha=id==='indy'||id==='zia'?.13:id==='leni'||id==='cue'||id==='ro'?.36:.55;
+    trouserFolds(c,id,back,p);c.restore();workBottom(c,id,b,back,p);
     snaps(c,id,b,back);
     if(!p.pants&&p.trim&&id!=='ren'&&id!=='kat'&&id!=='luz'){
       const hem=p.hem??50.04;

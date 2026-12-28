@@ -1,11 +1,20 @@
 import {wears,type Body,type Side} from '../../../toon/roster';
-import {is,type Pattern,white,cream,plum,aqua,raspberry} from './design';
+import {numberless,is,type Pattern,white,cream,plum,aqua,raspberry} from './design';
 import {bar,band,both,dot,fill,gold,line,twill,type Ctx} from './ink';
 import {cargo} from './work';
 import {armPlanes,legPlanes} from './anatomy';
 import {grease,sleeveArt,trouserDetails} from './stitching';
 
 function sock(c:Ctx,id:string,s:Side){
+  if(id==='buzzer'){
+    band(c,'#242027',17.62,11.75);
+    band(c,'#666066',28.72,.19);band(c,'#100E18',28.12,.4);
+    band(c,'#FBF4EC',14,3.78);return;
+  }
+  if(id==='cue'){
+    band(c,cream,14,7.1);band(c,'#262331',18.39,.83);band(c,'#262331',19.71,.83);
+    band(c,'#67497644',21.05,.23);return;
+  }
   if(id==='kat'){
     for(const h of [18.5,20.79,23.08])band(c,'#C13632',h,1.19);
   }else if(id==='paloma'||id==='ren'){
@@ -23,12 +32,47 @@ function sock(c:Ctx,id:string,s:Side){
   band(c,'#2515344F',24.16,.19);
 }
 
+// The arm atlas uses a radial chart with positive x towards the
+// outside on either side. Separate the front cap from the triceps
+// crescent and stop the contour at the edge of any compression knit.
+function deltoid(c:Ctx,id:string,s:Side,back:boolean,base:number){
+  const power=id==='andre'||id==='facet'||id==='fader'||id==='relay';
+  const cut=id==='taz'||id==='jace'||id==='trip'||id==='skip'||id==='drew';
+  const shadow=power?'#68212B6A':cut?'#69203451':'#88253135';
+  const reflected=power?'#F3B88167':cut?'#F7C89454':'#FFE2B13B';
+  c.save();c.beginPath();c.rect(-5,base,10,82-base);c.clip();
+  if(back){
+    fill(c,shadow,'M-2.4 77.9Q-1.56 74.6 1.9 74.3Q.22 73.6-.69 71.6Q-.36 73.65-2 74.94Z');
+    fill(c,reflected,'M.43 78.84Q1.77 78.5 2.41 75.9Q1.38 77.82.43 78.84Z');
+  }else{
+    fill(c,shadow,'M-2.71 77.26C-2.8 74.27-1.59 73.66 .47 73.27C-.89 74.08-2.2 74.61-2.71 77.26Z');
+    fill(c,reflected,'M-1.15 78.53C-.28 79.73 1.39 78.88 1.95 77.49Q.7 78.67-1.15 78.53Z');
+    if(power||cut){
+      fill(c,shadow,'M2.61 76.97Q2.61 74.21 1.32 72.9Q2.33 69.78.61 67.33Q1.66 69.47.57 72.87Q2.12 74.13 2.61 76.97Z');
+      fill(c,reflected,'M-.79 71.94Q.17 70.39-.21 68.21Q.95 70.74-.79 71.94Z');
+    }
+    if(power){
+      line(c,'#51152552',.13,'M-1.57 74.61Q.39 73.25 1.65 74.22M.1 67.3Q1.56 66.46 2.1 65.04');
+      fill(c,shadow,'M-2.39 70.17C-2.1 67.66-1 66.52-.4 66L-1.37 66.43L-.52 64.25Q-2.03 65.64-2.39 70.17Z');
+    }
+  }
+  if(id==='drew'){
+    for(let j=0;j<23;j++){
+      const seed=j*17.73+s*1.18+(back?2.6:0);
+      const x=1.14+Math.cos(seed)*1.87,y=75.35+Math.sin(seed*5.71)*3.48;
+      dot(c,j%3?'#89483496':'#87473866',x,y,.072+.074*Math.sin(seed*1.43)**2);
+    }
+  }
+  c.restore();
+}
+
 function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
   const covered=p.shirtSleeve;
   const sleeve=wears(p.sleeve?.[0],s)?p.sleeve:undefined;
   if(covered||sleeve){
     const [dye,base]=covered??[sleeve![1],sleeve![3]??(p.cuff?54.29:50.82)];
-    const top=covered?84:sleeve?.[2]??69;
+    const dropped=(id==='leni'&&s>0)||(id==='indy'&&s>0)||(id==='bly'&&s<0);
+    const top=covered?dropped?74.42:84:sleeve?.[2]??69;
     c.save();c.beginPath();c.rect(-6.8,base,13.6,top-base);c.clip();
     band(c,dye,base,top-base);
     const light=[white,'#FFFAFF','#FFF6F9','#B6C5F8','#FBF4FF'].includes(dye);
@@ -69,14 +113,27 @@ function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
       band(c,white,base,1.08);
       for(let i=0;i<3;i++)dot(c,'#60555C',1.14,base+1.87+i*.91,.31);
     }
+    if(id==='imani'){
+      line(c,white,.49,'M0 51L1.3 63Q2.3 73-.7 81');
+      band(c,cream,base,.67);
+    }
+    if(id==='kitt'||id==='leni'){
+      band(c,'#100B205A',base,2.42);
+      for(let i=-17;i<18;i++)bar(c,'#FFFFFF32',i*.34,base,.068,2.31);
+      band(c,'#160C26A8',base+2.39,.19);
+    }
+    if(id==='andre')for(let j=0;j<4;j++)band(c,'#A6998155',58.6+j*1.45,.19);
+    if(id==='taz')for(let j=0;j<4;j++)line(c,'#9D899444',.19,'M-5 '+(57+j*2)+'l11 -2.9');
+    if(id==='bly'||id==='indy')twill(c,'#30204730',.22);
     sleeveArt(c,id,s,back,base);
     c.restore();
-  }else if(back){
+  }else if(!numberless(id)&&back){
     fill(c,'#81213240','M-2.39 76.2L1.41 74.86L-.24 74.9L1.11 73.81ZM-1.69 70.54L.74 65.72L-.93 67.47L-1.83 68.25Z');
-  }else{
+  }else if(!numberless(id)){
     fill(c,'#93352B42','M-3.22 76L-.45 74.1L-1.23 74.23L-.91 72.75L-2.9 74.52ZM2.54 71.83Q3.1 68 1.18 66.54L1 68.29L1.8 67.86ZM-2.72 61.03L-.2 62L-1.85 59.85L-.52 55.3Z');
     fill(c,'#FFF2DB45','M-2.61 77.05Q-.46 80.28 1.97 77.81L.65 77.97L.42 76.65Z');
   }
+  if(numberless(id)&&!covered)deltoid(c,id,s,back,sleeve?.[2]??53);
   if(id==='sol'&&s>0){
     band(c,'#17CACC',65.14,3.37);band(c,cream,66.29,.98);
   }
@@ -143,6 +200,24 @@ export function legs(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
         line(c,'#7B688B99',.12,'M9.43 49Q8.12 34 8.68 17L8.1 10.6');
         line(c,shadow,.18,'M1.4 12.27H9.7M2.31 10.72H8.77');
       }
+      if(id==='kitt'){
+        line(c,cream,.24,'M8.5 50Q7.3 36 8.6 28L6.9 11');
+        bar(c,'#251A325E',0,8,12,4.5);
+      }
+      if(id==='nae'||id==='bly'){
+        cargo(c,p.pants,6.32,39,8.03,back);
+        line(c,'#FFF4D993',.15,'M9 47L8.6 34L8.5 14');
+        if(id==='nae'){
+          twill(c,'#29193438',.19);
+          bar(c,'#D7D2C6',0,8,12,7.52);line(c,'#37202C',.25,'M1 15.52H10');
+          for(let i=0;i<4;i++){
+            const y=20+i*6.2;
+            line(c,'#ECE5D66C',.34,'M1 '+y+'l9 6M1 '+(y+5)+'l9 -6');
+          }
+        }else{
+          line(c,'#C3799D',.25,'M8.1 35L7.6 30L8.2 26L8.9 30L8.1 35');
+        }
+      }
       if(is.rescue(id)||is.pit(id)){
         if(id!=='zola')cargo(c,p.pants,6.31,38.6,8.56,back);
         if(!back&&(id==='zola'||is.rescue(id)))guard(c,5,'#272127','#685565');
@@ -156,7 +231,14 @@ export function legs(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
       }
       if(!back)guard(c,5,'#403B46','#62596A',true);
     }
+    else if(id==='jace')line(c,cream,.22,'M6.83 49Q6.42 39 6.76 32Q7.93 23 6.12 12');
+    else if(id==='imani')line(c,white,.35,'M7.51 49Q6.62 35 7.77 26L6.3 11');
     else if(p.pad){
+      if(!back&&id==='super')guard(c,5,'#403C43','#635862');
+      if(!back&&id==='andre'){
+        guard(c,5,'#EDE3CC','#C6B499');
+        for(let i=0;i<4;i++)line(c,'#91837866',.15,'M3 '+(29+i*1.31)+'q2 -.64 4 0');
+      }
       line(c,'#FFFFFF8F',.17,'M2 25.11H8M1.46 35.23H9');
       line(c,'#33234548',.22,'M2 25.37H8M1.46 34.95H9');
     }

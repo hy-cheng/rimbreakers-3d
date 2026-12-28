@@ -39,6 +39,7 @@ function joinSleeve(pieces:BufferGeometry[]){
 // the wrist. Each side gets its own chart. Keep fingers off the calf sheet.
 export function fitLimbs(id:string,b:Body,k:Kit,f:Pattern){
   const split:BufferGeometry[]=[];
+  const bare=new Color(b.skin);
   const tape=id==='hana'||id==='riggs'||id==='dash',start=id==='hana'?51:61.72;
   const glove=new Color(f.gloves),flash=new Color(gold),dye=new Color(f.shirtSleeve?.[0]);
   function fit(g:BufferGeometry,kind:Piece){
@@ -63,11 +64,11 @@ export function fitLimbs(id:string,b:Body,k:Kit,f:Pattern){
           p.setXYZ(i,x+s*off*fit,y,z+(z+.29)*fit);
           shaped=true;
         }
-        if(id==='ren'||id==='vivi'){
+        if(id==='ren'||id==='vivi'||id==='zia'){
           // Keep the skin bridge and its donor on the same tapered
           // section under the blind hem. The second end of the bridge
           // is sewn to the shorts, so that rim must stay untouched.
-          const tuck=id==='ren'?.084:.023+.058*smooth(z/3.71);
+          const tuck=id==='zia'?.079:id==='ren'?.084:.023+.058*smooth(z/3.71);
           const fit=tuck*smooth((y-42.68)/1.81)*smooth((48.17-y)/.56);
           if(fit>0){
             p.setXYZ(i,x-s*off*fit,y,z-(z-.24)*fit);
@@ -95,26 +96,37 @@ export function fitLimbs(id:string,b:Body,k:Kit,f:Pattern){
       const hem=b.outfit?.sleeveBase??f.shirtSleeve[1],h=y-hem;
       if(h<-.01)continue;
       color.setXYZ(i,dye.r,dye.g,dye.b);
+      const dropShoulder=(id==='leni'&&s>0)||(id==='indy'&&s>0)||(id==='bly'&&s<0);
       const roll=bell(h-1.96,.43),elbow=bell(y-62.89+.32*off,.61);
       mask.setXYZW(i,0,.043+.18*elbow+.15*roll,.076,.66-.47*smooth((y-75)/5));
+      if(dropShoulder&&y>=74.45){
+        color.setXYZ(i,bare.r,bare.g,bare.b);
+        mask.setXYZW(i,1,.04,.025,.31);
+      }
       const square=is.suit(id)?.089*bell(y-78.62,1.34):0;
-      const blouson=is.pit(id)||id==='hana'||id==='pip';
-      const cuff=(is.gi(id)?.77:is.ninja(id)||id==='paloma'?0:id==='hana'?.56:blouson?.34:.156);
+      const baggy=id==='leni'||id==='kitt',knit=id==='indy'||id==='bly';
+      const blouson=baggy||is.pit(id)||id==='hana'||id==='pip';
+      const cuff=(baggy?.47:knit?.39:is.gi(id)?.77:is.ninja(id)||id==='paloma'?0:id==='hana'?.56:blouson?.34:.156);
       const gather=blouson?(id==='hana'?.42:.17)*bell(h-3.1,id==='hana'?3.4:1.37):0;
       const slack=cuff*(.66+.34*smooth((70-y)/9))+.11*cuff*Math.cos(1.68*off+.51*y);
       let pleat=cuff*(.13*roll-.07*elbow+.11*bell(y-65.32-.57*off,1));
-      if(id==='hana'){
+      if(id==='hana'||baggy){
         // A snug knitted wrist pushes the facing up into a broad roll.
         // Stagger the next two folds around the bend in her elbow.
         const q=h-.31*off-.19*z;
-        const tuck=bell(q-6.48,.84)+bell(q-10.38,.82);
+        const tuck=bell(q-6.48,.84)+(baggy?.31:1)*bell(q-10.38,.82);
         const drape=smooth((h-2.17)/1.32)*smooth((20.14-h)/3.21);
         const puff=.15+.5*bell(q-4.19,1.43)+.28*bell(q-8.26,1.29)+.31*bell(q-13.57,1.48);
-        pleat+=drape*((.73+.27*smooth((off+.53)/1.4))*puff-.23*tuck)-.24*smooth((2.97-h)/.93);
+        pleat+=drape*((.73+.27*smooth((off+.53)/1.4))*puff-(baggy?.08:.23)*tuck)-.24*smooth((2.97-h)/.93);
         mask.setY(i,mask.getY(i)+.154*tuck+.2*bell(h-2.69,.51));
       }
-      const shoulder=is.gi(id)?smooth((79.83-y)/9.45):smooth((80.18-y)/6.41);
-      const scale=1+square+(slack+pleat+gather)*smooth(h/(b.mens?.51:.96))*shoulder;
+      if(id==='kitt'){
+        pleat+=.164*bell(y-71.02,4.4)+.06*bell(y-62.44-off*.44,1.7);
+        pleat-=.13*bell(y-57.1+.3*z,1.9);
+      }
+      const shoulder=dropShoulder?smooth((74.44-y)/2.49):is.gi(id)?smooth((79.83-y)/9.45):smooth((80.18-y)/6.41);
+      const fullness=id==='kitt'?1.31:baggy?1.24:knit?1.69:1;
+      const scale=1+square+(slack+pleat+gather)*fullness*smooth(h/(b.mens?.51:.96))*shoulder;
       const jersey=id==='goro'||is.cop(id)||is.rescue(id);
       const settle=is.cop(id)?b.mens?.53:.22:is.rescue(id)?id==='chief'?.94:.72:id==='goro'?1.07:is.gi(id)?.24:b.mens?.65:.2;
       const drop=smooth((y-70.76)/7.03)*settle;

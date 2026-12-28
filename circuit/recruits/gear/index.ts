@@ -6,9 +6,10 @@ import { suspenders } from './braces';
 import { Detail } from './detail';
 import { officer } from './duty';
 import { formal } from './formal';
-import { outerwear, workSuit, zipJacket } from './jackets';
-import { necklace, popChains, waistBow } from './jewelry';
-import { bangles, brace, watch } from './limbs';
+import { trackLayers, outerwear, workSuit, zipJacket } from './jackets';
+import { sideKnot, necklace, popChains, waistBow } from './jewelry';
+import { toggles, bangles, brace, watch } from './limbs';
+import { underlayer, denim, bindings, fieldPockets, fleece } from './training';
 import { gi, ninja } from './sash';
 
 // Fit after the wardrobe has finished shaping and weighting the panels.
@@ -35,6 +36,19 @@ export function fitGear(id:string,b:Body,k:ReturnType<typeof athleteKit>,paint:P
     case 'paz':necklace(g,id);waistBow(g,id);bangles(g,1,1);break;
     case 'rhea':waistBow(g,id);bangles(g,-1,2,true);break;
     case 'remy':case 'lux':case 'tess':case 'hana':outerwear(g,id);break;
+    case 'kitt':case 'ro':case 'drew':case 'fader':case 'buzzer':case 'super':case 'nae':
+      trackLayers(g,id);
+      if(id==='ro'){fieldPockets(g);bindings(g,id);}
+      if(id==='drew'){fleece(g);bindings(g,id);}
+      if(id==='nae')denim(g,true);
+      if(id==='ro'||id==='nae')waistBow(g,id);
+      if(id==='kitt'){toggles(g);underlayer(g,id);}
+      break;
+    case 'leni':denim(g,false);underlayer(g,id);break;
+    case 'cue':bindings(g,id);break;
+    case 'indy':sideKnot(g);underlayer(g,id);break;
+    case 'bly':underlayer(g,id);waistBow(g,id);break;
+    case 'mako':case 'jace':waistBow(g,id);break;
     default:return;
   }
   if(id==='cruz'||id==='kenji')watch(g,id==='kenji');

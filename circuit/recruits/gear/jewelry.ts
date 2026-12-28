@@ -93,8 +93,22 @@ export function whistle(g:Detail){
   g.line([at(-.192,-1.19,.904),at(.621,-1.19,.904)],.071,iron,metal);
 }
 
+export function sideKnot(g:Detail){
+  const dye=g.team?.primary??'#884C8B';
+  const anchor=g.mount(4.86,65.94,.69);
+  g.oval(anchor,1.44,1.28,1.13,dye,leather);
+  for(const s of sides){
+    const fold=steps(13,t=>steps(7,u=>{
+      const v=2*u-1,w=1.38-.74*t;
+      const x=4.86+s*(.23+1.36*t)+w*v;
+      return g.cloth.front(x,65.91-(3.31+s*.49)*t,.85+.77*Math.sin(Math.PI*t)+.43*(1-v*v));
+    }));
+    g.grid(fold,dye);g.line(fold.map(row=>row[3]),.104,g.team?.shine??'#BB80BC');
+  }
+}
+
 export function waistBow(g:Detail,id:string){
-  const thread=id==='kat'?'#A02723':id==='paz'?'#29202D':'#D476C9';
+  const thread=id==='mako'||id==='ro'?linen:id==='jace'?iron:id==='nae'?'#DF1F2B':id==='bly'?'#AA6990':id==='kat'?'#A02723':id==='paz'?'#29202D':'#D476C9';
   const end=id==='rhea'?steel:id==='kat'?linen:'#171720';
   const knot=g.mount(0,61.01,.428);
   for(const s of sides){
@@ -106,7 +120,7 @@ export function waistBow(g:Detail,id:string){
     g.line(loop,.204,iron,leather);
     g.line(loop.map(p=>shift(p,0,0,.092)),.156,thread);
     const cord=steps(14,t=>g.cloth.front(s*(.234+.544*t+.088*Math.sin(5*t)),
-      61.07-(id==='rhea'?6.83+s*.694:5.21+s*.39)*t,.41+.499*t));
+      61.07-(id==='rhea'||id==='nae'?6.83+s*.694:5.21+s*.39)*t,.41+.499*t));
     g.line(cord,.162,thread,leather);
     const p=cord.at(-1)!;
     g.line([p,shift(p,.068*s,-.89,.074)],.175,end,metal);

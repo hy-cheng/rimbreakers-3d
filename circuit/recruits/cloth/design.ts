@@ -36,7 +36,35 @@ const office={shirt:'#FFF6F9',edge:'#EEE1E5',accent:'#793042',pants:'#312C42'};
 const pit={shirt:'#272735',edge:'#185265',accent:gold,pants:'#1D5060'};
 const lad={shirt:'#26212B',edge:'#F83880',accent:white,trim:white};
 const green='#194339',navy='#1E254B';
+const additions:Record<string,Pattern>={
+  kitt:{shirt:'#362E38',edge:'#161422',accent:'#C3E538',pants:'#362E38',shirtSleeve:['#362E38',51.8]},
+  imani:{crop:68.26,shirt:'#FCF6ED',edge:'#394890',accent:'#CAA969',trim:'#243564',shirtSleeve:['#314691',51.3],tights:['both','#30418B'],hem:46.6},
+  ro:{shirt:'#293A32',edge:'#384335',accent:cream,shorts:gold,crop:65.5,hem:39.3},
+  nae:{shirt:'#951F32',edge:'#47182D',accent:'#DFDDCF',pants:'#97A0AA',crop:65.9,cuff:[white,cream,'right']},
+  zia:{shirt:'#91AFE0',edge:white,accent:'#25316A',shorts:'#212031',hem:42.4},
+  indy:{shirt:'#884C8B',edge:'#6F3479',accent:'#EC892D',shorts:'#292430',shirtSleeve:['#884C8B',65.8],hem:44.6,crop:64.9},
+  leni:{shirt:'#4E454F',edge:'#3D3342',accent:gold,shorts:'#554647',crop:67.2,shirtSleeve:['#4E454F',57.1],hem:34.3},
+  mako:{shirt:'#211C24',edge:'#211C24',accent:'#BF202C',shorts:'#C82736',hem:39.4,sleeve:['right',white,67.6,55.1],crop:66.7},
+  bly:{shirt:'#FDECF4',edge:'#FBECFF',accent:'#734182',pants:'#62304B',shirtSleeve:['#FDECF4',65.1],crop:65.86},
+  jace:{shirt:'#242029',edge:cream,accent:'#B42D56',shorts:'#E84F76',trim:'#312735',tights:['left','#241D27'],hem:45},
+  andre:{shirt:'#FFF4E1',edge:'#BD8D54',accent:cream,trim:'#BF9761',pad:['both',cream],sleeve:['right',cream,68.8,54.5],hem:37.6},
+  rui:{shirt:'#192954',edge:aqua,accent:white,trim:aqua,shirtSleeve:[white,68.5],hem:40.6,cuff:[white,white]},
+  drew:{shirt:'#203B33',edge:'#152B22',accent:cream,shorts:'#2C2428',trim:cream,tights:['both',white],hem:39.7},
+  taz:{shirt:'#7E252A',edge:cream,accent:'#FC7022',trim:cream,pad:['right',ink],sleeve:['right',ink,68.6,51.9],hem:42},
+  buzzer:{shirt:'#20382B',edge:cream,accent:'#F58223',trim:cream,shirtSleeve:[cream,67.6],hem:39.8},
+  super:{shirt:'#71775F',edge:'#424C37',accent:cream,shorts:'#1C3528',trim:cream,shirtSleeve:[cream,67],pad:['right','#2C2730'],hem:39.3},
+  skip:{shirt:'#96C2B6',edge:'#144852',accent:cream,shorts:'#154F5B',trim:cream,hem:39.2},
+  reef:{shirt:'#135065',edge:'#155260',accent:cream,shorts:'#A4C6B6',trim:cream,shirtSleeve:['#135065',67.9],pad:['left','#1D2939'],hem:39},
+  flip:{shirt:'#292535',edge:white,accent:'#B7ADCB',trim:'#C6B6E2',hem:39,sleeve:['right','#292535',68.8,51.86]},
+  facet:{shirt:'#322C40',edge:cream,accent:'#D0C7D8',trim:'#B2A4CE',hem:38,sleeve:['right','#241E32',68.3,52]},
+  cue:{shirt:'#222030',edge:'#197481',accent:'#BA305E',hem:47.7,cuff:[ink,'#262535']},
+  fader:{shirt:'#282437',edge:'#17798B',accent:'#BE305D',hem:37.4,pad:['left',ink]},
+  trip:{shirt:'#1D1D26',edge:'#282934',accent:'#7CCAC1',trim:'#7CCAC1',hem:40.1},
+  relay:{shirt:'#25232C',edge:'#252331',accent:'#7CCAC1',trim:'#7CCAC1',pad:['left','#252331'],hem:38.2},
+};
+export const numberless=(id:string)=>Object.hasOwn(additions,id);
 const cuts:Record<string,Pattern>={
+  ...additions,
   mack:{...flannel,hem:37.8},
   bram:{...flannel,hem:42,pad:['both','#25222A']},
   koa:{...flannel,hem:39.1,sleeve:['right','#FBF4FF',68.25,51.3]},
@@ -110,13 +138,13 @@ export const is={
   rescue:(id:string)=>id==='chief'||id==='ember'||id==='cruz',
   office:(id:string)=>id==='goro'||id==='kenji'||id==='toshi',
   pit:(id:string)=>id==='riggs'||id==='dash'||id==='zola',
-  pleats:(id:string)=>id==='lux'||id==='bree'||id==='hana'||id==='tess',
+  pleats:(id:string)=>id==='indy'||id==='lux'||id==='bree'||id==='hana'||id==='tess',
 };
 
 // A shirt marking is independent of roster number, player key and side.
 // The movers have their own tank and pocket stamps in work.ts.
 export function jerseyNumber(id:string,digits:string,back:boolean) {
-  if(is.ninja(id)||is.gi(id)||is.rescue(id)||id==='idris'||id==='rhea'||id==='ren')return '';
+  if(numberless(id)||is.ninja(id)||is.gi(id)||is.rescue(id)||id==='idris'||id==='rhea'||id==='ren')return '';
   if(id==='della'||id==='tank'||id==='pip'||id==='bree'||id==='tess')return '';
   if(back&&(id==='lux'||id==='remy'||is.plaid(id)))return '';
   return digits;
