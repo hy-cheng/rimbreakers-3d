@@ -79,7 +79,7 @@ export function mountBowlSightlines(root: Object3D, id: string) {
   return (cam: CourtCamera) => {
     // A floor-level camera inside the players' entrance looks along
     // the passage. Only the high orbit needs to see through the seats.
-    if (cam.getCameraMode() !== '2k' || (id !== 'finals' && cam.lens.position.y < 2.5)) {
+    if (cam.getCameraMode() !== '2k' || cam.lens.position.y < 2.5) {
       cut.set(0,0,0,0);
       return;
     }

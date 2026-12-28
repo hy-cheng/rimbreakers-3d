@@ -14,9 +14,9 @@ function hibiscus(c:Ctx,x:number,y:number,r:number,a:number){
   for(let j=0;j<4;j++)dot(c,white,.3+j*.084,.36+.048*Math.sin(j*2),.047);
   c.restore();
 }
-function reef(c:Ctx,d:string,x:number,y:number,r:number){
+function reef(c:Ctx,p:Pattern,d:string,x:number,y:number,r:number){
   clip(c,d,()=>{
-    fill(c,'#8860B5',d);
+    fill(c,p.team?.secondary??'#8860B5',d);
     fill(c,'#5A348F80','M4 59Q8 68 11 68Q8 67 6 61M4 65L10 70L6 66L11 67L6 63M7 59L10 52L11 58L8 53Z');
     c.save();c.translate(x,y);c.scale(r,r);
     for(const [dx,dy,rad,a] of [[0,0,1.8,.4],[-.28,3.27,1.35,1.74],[.42,5.94,1.61,.7],[-.27,-3.36,1.45,2.1],[.27,-6.27,1.57,-.4]]){
@@ -35,10 +35,10 @@ function crescent(c:Ctx){
 }
 
 // One continuous panel from the high zip collar to the cycling hem.
-export function relay(c:Ctx){
+export function relay(c:Ctx,p:Pattern){
   both(c,()=>{
     const seam='M5.74 82C5.37 76 4.64 74.5 4.46 71C4.32 65 4 64.6 5.72 60C7.67 54.8 7.81 49.3 7.31 42';
-    fill(c,ice,seam+'H8.67C8.97 49.43 8.68 54.95 6.81 59.89C5.28 63.94 5.54 66.29 5.87 71C6.08 73.94 6.56 77.29 6.35 80.61Z');
+    fill(c,p.team?.secondary??ice,seam+'H8.67C8.97 49.43 8.68 54.95 6.81 59.89C5.28 63.94 5.54 66.29 5.87 71C6.08 73.94 6.56 77.29 6.35 80.61Z');
     line(c,'#111F5655',.103,seam);
   });
 }
@@ -46,19 +46,19 @@ export function relay(c:Ctx){
 export function fittedTop(c:Ctx,id:string,back:boolean,p:Pattern){
   if(is.ninja(id)){
     if(back){
-      fill(c,'#281633','M-10 77Q0 82 10 77Q1 74 0 72Q-2 75-10 77');
+      fill(c,p.team?.deep??'#281633','M-10 77Q0 82 10 77Q1 74 0 72Q-2 75-10 77');
       line(c,'#724979',.1,'M-9 77Q-4 76.3 0 72Q4 76.3 9 77M0 72V60');
     }
     both(c,()=>{
       const route='M5.85 83C4.15 77 9.3 74.3 7.04 70.2C5.58 67.1 5.24 64.37 6.42 60.2';
-      fill(c,'#21142F',route+'H14V83Z');
+      fill(c,p.team?.secondary??'#21142F',route+'H14V83Z');
       line(c,'#160D22',.76,route);line(c,aqua,.296,route);
       line(c,'#EDFEFF',.074,'M6.44 68.83Q5.15 65.21 5.92 61.81');
     });
   }else if(id==='lani'||id==='maris'){
     both(c,()=>{
       const edge='M8.28 74.48L5.68 70Q4.26 65.31 5.86 60.26';
-      reef(c,edge+'H14V76Z',6.68,66.58,id==='maris'?1.14:1);
+      reef(c,p,edge+'H14V76Z',6.68,66.58,id==='maris'?1.14:1);
       line(c,'#513378',.91,edge);line(c,white,.56,edge);
       line(c,'#D6ADEB',.12,'M7.23 71.95L6.07 69.9Q4.8 65.3 6.22 60.71');
     });
@@ -83,16 +83,16 @@ export function fittedTop(c:Ctx,id:string,back:boolean,p:Pattern){
       line(c,white,.62,'M8.55 76.2Q5.96 70.41 6.93 67.95L8.36 60.3');
     });
   }else if(id==='ren'){
-    relay(c);
+    relay(c,p);
   }
 }
 
 export function fittedBottom(c:Ctx,id:string,back:boolean,p:Pattern){
-  if(id==='ren'){relay(c);return;}
+  if(id==='ren'){relay(c,p);return;}
   both(c,()=>{
     if(id==='lani'||id==='maris'){
       const edge='M5.85 61Q7.02 56.88 6.92 44.3';
-      reef(c,edge+'H14V62Z',8.72,52.55,id==='maris'?1.18:1.09);
+      reef(c,p,edge+'H14V62Z',8.72,52.55,id==='maris'?1.18:1.09);
       line(c,'#332455',.98,edge);line(c,white,.65,edge);
     }else if(id==='liv'){
       const edge='M5.89 61.5C6.6 55 6.16 50.5 5.75 44.9';
@@ -111,7 +111,7 @@ export function fittedBottom(c:Ctx,id:string,back:boolean,p:Pattern){
       fill(c,p.shirt,border+'H15V63Z');line(c,white,2.14,border);line(c,p.edge,.6,border);
     }else if(is.ninja(id)){
       const stripe='M6 62Q8.51 56.2 8.29 45';
-      fill(c,'#281631',stripe+'H15V62Z');line(c,aqua,.32,stripe);
+      fill(c,p.team?.secondary??'#281631',stripe+'H15V62Z');line(c,aqua,.32,stripe);
       line(c,'#1D1024',.15,'M3 60L.32 51L.1 47');
     }
   });

@@ -8,7 +8,7 @@ import { dressBowlCorners, entranceSide } from './bowlCorners';
 import { dressPassages } from './bowlPassage';
 import { lowerWaves } from './solsticeTrim';
 import { Gallery, undercroft } from './bowlGallery';
-import { finalsEntrance, finalsHall } from './finalsHall';
+import { finalsHall } from './finalsHall';
 import { upperLevel } from './bowlUpper';
 import { gametimeBoards } from './gametimePress';
 
@@ -205,42 +205,6 @@ function solsticeFinish(node: Mesh, material: MeshStandardMaterial, accent?: Col
   }
 }
 
-// Bleed the light from each portal frame into the floor and deepen the
-// passage behind it. The local axis points back through both mirrored doors.
-function tunnelLight(node: Mesh, id: BowlId, led: Color) {
-  if (!(node.material instanceof MeshStandardMaterial)) return;
-  const material = node.material.clone();
-  node.material = material;
-  material.toneMapped = false;
-  material.customProgramCacheKey = () => id + ':entry';
-  material.onBeforeCompile = shader => {
-    shader.uniforms.jamb = {value:led};
-    shader.uniforms.backlight = {value: new Color(0x648dff)};
-    const varying = 'varying vec3 door;\n';
-    shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\ndoor = position;');
-    shader.fragmentShader = varying + 'uniform vec3 jamb, backlight;\n' + shader.fragmentShader
-      .replace('#include <opaque_fragment>', `
-        float depth = -door.z;
-        float edge = abs(door.x);
-        float arch = abs(mod(depth+.898,1.53)-.765);
-        float band = 1. - smoothstep(.03,.53,arch);
-        float wall = exp(-1.4*abs(edge-1.61));
-        vec3 runway = (jamb*.081 + backlight*.025)*(1.-smoothstep(0.,1.,depth/6.));
-        vec3 overhead = backlight*(.012+.083*band);
-        vec3 portal = runway*(wall+.22) + overhead*(.55+.32*wall) + vec3(.006,.011,.026);
-        if(door.y>.02) {
-          portal *= .49;
-          portal += jamb*.073*band*wall;
-        }
-        float pool = (1.-smoothstep(.1,2.1,depth))*(1.-smoothstep(.0,1.74,edge));
-        portal += (backlight*.152 + jamb*.053)*pool;
-        outgoingLight = portal;
-        #include <opaque_fragment>
-      `);
-  };
-}
-
 export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?: HTMLImageElement[]): void {
   if (id !== 'finals' && id !== 'gametime' && id !== 'solstice') return;
   const finals = id !== 'solstice';
@@ -300,9 +264,6 @@ export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?
       mat.color.copy(warm);
       mat.emissive.copy(warm).multiplyScalar(mat.name === 'Gold' ? .33 : mat.name === 'Flag' ? .078 : .61);
       if (mat.name === 'Flag') mat.color.lerp(steel,.41);
-    }
-    if (id === 'finals' && node.name.startsWith('Tunnel') && (mat.name === 'SA_Ink' || mat.name === 'SA_Cast')) {
-      tunnelLight(node,id,houseLed);
     }
     if (!finals && mat instanceof MeshStandardMaterial) solsticeFinish(node, mat, accent);
     dressBowlFloor(node,id,houseLed);
@@ -381,7 +342,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?
       }
     });
     const entrySide = entranceSide(id);
-    dressBowlCorners(id,near,fittings,seat,steel,pad,upholstery,warm,cool,trim);
+    dressBowlCorners(id,near,fittings,seat,steel,pad,upholstery,trim);
     eachModule(stands, 'Corner', m => {
       for (let row = near === (entrySide > 0) ? 8 : 1; row < 16; row++) {
         const r = row*.8+.425;
@@ -417,71 +378,7 @@ export function detailBowl(root: Object3D, id: string, accent?: Color, entryArt?
         }
       }
     });
-    if (id !== 'finals' && near === (entrySide > 0)) dressPassages(gallery,entryArt);
-    if (id === 'finals') eachModule(stands, 'Tunnel', m => {
-      // The media level above the entrance is also visible side-on in
-      // a Broadcast corner pan. Give the full passage a ceiling, both
-      // return walls, a raised floor and risers for the crew beyond.
-      fittings.place(m,0,3.287,-3.04,5.382,.564,6.202,0,pad);
-      fittings.place(m,0,3.581,-3.02,5.387,.043,6.08,0,steel);
-      for(const s of [-1,1]) {
-        fittings.place(m,s*2.156,1.491,-3.034,.925,2.982,6.035,0,pad);
-        fittings.place(m,s*2.637,3.219,-3.034,.053,.167,6.07,0,trim);
-        fittings.place(m,s*2.66,3.818,-3.145,.033,.05,5.926,0,steel);
-        for(let j=0;j<6;j++)fittings.place(m,s*2.66,3.68,-.31-j*1.12,.053,.457,.053,0,steel);
-      }
-      for (let j=0;j<3;j++) {
-        fittings.place(m,0,3.671+.193*j,-2.52-.991*j,5.357,.151+.081*j,.991,0,upholstery);
-        fittings.place(m,0,3.771+.232*j,-2.464-.991*j,5.23,.041,.892,0,pad);
-      }
-      gallery.portal(m);
-      finalsEntrance(gallery);
-      fittings.place(m, 0,3.348,.048, 5.392,.603,.169,0,pad);
-      panels.place(m, 0,3.348,.14, 5.29,.543,1);
-      fittings.place(m, 0,3.98,-.08, 5.39,.043,.043,0,steel);
-      for (let i = 0; i < 5; i++) fittings.place(m, (i-2)*1.32,3.79,-.08,.04,.44,.04,0,steel);
-      for (let i = 0; i < 9; i++) {
-        const x=(i-4)*.58;
-        fittings.place(m,x,3.825,-1.243,.51,.442,.442,0,upholstery);
-        fittings.place(m,x,4.123,-1.472,.437,.439,.068,0,pad);
-        seat(m,x,3.606,-1.05);
-      }
-      // Bring the lintel forward of the concrete, with nested frames
-      // stepping back into the passage and a pair of recessed service doors.
-      fittings.place(m, 0,2.961,.065, 5.36,.19,.51,0,steel);
-      fittings.place(m, 0,2.861,.078, 3.5,.053,.42,0,warm);
-      for (const side of [-1,1]) {
-        fittings.place(m, side*2.219,1.46,.072, .94,2.92,.27,0,pad);
-        fittings.place(m, side*2.219,.216,.148, .96,.432,.4,0,steel);
-        // Fluted brass jambs with a stepped crown.
-        for (let j = 0; j < 3; j++) {
-          const h = 2.42-j*.28;
-          fittings.place(m, side*(1.874+j*.238),.43+h*.5,.22-j*.038,
-            .148,h,.27,0,j === 0 ? trim : upholstery);
-          fittings.place(m, side*(1.874+j*.238),.37+h,.365-j*.038,.148,.1,.04,0,warm);
-        }
-        for (let j = 0; j < 4; j++) {
-          const z = .133-j*1.53;
-          const edge = j === 0 ? houseLed : trim;
-          fittings.place(m, side*1.664,1.433,z, .152,2.866,.26,0,steel);
-          fittings.place(m, side*1.57,1.203,z, .044,2.36,.139,0,edge);
-          fittings.place(m, side*1.34,2.61,z, .817,.159,.267,0,steel,-side*Math.PI/4);
-          fittings.place(m, side*1.292,2.55,z, .71,.055,.146,0,edge,-side*Math.PI/4);
-          fittings.place(m, side*1.605,.213,z-.75, .082,.071,1.42,0,trim);
-        }
-        fittings.place(m, side*.536,1.19,-5.86, 1.032,2.38,.096,0,steel);
-        fittings.place(m, side*.536,1.151,-5.793, .935,2.302,.05,0,recess);
-        fittings.place(m, side*.536,1.73,-5.753, .56,.4,.042,0,upholstery);
-        fittings.place(m,side*.033,1.178,-5.721,.047,2.36,.05,0,cool);
-        fittings.place(m,side*.536,.079,-5.716,1.01,.049,.072,0,houseLed);
-        fittings.place(m,side*1.31,1.25,-5.72,.069,2.48,.127,0,houseLed);
-      }
-      for (let j = 1; j < 4; j++) {
-        fittings.place(m, 0,2.919,.133-j*1.53, 3.36,.167,.26,0,steel);
-        fittings.place(m, 0,2.811,.133-j*1.53, 1.85,.057,.24,0,trim);
-      }
-    });
-
+    if (near === (entrySide > 0)) dressPassages(gallery,entryArt);
     upperLevel(gallery,near);
     if (id==='solstice') lowerWaves(gallery,near);
     {

@@ -1,58 +1,107 @@
-import { Color } from 'three';
+import { CatmullRomCurve3, Color, LatheGeometry, Mesh, MeshBasicMaterial, SphereGeometry,
+  TubeGeometry, Vector2, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Gallery, type Point, shade, sides } from './bowlGallery';
 
 const gold=0xfdd102, ink=0x0b1222, velvet=0x14203b, polish=0xfffae8;
 const {sin,cos,PI}=Math;
+const trophyZ=-9.68;
 const metal=(level:number)=>level>1
   ? new Color(gold).lerp(new Color(polish),Math.min(1,level-1))
   : shade(gold,level);
 
-// Turned stem and stamped rings. Bake the bright strip from the house
-// lights into the facets. The recessed channels round the basketball
-// follow a second axis, pitched forwards and turned towards the benches.
-function trophy(g:Gallery) {
-  const center=2.324, radius=.506;
-  const profile=[
-    [1.035,.232],[1.062,.405],[1.142,.405],[1.174,.352],[1.195,.352],
-    [1.206,.287],[1.264,.269],[1.287,.182],[1.437,.125],[1.643,.117],
-    [1.714,.154],[1.736,.236],[1.821,.318],[1.868,.322],[1.944,.357]
-  ];
-  const ring=(a:number,i:number):Point=>[sin(a)*profile[i][1],profile[i][0],cos(a)*profile[i][1]];
-  const globe=(a:number,b:number):Point=>[radius*cos(b)*sin(a),center+radius*sin(b),radius*cos(b)*cos(a)];
-  for(let i=0;i<40;i++) {
-    const a=PI*i/20,b=PI*(i+1)/20;
-    const band=cos(a*3+.67), stripe=cos(a*6.0-2.31);
-    const specular=.52+.29*band+.13*stripe+(stripe>.76?.66:0);
-    for (let j=0;j<profile.length-1;j++) {
-      const exposure=[.62,.89,1.39,.17,.43,1,.59,.86,.76,.36,.86,1.26,.74,1.4][j];
-      g.quad(ring(a,j),ring(b,j),ring(b,j+1),ring(a,j+1),metal(specular*exposure));
-    }
-    for(let j=-10;j<10;j++) {
-      const lo=j*PI/20, hi=(j+1)*PI/20;
-      const refl = sin(hi)*.8+cos(hi)*cos(a+.56)*.57;
-      const light = (.53+.29*sin(hi)+.091*band)+.18*stripe
-        +(refl>.936?.86:0)+(refl>.821?.362:0)+(refl<-.14?.21:0);
-      g.quad(globe(a,lo),globe(b,lo),globe(b,hi),globe(a,hi),metal(light));
-    }
-  }
-  const seam = (a:number,idx:number):Point => {
-    const s = idx===0?0:idx===1?1:.55*(idx===2?1:-1)*(1-.64*sin(a)**2);
-    const u=idx===1 ? cos(a) : s;
-    const v=sin(a)*Math.sqrt(1-(idx<2?0:s*s));
-    const w=idx===1?0:cos(a)*Math.sqrt(1-s*s);
-    const x=.8*u+.6*w, z=.8*w-.6*u;
-    return [(x*.94281+v/3)*.51,center+(v*.94281-x/3)*.51,z*.51];
+// A polished surface reflects the dark seating bowl, the bright floor
+// and strips of overhead lights. Evaluate them per pixel so highlights
+// travel around the trophy without a cubemap or a second scene render.
+function polishedGold() {
+  const material=new MeshBasicMaterial({toneMapped:false});
+  material.customProgramCacheKey=()=> 'finals-polished-gold';
+  material.onBeforeCompile=shader=>{
+    const varyings='varying vec3 goldNormal, goldEye, ballPoint; varying float goldHeight;\n';
+    shader.vertexShader=varyings+shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      goldNormal=normalize(normalMatrix*normal);
+      goldEye=-mvPosition.xyz;
+      goldHeight=position.y;
+      ballPoint=uv.x<0. ? normal : vec3(0.);
+    `);
+    shader.fragmentShader=varyings+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 n=normalize(goldNormal), eye=normalize(goldEye);
+      vec3 ray=reflect(-eye,n)*mat3(viewMatrix);
+      float rim=pow(1.-clamp(dot(n,eye),0.,1.),3.);
+      float high=smoothstep(-.16,.58,ray.y);
+      float floorLight=smoothstep(.12,.75,-ray.y);
+      vec3 amber=vec3(.19,.044,.004);
+      vec3 finish=mix(amber,vec3(1.,.615,.024),high);
+      finish+=vec3(.68,.299,.015)*floorLight;
+      float rail=1.-smoothstep(.018,.09,abs(ray.y+.22));
+      finish+=vec3(.65,.333,.036)*rail;
+      // Two banks of rectangular softboxes and a narrower edge light.
+      float panel=max(abs(ray.x+.44)*1.9,abs(ray.y-.67)*3.8);
+      float strip=max(abs(ray.x-.79)*5.,abs(ray.y-.3)*1.25);
+      float shine=(1.-smoothstep(.41,.68,panel))+.74*(1.-smoothstep(.24,.57,strip));
+      shine*=smoothstep(-.1,.36,ray.z);
+      finish=mix(finish,vec3(1.,.967,.76),shine);
+      finish+=vec3(.59,.36,.085)*pow(max(0.,dot(ray,normalize(vec3(-.7,.36,-.59)))),12.);
+      finish=mix(finish,vec3(1.,.74,.15),.72*rim);
+
+      // The ball's two great circles and curved side channels are fixed
+      // in object space. Filter the engraved edges at broadcast distance.
+      vec3 p=ballPoint;
+      p.xy=mat2(.94,.341,-.341,.94)*p.xy;
+      p.yz=mat2(.98,.199,-.199,.98)*p.yz;
+      float seam=min(min(abs(p.x),abs(p.y)),abs(abs(p.x)-.64+.46*p.y*p.y));
+      float aa=clamp(fwidth(seam)*.53,.002,.045);
+      float cut=1.-smoothstep(.024-aa,.024+aa,seam);
+      float bevel=1.-smoothstep(.036-aa,.036+aa,seam);
+      if(dot(p,p)>.5){
+        finish+=vec3(.44,.34,.095)*bevel;
+        finish=mix(finish,vec3(.058,.017,.002),cut*.95);
+        finish*=.63+.37*smoothstep(1.99,2.09,goldHeight);
+      } else {
+        // Occlusion at the plinth and under the rolled lip of the cup.
+        float foot=smoothstep(1.04,1.13,goldHeight);
+        float collar=1.-smoothstep(.015,.084,abs(goldHeight-1.72));
+        finish*=(.38+.62*foot)*(1.-.58*collar);
+        finish*=.62+.38*smoothstep(-.84,.14,ray.x);
+      }
+      outgoingLight=finish;
+      #include <opaque_fragment>
+    `);
   };
-  for(let k=0;k<4;k++)for(let i=0;i<40;i++)
-    g.rod(seam(PI*i/20,k),seam(PI*(i+1)/20,k),.019,metal(.092));
-  // Two fluted prongs support the raised ball over the turned stem.
-  for(const s of sides) {
-    for(let j=0;j<3;j++) {
-      const a:Point=[s*(.141+j*.023),1.252,-.022+j*.017];
-      const b:Point=[s*(.339+j*.034),1.938,-.112+j*.039];
-      g.rod(a,b,.041,[gold,metal(.52),polish][j]);
-    }
+  return material;
+}
+
+function trophy(g:Gallery) {
+  const ball=new SphereGeometry(.506,80,48);
+  // The metal has no texture coordinates. Negative U identifies the
+  // engraved surface after batching the ball, turned body and handles.
+  const uv=ball.getAttribute('uv');
+  for(let i=0;i<uv.count;i++) uv.setX(i,-1);
+  ball.translate(0,2.324,0);
+  const profile=[
+    [0,1.035],[.39,1.035],[.416,1.049],[.427,1.068],[.427,1.123],
+    [.42,1.138],[.39,1.155],[.356,1.16],[.356,1.179],[.37,1.19],
+    [.37,1.202],[.354,1.214],[.28,1.226],[.212,1.257],[.163,1.312],
+    [.136,1.377],[.118,1.484],[.119,1.553],[.13,1.611],[.155,1.653],
+    [.188,1.674],[.196,1.69],[.196,1.705],[.18,1.718],[.18,1.742],
+    [.224,1.756],[.279,1.792],[.33,1.85],[.367,1.917],[.402,1.951],
+    [.415,1.966],[.415,1.985],[.4,1.997],[.36,1.998],[0,1.998],
+  ];
+  const stem=new LatheGeometry(profile.map(([r,y])=>new Vector2(r,y)),80);
+  const parts: (SphereGeometry | LatheGeometry | TubeGeometry)[]=[ball,stem];
+  for(const side of sides) {
+    const path=new CatmullRomCurve3([
+      [.17,1.31],[.31,1.39],[.492,1.56],[.611,1.81],[.624,1.987],
+      [.57,2.051],[.493,2.037],[.38,1.952],
+    ].map(([x,y])=>new Vector3(side*x,y,0)));
+    parts.push(new TubeGeometry(path,48,.034,12,false));
   }
+  const prize=new Mesh(mergeGeometries(parts),polishedGold());
+  prize.name='Finals trophy';
+  prize.position.set(0,0,trophyZ);
+  g.group.add(prize);
+  for(const part of parts) part.dispose();
   g.box(0,.823,.449,1.039,.289,.046,metal(.64));
   g.lettering(0,.823,.475,.989,.251,'CHAMPIONS','#fdd102','#101931');
 }
@@ -127,19 +176,20 @@ function pennant(g:Gallery,x:number,y:number,z:number,w:number,h:number) {
   g.box(x,v-.096*w,p+.016,w*.089,w*.089,.025,ink,PI/4);
 }
 
-// The crown and runway follow the tunnel's diagonal frame.
-export function finalsEntrance(g:Gallery) {
+// The Finals lintel fits under the first occupied row above the bend.
+export function finalsEntrance(g:Gallery, mouth:number) {
+  g.box(0,2.72,mouth+.055,2.94,.43,.15,ink);
+  g.lettering(0,2.72,mouth+.14,2.49,.35,'F I N A L S','#fdd102','#0b1222');
   for (const s of sides) {
-    g.box(s*2.205,3.262,.289,.718,.788,.397,ink);
-    for(let i=0;i<4;i++) {
-      const h=1.09-i*.243;
-      g.box(s*(1.912+i*.198),3.052+h*.5,.471,.117,h,.161,metal(.9-i*.107));
+    g.box(s*1.24,1.25,mouth+.04,.055,2.5,.06,gold);
+    for (let i=0;i<3;i++)
+      g.box(s*(1.36+i*.11),2.7,mouth+.12,.061,.43-i*.09,.045,metal(.9-i*.14));
+    for (let i=0;i<5;i++) {
+      const z=mouth-.57-i*.9;
+      g.box(s*1.14,.013,z,.055,.015,.56,metal(.9));
+      g.box(s*1.224,1.17,z,.032,2.28,.056,polish);
     }
-    g.box(s*1.774,1.461,.373,.11,2.913,.126,gold);
-    g.box(s*1.704,1.461,.397,.025,2.913,.056,polish);
-    for (let i=0;i<6;i++)g.box(s*1.295,.019,-.49-.951*i,.101,.031,.684,metal(.92));
   }
-  g.lettering(0,3.348,.19,3.361,.521,'F I N A L S','#fdd102','#0b1222');
 }
 
 export function finalsHall(g:Gallery,near:boolean) {
@@ -169,12 +219,13 @@ export function finalsHall(g:Gallery,near:boolean) {
     g.lettering(side*2.68,.61,.69,2.02,.61,'F I N A L S','#fdd102','#0b1222');
   }
   // Keep the presentation on the apron, clear of the seating behind the board.
-  g.place(0,0,-9.68);
+  g.place(0,0,trophyZ);
   g.box(0,.476,0,1.27,.952,.883,velvet);
   g.box(0,.102,0,1.44,.204,1.034,ink);
   g.box(0,.197,0,1.455,.044,1.047,metal(.83));
   g.box(0,.582,0,1.288,.048,.907,metal(.48));
   g.box(0,.999,0,1.38,.087,.972,metal(.95));
+  g.box(0,1.042,0,1.316,.009,.916,ink);
   trophy(g);
   velvetBarrier(g);
   for(const side of sides) {

@@ -1,3 +1,4 @@
+import {contrastInk} from '../../../2d/teamUniform';
 import {CanvasTexture,SRGBColorSpace} from 'three';
 import {mobileBudget} from '../../../mobileBudget';
 import {bell} from '../../../toon/mesh';
@@ -67,8 +68,10 @@ function applique(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
   const x=small?3.34:id==='liv'&&!back?.69:0;
   const h=small?3.23:id==='paz'?4.21:p.crop?4.54:back?6.62:b.mens?6.12:5.52;
   const open=id==='remy'||id==='lux'||id==='hana'&&!back;
-  const print=open?dye:p.team?.print??dye;
-  const shadow=open?key:p.team?(p.team.dark?p.team.deep:p.team.shine):key;
+  const print=open&&p.team
+    ?id==='remy'?ink:id==='lux'?white:contrastInk(p.team.secondary)
+    :p.team?.print??dye;
+  const shadow=open?(p.team?undefined:key):p.team?(p.team.dark?p.team.deep:p.team.shine):key;
   number(c,digits,x,y,h,print,shadow,back,id==='liv'?.88:1);
 }
 
@@ -126,7 +129,7 @@ export function prints(id:string,b:Body,p=pattern(id)){
     }
   });
   if(!is.ninja(id)&&!is.suit(id)&&!is.gi(id)&&!is.pleats(id))draw('belt',(c,back)=>{
-    if(id==='ren')return relay(c);
+    if(id==='ren')return relay(c,p);
     if(id==='zuri'&&!back)both(c,()=>{
       bar(c,white,4.41,58,2.89,7);bar(c,p.edge,5.3,58,1.14,7);
     });

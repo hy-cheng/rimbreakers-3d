@@ -92,12 +92,11 @@ export function pattern(id:string,club?:Club):Pattern {
   // The outer shirt and its matching panels share Val's team dye. Keep
   // separate baselayers, protective equipment and contrast trousers.
   const team=colors(club),shirt=team.primary;
-  const cut:Pattern={...p,team,shirt};
+  const cut:Pattern={...p,team,shirt,edge:team.secondary};
+  if(p.trim)cut.trim=p.trim===p.shirt?shirt:team.secondary;
+  if(!p.pants)cut.shorts=shirt;
+  if(!p.pants||is.ninja(id))cut.accent=team.secondary;
   if(p.shirtSleeve&&p.shirtSleeve[0]===p.shirt)cut.shirtSleeve=[shirt,p.shirtSleeve[1]];
-  if(p.trim===p.shirt)cut.trim=shirt;
-  // Waist-length hair covers these two jerseys from behind. Carry the
-  // club dye through the shorts under their bolts and curved piping.
-  if(p.shorts===p.shirt||id==='seoyun'||id==='rhea')cut.shorts=shirt;
   if(p.pants===p.shirt||is.suit(id)||is.gi(id))cut.pants=shirt;
   return cut;
 }

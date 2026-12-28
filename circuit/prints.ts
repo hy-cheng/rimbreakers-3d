@@ -2,7 +2,7 @@ import {CanvasTexture, SRGBColorSpace} from 'three';
 import type {OpponentId} from './lineup';
 import {sleeves,twill} from './suit';
 import {backDrape,blockIn,drapery} from './creases';
-import {patterns} from './fitting';
+import {patterns,type Pattern} from './fitting';
 import {outfit} from './outfits';
 
 type Ctx=CanvasRenderingContext2D;
@@ -66,8 +66,8 @@ function tattoos(c:Ctx) {
 }
 // The ribbed edge is printed in one continuous stroke across the
 // shoulder, so the edge of a triangle never dictates the trim.
-function binding(c:Ctx,id:OpponentId,key:Panel,back:boolean){
-  const p=patterns[id],retro=id.startsWith('unc-');
+function binding(c:Ctx,id:OpponentId,key:Panel,back:boolean,p:Pattern){
+  const retro=id.startsWith('unc-');
   if(key==='vest'&&(retro||id==='specs'||id==='kahuna')){
     const neck=back?'M-3.74 82 Q-3.34 79.5 0 79.49 Q3.34 79.5 3.74 82':
       id==='specs'?'M-4 81.12 L0 74.57 L4 81.12':
@@ -92,8 +92,8 @@ function binding(c:Ctx,id:OpponentId,key:Panel,back:boolean){
     }
   }
 }
-export function prints(id:OpponentId) {
-  const page=new Map<string,CanvasTexture>(),p=patterns[id],white='#FAFAFF';
+export function prints(id:OpponentId,p=patterns[id]) {
+  const page=new Map<string,CanvasTexture>(),white='#FAFAFF';
   const draw=(key:Panel,make:(c:Ctx,back:boolean)=>void)=>{
     const [hw,bottom,top]=maps[key],paper=document.createElement('canvas');
     const split=key==='calf'||key==='vest'||key==='shorts'||key==='belt'||key==='tights'&&id==='landlord';
@@ -109,7 +109,7 @@ export function prints(id:OpponentId) {
       if(!(j&&id==='kahuna'&&key!=='calf'))make(c,j!==0);
       if(id==='kahuna'&&key==='vest')fill(c,p.edge,'M-12 60 L-12 63.15 Q-6 62 0 62.9 Q5 61 12 63.15 L12 59 Z');
       if(j)backDrape(id,key,c);else drapery(id,key,c);
-      binding(c,id,key,j!==0);
+      binding(c,id,key,j!==0,p);
       c.restore();
     }
     const tex=new CanvasTexture(paper);
@@ -157,7 +157,7 @@ export function prints(id:OpponentId) {
       fill(c,blue,'M-11 43 L-10.4 58 L-5.8 60.7 L-8 53 L-7.1 44 Z M6 44 L8.5 55 L8 60 L12 59 L10.4 43 Z');
       line(c,blue,.54,'M-11 44.72 L-2 44.61 M5 44.72 L11 44.49');
     });
-    draw('cuff',c=>{c.fillStyle=white;c.fillRect(-4,52,8,1);c.fillStyle=blue;c.fillRect(-4,53,8,2);});
+    draw('cuff',c=>{c.fillStyle=white;c.fillRect(-4,52,8,1);c.fillStyle=patterns[id].accent;c.fillRect(-4,53,8,2);});
   } else if(id==='blackout'){
     const trace=(c:Ctx,d:string)=>repeat(c,c=>{
       line(c,'#087E89',1.11,d);line(c,p.edge,.61,d);line(c,'#BDFFFF',.16,d);
@@ -165,7 +165,7 @@ export function prints(id:OpponentId) {
     draw('vest',c=>trace(c,'M4.54 81 L6.6 76 L4.4 70.9 L6.3 69.04 L5.3 66.6 L6.42 62 M4.4 70.9 L6.94 67.1 L11.5 69'));
     draw('shorts',c=>trace(c,'M5.6 61 L6.82 57.83 L7.13 48.7 L4.16 46 L3.1 40'));
     draw('tights',c=>trace(c,'M6 49 L6.7 36 L5.24 32 L6.34 25 L7.42 23 L7.13 15'));
-    draw('cuff',c=>line(c,p.edge,.32,'M0 50 L0 55'));
+    draw('cuff',c=>line(c,patterns[id].edge,.32,'M0 50 L0 55'));
   } else if(id==='ren'||id==='rin'){
     const inset:Stamp=c=>repeat(c,c=>{
       fill(c,p.edge,'M5.89 82 Q4.76 75 4.73 73.25 C4.93 70.4 3.75 69.2 4.36 64.05 C5.1 57.78 7.83 56.06 7.09 44 L9.11 44 Q8.1 46 8.46 51.8 L7.79 56.29 L8.68 53.64 C8.17 57.33 5.82 60.84 5.62 64.48 C5.5 69.16 6.9 71.59 6.11 75.28 Z');
@@ -173,7 +173,7 @@ export function prints(id:OpponentId) {
     });
     for(const key of ['vest','shorts','belt'] as const)draw(key,inset);
   } else if(id==='specs'||id.startsWith('unc-')){
-    const trim=id==='unc-towel'?'#A73427':p.edge;
+    const trim=id==='unc-towel'?p.accent:p.edge;
     if(id==='specs'){
       draw('arm',c=>{
         fill(c,p.shirt,'M-7 84 L7 84 L7 73.62 Q1 75.77 -2 74.09 L-7 72.88 Z M-7 58 L7 58 L7 63.32 Q1 62.38 -7 63.54 Z');

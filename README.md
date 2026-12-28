@@ -10,3 +10,11 @@ Shared on-court renderer for the playable 3v3 game, Live and Circuit. The Web ho
 The host supplies Three.js, simulation state, artwork and the page entry points. Use Web's playable index for input and animation review, then Live for broadcast review. Circuit consumes the same source during its build. The experimental viewer is separate.
 
 Commit renderer changes here first. Review both cameras at game speed, include the approach and recovery, then advance the Web gitlink to the reviewed commit. Never put captures or local builds here.
+
+## Movement handoffs
+
+- Read travel relative to the player's facing. On a forward drive, give the empty arm room to swing. On a lateral dribble or retreat, [keep a bent forearm ahead of the waist](play/actions/protectDribble.ts). Let the fingers relax and shorten the reach near pressure. The ball's downstroke should not lift the opposite fist. As the player brakes, return a trailing arm from its last backswing. As they accelerate, scale the walk's hold on that arm with the remaining walk motion. When replay splits a tick, distribute the release across its frames so the wrist keeps moving.
+- Follow the physical hand. Ease out as the ball crosses the body. Give the receiving hand, authored move and any two-hand pickup their original timing. Check the gaps between consecutive moves as well as the bounce itself.
+- On a cut, roll or grounded contest, let the feet take the new route while the upper body finishes the previous stride. [Apply only the missing lean](play/actions/naturalGait.ts) when braking. Keep a planted shoe loaded until the next one can take weight, then let the unloaded foot travel through its landing.
+
+Run `node --test src/render/play/gaitDrive.test.cjs` from Web. Check both hands, both ends and two body sizes through the next action. Use Action Cam for the silhouette and the side view for wrist and shoe clearance. Compare wrist travel relative to the hips, ball contact, and shoe movement in court space at 60 and 120 Hz.

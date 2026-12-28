@@ -3,7 +3,7 @@ import {
   Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Quaternion, Vector3,
 } from 'three';
 import type { CourtCamera } from '../court';
-import { addFan, fanBank, hallColors } from './arenaFans';
+import { addFan, fanBank, hallColors, tunnelGuests } from './arenaFans';
 import { foundryShell, foundryTunnel } from './foundry';
 import { haloShell, haloTunnel } from './halo';
 import { pavilionPlanter, pavilionShell, pavilionTunnel } from './pavilion';
@@ -227,6 +227,7 @@ function entrance(root:Object3D,id:Hall,accent?:Color) {
   group.position.set(endLine,0,-sideLine);
   group.rotation.y=-Math.PI/4;
   group.name='Players tunnel';
+  tunnelGuests(group,door/2-.57);
   const b=new Bank(group,id,1,accent);
   const {metal,light,stone,shade,wash,rail}=b.tone;
   const deep=9.1, length=deep-portal, center=-(deep+portal)*.5;
