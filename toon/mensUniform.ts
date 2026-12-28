@@ -166,7 +166,8 @@ export function mensUniform(m:Tailor,b:Body,c:Colors) {
   m.finishMask=p=>[0,.089*bell(p.y-hem-.26,.81),.086,.76];
   for(const s of sides)for(const r of [false,true]){
     const grid=(h:number,w:number,fn:typeof bottom)=>
-      m.grid(sheet(h,w,(t,u)=>fn(s,r,t,(s<0)!==r?1-u:u)),c.primary,false);
+      m.grid(sheet(h,w,(t,u)=>fn(s,r,t,(s<0)!==r?1-u:u)),c.primary,false,false,
+        (fn===bottom?'body':fn===bib?'bib':'shoulder')+(r?' rear':' front')+((s<0)!==r?' reverse':''));
     grid(33,columns,bottom);
     grid(17,columns,bib);
     grid(19,columns-inner,cap);
@@ -275,7 +276,7 @@ export function mensUniform(m:Tailor,b:Body,c:Colors) {
   m.panel('belt');
   m.print=pattern('belt');
   m.finishMask=[0,.062,.053,.74];
-  m.grid(tube(9,(t,a)=>waist(mix(beltLow,beltTop,t),a,.237+.116*Math.sin(Math.PI*t))),shorts.primary);
+  m.grid(tube(9,(t,a)=>waist(mix(beltLow,beltTop,t),a,.237+.116*Math.sin(Math.PI*t))),shorts.primary,true,false,'rib');
   m.print=undefined;
   for(const y of [beltLow,beltTop]){
     m.grid(tube(3,(t,a)=>waist(y+.16*(t-.5),a,.22+.157*Math.sin(t*Math.PI))),
@@ -415,7 +416,7 @@ export function trunks(m:Tailor,b:Body,c:Colors,trim:string,trousers:boolean,hem
     const dye=pattern('shorts',s<0);
     // Register the full thigh motif on both the long and short cuts.
     m.print=(p,n,u,t)=>dye(v(p.x,mix(49.67,60.04,(p.y-hem)/(top-hem)),p.z),n,u,t);
-    m.grid(cut,c.primary,false);
+    m.grid(cut,c.primary,false,false,'hem');
     m.print=undefined;
     const edge=Array.from({length:64},(_,i)=>{
       const a=-s*arc+i*tau/64;

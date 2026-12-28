@@ -3,7 +3,6 @@ import { mix, tau, type Knot, type Point } from './mesh';
 import { Sculpt, dye, gold, line, section, smooth } from './sculpt';
 import { faceForm, sculptFace, type Form } from './portrait';
 import { actFace } from './expression';
-import { cast } from './cast';
 
 const sides=[-1,1] as const;
 const espresso={base:'#34202B',light:'#57323A',return:'#221A27',edge:'#160F1B',tip:'#79443D',glint:'#FA9474',gloss:.19};
@@ -32,7 +31,7 @@ export function amaraFace(m:Sculpt,skin:string) {
     return {p:at(.05)(x,y),c:dye('#73312A',skin,.319+.23*u),art:[.6,1,0]};
   });
   m.stroke([[-.028,-3.717,0],[-.053,-3.628,.033],[-.091,-3.39,.01]],at(.061),'#FFE1B6');
-  actFace(m,false,form,cast.amara);
+  actFace(m,'amara',form,skin);
 }
 
 function diadem(m:Sculpt){

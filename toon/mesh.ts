@@ -87,7 +87,11 @@ export function sculpt(rows:Row[], step=.58) {
 }
 export const bell=(d:number,r:number)=>Math.exp(-(d*d)/(r*r));
 export const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+// Quad coordinates are recorded at cutting time, before the kit splits
+// its print surfaces and reindexes the skinned vertices.
+export type Cut = {name:string; start:number; width:number; height:number};
 export class Tailor {
+  private cuts:Cut[]=[];
   private tailoring:number[]=[];
   finishMask:Finish|((p:Vector3,n:Vector3)=>Finish)=[0,0,.055,1];
   private positions:number[]=[];
@@ -126,7 +130,9 @@ export class Tailor {
     }
     return i;
   }
-  grid(rows:Vector3[][], dye:Dye, closed=true,cap=false) {
+  grid(rows:Vector3[][], dye:Dye, closed=true,cap=false,cut?:string) {
+    if(cut)this.cuts.push({name:cut,start:this.indices.length,
+      width:rows[0].length-(closed?0:1),height:rows.length-1});
     const w=rows[0].length, h=rows.length;
     const samples=rows.map((row,j)=>row.map((p,i)=>{
       const a=row[i===0 ? (closed?w-1:0) : i-1];
@@ -222,6 +228,7 @@ export class Tailor {
     g.setIndex(this.indices);
     const groups=this.panels.map(p=>({...p}));
     if(!groups.length||groups[0].start)groups.unshift({name:'plain',start:0});
+    g.userData.cuts=this.cuts;
     g.userData.panels=groups.map(p=>p.name);
     groups.forEach((p,j)=>g.addGroup(p.start,(groups[j+1]?.start??this.indices.length)-p.start,j));
     return g;

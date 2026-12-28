@@ -13,6 +13,7 @@ export function clothFinish(panel:string,sheet=''){
     case 'skin': case 'arm': return woven.has(sheet.split(' ')[0])?2:4;
     case 'vest': return woven.has(sheet.split(' ')[0])?2:1;
     case 'shorts': case 'Folded cloth': return 2;
+    case 'Costume hardware': return 5;
     case 'belt': case 'sock': case 'cuff': case 'collar': return 3;
     case 'jacket': case 'tights': return 4;
     default: return 0;
@@ -26,6 +27,11 @@ export const textile = /* glsl */`
   #ifdef TEXTILE
   {
     float cloth=(1.-skin)*(1.-smoothstep(.24,.43,gloss));
+    #if TEXTILE == 5
+      // Only the sewn pockets and fabric tapes share the garment grain.
+      // The same batch includes leather, painted enamel and metal.
+      cloth*=1.-smoothstep(.076,.119,gloss);
+    #endif
     float illumination=.28+.72*lit;
     float detail=1.-smoothstep(.144,.327,footprint);
     float fine=1.-smoothstep(.067,.146,footprint);
@@ -45,7 +51,7 @@ export const textile = /* glsl */`
              +.145*lip*smoothstep(.02,.58,hole)*illumination;
         grain+=fine*.052*cos(v*2.);
       }
-    #elif TEXTILE == 2
+    #elif TEXTILE == 2 || TEXTILE == 5
       // Twill: broad bias with the return thread picked out in close-up.
       float lustre=.104*nap+.024*returnLight;
       if(detail>0.){
@@ -53,6 +59,9 @@ export const textile = /* glsl */`
         vec2 ridges=sin(bias);
         grain=mix(ridges.x,ridges.y,vSideWeave)*(.077+.06*returnLight);
         grain+=fine*.044*cos(vLocal.y*22.);
+        // Bright cotton needs a broken bias rather than a continuous stripe.
+        grain*=mix(.71,.28,smoothstep(.23,.83,dot(paper,vec3(.3,.59,.11))));
+        grain*=.82+.18*cos(vLocal.y*13.);
       }
     #elif TEXTILE == 3
       // Rib knit: rounded vertical wales over finer crosswise stitches.

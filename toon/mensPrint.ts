@@ -2,6 +2,7 @@ import { athlete, sides, tint, type Colors, type MensHero } from './roster';
 import { equipment, trackStripe } from './wardrobe';
 
 type Brush = {
+  stitch:(path:string,x:number,dy?:number)=>void;
   paint:(path:string,color:string,edge?:string,width?:number)=>void;
   line:(path:string,color:string,width?:number)=>void;
   bar:(x:number,y:number,w:number,h:number,color:string)=>void;
@@ -11,7 +12,7 @@ type Brush = {
 // Measurements are in the same unrolled bind space as fabric.pattern.
 // Keep contrasting insets below the armhole and clear of open hems.
 // Neck, opening and rolls are sewn. The track suit has one closed side.
-export function mensPrint(id:MensHero,c:Colors,shorts:Colors,{paint,line,bar,mirror}:Brush) {
+export function mensPrint(id:MensHero,c:Colors,shorts:Colors,{paint,line,bar,mirror,stitch}:Brush) {
   const kit=equipment(id)!;
   const trim=c.signature?kit.piping!:id==='kai'?c.secondary:c.print;
   const inset=c.secondary;
@@ -25,11 +26,13 @@ export function mensPrint(id:MensHero,c:Colors,shorts:Colors,{paint,line,bar,mir
       paint('M-4.2 64.9Q-.7 65.4 4.6 68.2L2 66.6L3.1 66.9Q.2 65.2 -4.2 64.9Z',highlight);
       paint('M5.9 71.9L4.8 68.5L3.6 68.1L4.8 69.1Z',c.fold);
       if(id==='kai'){
-        // The slanted navy field replaces the old numbered panel.
+        stitch('M-7.4 69.1L7.2 73.1',0,.14);
+        stitch('M-7.3 64.3L7.4 68.6',0,-.14);
         paint('M-7.4 69.1L7.2 73.1L7.4 68.6L-7.3 64.3Z',inset);
         paint('M-7.3 66.7L3.6 69.1L.4 67.8L7.4 69.7V68.6L-7.3 64.3Z',c.seam);
       }
       if(c.signature&&id==='kenzo'){
+        stitch('M-7.7 67.6L-2.4 69.3L-3.2 68L4.4 70.3L6.9 69.9',0,-.16);
         // Keep the broad mint yoke inside both shoulder bindings. The
         // dark shell shows through at the throat and above each sleeve.
         paint('M-8.8 72.7L-6.2 73.2L-4.6 76.4L-2.6 77.5L0 76.9L2.6 77.5L4.6 76.4L6.2 73.2L8.8 72.7L8.3 70.8L6.2 71.4L6.9 69.9L4.4 70.3L-3.2 68L-2.4 69.3L-7.7 67.6Z',inset);
@@ -38,23 +41,46 @@ export function mensPrint(id:MensHero,c:Colors,shorts:Colors,{paint,line,bar,mir
     });
     // Teo's welts and Bo's pouch are separate raised pieces. A second
     // painted opening would cross the real one as the jacket bends.
-    if(c.signature&&(id==='teo'||id==='bo'||id==='kenzo'))return;
+    if(c.signature&&(id==='teo'||id==='bo'||id==='kenzo')){
+      // Set the varsity sleeve into a narrow welt. Bo's softer rolled
+      // armhole falls lower, with a double seam around its facing.
+      if(id!=='kenzo')for(const x of [0,back])for(const sign of sides)mirror(x,sign,()=>{
+        const path=id==='teo'?'M5.43 79.4Q5.31 73.35 8.57 70.09L8.14 62.04':
+          'M6.34 79.4Q5.28 75.4 6.86 70.23L7.19 62.06';
+        line(path,c.fold,.4);
+        stitch(path,-.26);
+        if(id==='bo')stitch(path,.26);
+        else line(path,tint(trim,c.primary,.6),.128);
+      });
+      return;
+    }
     for(const sign of sides){
       for(const x of [0,back])mirror(x,sign,()=>{
         if(c.signature&&id==='rio'){
+          stitch('M2.9 67L9.6 73',0,.18);
+          stitch('M3.8 63.3L9.6 66.1',0,-.18);
           paint('M2.9 66.1L9.6 72.1V66.1L3.8 63.3Z',inset);
           paint('M2.9 67L9.6 73V71.8L3.2 65.8Z',trim);
         }else if(id==='zane'){
+          stitch('M8.7 72.8L2.8 67.4L5.3 68.4L4.1 65.2',-.18);
           paint('M8.7 72.8L3.1 66.2L5.2 67.3L3.6 63.6L7.9 67.4Z',trim);
           paint('M8.7 72.8L2.8 67.4L5.3 68.4L4.1 65.2L8.1 68.2Z',inset);
+          paint('M4.09 67.76L8.46 72.2L6.31 68.84L7.36 69.31L5.46 66.72L5.96 68.43Z',c.signature?'#F86B24':'#FFF2DF61');
         }else if(id==='dante'){
+          stitch('M8.6 72.6L4.1 66.7L5.9 67.3L4.8 63.8',-.166);
           paint('M8.6 72.6L4.1 66.7L5.9 67.3L4.8 63.8L8.9 68.1Z',inset);
+          paint('M5.27 67.78L8.42 71.99L6.72 68.37L7.54 68.91L5.62 66.29L6.18 67.79Z','#FFFAEF52');
           line('M6.1 72.2Q7.9 68 8.7 64.2',trim,.32);
         }else if(id==='malik'){
+          stitch('M8.9 72.7L5.1 69.1L6.2 66.9L4.8 64',-.34);
           paint('M8.9 72.7L5.1 69.1L6.2 66.9L4.8 64L8.7 65.9Z',inset,trim,.35);
+          line('M6.04 69.74L7.5 67.09L6.89 65.29',trim,.138);
+          paint('M5.54 69.03L8.54 70.18L6.73 68.84L7.39 68.94L6.53 68.09Z','#fff8df32');
         }else if(id==='kai'){
+          stitch('M7.6 72.8L6.6 69.1L7.2 64.1',-.29);
           paint('M7.6 72.8L6.6 69.1L7.2 64.1L8.7 65.5L8.1 69.2L9.1 72.4Z',trim,pale,.23);
         }else{
+          stitch('M8.9 72.5Q6.3 69.8 6.7 67.5L5.2 64',-.3);
           paint('M8.9 72.5Q6.3 69.8 6.7 67.5L5.2 64L7.4 65.4L8.4 68.3Z',inset,trim,.29);
         }
       });
@@ -63,28 +89,37 @@ export function mensPrint(id:MensHero,c:Colors,shorts:Colors,{paint,line,bar,mir
 
   function thigh() {
     if(id==='teo'){
+      stitch('M5.9 58.8L4.9 56.1L2 53.4',-.21);
       paint('M5.9 58.8L4.9 56.1L2 53.4L4.6 54.9L4 52.2L4.7 52.5L6.5 58.6Z',inset);
     }else if(id==='ari'){
+      stitch('M6.3 58.6L6.9 54.1',-.29);
       paint('M5.4 58.6L2 54.3L4.3 55.6L2.7 52.4L6.6 56.4L4.9 55.8Z',trim);
       line('M6.3 58.6L6.9 54.1',trim,.3);
     }else if(id==='dante'){
+      stitch('M5.4 58.6L3.5 55.3L2.1 52.8',-.22);
       paint('M5.4 58.6L6.3 58.8L4.9 55.4L6.4 52.6L5.1 52.8L4.1 54.5L2.1 52.8L3.5 55.3Z',inset);
       line('M4.3 58.5L5.1 52.8',trim,.27);
     }else if(id==='kai'){
+      stitch('M4.7 58.8L3.9 55.8L1.8 53.5',-.3);
       paint('M4.7 58.8L3.9 55.8L1.8 53.5L4.2 54.6L5.5 52.4L6.8 52.9L5.6 56.1L6.4 58.5Z',trim,pale,.29);
     }else if(id==='malik'){
+      stitch('M4.6 58.7L3.7 55.4L4.4 55.8L2.7 52.6',-.34);
       paint('M4.6 58.7L3.7 55.4L4.4 55.8L2.7 52.6L6.1 54.5L6.6 58.4Z',inset,trim,.32);
     }else if(id==='zane'){
+      stitch('M5 58.7L2.3 54.7L4.2 55.3L3.4 52.4',-.2);
       paint('M5 58.7L2.3 54.7L4.2 55.3L3.4 52.4L7 54.6L6.5 58.5Z',trim);
       paint('M4.7 58.7L2 54.9L4.2 55.9L3.8 53.6L6.7 56.6Z',inset);
       line('M5.9 58.2L4.6 52.9',pale,.22);
     }else if(id==='rio'){
+      stitch('M4.8 58.5L5.2 52.7',-.45);
+      stitch('M6.2 58.5L6.6 52.9',.45);
       line('M4.8 58.5L5.2 52.7M6.2 58.5L6.6 52.9',inset,.62);
     }else if(id==='kenzo'){
       if(c.signature)return;
       paint('M3.5 58.7L6.6 58.7L6.2 52.6L4.8 53.1L4.7 55.4L2.5 56.2Z',inset);
       line('M5.7 58.4L5.4 53.4',trim,.36);
     }else{
+      stitch('M2 54.3L6.8 57.2',0,-.43);
       line('M2 54.3L6.8 57.2',c.signature?trim:inset,.42);
     }
   }

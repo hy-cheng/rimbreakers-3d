@@ -1,10 +1,11 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { mobileBudget } from '../mobileBudget';
 import { gold } from '../2d/ink';
-import { type Body,type Colors, isMens, sides, starter, tint } from './roster';
+import { type Body,type Colors, isExpansion, isMens, sides, starter, tint } from './roster';
 import { type Print,tau,clamp } from './mesh';
 import { equipment, shortsDye, tallSockTop } from './wardrobe';
 import { mensPrint } from './mensPrint';
+import { insert, topstitch } from './panelPrint';
 
 // Each item has its own normalized coordinates, gutter and mip chain.
 // [pixel width, height, nominal radius, low and high bind stations]
@@ -101,10 +102,8 @@ export function wardrobe(b:Body,c:Colors) {
       g.restore();
     };
     if(id==='vest'){
-      for(const x of [0,back])for(const side of sides)mirror(x,side,()=>{
-        const shape=mens?'M8.63 74.1Q6.44 71.6 7.38 67.4':
-          'M8.44 74.7Q6.18 71.5 6.67 68.2';
-        track(shape+'T7.62 '+(val?65.6:62.4),-.144,0);
+      if(val)for(const x of [0,back])for(const side of sides)mirror(x,side,()=>{
+        track('M8.44 74.7Q6.18 71.5 6.67 68.2T7.62 65.6',-.144,0);
       });
       if(!val&&!mens)mirror(back,1,()=>{
         track('M-7.6 75.74Q0 73.63 7.6 75.74',0,.127);
@@ -122,7 +121,8 @@ export function wardrobe(b:Body,c:Colors) {
       }
     }
   }
-  const mens=isMens(b.id)?mensPrint(b.id,c,shorts,{paint,line,bar,mirror}):undefined;
+  const mens=isMens(b.id)?mensPrint(b.id,c,shorts,{paint,line,bar,mirror,
+    stitch:(d,x,dy)=>topstitch(g,d,x,dy)}):undefined;
 
   function arrows(x:number,y:number,w:number){
     g.save();g.translate(x,y);g.scale(w,w);
@@ -141,6 +141,8 @@ export function wardrobe(b:Body,c:Colors) {
     if(thigh){
       const panel='M-2.59 59.24Q-2.81 56.83 -4.2 52.56L-.76 52.8L.06 53.67L.95 52.78L3.83 52.48Q2.34 55.63 2.84 58.87Z';
       paint(panel,camille?cream:stripe);
+      topstitch(g,'M-2.59 59.24Q-2.81 56.83 -4.2 52.56',-.126);
+      topstitch(g,'M3.83 52.48Q2.34 55.63 2.84 58.87',.126);
       paint('M-2.12 59.21Q-2.22 56.67 -3.57 52.61L-.76 52.8L.06 53.67L.95 52.78L3.25 52.55Q1.84 55.85 2.35 58.91Z',camille?stripe:cream);
       if(mina){
         paint('M-1.27 59.15Q-1.1 56.65 -2.44 52.69L-1.63 52.75Q-.4 56.53 -.58 59.1Z',stripe);
@@ -148,10 +150,14 @@ export function wardrobe(b:Body,c:Colors) {
         paint('M-2.26 57.71L1.59 56.03L-.17 56.32L2.06 54.72L-2.74 56.31L-.55 56.18Z',tint(stripe,ink,.37));
       }
     }else if(camille){
+      topstitch(g,'M-4.48 72.19L-2.77 66.73L-3.49 63.31',-.15);
+      topstitch(g,'M3.73 72.56Q2.64 68.41 3.01 67.72L3.93 63.69',.15);
       paint('M-4.48 72.19L-.32 71.5L3.73 72.56Q2.64 68.41 3.01 67.72L3.93 63.69L1.85 63.06L-3.49 63.31L-2.77 66.73Z',cream);
       paint('M-3.93 72.1L-.32 71.5L3.2 72.42Q2.18 68.53 2.51 67.68L3.41 63.53L1.85 63.06L-2.96 63.28L-2.26 66.69Z',stripe);
       paint('M-3.6 71.03L1.35 68.19L-.38 68.64L2.78 65.95L-2.42 67.18L-.59 67.66Z',tint(stripe,ink,.36));
     }else{
+      topstitch(g,'M-4.52 72.39Q-3.36 69.42 -4.31 68.36Q-2.42 67.17 -3.82 63.25',-.15);
+      topstitch(g,'M2.74 63.15Q1.54 67.45 3.84 71.82',.15);
       paint('M-4.52 72.39Q-3.36 69.42 -4.31 68.36Q-2.42 67.17 -3.82 63.25L2.74 63.15Q1.54 67.45 3.84 71.82L.36 71.03Z',stripe);
       paint('M-3.71 72.12Q-2.61 69.34 -3.54 68.48Q-1.75 67.08 -3.02 63.24L2.04 63.16Q.92 67.6 3.06 71.64L.36 71.03Z',cream);
       paint('M-3.71 72.12Q-2.61 69.34 -3.54 68.48Q-.1 69.92 2.28 69.73L3.06 71.64L.36 71.03Z',gold);
@@ -159,39 +165,8 @@ export function wardrobe(b:Body,c:Colors) {
     }
   }
 
-  // The reference stripes turn back before the shoulder and hip folds.
-  // Keep their width and colour order on the ribs and outer thigh only.
-  function sidePanel(thigh:boolean){
-    const ruby=b.id==='ruby'&&c.signature;
-    const outer=ruby&&thigh?c.primary:stripe;
-    const edge=ruby&&!thigh?c.fold:thigh&&b.id==='jade'?cream:piping;
-    const sweep=b.id==='freya'||b.id==='luana';
-    const inset=b.id==='kira'||(b.id==='roxy'&&!thigh);
-    const wide=b.id==='nadege'||b.id==='saran'||b.id==='defne';
-    if(wide){
-      if(thigh){
-        paint('M4.19 58.92Q4.01 56.16 2.97 54.74L4.44 52.29L6.94 52.72L5.89 54.91L7.42 58.16Z',edge);
-        paint('M4.61 58.7Q4.42 56.25 3.45 54.77L4.78 52.48L6.94 52.72L5.89 54.91L7.42 58.16Z',outer);
-      }else{
-        paint('M8.86 72.84Q7.33 71.61 5.98 68.49L6.35 66.91L4.93 63.92L7.06 64.61L8.95 67.22L8.5 68.51L9.63 71.33Z',edge);
-        paint('M8.86 72.37Q7.53 71.16 6.41 68.53L6.76 66.87L5.46 64.38L7.06 64.61L8.95 67.22L8.5 68.51L9.63 71.33Z',outer);
-      }
-    }else if(thigh){
-      if(sweep){
-        paint('M4.57 58.88Q4.07 55.94 2.07 53.04L4.27 54.66L6.91 52.35L5.94 55.61L6.57 58.76Z',edge);
-        paint('M4.72 58.67Q4.25 55.71 2.93 54.13L4.29 55.14L6.35 53.34L5.58 55.45L6.07 58.62Z',outer);
-        return;
-      }
-      paint('M4.19 58.92Q4.01 56.16 2.97 54.74L4.44 52.29L6.54 52.72L5.23 54.84L6.86 58.43Z',inset?outer:edge);
-      paint('M4.54 58.7Q4.35 56.12 3.48 54.76L4.76 52.58L6.02 52.86L4.86 54.86L6.27 58.34Z',inset?edge:outer);
-    }else if(sweep){
-      paint('M8.92 72.64Q6.13 70.91 6.25 68.09L4.35 63.91L6.13 64.67Q7.89 66.02 8.92 72.64Z',edge);
-      paint('M8.71 71.83Q6.84 69.86 6.69 67.93L5.12 64.78L6.13 65.22Q7.79 66.86 8.71 71.83Z',outer);
-    }else{
-      paint('M8.86 72.84Q7.33 71.61 5.98 68.49L6.35 66.91L4.93 63.92L7.06 64.61L8.37 67.09L7.91 68.61Z',inset?outer:edge);
-      paint('M8.47 72.02Q7.21 70.72 6.35 68.53L6.72 66.87L5.46 64.38L6.83 64.87L7.99 67.17L7.51 68.66Z',inset?edge:outer);
-    }
-  }
+  const shirt=c;
+  const cut=isExpansion(b.id)||b.id==='dani'||b.id==='soraia'?b.id:undefined;
 
   // Sewn panels and areas of compression follow the five generated turns.
   // Long angular wedges, broken highlight edges and narrow seam returns
@@ -231,28 +206,28 @@ export function wardrobe(b:Body,c:Colors) {
         paint('M-5.14 65.95L-2.93 65.95L-.47 65.12L-2.27 65.43L.97 64.08L-4.53 65.22Z',dye('#FFBD55',glint));
         line('M-4.81 63.67Q-.62 63.01 2.18 62.88L4.42 63.09M2.97 65.07L4.42 65.72',custom?ink:auburn,.083);
       });
-      // Short motifs sit on the ribs, away from the armholes.
+      // Follow the armhole down to the gathered waist on both halves.
       if(signatureInset){
         for(const x of [-s,s,back+s])mirror(x,x===s?1:-1,()=>originalInset(false));
-      }else if(kit){
-        for(const sign of sides){
-          mirror(0,sign,()=>sidePanel(false));
-          mirror(back,sign,()=>sidePanel(false));
+      }else if(cut){
+        for(const sign of sides)for(const x of [0,back]){
+          mirror(x,sign,()=>insert(g,cut,false,s,c,piping));
         }
         if(b.id==='luana')paint('M-5.08 72.58L-4.18 74.77L-4.03 74.09L-2.29 73.62Q-4.14 73.88 -5.08 72.58Z',stripe);
       }else if(!amara)for(const sign of sides)mirror(0,sign,()=>{
         if(camille){
+          topstitch(g,'M4.06 70.66L6.23 68.28L5.79 68.42L7.35 65.43',.14);
           paint('M4.06 70.66L6.23 68.28L5.79 68.42L7.35 65.43L4.31 67.79L5.06 67.94Z',stripe);
           paint('M4.61 69.8L5.82 68.23L4.88 67.86L5.63 68.46Z',cream);
         }else if(mina){
+          topstitch(g,'M7.3 69.21Q6.6 66.26 2 63.29',-.18);
           paint('M7.3 69.21Q6.6 66.26 2 63.29Q5.7 64.64 7.16 66.2Z',stripe);
           paint('M6.63 67.42Q5.76 65.9 4.12 64.87L6.58 66.04Z',c.signature?gold:cream);
-        }else{
-          paint('M6.8 70.61Q6.71 67.01 2.5 64.98L4.66 65.36L2.21 63.4Q7.04 64.21 7.44 67.18Z',custom?stripe:teal);
-          paint('M6.54 68.88Q5.37 66.56 3.01 65.31L4.79 65.58Z',lemon);
         }
       });
       if(amara){
+        topstitch(g,'M-6.96 64.25Q-.91 65.82 7.05 71.35',0,.16);
+        topstitch(g,'M7.03 68.63Q-.21 63.87 -6.59 63.45',0,-.16);
         paint('M-6.96 64.25Q-.91 65.82 7.05 71.35L5.62 68.48L7.03 68.63Q-.21 63.87 -6.59 63.45Z',stripe);
         paint('M-4.83 64.89Q.04 66.16 5.39 69.82Q1.16 66.22 -4.83 64.89Z',gold);
       }
@@ -307,8 +282,7 @@ export function wardrobe(b:Body,c:Colors) {
       paint('M-2.7 51.05L1.94 52.55L.46 51.64L2.22 51.87L.22 51.22Z',val?dye('#FF3626',c.shine):dye('#FFAB2B',c.shine));
       line('M-6.08 59Q-6.1 55.25 -4.71 53.58L-4.04 52.57',val?dye('#7A121F',c.deep):dye('#943412',c.deep),.092);
       g.globalAlpha=1;
-      // A compact badge on the outside of each thigh leaves the hip
-      // and turned hem solid when the leg folds into the trunk.
+      // The two halves of each insert follow the leg into the hip fold.
       if(signatureInset)return; // Print across both halves after the folds.
       const accent=val?wine:custom?stripe:teal;
       if(mens){
@@ -322,11 +296,13 @@ export function wardrobe(b:Body,c:Colors) {
         }
         mens.thigh();
         g.restore();
-      }else if(kit){
-        sidePanel(true);
+      }else if(!val&&cut){
+        insert(g,cut,true,s,shirt,piping);
       }else if(camille){
+        topstitch(g,'M4.34 53.42L7.6 51.52L6.09 51.74L7.47 49.47',.13);
         paint('M4.34 53.42L7.6 51.52L6.09 51.74L7.47 49.47L4.65 51.12L5.71 51.4Z',accent);
       }else if(mina||amara){
+        topstitch(g,'M7.1 54.18Q6 51.41 2.46 49.36',-.17);
         paint('M7.1 54.18Q6 51.41 2.46 49.36L5.44 49.87L6.96 51.15Z',accent);
         paint('M6.35 52.17L3.36 49.74L5.07 50.03Z',amara?gold:cream);
       }else {

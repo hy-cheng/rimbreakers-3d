@@ -1,3 +1,4 @@
+import { bindings } from './bindings';
 import {shellFold} from './captain';
 import { Vector3, type BufferGeometry } from 'three';
 import type { athleteKit } from '../kit';
@@ -213,6 +214,19 @@ function dressed(kit:Kit,id:string){
         .085*peak(Math.abs(x)-1.4,.96)-.049*peak(x,.44)
         -.078*peak(Math.abs(x)-3.47-.31*(y-62),.54)));
     }else if(panel==='shorts'){
+      // Keep a continuous light plane over the join between the legs.
+      const {position:p,normal:n}=g.attributes;
+      const q=new Vector3();
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i),z=p.getZ(i),y=p.getY(i);
+        const t=.82*rise(z/3)*rise((5.7-Math.abs(x))/3)*zone(y,50.84,56.9,1.55);
+        if(!t||n.getY(i)>=0)continue;
+        q.fromBufferAttribute(n,i);
+        q.y*=1-t;
+        q.z+=t*.48;
+        q.normalize();
+        n.setXYZ(i,q.x,q.y,q.z);
+      }
       // Fold inside the thigh panels, away from the gusset and vents.
       const edge=bottom(g),lo=Math.max(42,edge+2.83);
       sculpt(g,0,lo,57.85,(x,y,z)=>{
@@ -234,11 +248,12 @@ function dressed(kit:Kit,id:string){
       sculpt(g,shoulder,lo,73.7,sleeve,true);
     }else if(panel==='tights'&&outfit?.trousers&&!close){
       if(id==='kitt'){
-        sculpt(g,s*hip,14,43,(x,y,z,a)=>{
+        sculpt(g,s*hip,14,48,(x,y,z,a)=>{
           const side=rise((s*x+2.45)/3.6);
           const tension=.42*tuck(y-29.4+.54*s*x+.26*z,2.35);
           const drape=.24*Math.cos(4*a+.17*y)*peak(y-22,6.1);
-          return zone(y,14,43,4.8)*side*.51*(5.96+tension+drape-Math.hypot(x,z));
+          return zone(y,14,48,4.2)*side*.87*(
+            5.96+.24*rise((y-35)/9)+tension+drape-Math.hypot(x,z));
         });
         continue;
       }
@@ -257,6 +272,7 @@ function dressed(kit:Kit,id:string){
     }else if(panel==='belt'||panel==='cuff'){
       binding(g,panel==='belt'?1.44:.78);
     }
+    bindings(g,id);
   }
 }
 

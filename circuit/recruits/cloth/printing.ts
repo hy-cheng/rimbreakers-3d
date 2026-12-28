@@ -1,3 +1,4 @@
+import {lockstitch,weave} from '../../needlework';
 import {contrastInk} from '../../../2d/teamUniform';
 import {CanvasTexture,SRGBColorSpace} from 'three';
 import {mobileBudget} from '../../../mobileBudget';
@@ -58,6 +59,7 @@ function border(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
     const d=b.mens?'M7.11 82.76Q9.08 80.54 7.66 76.21Q7.22 73.47 11.24 72.69':
       'M5.14 82Q6.53 80.45 6.49 77.69Q6.39 73.21 9.11 73.22';
     line(c,outline,1.73,d);line(c,rib,.77,d);
+    lockstitch(c,d,-.108,0);
   });
 }
 function applique(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
@@ -117,7 +119,15 @@ export function prints(id:string,b:Body,p=pattern(id)){
       c.save();c.globalAlpha=numberless(id)?.48:is.gi(id)?.67:.53;
       shirtFolds(c,id,back,p);c.restore();
     }
-    if(!numberless(id))border(c,id,b,back,p);
+    // Leave exposed layers and dropped shoulders to their own cuts.
+    if(!numberless(id)){
+      const woven=is.suit(id)||is.cop(id)||is.office(id)||is.gi(id)||is.rescue(id);
+      if(!is.plaid(id)&&!is.pleats(id)){
+        const channel=woven?'M5.41 72.7Q5.55 66.6 4.71 60':'M6.01 72.7Q4.83 68.22 5.52 60';
+        both(c,()=>weave(c,channel+'H12V72.7Z',woven?'twill':is.ninja(id)||is.pit(id)?'shell':'mesh'));
+      }
+      border(c,id,b,back,p);
+    }
     if(scallop){
       line(c,'#4D1022',.84,scallop);
       line(c,'#ED6873',.31,scallop);
@@ -140,6 +150,7 @@ export function prints(id:string,b:Body,p=pattern(id)){
       band(c,p.trim,hem-2,2.75);band(c,'#1A0F2942',hem+.74,.093);
     }
     if(!p.pants&&!is.pleats(id)&&p.hem){
+      if(!numberless(id))both(c,()=>weave(c,`M6.48 59L6.15 ${p.hem}H12V59Z`,'mesh'));
       topstitch(c,`M-13 ${p.hem+(p.trim ? .84 : .56)}H13`);
     }
   });

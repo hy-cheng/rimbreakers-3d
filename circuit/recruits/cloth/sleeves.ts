@@ -1,3 +1,4 @@
+import {lockstitch,weave} from '../../needlework';
 import {wears,type Body,type Side} from '../../../toon/roster';
 import {numberless,is,type Pattern,white,cream,plum,aqua,raspberry} from './design';
 import {bar,band,both,dot,fill,gold,line,twill,type Ctx} from './ink';
@@ -89,6 +90,7 @@ function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
       band(c,shadow,base+depth,.21);
       band(c,hi,base+depth-.23,.19);
       band(c,'#100A275E',base,.17);
+      if(id!=='kitt'&&id!=='leni')lockstitch(c,`M-6 ${base+.31}H6`,0,.102);
       if(is.gi(id)){
         for(let j=0;j<4;j++)band(c,'#7D648F77',base+.38+j*.29,.06);
       }
@@ -118,6 +120,9 @@ function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
       band(c,cream,base,.67);
     }
     if(id==='kitt'){
+      const sleeveSeam=back?'M3.5 78Q1 71 1.66 66T2.25 54.2':'M-3.67 76Q-1.68 70-2.78 64T-2 54.2';
+      weave(c,sleeveSeam+(back?'H6V78Z':'H-6V76Z'),'shell');
+      lockstitch(c,sleeveSeam,back ? .117 : -.117,0);
       // Scuff the crown of each pushed sleeve with a narrow reflected
       // edge. The lower roll is broader where the wrist bunches it.
       c.save();c.scale(s,1);if(back)c.transform(1,-.21,0,1,0,-1.16);
@@ -223,8 +228,14 @@ export function legs(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
         const piping='M8.5 50Q7.5 45 8 42C9.6 38 6.55 33 8.82 29.32Q9.69 27.11 7.69 24L8.31 22.4Q7.54 18.16 6.84 12.41';
         fill(c,'#0F0B1E80','M1 30.8L8.9 36.2Q8.56 33.2 4.85 31.1L6 31.57L1.9 28.3ZM1 18.31L9.62 26.12L5.87 20.26L9.61 22.79Q5.21 18.91 2 18.22Z');
         fill(c,'#FADBC83F','M2.33 32L7.88 35.66L5.88 35.47L8.83 38.52ZM2.66 23.79L8.26 27.12L5.67 24.61L6.79 24.86ZM2.01 16.96L6.75 18Q4.5 17.16 3.31 15.36Z');
+        weave(c,piping+'H12V50Z','shell');
         line(c,'#191324',.57,piping);line(c,cream,.228,piping);
-        line(c,'#CCB2AB91',.13,'M8.4 48Q6.14 42.57 1.45 37.83M1.04 15.68Q5 15.54 8.81 14.2');
+        if(!back){
+          const fork='M8.1 42.12Q5.41 40.53 1.6 37.45';
+          line(c,'#18101FCE',.43,fork);line(c,cream,.194,fork);
+        }
+        lockstitch(c,'M1.04 15.68Q5 15.54 8.81 14.2',0,.109);
+        weave(c,'M1 9H10V12.4H1Z','knit');
         bar(c,'#251A325E',0,8,12,4.5);
       }
       if(id==='nae'||id==='bly'){

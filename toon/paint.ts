@@ -392,7 +392,7 @@ export function createPaint() {
     const defines:Record<string,number>={PRINT:1};
     if(!texture)defines.PLAIN=1;
     if(body)defines.BODY=1;
-    if(label==='zip'||label==='loops'||label==='strap')defines.HARDWARE=1;
+    if(label==='zip'||label==='loops'||label==='strap'||label==='Costume hardware')defines.HARDWARE=1;
     if(label==='vest')defines.JERSEY=1;
     if(label==='inset')defines.GUSSET=1;
     if(label==='shorts')defines.SHORTS=1;

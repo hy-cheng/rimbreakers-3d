@@ -226,7 +226,7 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
     const i=Math.round((1-t)*along)+(t<=.5?-half:half+under);
     return p.addScaledVector(d[i%d.length],smooth((u-.28)/.72));
   };
-  m.grid(span(64,shirt),c.primary);
+  m.grid(span(64,shirt),c.primary,true,false,'shell');
   m.print=undefined;
   for(const side of sides){
     if(sleeved(side))continue;
@@ -238,7 +238,7 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
         const offset=side*mix(a,Math.PI/2,Math.pow(rear?1-t:t,1.4))/tau;
         return print(p,n,rear?.75-offset:.25+offset,t);
       };
-      m.grid(rear?strips.slice(along/2):strips.slice(0,along/2+1),c.primary,false);
+      m.grid(rear?strips.slice(along/2):strips.slice(0,along/2+1),c.primary,false,false,side>0?'left strap':'right strap');
     }
   }
   m.print=undefined;
@@ -253,7 +253,38 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
     shirt(1,mix(Math.PI+inside,tau-inside,i/along)):panel(-1,1-i/along,0));
   collar.push(collar[0]);
   m.finishMask=[0,.008,.074,.62];
+  // Tuck the rolled binding into the nape at the shoulder turn.
+  if(!val)for(const p of new Set(collar)){
+    const t=smooth((p.y-80.36)/1.85);
+    p.y-=t*.39;
+    p.x*=1-.067*t;
+  }
   m.cord(collar,val?.144:.198,val?merlot:custom?neck:'#164549',10);
+  if(!val&&!b.outfit){
+    // A folded facing sits on the actual contour of the sleeveless jersey.
+    // Carry the trim from the side panel over the shoulder and turn it
+    // underneath the arm with the same torso binding as the base fabric.
+    const dye=c.signature?kit?.piping??neck:c.secondary;
+    const ribbed=b.id==='ish'||b.id==='dani'||b.id==='ruby';
+    for(const s of sides){
+      if(sleeved(s))continue;
+      const turn=(t:number)=>panel(s,t,.59).add(v(0,.085,.096*Math.cos(t*Math.PI)));
+      let facing=[
+        ...Array.from({length:half},(_,i)=>turn(.5-i/along)),
+        ...Array.from({length:under},(_,i)=>shirt(.94,at(s,i))),
+        ...Array.from({length:half},(_,i)=>turn(1-i/along))
+      ];
+      const count=facing.length;
+      for(let j=0;j<10;j++)facing=facing.map((point,i)=>point.clone().multiplyScalar(.5)
+        .addScaledVector(facing[(i+count-1)%count],.25).addScaledVector(facing[(i+1)%count],.25));
+      facing.push(facing[0]);
+      m.cord(facing,ribbed?.167:.133,dye,8);
+      // Short transverse shoulder seams on the broad knit straps.
+      const edge=Array.from({length:across+1},(_,i)=>panel(s,.48,.59*i/across));
+      m.cord(edge,.058,c.fold,6);
+      m.cord(edge.map(p=>p.clone().add(v(0,.035,.105))),.033,c.shine,5);
+    }
+  }
   const welt=val?[carbon,linen,linen,merlot,merlot,linen,carbon]:
     custom?[c.deep,c.fold,c.primary,c.shine,c.primary,c.fold,c.deep]:
     ['#8C3912','#F17513','#CC530F','#FC841A','#FB7713','#FA811A','#953C13'];
@@ -304,7 +335,7 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
     if(!val)q.y+=.15*Math.cos(3*a)-.31*Math.sin(a);
     return q;
   }
-  m.grid(span(13,(t,a)=>waist(mix(beltLow,beltTop,t),a,.235)),val?merlot:shorts.primary);
+  m.grid(span(13,(t,a)=>waist(mix(beltLow,beltTop,t),a,.235)),val?merlot:shorts.primary,true,false,'rib');
   m.print=undefined;
   for(const y of [beltLow,beltTop]){
     m.grid(span(3,(t,a)=>waist(y+(t-.5)*.184,a,.215+Math.sin(t*Math.PI)*.157)),
@@ -375,12 +406,14 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
       const u=clamp(.5+(s===1?a-Math.PI/2:Math.PI*1.5-a)/tau);
       const w=mix(val?9.61:9.82,val?7.82:7.85,smooth((y-51)/(belt-51)));
       const d=mix(6.62,val?5.17:5.33,smooth((y-52)/(belt-52)));
-      const radius=.22*bell(y-53.81-out*.33+1.21*front,.45)
+      const radius=val?.22*bell(y-53.81-out*.33+1.21*front,.45)
+        :.134*bell(y-53.91-out*1.26+1.01*front+s*.24,.83)*smooth((out+.78)/.82);
+      const relief=radius
         +.23*bell(y-51.58-1.06*out+.48*front,.38)*Math.max(front,0)
         +.14*bell(y-54.5,2.34)*Math.sin(a*4+.36*y)
         +.1*bell(y-end-.99,.22);
-      p.x=mix(p.x,s*w*Math.sin(Math.PI*u),t)+Math.sin(a)*radius*(1-t*.79);
-      p.z=mix(p.z,d*Math.cos(Math.PI*u)-.38,t)+front*radius;
+      p.x=mix(p.x,s*w*Math.sin(Math.PI*u),t)+Math.sin(a)*relief*(1-t*.79);
+      p.z=mix(p.z,d*Math.cos(Math.PI*u)-.38,t)+front*relief;
       // The fabric bridges the inner seam when the hip folds up.
       p.z-=.334*bell(y-end-.96,1.48)*Math.max(0,-front)*smooth((.29-out)/.93);
       p.y+=f*((val?.64:1.1)*out+.24*Math.cos(2*a+.48)+.1*Math.sin(4*a));
@@ -388,7 +421,7 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
       if(y<end+.06){p.x-=Math.sin(a)*.16;p.z-=front*.31;}
     };
     m.bind=p=>shortWeight(p,s);
-    m.finishMask=p=>[0,.12*bell(p.y-belt,.73)+.21*bell(p.x,1.38),.095,.9];
+    m.finishMask=p=>[0,.12*bell(p.y-belt,.73)+(val?.21:.085)*bell(p.x,1.38),.095,.9];
     m.print=pattern('shorts',s<0,b.id==='tala');
     const fork=cuff.findIndex(r=>r[0]>end+1.94)-1;
     const cut=cuff.map((r,j)=>Array.from({length:65},(_,i)=>{
@@ -403,7 +436,7 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
       }
       return p;
     }));
-    m.grid(cut,shorts.primary,false);
+    m.grid(cut,shorts.primary,false,false,'hem');
     m.print=undefined;
     if(val){
       // Wrap the side insert directly onto the cut rows. It shares both

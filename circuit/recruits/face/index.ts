@@ -1,6 +1,6 @@
 import type { Form } from '../../../toon/heads/portrait';
 import type { Sculpt } from '../../../toon/heads/sculpt';
-import type { Recruit } from '../profiles';
+import { profiles, type Recruit } from '../profiles';
 import { details } from './details';
 import { expressionEyes } from './eyes';
 import { lips } from './mouth';
@@ -13,7 +13,7 @@ export function recruitFace(id:Recruit,head:Sculpt,skin:string):Form {
   const form=complexion(head,skin,fit);
   details(head,form,fit,skin,id);
   beard(head,form,fit);
-  expressionEyes(head,form,fit,skin);
+  expressionEyes(head,form,fit,skin,!profiles[id].mens);
   lips(head,form,fit,skin);
   return form;
 }

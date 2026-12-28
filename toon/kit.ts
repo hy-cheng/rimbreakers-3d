@@ -1,3 +1,4 @@
+import type { Cut } from './mesh';
 import { tailorMotion } from './clothMotion';
 import { fitThigh } from './thigh';
 import type { Air } from './heads/strands';
@@ -69,6 +70,10 @@ function piece(g:BufferGeometry,start:number,count:number,slots:number[],clothOn
     const Type=k==='skinIndex'?Uint16BufferAttribute:Float32BufferAttribute;
     geometry.setAttribute(k,new Type(data,attr.itemSize));
   }
+  // Filtered skin panels no longer have the original quad order.
+  if(!clothOnly && g.userData.cuts)geometry.userData.cuts=g.userData.cuts
+    .filter((cut:Cut)=>cut.start>=start && cut.start<start+count)
+    .map((cut:Cut)=>({...cut,start:cut.start-start}));
   return geometry;
 }
 

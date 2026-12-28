@@ -1,3 +1,4 @@
+import {lockstitch,weave} from './needlework';
 import {CanvasTexture, SRGBColorSpace} from 'three';
 import type {OpponentId} from './lineup';
 import {sleeves,twill} from './suit';
@@ -74,12 +75,14 @@ function binding(c:Ctx,id:OpponentId,key:Panel,back:boolean,p:Pattern){
       'M-3.56 82 C-2.91 78 -1.73 75.51 0 75.51 C1.73 75.51 2.91 78 3.56 82';
     line(c,p.edge,id==='specs'?3.02:2.46,neck);
     line(c,id==='specs'?p.accent:p.shirt,id==='specs'?1.14:.55,neck);
+    lockstitch(c,neck,0,-.114);
     if(id!=='specs')repeat(c,ctx=>{
       const arm=id==='unc-brace'||id==='unc-afro'?
         'M6.64 82.02 C7.86 79.16 7.86 77.28 7.32 75.04 Q7.04 73.08 10.72 71.74':
         'M4.78 81.82 C7.91 78.38 4.07 74.13 10.7 69.43';
       line(ctx,p.edge,2.03,arm);
       line(ctx,p.shirt,.46,arm);
+      lockstitch(ctx,arm,-.103,0);
     });
   }
   const y=boundHem(id);
@@ -87,6 +90,7 @@ function binding(c:Ctx,id:OpponentId,key:Panel,back:boolean,p:Pattern){
     const width=id==='blackout'?.58:id==='streamer'?.82:id==='kahuna'?1.22:1.09;
     const trim=id==='unc-towel'||id==='streamer'||id==='specs'?p.accent:p.edge;
     c.fillStyle=trim;c.fillRect(-12,y-2,24,2+width);
+    lockstitch(c,`M-12 ${y+width}H12`,0,.118);
     if(retro){
       c.fillStyle=p.shorts;c.fillRect(-12,y+.016,24,.13);
     }
@@ -109,7 +113,19 @@ export function prints(id:OpponentId,p=patterns[id]) {
       if(!(j&&id==='kahuna'&&key!=='calf'))make(c,j!==0);
       if(id==='kahuna'&&key==='vest')fill(c,p.edge,'M-12 60 L-12 63.15 Q-6 62 0 62.9 Q5 61 12 63.15 L12 59 Z');
       if(j)backDrape(id,key,c);else drapery(id,key,c);
+      if(key==='vest'||key==='shorts'){
+        const fabric=id==='landlord'?'twill':id==='blackout'||id==='mimic'?'shell':'mesh';
+        const side=key==='vest'?'M6.84 73Q5.32 67 5.91 61':'M5.67 60Q7.24 53 6.91 38';
+        repeat(c,ctx=>weave(ctx,side+(key==='vest'?'H12V73Z':'H12V60Z'),fabric));
+      }
       binding(c,id,key,j!==0,p);
+      if(id==='streamer'&&key==='vest'){
+        // End the side knit and its shadow on the same rolled edge, on
+        // both atlas halves. The midriff below is exposed skin.
+        c.clearRect(-hw,bottom,2*hw,68.65-bottom);
+        c.fillStyle=p.shirt;c.fillRect(-hw,68.65,2*hw,.62);
+        lockstitch(c,'M-12 68.97H12',0,.103);
+      }
       c.restore();
     }
     const tex=new CanvasTexture(paper);

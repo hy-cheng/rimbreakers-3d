@@ -1,3 +1,4 @@
+import { ribbonEye } from './ribbonEyes';
 import { clamp, mix, type Point } from '../../toon/heads/mesh';
 import { catchlight, cornea, lashEdge, pupil } from '../../toon/heads/iris';
 import { curve, dye, smooth, type Sculpt, type Tint } from '../../toon/heads/sculpt';
@@ -43,8 +44,10 @@ const eyes:Record<OpponentId,Fit>={
 const ink='#190D18',skinInk:Point=[.83,1,0],orbit:Point=[1,0,-3];
 const bell=(t:number)=>Math.exp(-t*t);
 
-function eyebrow(head:Sculpt,form:Form,id:OpponentId,skin:string,s:number){
-  const {brow:[inner,peak,tail,width,lift],colour:[hair]}=eyes[id];
+function eyebrow(head:Sculpt,form:Form,id:OpponentId,skin:string,s:number,ribbon:boolean){
+  const {brow:[root,crest,end,weight,lift],colour:[hair]}=eyes[id];
+  const inner=ribbon?mix(root,-1.028,.45):root,peak=ribbon?mix(crest,-.62,.52):crest;
+  const tail=ribbon?mix(end,-.845,.47):end,width=ribbon?weight*.71:weight;
   const silver=id==='unc-brace'||id==='unc-afro',older=id.startsWith('unc-');
   const dense=width>.24,arch=id==='landlord'||id==='unc-afro';
   const knots=[
@@ -208,8 +211,14 @@ function eye(head:Sculpt,form:Form,id:OpponentId,skin:string,s:number){
 }
 
 export function expressionEyes(head:Sculpt,form:Form,id:OpponentId,skin:string){
+  const ribbon=id==='ren'||id==='rin'||id==='streamer'||id==='blackout'||id==='mimic';
+  const {lid,colour}=eyes[id];
   for(const s of [-1,1]){
-    eyebrow(head,form,id,skin,s);
-    eye(head,form,id,skin,s);
+    eyebrow(head,form,id,skin,s,ribbon);
+    if(ribbon)ribbonEye(head,form,s,skin,{
+      lid:[...lid,eyes[id]===twin ? .297 : .5],colours:colour,shadow:id==='blackout' ? .463 : .93,
+      corner:eyes[id]===twin?[.875,.761,.024,.058]:[.75,.65,0,0],
+    });
+    else eye(head,form,id,skin,s);
   }
 }

@@ -15,7 +15,7 @@ import { hair as ish } from './extended/ish';
 import { amaraFace, amaraHair } from './amara';
 import { leagueHair } from './league';
 import { Bone, Group, type Material } from 'three';
-import { cast, identity } from './cast';
+import { identity } from './cast';
 import { clamp, type Clay, type Point } from './mesh';
 import type { Fasten } from './mane';
 import { portrait as mensPortrait, type Man } from './men/portraits';
@@ -81,7 +81,7 @@ export function createHead(id:string, skin:string, material:Material) {
     if(dani){
       sculptFace(scalp,true,skin,form);
       daniHair(hairpiece,anchor,form);
-      actFace(scalp,true,form);
+      actFace(scalp,'dani',form,skin);
     }else{
       atelierFace(scalp,skin);
       valHair(hairpiece,anchor,true);
@@ -108,7 +108,7 @@ export function createHead(id:string, skin:string, material:Material) {
     const round=name==='soraia';
     const scalp=new Sculpt(),form=faceForm(round,name);
     sculptFace(scalp,round,skin,form,true);
-    actFace(scalp,round,form,cast[name]);
+    actFace(scalp,name,form,skin);
     const {mesh,act}=scalp.finish(material,label);
     root.add(mesh);
     expression=({gazeY=0,gazeX=0,focus=0,...acting})=>act?.({

@@ -116,7 +116,8 @@ function tailor(id:OpponentId,b:Body,k:Kit,f:Pattern){
           }
         }
         if(id==='streamer'&&panel==='vest'&&y<69.75){
-          dye=y>68.65?shirt:skin;
+          // Hide the interpolated skin/cloth join under the printed binding.
+          dye=y>69.03?shirt:skin;
           if(dye===skin)finish.setXYZW(i,1,.055*bell(y-68.5,.78),.047,.61);
         }
         if(panel==='belt'){

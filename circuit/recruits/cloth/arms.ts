@@ -128,6 +128,14 @@ export function fitLimbs(id:string,b:Body,k:Kit,f:Pattern){
         pleat-=.13*bell(y-57.1+.3*z,1.9);
       }
       const shoulder=dropShoulder?smooth((74.44-y)/2.49):is.gi(id)?smooth((79.83-y)/9.45):smooth((80.18-y)/6.41);
+      // Hang the shell between elbow and elastic instead of scaling
+      // the joint's angular anatomy into the outside of each fold.
+      if(id==='kitt'){
+        const drape=smooth((h-1.6)/2.8)*smooth((13.3-h)/3.5);
+        const envelope=3.32+.39*bell(h-4.7+.3*z,1.64)+.48*bell(h-9.4-.33*off,2.25);
+        const target=(envelope/Math.max(1.15,Math.hypot(off,z))-1-square)/1.31;
+        pleat+=.72*drape*(target-slack-pleat-gather);
+      }
       const fullness=id==='kitt'?1.31:baggy?1.24:knit?1.69:1;
       const scale=1+square+(slack+pleat+gather)*fullness*smooth(h/(b.mens?.51:.96))*shoulder;
       const jersey=id==='goro'||is.cop(id)||is.rescue(id);

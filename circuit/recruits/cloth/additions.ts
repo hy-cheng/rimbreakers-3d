@@ -1,8 +1,53 @@
+import {lockstitch,weave} from '../../needlework';
 import type {Body} from '../../../toon/roster';
 import {band,bar,both,clip,dot,fill,line,twill,type Ctx} from './ink';
 import {white,cream,ink,type Pattern} from './design';
 
 const seam='#140D285C',light='#FFF7DC80';
+// Print the pocket mouth and return under the raised zipper. The
+// centre is open all the way down to the elastic on the front.
+function trackShell(c:Ctx,p:Pattern,back:boolean){
+  const collar='M-9 75.81Q0 72.43 9 75.81';
+  if(back){
+    weave(c,collar+'V82H-9Z','shell');
+    lockstitch(c,collar,0,.12);
+    fill(c,'#16112653','M-7.8 75.5Q0 73.1 7.8 75.5L4.8 74.2L5.6 74.72Q0 72.73-7.8 75.5Z');
+  }
+  both(c,()=>{
+    if(!back){
+      const mouth='M4.79 67.4L8.46 65.2L8.28 64.3L4.35 66.53Z';
+      line(c,'#130D20A8',.39,mouth);
+      fill(c,p.team?.shadow??'#251F2B',mouth);
+      line(c,'#FEF2D658',.123,'M4.61 66.6L8.18 64.58');
+      lockstitch(c,'M4.87 67.25L8.32 65.21',0,-.098);
+      line(c,'#110F21A1',.15,'M4.66 67.22l-.27-.54M8.44 65.16l-.16-.67');
+      lockstitch(c,'M6.32 78Q7.42 74.9 5.76 69.12M4.07 65L2.84 61',.112,0);
+    }
+    const start=back?0:3.23;
+    for(let i=0;i<28;i++){
+      const x=start+i*.332;
+      line(c,'#130B2361',.123,`M${x} 60.25l.18 1.48`);
+      line(c,'#FFEED241',.071,`M${x+.12} 60.31l.18 1.36`);
+    }
+    lockstitch(c,`M${start} 61.88Q6.2 62.08 10 61.56`,0,.106);
+  });
+}
+
+// Loose loops follow the actual cut, including the return beneath the
+// arm. Vary their length and pitch to avoid a row of printed stripes.
+function rawEdge(c:Ctx){
+  const cut='M5.16 81Q4.66 70 9.6 68';
+  lockstitch(c,cut,-.23,0);
+  line(c,'#4E3D2A88',.126,'M4.9 81Q4.4 70 9.47 67.77');
+  for(let i=0;i<54;i++){
+    const t=(i+.33)/54,k=1-t;
+    const x=k*k*5.16+2*k*t*4.66+t*t*9.6,y=k*k*81+2*k*t*70+t*t*68;
+    const span=.13+.29*Math.sin(i*2.4)**4;
+    const dx=span*(1-.56*t),dy=span*t;
+    line(c,i%5?cream:'#DCC5A2',.091,`M${x-.068} ${y+.039}q${dx} ${dy+.11} ${dx+.08} ${dy-.142}`);
+  }
+}
+
 export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
   const {edge,accent,shirt}=p;
   const neck=back?'M-4 81Q0 77 4 81':'M-4 81Q0 71.35 4 81';
@@ -10,6 +55,7 @@ export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
   if(id==='mako')return;
   if(id==='kitt'||id==='leni'||id==='bly'||id==='indy'){
     twill(c,'#25123223',.23);
+    if(id==='kitt')trackShell(c,p,back);
     if(id==='kitt'&&!back){
       const open='M-4.6 82Q-7.1 72-2.1 60H2.1Q7.1 72 4.6 82Z';
       fill(c,b.skin,open);
@@ -60,13 +106,16 @@ export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
       fill(c,seam,'M-6 65L-5 69H5L6 65L3 68H-3Z');
     }
     if(id==='ro'){
+      weave(c,'M-10 65.7H10V82H-10Z','knit');
+      if(back)lockstitch(c,'M-5.3 74Q0 71.34 5.3 74',0,.121);
       both(c,()=>{
         const opening='M5.16 81Q4.66 70 9.6 68L12 80Z';
         fill(c,b.skin,opening);
         clip(c,opening,()=>fill(c,'#E9AC21','M3 72Q7 74 10 76V68H3Z'));
         line(c,cream,.34,opening);
       });
-      both(c,()=>{for(let i=0;i<21;i++)line(c,cream,.11,'M'+(6+i*.133)+' '+(80-i*.38)+'l.59 .19')});
+      both(c,()=>rawEdge(c));
+      lockstitch(c,'M-10 66.35Q-6 66.21-3 66.35T3 66.35T10 66.35',0,.119);
       band(c,cream,65.66,.38);
       line(c,'#B19F7E',.13,'M-9 66.18H9');
       both(c,()=>{
@@ -76,6 +125,7 @@ export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
     }
     return;
   }
+  both(c,()=>weave(c,'M6.12 73Q4.47 67 5.18 60H12V73Z',id==='flip'||id==='facet'?'shell':'mesh'));
   if(id==='flip'||id==='facet'){
     fill(c,accent,'M-10 60L10 78V73L-10 58Z');
     line(c,white,.41,'M-10 60L10 78');
@@ -94,6 +144,7 @@ export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
   const ring=(d:string)=>{
     line(c,seam,1.18,d);line(c,binding,.88,d);
     if(id==='zia'||id==='andre'||id==='imani')line(c,id==='zia'?accent:cream,.28,d);
+    lockstitch(c,d,-.094,-.061);
   };
   ring(neck);
   if(!b.shortSleeve||id==='rui'||id==='imani')both(c,()=>ring(vest));
@@ -117,13 +168,23 @@ export function matchShorts(c:Ctx,id:string,back:boolean,p:Pattern){
       const path=back?'M1 57H6.7V51L3.7 50L1 51Z':'M3.7 60Q4.4 56 10 54';
       line(c,seam,.49,path);line(c,light,.15,path);
       if(id==='leni')for(let i=0;i<32;i++)line(c,'#ECCEB8',.13,'M'+i*.34+' 34.1l.18 '+(.33+.5*Math.sin(i*3.8)));
-      if(id==='kitt')line(c,cream,.21,'M7.8 60Q5 54 8.5 47');
+      if(id==='kitt'){
+        const tape='M7.8 60Q5 54 8.5 47';
+        weave(c,tape+'H13V60Z','shell');
+        line(c,'#161023AE',.49,tape);line(c,cream,.21,tape);
+        lockstitch(c,path,0,-.14);
+        if(!back)line(c,'#130A21A1',.21,'M3.62 59.24l.83.21M8.2 54.11l.35.58');
+      }
       return;
     }
     if(id==='ro'){
       bar(c,cream,7.4,h,6,22);
       for(let i=0;i<14;i++)for(let j=0;j<4;j++)if((i+j)%2===0)bar(c,'#33422E',7.4+1.48*j,h+1.48*i,1.51,1.51);
+      weave(c,'M7.4 39H13V61H7.4Z','twill');
+      lockstitch(c,'M7.41 39.26V60.87',-.15,0);
       line(c,'#602E1D94',.18,'M7.4 39V61');
+      line(c,'#4E301FAD',.16,'M7.08 40.96h.64M7.08 41.21h.64');
+      if(back)lockstitch(c,'M.18 59Q4.41 56.76 7.32 56.88',0,.128);
       if(!back){
         fill(c,'#61241161','M.46 56Q4 56.36 7.8 53.71L4.2 54.84L6.52 52.51L1.48 54.47ZM1.1 53.48Q5.51 51.46 6.83 47.03Q5.15 49.02 4.05 49.17L5.3 48L1.2 50.57Z');
         fill(c,'#FFF3BA82','M1.26 53.82L4.93 52.95L7.1 51.47Q4.76 52.71 1.26 53.82ZM2.51 49.33Q4.37 48.74 6.94 44.48L4.6 46.3L5.48 44.76Z');
