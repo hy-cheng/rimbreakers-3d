@@ -18,6 +18,7 @@ const hooks = registerHooks({
 });
 
 const expected = {
+  quartier: [], blocs: ['pieces', 'tags'], palmcove: [], undertow: ['mural'],
   platform: ['backdrop', 'express', 'station', 'concourse'],
   nightstore: ['backdrop', 'stock', 'street', 'block'],
   dockyard: ['backdrop', 'steel', 'terminal'],
@@ -69,9 +70,73 @@ function verifyScene(id, root, update) {
     nightstore: 'distant hills', dockyard: 'West terminal to east shipping lane',
     platform: 'distant towers above the tree line', waterfront: 'continuous ferry, bay and glass spire panorama',
   };
-  const edge = one(horizon[id]).geometry.attributes.position;
+  const edge = one(horizon[id] ?? 'Mediterranean skyline').geometry.attributes.position;
   for (let i = 0; i < edge.count; ++i) {
     assert.ok(Math.hypot(edge.getX(i), edge.getZ(i)) >= 90, id + ' skyline encroaches on the court');
+  }
+  if (!horizon[id]) {
+    const sea = bounds('Inner harbour');
+    assert.ok(sea.min.y < -1 && sea.min.z < -100 && sea.max.x > 100);
+    assert.ok(bounds('Salt-stained paving').max.y < 0);
+    const dry = one('Quay foundation').material.map;
+    assert.ok(dry?.isCanvasTexture);
+    const key = {
+      undertow: 'concrete deck and beams', quartier: 'concrete stairs and balconies',
+      blocs: 'concrete stairs and terraces', palmcove: 'concrete bleachers',
+    }[id];
+    for (const mesh of [one(key), one('Coastal headland and sea wall'), one('Quay foundation')]) {
+      assert.equal(mesh.material.map, dry);
+      const { uv, position } = mesh.geometry.attributes;
+      assert.equal(uv.count, position.count);
+      assert.ok(uv.array.every(Number.isFinite));
+    }
+    // The Action camera looks beyond both hoops. Check for actual
+    // ground under the neighbourhood, even with the near row hidden.
+    const headland = one('Coastal headland and sea wall');
+    for (const x of [-31, 31]) for (const z of [-10, 0, 10]) {
+      const down = new Raycaster(new Vector3(x, 12, z), new Vector3(0, -1, 0));
+      const hit = down.intersectObject(headland)[0];
+      assert.ok(hit && hit.point.y > sea.max.y, id + ' missing ground at ' + [x,z]);
+    }
+    if (id !== 'undertow') {
+      const fronts = bounds('stepped facades');
+      assert.ok(fronts.min.z < -58 && fronts.max.z < -26, id + ' needs several downhill blocks');
+      assert.ok(fronts.min.x < -12 && fronts.max.x > 12);
+      assert.ok(bounds('Coastal shuttle').max.z < fronts.min.z, id + ' ferry in the street');
+      assert.ok(one('stepped facades').material.map.image.width > 512);
+    }
+    assert.ok(one('Inner harbour').material.isShaderMaterial);
+    const sight = new Raycaster();
+    for (const x of [-11, -6, 0, 6, 11]) for (const z of [-6, 0, 6]) {
+      sight.set(new Vector3(x, 8, z), new Vector3(0, -1, 0));
+      const hit = sight.intersectObject(root)[0];
+      assert.ok(hit && hit.point.y < 0, id + ' obstruction at ' + [x, z]);
+    }
+    if (id === 'blocs') {
+      // Three risers form a single design. No design should recur behind
+      // either basket or on another set of steps.
+      const crops = new Set();
+      for (const mesh of meshes) {
+        const steps = mesh.name.endsWith('painted steps');
+        if (!steps && !mesh.name.endsWith('tagged end parapets')) continue;
+        const uv = mesh.geometry.attributes.uv;
+        for (let i = 0; i < uv.count; i += steps ? 12 : 4) {
+          crops.add(Math.floor(uv.getX(i)*2) + ':' + Math.floor((1-uv.getY(i))*6));
+        }
+      }
+      assert.equal(crops.size, 10);
+      assert.notEqual(one('Le Mistral').material.map, one('violet and gold').material.map);
+    }
+    if (id === 'undertow') {
+      const bridge = bounds('curved motorway, girders and drainpipes');
+      assert.ok(bridge.min.x < -50 && bridge.max.x > 50 && bridge.max.z < -9);
+      assert.ok(bounds('painted piers').max.y > 4);
+      const rocks=bounds('riprap'), footing=bounds('weathered marine concrete');
+      assert.ok(rocks.min.y < sea.min.y && rocks.max.y > sea.max.y + 1);
+      assert.ok(rocks.max.z < -8 && rocks.max.y < 0, 'rocks stay below the quay');
+      assert.ok(footing.min.y < sea.min.y);
+      assert.ok(one('peeling hull paint').material.map.isCanvasTexture);
+    }
   }
   if (id === 'nightstore') {
     const road = bounds('two lane street and crosswalks'), shops = bounds('side street shop insets');
@@ -96,6 +161,11 @@ function verifyScene(id, root, update) {
     assert.ok(train.max.z - train.min.z > 2.5);
     assert.ok(bounds('vaulted concourse glazing').max.z < train.min.z - 8);
   } else if (id === 'dockyard') {
+    const wall = bounds('Dockyard tidal walls'), sea = bounds('open water');
+    assert.ok(wall.min.y < sea.min.y && wall.max.y > sea.max.y);
+    assert.ok(one('Dockyard tidal walls').material.map.isCanvasTexture);
+    assert.equal(one('Dockyard coping').material.map, one('Dockyard concrete fence sill').material.map);
+    assert.equal(meshes.filter(m => m.name === 'Dockyard concrete fence sill').length, 4);
     const truck = bounds('service truck cab');
     const paving = meshes.find(m => m.geometry.type === 'PlaneGeometry' && m.geometry.parameters.width === 48);
     const deck = new Box3().setFromObject(paving);
@@ -112,6 +182,51 @@ function verifyScene(id, root, update) {
 
   // Test a camera outside each corner. Near rows recede and far rows stay.
   const rows = meshes.filter(m => m.name.startsWith('Spectators '));
+  if (!horizon[id]) {
+    // Check the actual fan anchors on all four approaches, including
+    // spectators on higher landings and behind the fence.
+    const banks = [[], [], [], []];
+    const dark = rows.filter(row => row.geometry.hasAttribute('feet'));
+    if (id !== 'blocs') {
+      assert.equal(new Set(dark.map(row => row.material.clippingPlanes[0])).size, 4);
+      assert.equal(new Set(dark.map(row => row.material.map)).size, 1);
+    }
+    for (const row of rows) {
+      const { feet, position } = row.geometry.attributes;
+      const pos = feet ?? position;
+      for (let i = 0; i < pos.count; i += feet ? 1 : 4) {
+        const {x, z} = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(row.matrixWorld);
+        const end = Math.abs(x) >= 14.8;
+        const depth = end ? x : z;
+        assert.ok(end || Math.abs(z) > 9.05, id + ' spectator on court');
+        banks[(end ? 2 : 0) + Number(depth > 0)].push(Math.abs(depth));
+      }
+    }
+    if (id !== 'blocs') {
+      const count = { quartier: 120, palmcove: 128, undertow: 138 }[id];
+      assert.equal(banks.flat().length, count, id + ' full crowd');
+      const extras = root.getObjectsByProperty('name', 'Sideline extras');
+      assert.equal(extras.length, 2);
+      const lens = new PerspectiveCamera(50, 16 / 9, 6, 240);
+      for (const x of [-17, 17]) {
+        lens.position.set(x, 6, 0);
+        lens.lookAt(0, 0, 0);
+        lens.updateMatrixWorld();
+        update({ lens, getCameraMode: () => '2k' });
+        for (const group of extras) {
+          const row = group.children.find(m => m.name.startsWith('Spectators '));
+          const z = row.geometry.attributes.position.getZ(0);
+          assert.equal(group.visible, z * x > 0, id + ' thin camera right only');
+        }
+        update({ lens, getCameraMode: () => 'broadcast' });
+        assert.ok(extras.every(group => group.visible));
+      }
+    }
+    for (const depths of banks) {
+      assert.ok(depths.length >= 18, id + ' sparse spectator bank');
+      assert.ok(Math.max(...depths) - Math.min(...depths) > 1, id + ' flat spectator bank');
+    }
+  }
   const cuts = new Set(rows.map(m => m.material.clippingPlanes[0]));
   assert.ok(cuts.size >= 4, id + ' requires independent sections');
   const lens = new PerspectiveCamera(50, 16 / 9, 6, 240);
@@ -161,6 +276,9 @@ try {
     const { art, buildVenue } = await loadCityArt(id);
     assert.equal(typeof buildVenue, 'function', id);
     const sheets = ['park-crowd', 'block-crowd', ...paintings.map(p => id + '-' + p)];
+    if (!paintings.includes('backdrop')) sheets.push('coast-ridge', 'coast-bay', 'coast-walls');
+    if (id === 'blocs' || id === 'quartier' || id === 'palmcove') sheets.push('lower-town');
+    if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
     if (id === 'platform') sheets.push('summer-park');
     assert.deepEqual(new Set(art.keys()), new Set(sheets), id);
     for (const map of art.values()) assert.equal(map.colorSpace, SRGBColorSpace);
@@ -180,7 +298,7 @@ try {
       verifyPenthouse(room, mountCity(room, id, art));
     }
   }
-  console.log('PASS four preview court layouts, sight lines, assets and three existing city venues');
+  console.log('PASS eight preview court layouts, sight lines, assets and three existing city venues');
 } finally {
   mock.restoreAll();
   delete globalThis.Path2D;

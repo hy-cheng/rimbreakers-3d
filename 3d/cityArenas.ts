@@ -11,7 +11,18 @@ import { detailPenthouse } from './penthouse';
 import { detailCityFloor } from './cityFloor';
 import { mountCourtside, type Artwork, type CityVenue, type Illustration } from './courtside';
 
+function coastal(id: 'undertow' | 'quartier' | 'blocs' | 'palmcove') {
+  return async () => {
+    const { buildCoast } = await import('./coast');
+    return { buildVenue: (root: Object3D, art: Artwork) => buildCoast(root, art, id) };
+  };
+}
+
 const builders = {
+  undertow: coastal('undertow'),
+  quartier: coastal('quartier'),
+  blocs: coastal('blocs'),
+  palmcove: coastal('palmcove'),
   platform: () => import('./platform'),
   nightstore: () => import('./nightstore'),
   waterfront: () => import('./waterfront'),
@@ -21,6 +32,12 @@ const builders = {
 export async function loadCityArt(id: CityVenue | PreviewCourt) {
   if (isPreviewCourt(id)) {
     const sheets: Illustration[] = ['park-crowd', 'block-crowd'];
+    if (id === 'undertow' || id === 'quartier' || id === 'blocs' || id === 'palmcove') {
+      sheets.push('coast-ridge', 'coast-bay', 'coast-walls');
+      if (id !== 'undertow') sheets.push('lower-town');
+      if (id === 'blocs') sheets.push('stoop-seats', 'curbside', 'blocs-pieces', 'blocs-tags');
+      if (id === 'undertow') sheets.push('undertow-mural');
+    }
     if (id === 'dockyard') sheets.push('dockyard-backdrop', 'dockyard-steel', 'dockyard-terminal');
     if (id === 'nightstore') sheets.push('nightstore-backdrop', 'nightstore-stock', 'nightstore-street', 'nightstore-block');
     if (id === 'waterfront') sheets.push('waterfront-backdrop', 'waterfront-terminal', 'waterfront-shops');

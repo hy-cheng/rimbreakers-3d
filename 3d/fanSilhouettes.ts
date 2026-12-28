@@ -223,8 +223,7 @@ function drawSheet() {
 // Only the neutral artwork is common to venues. The scene still owns and
 // disposes its own texture, material and home-colour instance attributes.
 let artwork: HTMLCanvasElement | undefined;
-function crowdMaterial(state: Vector4) {
-  const map = new CanvasTexture(artwork ??= drawSheet());
+function crowdMaterial(state: Vector4, map: CanvasTexture) {
   map.colorSpace = SRGBColorSpace;
   const material = new MeshBasicMaterial({
     map, side: DoubleSide, alphaTest: .38, toneMapped: false, vertexColors: true,
@@ -329,8 +328,9 @@ export function createSilhouettes(id: string, homeColor?: number, singleTier = f
   const home = new Color(homeColor ?? spill[id] ?? 0x7792c8);
   home.multiplyScalar(1/Math.max(.15,home.r,home.g,home.b));
   let material: MeshBasicMaterial | undefined;
+  let atlas: CanvasTexture | undefined;
 
-  function add(group: Object3D, fans: readonly Fan[]) {
+  function add(group: Object3D, fans: readonly Fan[], independentCut = false) {
     if (!fans.length) return;
     const geometry = new InstancedBufferGeometry();
     geometry.instanceCount = fans.length;
@@ -377,7 +377,13 @@ export function createSilhouettes(id: string, homeColor?: number, singleTier = f
     geometry.setAttribute('color',colors);
     geometry.boundingSphere = new Box3().setFromBufferAttribute(feet).getBoundingSphere(new Sphere());
     geometry.boundingSphere.radius += 2.7;
-    const mesh = new Mesh(geometry,material ??= crowdMaterial(state));
+    // Cutaway sections share the atlas and reactions, but each material
+    // needs its own camera clipping plane.
+    if (!material || independentCut) {
+      atlas ??= new CanvasTexture(artwork ??= drawSheet());
+      material = crowdMaterial(state, atlas);
+    }
+    const mesh = new Mesh(geometry,material);
     mesh.name = 'Spectators silhouettes';
     group.add(mesh);
   }

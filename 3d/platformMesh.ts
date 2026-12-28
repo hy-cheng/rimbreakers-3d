@@ -14,7 +14,7 @@ export type Paper = CanvasRenderingContext2D;
 export class Paint {
   private xyz: number[] = [];
   private rgb: number[] = [];
-  private uv: number[] = [];
+  protected uv: number[] = [];
   private indices: number[] = [];
   private tint = new Color();
 

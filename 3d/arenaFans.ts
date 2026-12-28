@@ -14,7 +14,7 @@ import venue from './venueAtlas.json';
 const atlas = { ...city, ...venue };
 export type FanSheet = keyof typeof atlas;
 export type Illustration = FanSheet | 'summer-park' | 'uptown' | 'east-river' | 'park-west'
-  | 'alpine' | 'brick-row' | 'block-wall' | `${PreviewCourt}-backdrop`
+  | 'blocs-pieces' | 'blocs-tags' | 'lower-town' | 'coast-ridge' | 'coast-bay' | 'coast-walls' | 'undertow-mural' | 'alpine' | 'brick-row' | 'block-wall' | `${PreviewCourt}-backdrop`
   | 'platform-express' | 'platform-station' | 'waterfront-terminal' | 'waterfront-shops'
   | 'nightstore-stock' | 'nightstore-street' | 'nightstore-block' | 'dockyard-steel' | 'dockyard-terminal' | 'platform-concourse';
 export type Artwork = Map<Illustration, Texture>;
@@ -73,6 +73,17 @@ export function fanBank(root: Object3D, axis: Plane['axis'], offset: number) {
   const group = new Group();
   planes.set(group, { axis, offset });
   root.add(group);
+  return group;
+}
+
+// Extra spectators are children of the normal bank so they inherit its
+// clipping plane. Only the camera-right sideline thins out in Action.
+const extraSides = new WeakMap<Object3D, number>();
+export function sidelineExtras(parent: Object3D, side: number) {
+  const group = new Group();
+  group.name = 'Sideline extras';
+  extraSides.set(group, side);
+  parent.add(group);
   return group;
 }
 
@@ -272,14 +283,18 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
   const kit = homeColor ?? (hall ? hallColors[id as keyof typeof hallColors] : undefined);
   const home = kit == null ? undefined : new Color(kit);
   const indoor = hall || artByVenue[id] === bowl || id === 'retrogym' || id === 'underground';
-  const placed = indoor || id === 'streetcourt' ? new Map<FanSheet, Fan[]>() : undefined;
+  const coastal = id === 'blocs' || id === 'undertow' || id === 'quartier' || id === 'palmcove';
+  const placed = indoor || id === 'streetcourt' || coastal ? new Map<FanSheet, Fan[]>() : undefined;
   const preview = isPreviewCourt(id);
   const sections: (Plane & { group: Object3D; cut?: CutPlane; show?: ReturnType<typeof undergroundSightline> })[] = [];
   const banks: Object3D[] = [];
+  const extras: { group: Object3D; side: number }[] = [];
   root.traverse(group => {
     const plane = planes.get(group);
     if (plane) sections.push({ group, ...plane });
     if (guests.has(group)) banks.push(group);
+    const side = extraSides.get(group);
+    if (side) extras.push({group, side});
   });
   for (const group of banks) {
     const drawn: Fan[] = [], silhouettes: Fan[] = [];
@@ -299,7 +314,7 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
         drawn.push(f);
       } else silhouettes.push(f);
     });
-    shadows.add(group,silhouettes);
+    shadows.add(group,silhouettes,preview);
     spectators(group,drawn,art,beat,hall,indoor && !hall,home);
     guests.delete(group);
   }
@@ -322,6 +337,11 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
     }
     const eye = cam.lens.position;
     const action = cam.getCameraMode() === '2k';
+    // Z component of the lens's right vector. Leave both sides filled
+    // through the side-on part of a possession change.
+    for (const {group, side} of extras) {
+      group.visible = !action || side * cam.lens.matrixWorld.elements[2] < .5;
+    }
     for (const { group, axis, offset, cut, show } of sections) {
       if (show) {
         group.visible = show(eye, action);

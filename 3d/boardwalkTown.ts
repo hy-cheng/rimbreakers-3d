@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import type { Concrete } from './coastConcrete';
 import type { Scenery } from './outdoorDetail';
 
 const cream = 0xecdac3, coral = 0xce4e54, lagoon = 0x22898a, slate = 0x38445d;
@@ -8,9 +9,9 @@ const pitch = (angle: number) => new Quaternion().setFromAxisAngle(new Vector3(1
 const roll = (angle: number) => new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle);
 const axle = roll(Math.PI / 2);
 
-function esplanade(b: Scenery) {
+function esplanade(b: Scenery, slab: Concrete) {
   // The broken line marks out the parking strip on the shop side of the lane.
-  b.put(31.575, road - .04, 0, 4.15, .08, 116, 0x45566c);
+  slab.box(31.575, road - .04, 0, 4.15, .08, 116, 0x45566c);
   for (const x of [29.61, 33.53]) b.put(x, road, 0, .21, .018, 116, 0x403e56);
   for (let z = -54; z <= 56; z += 4.5) {
     if (Math.abs(z - crossing) > 2.5) b.put(31.62, road, z, .107, .024, 1.73, 0xc6bbae);
@@ -19,10 +20,10 @@ function esplanade(b: Scenery) {
 
   // A flush curb cut continues the pier path right up to the centre doors.
   const split = crossing - 1.56, join = crossing + 1.56;
-  b.put(35.68, walk / 2, 0, 2.64, walk, 116, 0xc8aca0);
+  slab.box(35.68, walk / 2, 0, 2.64, walk, 116, 0xc8aca0);
   for (const [a, c] of [[-58, split], [join, 58]]) {
-    b.put(34.005, walk / 2, (a+c)/2, .71, walk, c-a, 0xc8aca0);
-    b.put(33.7, walk / 2, (a+c)/2, .17, walk + .025, c-a, 0xe2cbb4);
+    slab.box(34.005, walk / 2, (a+c)/2, .71, walk, c-a, 0xc8aca0);
+    slab.box(33.7, walk / 2, (a+c)/2, .17, walk + .025, c-a, 0xe2cbb4);
   }
   b.put(34.005, (walk+road)/2 - .04, crossing, .74, .08, join-split, 0xd9b7a4, 'box',
     roll(Math.atan((walk-road)/.71)));
@@ -160,22 +161,22 @@ function storefront(b: Scenery, x: number, z: number, width: number, paint: numb
   } else canopy(b, x, z, width-.71, paint, near);
 }
 
-function balcony(b: Scenery, x: number, y: number, z: number, width: number, paint: number) {
-  b.put(x-.55, y, z, 1.36, .18, width, cream);
-  b.put(x-1.12, y+.35, z, .2, .54, width, paint);
-  b.put(x-1.12, y+.86, z, .2, .104, width, cream);
+function balcony(b: Scenery, slab: Concrete, x: number, y: number, z: number, width: number, paint: number) {
+  slab.box(x-.55, y, z, 1.36, .18, width, cream);
+  slab.box(x-1.12, y+.35, z, .2, .54, width, paint);
+  slab.box(x-1.12, y+.86, z, .2, .104, width, cream);
   for (let i = -2; i <= 2; i++) b.put(x-1.12, y+.65, z+i*(width-.15)/4, .148, .46, .15, cream);
   for (const s of [-1, 1]) {
-    b.put(x-.58, y+.49, z+s*(width/2-.075), 1.12, .82, .14, cream);
+    slab.box(x-.58, y+.49, z+s*(width/2-.075), 1.12, .82, .14, cream);
     b.put(x-.85, y+.88, z+s*width*.29, .75, .63, 1.31, 0x477e60, 'rock');
     b.put(x-.85, y+1.05, z+s*width*.24, .57, .42, .76, 0x719a57, 'rock');
   }
 }
 
-function shop(b: Scenery, left: number, right: number, x: number, roof: number,
+function shop(b: Scenery, slab: Concrete, left: number, right: number, x: number, roof: number,
               wall: number, paint: number, style: Style) {
   const width = right-left, z = (right+left)/2, deep = 6.7;
-  b.put(x+deep/2, roof/2, z, deep, roof, width, wall);
+  slab.box(x+deep/2, roof/2, z, deep, roof, width, wall);
   storefront(b, x, z, width, paint, style);
   const floors = roof > 7 ? 2 : 1, level = (roof-3.2)/floors;
   const height = Math.min(1.69, level-.32);
@@ -188,14 +189,14 @@ function shop(b: Scenery, left: number, right: number, x: number, roof: number,
       b.put(x-.119, y, pane, .085, height-.21, w, color);
       b.put(x-.17, y, pane, .095, height-.16, .103, slate);
       if (Math.abs(z) < 32) {
-        b.put(x-.18, y-height*.485, pane, .36, .152, w+.43, cream);
+        slab.box(x-.18, y-height*.485, pane, .36, .152, w+.43, cream);
         b.put(x-.16, y+height*.272, pane, .12, .097, w, slate);
       }
     }
-    if (style === 'terrace') balcony(b, x, 3.25+j*level, z, width-.49, paint);
+    if (style === 'terrace') balcony(b, slab, x, 3.25+j*level, z, width-.49, paint);
   }
-  b.put(x+deep/2-.12, roof+.085, z, deep+.34, .2, width-.023, slate);
-  b.put(x+deep/2-.16, roof+.245, z, deep+.48, .13, width-.041, cream);
+  slab.box(x+deep/2-.12, roof+.085, z, deep+.34, .2, width-.023, slate);
+  slab.box(x+deep/2-.16, roof+.245, z, deep+.48, .13, width-.041, cream);
   if (style === 'deco') {
     for (let i = 0; i < 3; i++) {
       b.put(x+.59, roof+.42+i*.25, z, 1.51+i*.08, .29, width*(.74-i*.2), wall);
@@ -220,8 +221,8 @@ function shop(b: Scenery, left: number, right: number, x: number, roof: number,
   }
 }
 
-export function boardwalkTown(b: Scenery) {
-  esplanade(b);
+export function boardwalkTown(b: Scenery, slab: Concrete) {
+  esplanade(b, slab);
   parkedCar(b, -30.2, 0x648f9e);
   parkedCar(b, -3.72, coral);
   parkedCar(b, 10.59, lagoon, true);
@@ -231,16 +232,16 @@ export function boardwalkTown(b: Scenery) {
 
   // Stepping the roofline down towards the pier leaves a band of dusk sky.
   // Keep the taller hotel terraces at the outer corners of the low camera.
-  shop(b, -47, -39, 35.52, 8.4, 0xca9887, slate, 'terrace');
-  shop(b, -39, -31, 35.19, 5.9, 0x9cbac0, lagoon, 'deco');
-  shop(b, -31, -23.7, 35.63, 5.38, 0xd4ad9b, coral, 'gable');
-  shop(b, -23.7, -15.28, 35.34, 8.1, 0x9bbebc, 0x35687f, 'terrace');
-  shop(b, -15.28, -6.76, 35.8, 5.54, 0x829eac, 0x37657b, 'deco');
-  shop(b, -6.76, -.35, 35.33, 5.09, 0xe2bfaa, lagoon, 'gable');
-  shop(b, -.35, 7.65, 35.57, 5.84, 0x83c2b9, coral, 'terrace');
-  shop(b, 7.65, 15.74, 35.2, 5.63, 0xe19179, 0x356682, 'deco');
-  shop(b, 15.74, 23.38, 35.72, 5.48, 0x8eafce, lagoon, 'gable');
-  shop(b, 23.38, 30.89, 35.4, 8.45, 0xe1b69f, coral, 'terrace');
-  shop(b, 30.89, 39.2, 35.78, 5.66, 0x88b7ac, slate, 'deco');
-  shop(b, 39.2, 47, 35.42, 8.51, 0xc89087, lagoon, 'terrace');
+  shop(b, slab, -47, -39, 35.52, 8.4, 0xca9887, slate, 'terrace');
+  shop(b, slab, -39, -31, 35.19, 5.9, 0x9cbac0, lagoon, 'deco');
+  shop(b, slab, -31, -23.7, 35.63, 5.38, 0xd4ad9b, coral, 'gable');
+  shop(b, slab, -23.7, -15.28, 35.34, 8.1, 0x9bbebc, 0x35687f, 'terrace');
+  shop(b, slab, -15.28, -6.76, 35.8, 5.54, 0x829eac, 0x37657b, 'deco');
+  shop(b, slab, -6.76, -.35, 35.33, 5.09, 0xe2bfaa, lagoon, 'gable');
+  shop(b, slab, -.35, 7.65, 35.57, 5.84, 0x83c2b9, coral, 'terrace');
+  shop(b, slab, 7.65, 15.74, 35.2, 5.63, 0xe19179, 0x356682, 'deco');
+  shop(b, slab, 15.74, 23.38, 35.72, 5.48, 0x8eafce, lagoon, 'gable');
+  shop(b, slab, 23.38, 30.89, 35.4, 8.45, 0xe1b69f, coral, 'terrace');
+  shop(b, slab, 30.89, 39.2, 35.78, 5.66, 0x88b7ac, slate, 'deco');
+  shop(b, slab, 39.2, 47, 35.42, 8.51, 0xc89087, lagoon, 'terrace');
 }

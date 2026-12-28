@@ -41,6 +41,19 @@ function weatheredCedar() {
     weather.addColorStop(1,'#773e3344');
     c.fillStyle=weather;
     c.fillRect(0,0,w,plank);
+    // Thin sun-bleached fibres and longer dark splits follow the grain.
+    // Derive wear locally to keep the original board layout stable.
+    let wearSeed=1741+Math.floor(((x+span)%span)*13+y*7919);
+    const wear=()=> (wearSeed=wearSeed*16807%2147483647)/2147483647;
+    for(let k=0;k<25;k++){
+      const a=wear()*w,b=wear()*plank;
+      c.fillStyle=k%4?'#f6e5c451':'#492e3169';
+      c.fillRect(a,b,wear()*w*.39,.38+wear()*.81);
+    }
+    for(const a of [0,w-4]){
+      c.fillStyle='#4a2d3452';c.fillRect(a,0,4,plank);
+      for(let k=0;k<9;k++)c.fillRect(a+(a?-1:1)*wear()*5,wear()*plank,(a?-1:1)*wear()*23,1);
+    }
     const knot=random()<.34, u=w*(.13+.75*random()), v=4+8*random();
     const curl=1.2+random()*1.5;
     function grain(t:number,h:number) {
