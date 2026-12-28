@@ -1,4 +1,4 @@
-import { Group, type CanvasTexture, type Object3D } from 'three';
+import { AdditiveBlending, Sprite, SpriteMaterial, Group, type CanvasTexture, type Object3D } from 'three';
 import { Paint, type Point, type Rand } from './platformMesh';
 import { addFan, fanBank, type Artwork } from './arenaFans';
 import { foliage, summerLeaves } from './summerLeaves';
@@ -59,6 +59,8 @@ function posters(){
 
 function limousine(p:Paint){
   const body=0x272d42;
+  p.box(0,-.009,0,4.97,.016,2.03,0x1e2034);
+  p.box(0,.16,0,3.84,.22,1.6,ink);
   p.box(0,.56,0,4.81,.64,1.87,body);
   p.box(0,.98,0,2.87,.59,1.64,0x354661);
   p.box(-.1,1.31,0,2.73,.12,1.69,body);
@@ -91,6 +93,15 @@ function theater(root:Object3D,poster:CanvasTexture,finish:CanvasTexture){
     p.box(x,7.21,.37,.84,.08,.49,bronze);
     p.box(x,7.18,.48,.67,.07,.32,light);
   }
+  const fascia=scenicMap(1536,144,c=>{
+    c.fillStyle='#32172b';c.fillRect(0,0,1536,144);
+    c.fillStyle='#ffeabb';c.font='bold 96px Georgia';c.textAlign='center';
+    c.fillText('\u2726   C I N E M A    S Q U A R E   \u2726',768,105,1420);
+    for(let j=0;j<71;j++)for(const y of [9,135])c.fillRect(8+j*21.5,y-3,7,7);
+  });
+  const board=new Paint();
+  board.skin([-5.4,2.61,3.15],[5.4,2.61,3.15],[5.4,3.51,3.15],[-5.4,3.51,3.15],0,0,1,1);
+  board.mount(root,'Cinema Square marquee',fascia);
   p.box(0,3.08,1.43,12.33,.41,3.3,ink);
   p.box(0,3.06,1.44,12.38,.25,3.34,0x54526a);
   for(let i=-9;i<=9;i++)for(const z of [1,2.8])p.post(i*.6,z,2.8,2.9,.077,light);
@@ -103,7 +114,27 @@ function theater(root:Object3D,poster:CanvasTexture,finish:CanvasTexture){
     p.box(x+.28,1.11,.47,.043,.55,.06,light);
   }
   // From the doors to the painted sideline, clear of the playing surface.
-  p.box(0,.013,3.49,3.78,.019,6.98,red);
+  const velvet=scenicMap(384,768,c=>{
+    const g=c.createLinearGradient(0,0,384,0);
+    ['#620b21','#bc1534','#e52744','#ad152a','#640e26'].forEach((a,i)=>g.addColorStop(i/4,a));
+    c.fillStyle=g;c.fillRect(0,0,384,768);
+    for(let j=0;j<7000;j++){
+      c.fillStyle=j%2?'#ffdac917':'#3811281e';
+      c.fillRect(j*173%384,(j*139)%769,3+6*Math.sin(j),1);
+    }
+    for(const x of [14,20,364,370]){
+      c.fillStyle='#ffb663';c.fillRect(x,0,1.5,768);
+    }
+    for(let j=0;j<5;j++)for(const x of [8,376]){
+      const y=768-(.5+j*1.18)*110;
+      const shade=c.createRadialGradient(x,y,0,x,y,43);
+      shade.addColorStop(0,'#1e081de7');shade.addColorStop(1,'#270b1c00');
+      c.fillStyle=shade;c.fillRect(x-43,y-43,86,86);
+    }
+  });
+  const runner=new Paint();
+  runner.skin([-1.89,.023,6.98],[1.89,.023,6.98],[1.89,.023,0],[-1.89,.023,0],0,0,1,1);
+  runner.mount(root,'Velvet arrival carpet',velvet);
   for(const x of [-1.82,1.82]){
     p.box(x,.025,3.49,.038,.004,6.98,0xffb355);
     for(let i=0;i<5;i++){
@@ -174,6 +205,31 @@ export function buildVenue(root:Object3D,_art:Artwork){
   let seed=331;
   const r=()=> (seed=seed*16807%2147483647)/2147483647;
   plaza(root,r);
+  const haze=new SpriteMaterial({map:scenicMap(128,128,c=>{
+    const gradient=c.createRadialGradient(64,64,0,64,64,64);
+    for(const [t,a] of [[0,1],[.08,.9],[.21,.37],[.48,.1],[1,0]])
+      gradient.addColorStop(t,'rgba(255,255,255,'+a+')');
+    c.fillStyle=gradient;c.fillRect(0,0,128,128);
+  }),blending:AdditiveBlending,depthWrite:false,color:0xffb44c});
+  const flash=haze.clone();flash.color.setHex(0xb1dcff);
+  const glow=(parent:Object3D,x:number,y:number,z:number,w:number,cool=false)=>{
+    const spark=new Sprite(cool?flash:haze);
+    spark.scale.setScalar(w);spark.position.set(x,y,z);parent.add(spark);
+  };
+  const front=new Paint();
+  // Near-side press barrier stays below the line of sight to the playing surface.
+  for(const s of [-1,1]){
+    for(let j=0;j<4;j++){
+      const x=s*(5.8+j*1.93), z=10.14;
+      front.post(x,z,-.02,.97,.043,bronze);
+      front.post(x,z,.88,1.02,.086,light,.018);
+      if(j<3)for(let k=0;k<10;k++){
+        const at=(t:number):Point=>[x+s*t*1.93,.9-.32*Math.sin(Math.PI*t),z];
+        front.rod(at(k/10),at((k+1)/10),.048,red);
+      }
+    }
+  }
+  front.mount(root,'Near velvet rope');
   const finish=dryConcrete(),poster=posters(),canopy=summerLeaves(r);
   for(const end of [false,true])for(const s of [-1,1]){
     const d=end?14.75:9.25;
@@ -187,15 +243,27 @@ export function buildVenue(root:Object3D,_art:Artwork){
     };
     downtown(g,end?9:14,r,s);
     if(!end&&s<0){
-      theater(layer(6.35,-5.38),poster,finish);
+      const entry=layer(6.35,-5.38);
+      theater(entry,poster,finish);
+      for(const x of [-7.5,-4.83,-2.16])glow(entry,x,1.64,2.22,1.67,true);
+      for(let j=-5;j<=5;j++)glow(entry,j,2.73,3.12,1.26);
+      for(const x of [-1.82,1.82])glow(entry,x,1.03,5.22,.62);
       cafe(layer(-13.16,-5.29));
       const car=layer(-3.03,-3.57),body=new Paint();
       car.rotation.y=.41;limousine(body);body.mount(car,'Arrival');
     }else if(end&&s>0){
       // Freestanding poster cases frame the street at the end line.
       const cases=new Paint();
+      for(const x of [-5.8,5.8]){
+        const stall=layer(x,-3.6);
+        stall.rotation.y=x<0?.32:-.32;
+        kiosk(stall,poster);
+        glow(stall,0,2.07,.94,1.83);
+      }
       for(let j=0;j<3;j++){
-        const x=(j-1)*4.8;
+        if(j===1)continue;
+        const x=(j-1)*2.92;
+        glow(g,x,2.78,-3,1.21);
         p.box(x,.13,-3.3,1.8,.26,.78,ink);
         p.box(x,1.54,-3.3,1.68,2.72,.32,bronze);
         p.box(x,1.54,-3.12,1.61,2.61,.05,ink);
@@ -220,6 +288,13 @@ export function buildVenue(root:Object3D,_art:Artwork){
     }
     for(const sign of [-1,1]){
       const x=sign*(span-1.1);
+      glow(g,x,3.67,-1.63,3.7);
+      for(const u of [-1,1]){
+        const a=x+u*.62;
+        p.box(a,.28,-1.91,1.12,.61,1.13,0x373044);
+        p.box(a,.58,-1.91,1.17,.072,1.17,bronze);
+        for(let n=0;n<12;n++)foliage(leaves,a+(r()-.5)*.94,.75+r()*.25,-2+r()*.72,.44,.43,r);
+      }
       p.post(x,-1.9,0,3.55,.054,ink);p.post(x,-1.9,0,.51,.149,ink,.09);
       p.post(x,-1.9,3.47,3.98,.14,light,.24);p.post(x,-1.9,3.98,4.19,.28,ink,.025);
       {
@@ -310,4 +385,37 @@ function downtown(g:Object3D,span:number,r:Rand,side:number){
   }
   p.mount(g,'Theater district and evening traffic');
   signs.mount(g,'Illuminated shop fronts',signsMap);
+}
+
+// Brass ticket booths with backlit listings, counter grilles and scalloped crowns.
+function kiosk(root:Object3D,poster:CanvasTexture){
+  const p=new Paint(),art=new Paint();
+  const wine=0x682133;
+  p.box(0,.13,0,2.68,.27,1.56,ink);
+  p.box(0,.65,0,2.5,.98,1.37,wine);
+  p.box(0,1.49,-.45,2.48,1.54,.51,0xc57635);
+  for(let j=-7;j<=7;j++)p.box(j*.16,.63,.7,.018,.8,.038,bronze);
+  for(const x of [-1.2,-.67,.67,1.2]){
+    p.post(x,.68,.24,2.32,.064,bronze);
+    for(const y of [.32,1.13,1.98,2.18])p.post(x,.68,y,y+.073,.094,light);
+  }
+  for(const s of [-1,1]){
+    const x=s*.93;
+    art.skin([x-.21,1.22,.68],[x+.21,1.22,.68],[x+.21,1.99,.68],[x-.21,1.99,.68],
+      s<0?0:.667,0,s<0?.333:1,1);
+  }
+  for(let i=-7;i<=7;i++)p.post(i*.08,.61,1.13,2.13,.011,bronze);
+  for(const y of [1.12,2.15])p.box(0,y,0,2.76,.095,1.79,bronze);
+  p.box(0,2.36,0,2.9,.39,1.86,wine);
+  for(const y of [2.22,2.51])for(let i=-11;i<=11;i++)p.box(i*.12,y,.95,.066,.068,.068,light);
+  const name=scenicMap(512,80,c=>{
+    c.fillStyle='#681c30';c.fillRect(0,0,512,80);
+    c.font='bold 64px Georgia';c.textAlign='center';c.fillStyle='#ffecb3';
+    c.fillText('B O X   O F F I C E',256,62,490);
+  });
+  const sign=new Paint();
+  sign.skin([-1.14,2.25,.96],[1.14,2.25,.96],[1.14,2.48,.96],[-1.14,2.48,.96],0,0,1,1);
+  sign.mount(root,'Box office lettering',name);
+  art.mount(root,'Ticket booth programs',poster);
+  p.mount(root,'Brass ticket window');
 }

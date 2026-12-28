@@ -1,4 +1,5 @@
 import { AdditiveBlending, CanvasTexture, Sprite, SpriteMaterial, type Object3D } from 'three';
+import { scenicMap } from './scenicMap';
 import { Paint, type Point } from './platformMesh';
 import { fanBank, type Artwork } from './arenaFans';
 
@@ -48,14 +49,53 @@ export function buildVenue(root:Object3D,art:Artwork){
   pen.fillStyle=glow;
   pen.fillRect(0,0,64,64);
   const material=new SpriteMaterial({map:new CanvasTexture(canvas),blending:AdditiveBlending,depthWrite:false});
+  const flowers=scenicMap(512,256,c=>{
+    for(let j=0;j<560;j++){
+      const x=rand()*512,y=256-rand()*160;
+      c.fillStyle=['#0d172a','#1c3b40','#192e42','#2f5860'][j%4];
+      c.beginPath();c.ellipse(x,y,6+rand()*11,19+rand()*15,rand()*3,0,6.29);c.fill();
+    }
+    for(let k=0;k<14;k++){
+      const x=36+rand()*440,y=56+rand()*137,size=25+rand()*32;
+      for(let j=0;j<83;j++){
+        const a=rand()*6.28,d=Math.sqrt(rand())*size;
+        const u=x+Math.cos(a)*d,v=y+Math.sin(a)*d*.8;
+        c.fillStyle=v>y+10?'#3a3270':k%3?'#705ec7':'#544fb6';
+        c.beginPath();c.arc(u,v,5+rand()*6,0,6.29);c.fill();
+        c.fillStyle=v<y?'#ada1ff':'#7863d1';
+        c.beginPath();c.arc(u+2,v-4,3.4,0,6.29);c.fill();
+      }
+    }
+  });
+  const border=new Paint();
+  for(const s of [-1,1]){
+    for(let j=0;j<5;j++)border.spray(s*(6+j*1.65),.46,9.98+.16*Math.cos(j),1.26,.58,.12*j,.18,.65);
+
+  }
+
   const base=new Paint();
+  for(const side of [-1,1]){
+    for(let j=0;j<9;j++){
+      const x=side*(5.32+j);
+      base.box(x,.19,10.04,.99,.43,1.1,slate);
+      base.box(x,.39,10.04,.99,.08,1.18,stone);
+      border.spray(x,.68,10.36,.87,.53,-side*.18,.2,.87);
+    }
+    const x=side*4.7;
+    base.box(x,.35,10.05,.71,.7,.77,slate);
+    base.box(x,.71,10.05,.8,.09,.85,stone);
+    lantern(base,x,10.05,.76);
+    const lamp=new Sprite(material);
+    lamp.position.set(x,1.08,10.25);lamp.scale.setScalar(1.93);root.add(lamp);
+  }
   base.box(0,-.13,0,86,.21,86,0x171930);
+  border.mount(root,'Near garden border',flowers);
   base.mount(root,'Slate drive');
   for(let i=0;i<4;i++){
     const end=i%2===1,d=end?14.8:9.28,width=end?11:15;
     const bank=fanBank(root,end?'x':'z',i<2?-d:d);
     bank.rotation.y=i*Math.PI/2;
-    const p=new Paint(), mural=new Paint();
+    const p=new Paint(), mural=new Paint(), garden=new Paint();
     // Step the oriel out from the veranda and keep the view below the eaves open.
     if(i===0){
       const xs=[.137,.221,.249,.294,.319,.36,.484,.544,.68,.826];
@@ -66,6 +106,18 @@ export function buildVenue(root:Object3D,art:Artwork){
         mural.skin([u,-.15,z],[v,-.15,w],[v,12.1,w],[u,12.1,z],a,0,b,.604);
       }
       stair(p,-2,d);
+      const cellar=new Paint();
+      for(const side of [-1,1])for(let j=0;j<4;j++){
+        const x=-2+side*(3.54+j*2.27),z=-12.48;
+        cellar.skin([x-1,0,z],[x+1,0,z],[x+1,1.36,z],[x-1,1.36,z],.25,.343,.307,.488,.84);
+        p.box(x,1.36,z,2.28,.14,.37,stone);
+        p.box(x,.12,z,2.28,.18,.38,slate);
+        for(const u of [-1,1]){
+          p.box(x+u*1.08,.74,z,.19,1.46,.27,stone);
+          p.rod([x+u*1.08,2.77,z],[x+u*.32,3.52,z],.061,stone);
+        }
+      }
+      cellar.mount(bank,'Leaded glass below the porch',art.get('moonveilmanor-backdrop'));
       p.box(-2,.68,-14,21,1.36,2.75,0x39365b);
       for(let j=-5;j<=4;j++){
         if(j===0)continue;
@@ -101,12 +153,24 @@ export function buildVenue(root:Object3D,art:Artwork){
       p.box(x+.5,.12,-d-.72,.99,.26,1.46,slate);
       p.box(x+.5,.27,-d-.72,.99,.09,1.49,stone);
       if(i){
+        if(x%2===0){
+          const u=x+.5;
+          for(const s of [-1,1]){
+            const at=(a:number):Point=>[u+s*.49*(1-a*a),1.41+a*.94,-d-1.21];
+            for(let j=0;j<9;j++)p.rod(at(j/9),at((j+1)/9),.032,stone);
+          }
+          p.post(u,-d-1.21,2.26,2.51,.062,gold,0);
+        }
         for(const y of [.66,1.87,2.04])p.box(x+.5,y,-d-1.35,1,.06,.065,slate);
         for(let k=0;k<5;k++){
           const u=x+.2*k;
           p.post(u,-d-1.35,.22,2.21,.025,iron);
           p.post(u,-d-1.35,2.21,2.38,.057,stone,0);
         }
+      }
+      if(x%2===0){
+        garden.spray(x+.46,.76,-d-.32,1.26,.51+rand()*.24,rand()*.24-.12,.13,.88);
+        garden.spray(x+.87,1.07,-d-1.08,1.28,.82,-.15,.27,.57);
       }
       if(x%5===2||x%5===-3){
         p.box(x,.61,-d-.32,.41,1.22,.42,slate);
@@ -152,6 +216,7 @@ export function buildVenue(root:Object3D,art:Artwork){
       const x=rand()*30-15,y=rand()*3+.51,z=-d-rand()*4;
       p.box(x,y,z,.025,.032,.025,k%2?gold:0xffffc9);
     }
+    garden.mount(bank,'Moonlit banks of hydrangeas',flowers);
     mural.mount(bank,'Moonlit veranda and distant woods',art.get('moonveilmanor-backdrop'));
     p.mount(bank,'Iron finials, hydrangeas and carriage lanterns');
   }

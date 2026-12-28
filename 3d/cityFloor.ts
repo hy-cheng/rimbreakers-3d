@@ -126,6 +126,18 @@ function tourFinish(c: Brush, roll: Random, id: Floor) {
   } else if (id === 'moonveilmanor' || id === 'cinemasquare') {
     const night=id==='moonveilmanor';
     if(night)pool(c,4.2,.1,2.25,13,'#79adff68');
+    // Broken reflections of lamps, windows and the two ticket booths.
+    for(const x of night?[-13,-8,-4,0,2,4.2,7,12]:[-13,-8.5,-3.6,0,2,4.5,8.2,11,13]){
+      const tint=night?(x===4.2?'#a5caff':'#ffc675'):(x===0?'#c2eaff':x>4?'#ff564d':'#ffd392');
+      for(let j=0;j<420;j++){
+        const a=roll()**2;
+        const u=x*(1+a*.067)+(roll()-.5)*(.26+a*1.07);
+        c.fillStyle=tint+(a<.25?'29':'11');
+        c.fillRect(u,-8+a*9,roll()*.37,.014+roll()*.038);
+        c.fillRect(-14+a*7,u*.54,.04,roll()*.22);
+        c.fillRect(14-a*7,u*.54,.04,roll()*.22);
+      }
+    }
     for (const x of night?[-11,-5,4,10.5]:[-11,-8,-4,.8,6,9,11]) {
       pool(c,x,-7,1.1,4.5,'#ff91473f');
       pool(c,x,-7,.31,3.9,'#ffcc7759');
@@ -281,7 +293,7 @@ function paint(id: Floor, span: number, depth: number) {
     }
     pool(c, 0,8.9*s,19,1.43,'#10203b83');
   }
-  if (id === 'palmcove' || id === 'musclebeach' || id === 'firehouse') {
+  if (id === 'palmcove' || id === 'musclebeach') {
     // Long shadows from the palms just outside the fence.
     for(const [x,z] of [[-8,-5.8],[9,-6.1],[11.3,4.5]]){
       c.save();
