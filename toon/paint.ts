@@ -1,3 +1,4 @@
+import { amber } from './atelier/amber';
 import {studio} from './atelier/lighting';
 import {clothFinish,textile} from './atelier/textile';
 import { gouache } from './looks';
@@ -185,6 +186,7 @@ const fragmentShader = /* glsl */`
   varying vec3 vHead;
   varying vec3 vLocal;
 
+  ${amber}
   float cut(float x,float c,float softness) {
     float w = clamp(.52*fwidth(x),.002,.085)+softness;
     return smoothstep(c-w,c+w,x);
@@ -215,6 +217,10 @@ const fragmentShader = /* glsl */`
         float enamel = smoothstep(-.234, .093, vForward);
         paper = mix(vec3(.038,.009,.018),paper,enamel);
       }
+    #endif
+    #ifdef AMBER_EYES
+      vec2 eyePixel=fwidth(vLocal.xy);
+      if(vHead.z < -4.5)paper=iris(paper,vLocal.xy,eyePixel);
     #endif
     float protectedInk = vHead.x;
     #ifdef CONTOUR

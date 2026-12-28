@@ -93,6 +93,18 @@ export class Sculpt {
   private moving:{index:number;vertex:Sample}[]=[];
   private slides:{first:number;last:number;surface:(x:number,y:number)=>number}[]=[];
 
+  // Keep the artist's shared vertices and smooth normals on a fitted mesh.
+  surface(points:Point[],normals:Point[],indices:number[],tint:(p:Point,n:Point)=>Tint,art:Point) {
+    const base=this.positions.length/3;
+    points.forEach((p,i)=>{
+      this.positions.push(...p);
+      this.normals.push(...normals[i]);
+      this.colors.push(...rgb(tint(p,normals[i])));
+      this.materials.push(...art);
+    });
+    for(const i of indices)this.faces.push(base+i);
+  }
+
   // Slide the lips and teeth along the cheek. A straight line between
   // poses cuts through a convex surface at half-open expressions.
   slide(surface:(x:number,y:number)=>number,draw:()=>void) {

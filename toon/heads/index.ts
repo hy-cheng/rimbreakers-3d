@@ -14,7 +14,7 @@ import { hair as defne } from './extended/defne';
 import { hair as ish } from './extended/ish';
 import { amaraFace, amaraHair } from './amara';
 import { leagueHair } from './league';
-import { Bone, Group, type Material } from 'three';
+import { Bone, Group, ShaderMaterial, Vector2, type Material } from 'three';
 import { identity } from './cast';
 import { clamp, type Clay, type Point } from './mesh';
 import type { Fasten } from './mane';
@@ -78,12 +78,18 @@ export function createHead(id:string, skin:string, material:Material) {
   if(name==='val'||name==='dani') {
     const dani=name==='dani';
     const scalp=new Sculpt(),form=faceForm(dani);
+    let gaze:Vector2|undefined;
     if(dani){
       sculptFace(scalp,true,skin,form);
       daniHair(hairpiece,anchor,form);
       actFace(scalp,'dani',form,skin);
     }else{
-      atelierFace(scalp,skin);
+      if(material instanceof ShaderMaterial&&material.uniforms.portraitMask){
+        gaze=new Vector2();
+        material.defines.AMBER_EYES=1;
+        material.uniforms.gaze={value:gaze};
+      }
+      atelierFace(scalp,skin,!!gaze);
       valHair(hairpiece,anchor,true);
       hairpiece.tube([[-1.3,6.6,2.65,.022],[-2.65,7.43,2.51,.067],[-4.47,7.03,2.12,.049],
         [-5.53,5.72,1.81,.006]],'#BF2B39',[.18,0,.65]);
@@ -92,7 +98,10 @@ export function createHead(id:string, skin:string, material:Material) {
     }
     const {mesh,act}=scalp.finish(material,label);
     root.add(mesh);
-    expression=act;
+    expression=gaze?controls=>{
+      gaze.set(clamp(controls.gazeX??0,-1,1),clamp(controls.gazeY??0,-1,1));
+      act?.(controls);
+    }:act;
   } else if(name==='amara') {
     const scalp=new Sculpt();
     amaraFace(scalp,skin);

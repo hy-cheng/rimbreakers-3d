@@ -11,7 +11,7 @@ function landmarks(root?:Object3D){
   if(p&&art)for(let i=0;i<p.count;i++){
     const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i);
     if(z<.4)continue;
-    if(art.getZ(i)===-3&&y< -1.2&&y> -3&&x<3.9){
+    if((art.getZ(i)===-3||art.getZ(i)===-5)&&y< -1.2&&y> -3&&x<3.9){
       eyeX+=x;eyeY+=y;count++;
     }
     if(art.getY(i)<.99)continue;
