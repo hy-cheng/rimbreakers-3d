@@ -1,64 +1,10 @@
-import { Group, CanvasTexture, SRGBColorSpace, type Object3D } from 'three';
-import { Paint, type Point, type Rand, type Paper } from './platformMesh';
+import { Group, type CanvasTexture, type Object3D } from 'three';
+import { Paint, type Point, type Rand } from './platformMesh';
 import { addFan, fanBank, type Artwork } from './arenaFans';
 import { foliage, summerLeaves } from './summerLeaves';
 import { Concrete, dryConcrete } from './coastConcrete';
 
-export function scenicMap(w:number,h:number,draw:(ctx:Paper)=>void){
-  const sheet=document.createElement('canvas');
-  sheet.width=w; sheet.height=h;
-  draw(sheet.getContext('2d')!);
-  const tex=new CanvasTexture(sheet);
-  tex.colorSpace=SRGBColorSpace; tex.anisotropy=4;
-  return tex;
-}
-
-// The two headlands face different stretches of the same bay at different hours.
-export function bay(root:Object3D,day:boolean,roll:Rand){
-  const mural=scenicMap(4096,768,c=>{
-    const sky=c.createLinearGradient(0,0,0,768);
-    const colors=day?['#618bca','#ebc6ad','#ffdfa2','#d5c4b5','#7186a6']:['#172548','#435f9c','#b18099','#435481','#1a2e53'];
-    [0,.55,.735,.74,1].forEach((n,i)=>sky.addColorStop(n,colors[i]));
-    c.fillStyle=sky;c.fillRect(0,0,4096,768);
-    for(let i=0;i<200;i++){
-      const x=roll()*4096,y=roll()*465+30;
-      for(let j=0;j<30;j++){
-        c.fillStyle=day?'#fff2d637':'#1a315826';
-        c.beginPath();c.ellipse(x+roll()*140,y+roll()*18,roll()*41,roll()*11,0,0,6.29);c.fill();
-      }
-    }
-    for(let x=0;x<4096;x++){
-      const h=(.5+.5*Math.cos(x*Math.PI/512))*(81+26*Math.cos(.009*x)+9*Math.cos(.057*x)+roll()*9);
-      c.fillStyle=day?'#968693':'#414664'; c.fillRect(x,568-h,1,h);
-      for(let i=0;i<3;i++){
-        const y=565-roll()*h*.85;
-        c.fillStyle=day?'#e8b894':'#696888';c.fillRect(x,y,7,6);
-        c.fillStyle=day?'#a86852':'#373852';c.fillRect(x,y,7,2);
-        if(!day&&roll()<.35){c.fillStyle='#ffca75';c.fillRect(x,y+3,2,2);}
-      }
-    }
-  });
-  const p=new Paint(),water=new Paint();
-  const rim=(i:number,y:number):Point=>[98*Math.sin(i*Math.PI/64),y,-98*Math.cos(i*Math.PI/64)];
-  for(let j=0;j<128;j++)p.skin(rim(j,-29),rim(j+1,-29),rim(j+1,76),rim(j,76),j/128,0,(j+1)/128,1);
-  p.mount(root,'Westhaven bay skyline',mural);
-  const sea=scenicMap(1024,1024,c=>{
-    c.fillStyle=day?'#7093a8':'#273c64';c.fillRect(0,0,1024,1024);
-    for(let i=0;i<19000;i++){
-      const x=roll()*1024,y=roll()*1024;
-      c.fillStyle=i%2?'#c1dcf32b':'#19214639';c.fillRect(x,y,1+roll()*19,.5+roll()*1.5);
-    }
-    for(let i=0;i<36;i++){
-      const x=roll()*1024;
-      for(let j=0;j<110;j++){
-        c.fillStyle='#ffd09063';c.fillRect(x+roll()*10,roll()*1024,roll()*9,roll()*4);
-      }
-    }
-  });
-  const y=day?-2:-1.1;
-  water.skin([-99,y,99],[99,y,99],[99,y,-99],[-99,y,-99],0,0,1,1);
-  water.mount(root,'Wind on the bay',sea);
-}
+import { scenicMap } from './scenicMap';
 
 const ink=0x191c31, bronze=0xa77348, light=0xffdc94, red=0xaf1431;
 function plaza(root:Object3D,r:Rand){
@@ -85,18 +31,7 @@ function plaza(root:Object3D,r:Rand){
   const p=new Paint();
   const foundation=new Paint();
   foundation.box(0,-.64,0,40,1.22,30,0x3e3d4c);
-  for(const s of [-1,1]){
-    for(let i=-10;i<=10;i++){
-      foundation.post(i*2,14.94*s,0,.98,.047,ink);
-      if(Math.abs(i)<8)foundation.post(s*19.94,i*2,0,.98,.047,ink);
-    }
-    for(const h of [.33,.65,.98]){
-      const col=h>.9?0xb08c67:ink;
-      foundation.box(0,h,s*14.94,40,.05,.05,col);
-      foundation.box(s*19.94,h,0,.05,.05,30,col);
-    }
-  }
-  foundation.mount(root,'Quayside base');
+  foundation.mount(root,'Downtown plaza curb');
   p.skin([-20,-.023,15],[20,-.023,15],[20,-.023,-15],[-20,-.023,-15],0,0,1,1);
   p.mount(root,'Rain on slate paving',paving);
 }
@@ -120,18 +55,6 @@ function posters(){
       c.restore();
     }
   });
-}
-
-function palm(p:Paint,x:number,z:number,h:number){
-  p.rod([x,0,z],[x+.43,h,z],.23,0x523737,.11);
-  for(let i=0;i<13;i++){
-    const a=2.4*i, d=1.9+.55*Math.sin(i*4);
-    const at=(t:number,w:number):Point=>[x+.43+d*t*Math.cos(a)-w*Math.sin(a),h+2.6*t-(2.5+i%3*.57)*t*t,z+d*t*Math.sin(a)+w*Math.cos(a)];
-    for(let j=0;j<9;j++)for(const s of [-1,1]){
-      const t=j/10,w=s*(.1+.28*Math.sin(t*3.14));
-      p.quad(at(t,0),at(t+.11,0),at(t+.18,w*.77),at(t+.075,w),s>0?0x21413a:0x142b35);
-    }
-  }
 }
 
 function limousine(p:Paint){
@@ -179,20 +102,30 @@ function theater(root:Object3D,poster:CanvasTexture,finish:CanvasTexture){
     p.box(x,.58,.42,.81,1,.04,0x643437);
     p.box(x+.28,1.11,.47,.043,.55,.06,light);
   }
-  p.box(0,.001,2,4,.022,4,red);
-  p.box(-4,.001,3,8,.025,2,red);
-  for(const z of [2.05,3.94])for(let i=0;i<7;i++){
-    const x=-8+1.33*i;
-    p.post(x,z,0,.96,.04,bronze);
-    p.post(x,z,0,.08,.18,ink,.09);p.post(x,z,.92,1.03,.077,light);
-    if(i<6)for(let j=0;j<6;j++){
-      const at=(a:number):Point=>[x+a*1.33,.93-.24*Math.sin(Math.PI*a),z];
-      p.rod(at(j/6),at((j+1)/6),.034,red);
+  // From the doors to the painted sideline, clear of the playing surface.
+  p.box(0,.013,3.49,3.78,.019,6.98,red);
+  for(const x of [-1.82,1.82]){
+    p.box(x,.025,3.49,.038,.004,6.98,0xffb355);
+    for(let i=0;i<5;i++){
+      const z=.5+1.18*i;
+      p.post(x,z,0,.96,.04,bronze);
+      p.post(x,z,0,.08,.18,ink,.09);
+      p.post(x,z,.92,1.03,.077,light);
+      if(i<4)for(let j=0;j<6;j++){
+        const at=(a:number):Point=>[x,.93-.24*Math.sin(Math.PI*a),z+1.18*a];
+        p.rod(at(j/6),at((j+1)/6),.034,red);
+      }
     }
   }
   for(let i=0;i<7;i++){
     const x=-7.5+i*.89;
     addFan(root,'block-crowd',i,x,0,1.62,.1,1.8,.54,false,0xafb7cf);
+    const y=1.39+.12*(i%2);
+    p.box(x,y,1.86,.27,.19,.17,ink);
+    p.box(x,y+.16,1.88,.13,.11,.09,0xc5c2bb);
+    p.rod([x,y,1.91],[x,y,2.16],.083,ink,.11);
+    p.rod([x,y,2.16],[x,y,2.17],.086,0x59718b,0);
+    if(i%2)for(const u of [-.24,.24])p.rod([x,y-.06,1.88],[x+u,0,1.91],.016,ink);
     if(i%2===0){
       p.post(x,1.62,1.53,2.17,.022,ink);
       p.rod([x,2.04,1.62],[x,2.32,1.62],.74,i%4?ink:0x303955,.052,8);
@@ -234,13 +167,13 @@ function cafe(root:Object3D){
       p.box(u+s*.2,.84,z,.07,.26,.44,bronze);
     }
   }
-  p.mount(root,'Cafe on the promenade');
+  p.mount(root,'Cafe on the square');
 }
 
 export function buildVenue(root:Object3D,_art:Artwork){
   let seed=331;
   const r=()=> (seed=seed*16807%2147483647)/2147483647;
-  bay(root,false,r);plaza(root,r);
+  plaza(root,r);
   const finish=dryConcrete(),poster=posters(),canopy=summerLeaves(r);
   for(const end of [false,true])for(const s of [-1,1]){
     const d=end?14.75:9.25;
@@ -252,13 +185,25 @@ export function buildVenue(root:Object3D,_art:Artwork){
       const child=new Group();
       child.position.set(x,0,z);g.add(child);return child;
     };
+    downtown(g,end?9:14,r,s);
     if(!end&&s<0){
-      theater(layer(8.35,-5.38),poster,finish);
+      theater(layer(6.35,-5.38),poster,finish);
       cafe(layer(-13.16,-5.29));
       const car=layer(-3.03,-3.57),body=new Paint();
       car.rotation.y=.41;limousine(body);body.mount(car,'Arrival');
     }else if(end&&s>0){
-      theater(layer(0,-5.17),poster,finish);
+      // Freestanding poster cases frame the street at the end line.
+      const cases=new Paint();
+      for(let j=0;j<3;j++){
+        const x=(j-1)*4.8;
+        p.box(x,.13,-3.3,1.8,.26,.78,ink);
+        p.box(x,1.54,-3.3,1.68,2.72,.32,bronze);
+        p.box(x,1.54,-3.12,1.61,2.61,.05,ink);
+        p.box(x,2.82,-3.04,1.52,.05,.14,light);
+        cases.skin([x-.75,.44,-3.08],[x+.75,.44,-3.08],[x+.75,2.7,-3.08],[x-.75,2.7,-3.08],
+          (j+.004)/3,0,(j+.996)/3,1);
+      }
+      cases.mount(g,'Sidewalk movie posters',poster);
     }else{
       cafe(layer(end?1:6,-5.67));
       if(!end){
@@ -268,7 +213,7 @@ export function buildVenue(root:Object3D,_art:Artwork){
     const span=end?9:14;
     for(let i=-span;i<=span;i++){
       const x=i+.17;
-      if(Math.abs(i)>1&&r()<.37){
+      if(!(!end&&s<0&&Math.abs(x-6.35)<2.35)&&Math.abs(i)>1&&r()<.37){
         p.post(x,-.48,-.02,-.014,.32,0x2c283f,0);
         addFan(g,i%2?'block-crowd':'park-crowd',(i+20)%10,x,-.018,-.48,r()-.5,1.66+r()*.24,.72);
       }
@@ -277,13 +222,92 @@ export function buildVenue(root:Object3D,_art:Artwork){
       const x=sign*(span-1.1);
       p.post(x,-1.9,0,3.55,.054,ink);p.post(x,-1.9,0,.51,.149,ink,.09);
       p.post(x,-1.9,3.47,3.98,.14,light,.24);p.post(x,-1.9,3.98,4.19,.28,ink,.025);
-      if(sign===s)palm(p,x-1.1,-3.51,5.2);
-      else{
+      {
         p.post(x,-3.6,0,4.2,.19,0x3f313a,.1);
         for(let j=0;j<10;j++)foliage(leaves,x+r()*2.8-1.4,4+r()*2,-4.1+r()*1.6,1.65,.36,r);
       }
     }
-    p.mount(g,'Rainy promenade');
+    p.mount(g,'Rainy square');
     leaves.mount(g,'Evening plane trees',canopy);
   }
+}
+
+// Each perimeter bank cuts away with its own sidewalk and the block behind it.
+function downtown(g:Object3D,span:number,r:Rand,side:number){
+  const p=new Paint(),signs=new Paint();
+  const signsMap=scenicMap(1024,512,c=>{
+    c.textAlign='center';
+    c.font='bold 66px sans-serif';
+    ['GRAND HOTEL','BRASSERIE','RECORDS','LATE SHOW'].forEach((name,j)=>{
+      c.fillStyle=['#7d213a','#235055','#273454','#8b3429'][j];
+      c.fillRect(0,j*128,1024,128);
+      c.fillStyle='#ffebb1';
+      c.fillRect(3,j*128+7,1018,3);
+      c.fillRect(3,j*128+118,1018,3);
+      c.fillText(name.split('').join(' '),512,j*128+88);
+    });
+  });
+  p.box(0,-.26,-9.2,span*2+12,.19,8,0x292a40);
+  p.box(0,-.14,-14,span*2+14,.24,3.1,0x626072);
+  for(let j=-span-5;j<span+5;j+=2.9)p.box(j,-.154,-9.05,1.36,.01,.074,0xd6ad6e);
+  for(const s of [-1,1]){
+    for(let j=0;j<10;j++)p.box(s*(span+2),-.153,-5.99-j*.67,2.48,.01,.36,0xbab1ab);
+    for(let j=0;j<8;j++){
+      const x=s*(span+.7+j*.59);
+      p.post(x,-5.31,-.13,.65,.065,ink);
+      p.post(x,-5.31,.54,.59,.066,light);
+    }
+  }
+  if(span===9&&side>0){
+    for(const s of [-1,1]){
+      const car=new Group(),coach=new Paint();
+      car.position.set(s*6.65,-.18,s>0?-7.3:-10.7);
+      car.rotation.y=s>0?0:Math.PI;
+      g.add(car);
+      limousine(coach);
+      coach.mount(car,'Evening traffic');
+    }
+    for(const x of [-7.45,7.45]){
+      p.post(x,-5.34,-.07,3.44,.07,ink);
+      p.box(x,2.66,-5.28,.47,1.2,.33,ink);
+      for(let j=0;j<3;j++){
+        const y=3.04-j*.38;
+        p.rod([x,y,-5.12],[x,y,-5.09],.139,j===0?0xff3e32:0x343445,0,14);
+      }
+    }
+  }
+  for(let j=-3;j<=3;j++){
+    const x=j*8.4, z=-14.8-r()*1.4, floors=5+Math.floor(r()*8);
+    const color=[0x624752,0x48475d,0x514d67,0x795957][(j+3)%4];
+    p.box(x,floors*1.53,z-4.5,8.42,floors*3.1,9,color);
+    for(let k=1;k<floors;k++){
+      const y=3.1*k;
+      p.box(x,y+.14,z+.09,8.4,.18,.38,0x35334c);
+      for(let h=-2;h<=2;h++){
+        const u=x+h*1.51;
+        p.box(u,y+1.53,z+.05,1.17,2,.15,ink);
+        p.box(u,y+1.55,z+.14,1.016,1.76,.067,r()<.37?0xf5b173:0x394462);
+        p.box(u,y+1.96,z+.19,1.1,.072,.04,ink);
+        p.box(u,y+1.56,z+.19,.048,1.82,.05,ink);
+        p.box(u,y+.56,z+.18,1.29,.112,.32,0x8c7380);
+      }
+    }
+    const shop=(j+5+side+(span===9?1:0))%4;
+    for(let h=-3;h<=3;h++){
+      const u=x+h*1.08;
+      p.box(u,1.28,z+.07,1.06,2.56,.22,ink);
+      p.box(u,1.34,z+.21,.96,2.17,.1,shop%2?0xc58554:0x596489);
+      for(let k=0;k<4;k++){
+        p.box(u,1.82-k*.36,z+.28,.96,.045,.06,bronze);
+        for(let b=-1;b<=1;b++)p.box(u+b*.24,.84+k*.35,z+.3,.17,.08+r()*.26,.06,
+          [0x71444b,0x423e4d,0xdeaa86,0x415160][Math.floor(r()*4)]);
+      }
+    }
+    const front=z+.6;
+    p.box(x,2.95,z+.31,8.1,.94,.56,ink);
+    signs.skin([x-3.94,2.53,front],[x+3.94,2.53,front],[x+3.94,3.37,front],[x-3.94,3.37,front],0,shop*.25,1,(shop+1)*.25);
+    for(const u of [x-3.96,x+3.96])p.box(u,1.32,z+.24,.2,2.68,.43,0xaca09b);
+  }
+  p.mount(g,'Theater district and evening traffic');
+  signs.mount(g,'Illuminated shop fronts',signsMap);
 }

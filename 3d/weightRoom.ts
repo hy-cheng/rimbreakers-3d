@@ -108,7 +108,22 @@ export function buildVenue(root:Object3D,_art:Artwork){
     bank.rotation.y=end?-s*Math.PI/2:s>0?Math.PI:0;
     const p=new Paint(),label=new Paint(),glass=new Paint();
     const z=-d;
-    if(!end){
+    if(!end && s>0){
+      // The near sideline is a solid gym wall with full-height impact pads.
+      p.box(0,4.56,z-.13,w*2,9.2,.26,skin);
+      p.box(0,1.17,z+.035,w*2,2.34,.069,iron);
+      const panel=w/18;
+      for(let j=0;j<36;j++){
+        const x=-w+(j+.5)*panel;
+        const vinyl=[0x74313c,0x783440,0x75323e,0x773440][j%4];
+        p.box(x,1.2,z+.12,panel-.016,2.21,.15,vinyl);
+        p.box(x,1.2,z+.199,panel-.057,2.155,.021,vinyl);
+        p.box(x,2.266,z+.212,panel-.072,.017,.009,0xab6364);
+        p.box(x-panel*.5+.037,1.2,z+.211,.013,2.12,.009,0x944e56);
+        p.box(x,.131,z+.211,panel-.063,.028,.01,0x572633);
+      }
+      p.box(0,2.46,z+.016,w*2,.079,.033,ruby);
+    }else if(!end){
       p.box(0,-.12,z-3.7,w*2,.2,7.4,mat);
       p.box(0,2.5,z-7.42,w*2,5,.18,0x353541);
       p.box(0,4.17,z-3.7,w*2,.25,7.4,iron);

@@ -72,6 +72,11 @@ function verifyScene(id, root, update) {
     const box = new Box3().setFromObject(root);
     assert.ok(box.min.x < -15 && box.max.x > 15 && box.min.z < -10 && box.max.z > 10, id);
     assert.ok(box.max.y > 4 && meshes.length > 2, id);
+    if(id==='weightroom'){
+      const glazing=meshes.filter(m=>m.name.endsWith('Westhaven training room glazing'));
+      assert.equal(glazing.length,1);
+      assert.ok(new Box3().setFromObject(glazing[0]).max.z < -9);
+    }
     // A sky quad and a ground plane alone must not satisfy the depth check.
     const counts=[0,0,0], v=new Vector3();
     for (const mesh of meshes) {

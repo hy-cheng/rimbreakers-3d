@@ -1,6 +1,6 @@
 import type { Object3D } from 'three';
 import { Paint, type Point, type Paper } from './platformMesh';
-import { scenicMap } from './cinemaSquare';
+import { scenicMap } from './scenicMap';
 import { addFan, fanBank, type Artwork } from './arenaFans';
 import { palm } from './palmCove';
 

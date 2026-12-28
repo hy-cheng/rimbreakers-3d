@@ -3,10 +3,55 @@ import { Paint, type Point, type Rand } from './platformMesh';
 import { addFan, fanBank, type Artwork } from './arenaFans';
 import { foliage, summerLeaves } from './summerLeaves';
 import { chainLink } from './chainLink';
-import { bay, scenicMap } from './cinemaSquare';
+import { scenicMap } from './scenicMap';
 import { Concrete, dryConcrete } from './coastConcrete';
 
 const blue=0x283345, ivory=0xffebc2, rail=0x736861, gold=0xffad20;
+
+function bay(root:Object3D,roll:Rand){
+  const mural=scenicMap(4096,768,c=>{
+    const sky=c.createLinearGradient(0,0,0,768);
+    const colors=['#618bca','#ebc6ad','#ffdfa2','#d5c4b5','#7186a6'];
+    [0,.55,.735,.74,1].forEach((n,i)=>sky.addColorStop(n,colors[i]));
+    c.fillStyle=sky;c.fillRect(0,0,4096,768);
+    for(let i=0;i<200;i++){
+      const x=roll()*4096,y=roll()*465+30;
+      for(let j=0;j<30;j++){
+        c.fillStyle='#fff2d637';
+        c.beginPath();c.ellipse(x+roll()*140,y+roll()*18,roll()*41,roll()*11,0,0,6.29);c.fill();
+      }
+    }
+    for(let x=0;x<4096;x++){
+      const h=(.5+.5*Math.cos(x*Math.PI/512))*(81+26*Math.cos(.009*x)+9*Math.cos(.057*x)+roll()*9);
+      c.fillStyle='#968693'; c.fillRect(x,568-h,1,h);
+      for(let i=0;i<3;i++){
+        const y=565-roll()*h*.85;
+        c.fillStyle='#e8b894';c.fillRect(x,y,7,6);
+        c.fillStyle='#a86852';c.fillRect(x,y,7,2);
+      }
+    }
+  });
+  const p=new Paint(),water=new Paint();
+  const rim=(i:number,y:number):Point=>[98*Math.sin(i*Math.PI/64),y,-98*Math.cos(i*Math.PI/64)];
+  for(let j=0;j<128;j++)p.skin(rim(j,-29),rim(j+1,-29),rim(j+1,76),rim(j,76),j/128,0,(j+1)/128,1);
+  p.mount(root,'Westhaven bay skyline',mural);
+  const sea=scenicMap(1024,1024,c=>{
+    c.fillStyle='#7093a8';c.fillRect(0,0,1024,1024);
+    for(let i=0;i<19000;i++){
+      const x=roll()*1024,y=roll()*1024;
+      c.fillStyle=i%2?'#c1dcf32b':'#19214639';c.fillRect(x,y,1+roll()*19,.5+roll()*1.5);
+    }
+    for(let i=0;i<36;i++){
+      const x=roll()*1024;
+      for(let j=0;j<110;j++){
+        c.fillStyle='#ffd09063';c.fillRect(x+roll()*10,roll()*1024,roll()*9,roll()*4);
+      }
+    }
+  });
+  const y=-2;
+  water.skin([-99,y,99],[99,y,99],[99,y,-99],[-99,y,-99],0,0,1,1);
+  water.mount(root,'Wind on the bay',sea);
+}
 
 function campus(root:Object3D,r:Rand){
   const p=new Paint(), masonry=new Paint();
@@ -142,7 +187,7 @@ function bikes(p:Paint,x:number,z:number){
 export function buildVenue(root:Object3D,_art:Artwork){
   let seed=625;
   const r=()=> (seed=seed*16807%2147483647)/2147483647;
-  bay(root,true,r);
+  bay(root,r);
   const canopy=summerLeaves(r);
   const field=new Group();field.position.set(32,.027,-37.9);field.rotation.y=.15;
   root.add(field);oval(field,r);
