@@ -1,10 +1,10 @@
 import {CourtPlayers} from '../3d/courtPlayers';
-import {circuitBody} from './fitting';
+import {fitCourtHeight,opponentBody} from './fitting';
 import {dress} from './wardrobe';
 import {opponentIds, type OpponentId} from './lineup';
 import {cheerJacket,dressRecruit} from './recruits';
 import {isRecruit} from './recruits/profiles';
-import {uniform} from '../toon/roster';
+import {athlete,uniform} from '../toon/roster';
 import {clearance} from './recruits/clearance';
 
 // A separate entry point for the Circuit client. The plan has the six
@@ -18,8 +18,9 @@ export function createCircuitPlayers(visualIds:readonly (OpponentId|null)[]):Cou
     fit(player){
       const id=ids[player.index];
       // A signed Ren and the Twin share one body, including contacts.
-      if(id===player.id&&isRecruit(player.id))return undefined;
-      return id?circuitBody(id,player.id):undefined;
+      const body=!id || (id===player.id && isRecruit(player.id))
+        ? athlete(player.id) : opponentBody(id,player.id);
+      return fitCourtHeight(body);
     },
     dress(body,player,paint){
       const id=ids[player.index];
