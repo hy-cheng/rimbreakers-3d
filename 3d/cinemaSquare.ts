@@ -75,6 +75,35 @@ function posters(){
   });
 }
 
+// The crosswise runner meets the two long carpets just outside the white lines.
+const sideline=7.56, crowdOrigin=7.46, entryDepth=9.38;
+const runnerLength=entryDepth+crowdOrigin-sideline;
+
+function sidelineCarpets(root:Object3D){
+  const carpet=new Paint();
+  const cloth=scenicMap(2048,384,c=>{
+    const wash=c.createLinearGradient(0,0,0,384);
+    ['#62091e','#951128','#ad1229','#e62640','#ab0f24'].forEach((shade,i)=>wash.addColorStop(i/4,shade));
+    c.fillStyle=wash;c.fillRect(0,0,2048,384);
+    for(const x of [124,508,980,1370,1880]){
+      const pool=c.createRadialGradient(x,292,0,x,292,225);
+      pool.addColorStop(0,'#ffbf8e92');pool.addColorStop(1,'#fa544100');
+      c.fillStyle=pool;c.fillRect(x-225,0,450,384);
+    }
+    for(let i=0;i<23000;i++){
+      c.fillStyle=i%2?'#49042020':'#ffe2b617';
+      c.fillRect(i*131%2048,i*173%383,3+Math.sin(i)*3,1);
+    }
+    c.fillStyle='#ffbe78';
+    for(const y of [5,10,374,379])c.fillRect(0,y,2048,1.6);
+  });
+  for(const side of [-1,1]){
+    const a=side*sideline,b=side*12.36;
+    carpet.skin([-13.84,.014,a],[13.84,.014,a],[13.84,.014,b],[-13.84,.014,b],0,0,1,1);
+  }
+  carpet.mount(root,'Sideline premiere carpets',cloth);
+}
+
 function theater(root:Object3D,poster:CanvasTexture,finish:CanvasTexture){
   const p=new Paint(),wall=new Concrete(finish),sign=new Paint();
   wall.box(0,5,-4,15,10.2,8,0x585774);
@@ -124,24 +153,24 @@ function theater(root:Object3D,poster:CanvasTexture,finish:CanvasTexture){
       c.fillStyle='#ffb663';c.fillRect(x,0,1.5,768);
     }
     for(let j=0;j<5;j++)for(const x of [8,376]){
-      const y=768-(.5+j*2.08)*70;
+      const y=768-(.5+j*1.74)*768/runnerLength;
       const shade=c.createRadialGradient(x,y,0,x,y,43);
       shade.addColorStop(0,'#1e081de7');shade.addColorStop(1,'#270b1c00');
       c.fillStyle=shade;c.fillRect(x-43,y-43,86,86);
     }
   });
   const runner=new Paint();
-  runner.skin([-1.89,.023,10.98],[1.89,.023,10.98],[1.89,.023,0],[-1.89,.023,0],0,0,1,1);
+  runner.skin([-1.89,.023,runnerLength],[1.89,.023,runnerLength],[1.89,.023,0],[-1.89,.023,0],0,0,1,1);
   runner.mount(root,'Velvet arrival carpet',velvet);
   for(const x of [-1.82,1.82]){
-    p.box(x,.025,5.49,.038,.004,10.98,0xffb355);
+    p.box(x,.025,runnerLength/2,.038,.004,runnerLength,0xffb355);
     for(let i=0;i<5;i++){
-      const z=.5+2.08*i;
+      const z=.5+1.74*i;
       p.post(x,z,0,.96,.04,bronze);
       p.post(x,z,0,.08,.18,ink,.09);
       p.post(x,z,.92,1.03,.077,light);
       if(i<4)for(let j=0;j<6;j++){
-        const at=(a:number):Point=>[x,.93-.24*Math.sin(Math.PI*a),z+2.08*a];
+        const at=(a:number):Point=>[x,.93-.24*Math.sin(Math.PI*a),z+1.74*a];
         p.rod(at(j/6),at((j+1)/6),.034,red);
       }
     }
@@ -174,6 +203,7 @@ export function buildVenue(root:Object3D,_art:Artwork){
   let seed=331;
   const r=()=> (seed=seed*16807%2147483647)/2147483647;
   plaza(root,r);
+  sidelineCarpets(root);
   const haze=new SpriteMaterial({map:scenicMap(128,128,c=>{
     const gradient=c.createRadialGradient(64,64,0,64,64,64);
     for(const [t,a] of [[0,1],[.08,.9],[.21,.37],[.48,.1],[1,0]])
@@ -189,7 +219,7 @@ export function buildVenue(root:Object3D,_art:Artwork){
   // Near-side press barrier stays below the line of sight to the playing surface.
   for(const s of [-1,1]){
     for(let j=0;j<4;j++){
-      const x=s*(5.8+j*1.93), z=10.14;
+      const x=s*(5.8+j*1.93), z=9.03;
       front.post(x,z,-.02,.97,.043,bronze);
       front.post(x,z,.88,1.02,.086,light,.018);
       if(j<3)for(let k=0;k<10;k++){
@@ -199,7 +229,7 @@ export function buildVenue(root:Object3D,_art:Artwork){
     }
   }
   for(const x of [-9.3,-6.5,6.7,8.1]){
-    const z=11.02,y=1.36+.11*Math.sin(x);
+    const z=9.86,y=1.36+.11*Math.sin(x);
     for(const a of [0,2.1,4.2])front.rod([x+.47*Math.sin(a),0,z+.46*Math.cos(a)],[x,y,z],.033,ink);
     front.box(x,y,z,.34,.32,.64,0x151522);
     front.rod([x,y,z-.3],[x,y,z-.67],.128,ink,.162);
@@ -209,10 +239,10 @@ export function buildVenue(root:Object3D,_art:Artwork){
   }
   const observers=new Group();
   root.add(observers);
-  for(const s of [-1,1])for(let j=0;j<7;j++){
-    const x=s*(4.55+.79*j);
-    addSilhouette(observers,j%2?'park-crowd':'block-crowd',j,x,0,11.75+r()*.22,
-      Math.PI,1.62+r()*.21,.42,j%2===0);
+  for(const s of [-1,1])for(let j=0;j<10;j++){
+    const x=s*(2.72+.85*j);
+    addSilhouette(observers,j%2?'park-crowd':'block-crowd',j,x,0,10.47+.19*Math.cos(j*5+s),
+      Math.PI,1.73+.11*Math.sin(j*4+s),.42,j%2===0);
   }
   front.mount(root,'Near velvet rope and press cameras');
   const finish=dryConcrete(),poster=posters(),canopy=summerLeaves(r);
@@ -271,7 +301,7 @@ export function buildVenue(root:Object3D,_art:Artwork){
     for(let i=0;i<512;i+=4){c.fillStyle='#180e191c';c.fillRect(0,i,1280,1);}
   });
   for(const end of [false,true])for(const s of [-1,1]){
-    const d=end?14.75:9.25,span=end?9:14;
+    const d=end?14.75:crowdOrigin,span=end?9:14;
     const g=fanBank(root,end?'x':'z',s*d);
     g.rotation.y=end?-s*Math.PI/2:s>0?Math.PI:0;
     g.position.set(end?s*d:0,0,end?0:s*d);
@@ -299,13 +329,19 @@ export function buildVenue(root:Object3D,_art:Artwork){
         for(let k=0;k<15;k++)foliage(leaves,u+r()*3-1.5,3+r()*1.77,-3.9+r(),1.16,.39,r);
         for(let k=0;k<4;k++){
           const a=u+(k-1.5)*.97;
-          addFan(g,k%2?'block-crowd':'park-crowd',k+(side===1?3:5),a,0,-1.45-r()*.41,0,1.64+r()*.18,.82);
+          addFan(g,k%2?'block-crowd':'park-crowd',k+(side===1?3:5),a,0,-1.09-r()*.27,0,1.64+r()*.18,.82);
         }
+      }
+    }
+    if(!end&&!premiere){
+      for(const side of [-1,1])for(let j=0;j<3;j++){
+        const guest=j===1?addSilhouette:addFan;
+        guest(g,j%2?'block-crowd':'park-crowd',j+side+2,side*(.42+j*.84),0,-1.14-.12*j,0,1.74,.85);
       }
     }
     if(premiere){
       const entry=new Group();
-      entry.position.set(4.8,0,-9.38);g.add(entry);
+      entry.position.set(4.8,0,-entryDepth);g.add(entry);
       theater(entry,poster,finish);
       for(const x of [-7.5,-4.83,-2.16])glow(entry,x,1.64,2.22,1.67,true);
       for(let j=-5;j<=5;j++)glow(entry,j,2.73,3.12,1.26);
