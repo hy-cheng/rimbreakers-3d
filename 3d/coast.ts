@@ -1,3 +1,5 @@
+import { harbourWater } from './coastWater';
+import { district } from './coastDistrict';
 import { CanvasTexture, SRGBColorSpace, type Object3D } from 'three';
 import type { Artwork } from './arenaFans';
 import { Paint, type Point } from './platformMesh';
@@ -25,14 +27,9 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
   horizon.mount(root,'Mediterranean skyline',art.get('coast-bay')!);
   let seed=737;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
-  coast.box(0,y-.1,0,254,.2,254,0x126ba2);
-  for(let i=0;i<6500;i++){
-    const x=rand()*202-101,z=rand()*197-98;
-    const w=.08+rand()**2*2.4,d=.04+rand()*.32;
-    coast.quad([x,y+.02,z],[x+w,y+.02,z-d],[x+w*.7,y+.02,z],[x-.4*w,y+.02,z+d],
-      [0x258ec1,0x135996,0x328ccc,0x67bfdf,0xbcebfa][Math.floor(rand()**2*5)]);
-  }
-  for(const [x,z,s] of [[-9,-63,1],[32,-81,.68],[-45,42,.61],[58,17,.48]]){
+  harbourWater(root,y);
+  district(root,id,y);
+  for(const [x,z,s] of [[-9,-63,1],[32,-81,.68],[-54,-78,.61],[62,-52,.48]]){
     const boat=new Paint();
     boat.box(0,.48,0,10,1,2.7,0x254f82);
     boat.box(0,1,0,10.2,.37,2.8,0xfff6dd);
@@ -55,7 +52,7 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
     mesh.rotation.y=x*.029;
   }
   // Small sail craft break up the scale between the quay and the ferry lane.
-  for(const [x,z,h] of [[4,-76,5],[-23,-48,3.3],[49,-36,4.8],[38,26,3.5],[-58,18,5.5],[1,58,5]]){
+  for(const [x,z,h] of [[4,-76,5],[-23,-57,3.3],[49,-62,4.8],[38,-54,3.5],[-58,-49,5.5],[1,-93,5]]){
     coast.box(x,y+.22,z,h*.77,.37,h*.22,0xece0c3);
     coast.post(x,z,y+.4,y+h,.038,0x485464);
     for(const s of [-1,1]){
@@ -65,7 +62,7 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
     }
     for(let k=0;k<15;k++)coast.box(x+rand()*2-1,y+.05,z+rand()*4,.66,.016,.08,0x79b5d5);
   }
-  coast.mount(root,'Inner harbour');
+  coast.mount(root,'Sails in the channel');
   quay.box(0,y/2-.02,0,40,-y,28,0x94847b);
   quay.mount(root,'Quay foundation');
   const canvas=document.createElement('canvas');
@@ -97,6 +94,43 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
       c.fillStyle='#42364365';c.fillRect(-20,line,40,.09);
       c.restore();
     }
+  }
+  // A border along the pavement stays in frame when the near wall
+  // is cut away for broadcast. Use materials from each neighbourhood.
+  const tile = {
+    quartier:['#aa6e53','#e6b683','#765346','#d59867'],
+    palmcove:['#408583','#f1cd9a','#4a6c84','#f8dfae'],
+    blocs:['#b79e89','#ab8f79','#846957','#dac7a8'],
+    undertow:['#d7a54c','#534e49','#514f4b','#55514d'],
+  }[id];
+  for(const s of [-1,1]){
+    c.save();
+    c.scale(1,s);
+    for(let i=-36;i<36;i++){
+      const x=i*.4;
+      c.fillStyle=tile[id==='undertow'?(i%4===0?0:1):Math.floor(rand()*4)];
+      c.fillRect(x,9.58,.385,.28);
+      if(id==='palmcove'||id==='quartier'){
+        c.fillStyle='#f9e6c9aa';
+        c.beginPath();c.moveTo(x+.03,9.72);c.lineTo(x+.19,9.61);
+        c.lineTo(x+.35,9.72);c.lineTo(x+.19,9.83);c.fill();
+      }
+      c.fillStyle='#332f3940';
+      c.fillRect(x,9.87,.4,.049);
+    }
+    // Sun and shade from the structures outside each sideline.
+    c.fillStyle='#17233b30';
+    if(id==='undertow'){
+      for(let i=-16;i<=16;i+=3)c.fillRect(i,9,.07,2.1);
+      c.fillRect(-16,10.33,32,.082);
+    }else{
+      for(let k=0;k<8;k++){
+        const x=rand()*30-15;
+        c.beginPath();c.moveTo(x,11);c.lineTo(x+1,9.12);
+        c.lineTo(x+2.86,9.12);c.lineTo(x+2.3,11);c.fill();
+      }
+    }
+    c.restore();
   }
   // Joints, drainage grates, patched concrete and windblown leaves.
   for(const sign of [-1,1]){

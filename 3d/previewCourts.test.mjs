@@ -78,6 +78,15 @@ function verifyScene(id, root, update) {
     const sea = bounds('Inner harbour');
     assert.ok(sea.min.y < -1 && sea.min.z < -100 && sea.max.x > 100);
     assert.ok(bounds('Salt-stained paving').max.y < 0);
+    // The Action camera looks beyond both hoops. Check for actual
+    // ground under the neighbourhood, even with the near row hidden.
+    const headland = one('Coastal headland and sea wall');
+    for (const x of [-31, 31]) for (const z of [-10, 0, 10]) {
+      const down = new Raycaster(new Vector3(x, 12, z), new Vector3(0, -1, 0));
+      const hit = down.intersectObject(headland)[0];
+      assert.ok(hit && hit.point.y > sea.max.y, id + ' missing ground at ' + [x,z]);
+    }
+    assert.ok(one('Inner harbour').material.isShaderMaterial);
     const sight = new Raycaster();
     for (const x of [-11, -6, 0, 6, 11]) for (const z of [-6, 0, 6]) {
       sight.set(new Vector3(x, 8, z), new Vector3(0, -1, 0));

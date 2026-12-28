@@ -270,9 +270,10 @@ export function detailCityFloor(root: Object3D, id: Floor) {
   root.add(apron);
   const polished = id === 'penthouse';
   const trim = id === 'nightstore' ? null : new Color(polished ? '#1c293e' : outdoorPaint[id][2]);
+  const coastal = id === 'blocs' || id === 'undertow' || id === 'quartier' || id === 'palmcove';
   const border = trim ? `
     vec3 apr = vec3(${trim.toArray().map(x=>x.toFixed(5)).join(',')});
-    outgoingLight = apr * (.35 + 5. * diffuseColor.r);` : '';
+    outgoingLight = apr * (${coastal ? '.48 + 1.27 * diffuseColor.r' : '.35 + 5. * diffuseColor.r'});` : '';
   const customize = (m: MeshStandardMaterial, edge: string) => {
     m.toneMapped = false;
     m.customProgramCacheKey = () => id + edge;

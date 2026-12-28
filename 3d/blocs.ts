@@ -82,7 +82,7 @@ function apartments(root:Object3D,x:number,z:number,yaw:number,rand:Rand,map:Can
   group.position.set(x,0,z);group.rotation.y=yaw;root.add(group);
   const p=new Paint(),walls=new Paint();
   p.box(0,9.5,-4.04,16,29,8,chalk);
-  walls.skin([-8,0,0],[8,0,0],[8,24,0],[-8,24,0],0,0,1,1);
+  walls.skin([-8,0,0],[8,0,0],[8,24,0],[-8,24,0],x<0?1:0,0,x<0?0:1,1);
   for(const s of [-1,1]){
     walls.skin([8.01*s,0,-8],[8.01*s,0,0],[8.01*s,24,0],[8.01*s,24,-8],0,0,.5,1,.86);
     p.post(7.75*s,1.74,0,24,.071,0x896855);
@@ -99,7 +99,23 @@ function apartments(root:Object3D,x:number,z:number,yaw:number,rand:Rand,map:Can
     for(let k=0;k<8;k++)p.box(u+rand()*3.6-1.8,y+.3,1.52,rand()*.08,rand()*.59,.009,0xc3a58e);
     p.box(u,y+1.03,1.47,3.88,.052,.052,navy);
     for(let k=-7;k<=7;k++)p.box(u+.24*k,y+.81,1.45,.022,.43,.028,navy);
-    if(rand()<.52){
+    // Lower loggias are at eye level behind each goal. Break up the
+    // repeated openings with shade cloth, blind housings and air units.
+    const kind=Math.floor(rand()*7);
+    if(kind<2){
+      const cloth=[0xac5042,0xd69a43,0x44658b,0x528285][(j+i+Math.abs(Math.floor(x)))%4];
+      for(let stripe=0;stripe<11;stripe++){
+        const a=u-1.76+stripe*.32;
+        const tone=stripe%2?0xfce6c4:cloth;
+        p.quad([a,y+2.66,.19],[a+.32,y+2.66,.19],[a+.32,y+2.15,1.91],[a,y+2.15,1.91],tone);
+        p.box(a+.16,y+2.05,1.91,.32,.21,.039,tone);
+      }
+    }else if(kind===2){
+      p.box(u+.87,y+1.94,.36,1.07,.66,.62,0xccc5b6);
+      for(let k=0;k<7;k++)p.box(u+.87,y+1.7+k*.076,.68,.89,.034,.02,0x696969);
+      p.rod([u+1.51,y+1.95,.3],[u+1.51,y,.3],.036,0xe6daba);
+    }
+    if(rand()<.38){
       for(let k=0;k<4;k++){
         const a=u-1.62+k*.84,b=y+1.06,h=.48+rand()*.65;
         const fabric=[0xab3935,0xfff4d6,0x4273a4,0xf3ce61,0xd98187,0xf9f4ea][Math.floor(rand()*6)];
@@ -184,6 +200,11 @@ export function blocs(parent:Object3D,_art:Artwork) {
     }
     for(const y of [.78,1.6])flank.box(16*s,y,0,.047,.047,18.1,navy);
     for(const z of [-8.7,8.7])oleander(flank,s*15.65,.61,z,rand);
+    for(const side of [-1,1]){
+      const z=side*8.4;
+      flank.box(s*18.1,1.27,z,2.4,1.55,1.44,limestone);
+      for(let j=-1;j<=1;j++)oleander(flank,s*(18+j*.67),2.05,z,rand);
+    }
     flank.mount(end,'Blocs · promenade');
     const edge=courtsideSection(parent,'z',s*9.4);
     const p=new Paint(),skin=new Paint();
