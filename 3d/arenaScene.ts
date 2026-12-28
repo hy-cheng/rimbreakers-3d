@@ -744,7 +744,7 @@ class ArenaScene {
         try {
           if (singleBowl) {
             const { mountSingleBowl } = await import('./singleBowl');
-            mountRoom = () => mountSingleBowl(scene, id, accent);
+            mountRoom = () => mountSingleBowl(scene, id, accent, venueArt);
           }
           [venueArt,entryArt] = await Promise.all([loadVenueArt(id),loadEntryArt(id)]);
         } catch (error) {

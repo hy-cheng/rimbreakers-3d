@@ -15,6 +15,7 @@ const atlas = { ...city, ...venue };
 export type FanSheet = keyof typeof atlas;
 export type Illustration = FanSheet | 'summer-park' | 'uptown' | 'east-river' | 'park-west'
   | 'blocs-pieces' | 'blocs-tags' | 'lower-town' | 'coast-ridge' | 'coast-bay' | 'coast-walls' | 'undertow-mural' | 'alpine' | 'brick-row' | 'block-wall' | `${PreviewCourt}-backdrop`
+  | 'floodlight-west' | 'floodlight-east'
   | 'platform-express' | 'platform-station' | 'waterfront-terminal' | 'waterfront-shops'
   | 'nightstore-stock' | 'nightstore-street' | 'nightstore-block' | 'dockyard-steel' | 'dockyard-terminal' | 'platform-concourse';
 export type Artwork = Map<Illustration, Texture>;
@@ -26,7 +27,7 @@ const bowl = ['bleachers','rally','press','curbside','block-crowd'] as const;
 export const hallColors = { foundry: 0xbb2934, halo: 0x62666b, pavilion: 0x197963, floodlightpark: 0x814dcc };
 const artByVenue: Record<string, readonly Illustration[]> = {
   finals: bowl, gametime: bowl, solstice: bowl,
-  foundry: bowl, halo: bowl, pavilion: bowl, floodlightpark: bowl,
+  foundry: bowl, halo: bowl, pavilion: bowl, floodlightpark: [...bowl,'floodlight-west','floodlight-east'],
   retrogym: ['bleachers','rally','park-crowd','press','summer-park'],
   underground: ['bleachers','rally','block-crowd'],
   trenchline: ['winter','alpine'],

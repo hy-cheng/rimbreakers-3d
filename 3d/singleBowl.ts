@@ -3,7 +3,7 @@ import {
   Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Quaternion, Vector3,
 } from 'three';
 import type { CourtCamera } from '../court';
-import { addFan, fanBank, hallColors, tunnelGuests } from './arenaFans';
+import { type Artwork, addFan, fanBank, hallColors, tunnelGuests } from './arenaFans';
 import { parkShell, parkTunnel } from './floodlightPark';
 import { foundryShell, foundryTunnel } from './foundry';
 import { haloShell, haloTunnel } from './halo';
@@ -186,6 +186,14 @@ function grandstand(b:Bank, end:boolean, sign:number) {
   const extra=curve+top-Math.SQRT2*jamb;
   const left=end && sign>0 ? -half-extra : -half, right=far ? half+extra : half;
   fill((left+right)/2,last/2,(top+outer)*.5,right-left,last,outer-top,stone);
+  if (end && b.id==='floodlightpark') {
+    const mid=(left+right)/2;
+    fill(mid,last+.51,top+.715,right-left,1.02,.20,metal);
+    fill(mid,last+.83,top+.595,right-left,.16,.04,b.team);
+    fill(mid,last+1.04,top+.715,right-left,.075,.235,rail);
+    for(let u=left;u<=right;u+=1.6) fill(u,last+.55,top+.579,.071,1.08,.065,stone);
+    return;
+  }
   fill((left+right)/2,last+.54,top+.715,right-left,.064,.076,rail);
   for(let u=left+.1;u<right;u+=1.85)fill(u,last+.255,top+.715,.06,.518,.06,metal);
 }
@@ -220,6 +228,12 @@ function corner(end:Bank,side:Bank,sx:number,sz:number) {
     }
     const outer=(curve+9.94)/Math.max(Math.abs(nx),Math.abs(nz))+.47;
     put((outer+radius)*.5,last/2-.008,span(outer),last,outer-radius,b.tone.stone);
+    if (b.id==='floodlightpark') {
+      put(radius+.715,last+.51,span(radius+.84),1.02,.20,b.tone.metal);
+      put(radius+.595,last+.83,span(radius+.62),.16,.04,b.team);
+      put(radius+.715,last+1.04,span(radius+.85),.075,.235,b.tone.rail);
+      continue;
+    }
     put(radius+.715,last+.54,span(radius+.8),.064,.076,b.tone.rail);
     if(i%2) put(radius+.715,last+.255,.063,.518,.063,b.tone.metal);
   }
@@ -247,9 +261,18 @@ function upperDeck(b:Bank,s:number) {
         box(x,y+.228,d-.01,.47,.038,.03,light);
       } else chair(b,x,y,s*(front+d),0,s,i+5);
     }
-    for(const x of [-17,17]) box(x,y+.46,d,.05,.94,.05,rail);
+    for(const x of [-17,17]){
+      const edge=(offset:number,h:number):Point=>[x,y+h+offset*.52,s*(front+d+offset*run)];
+      box(x,y+.55,d,.075,1.1,.075,rail);
+      for(const h of [.39,.73,1.12]){
+        b.bar(edge(-.5,h),edge(.5,h),h===1.12 ? .082 : .045,rail);
+      }
+      for(const k of [-.33,.33]) b.bar(edge(k,.06),edge(k,1.12),.035,metal);
+    }
   }
-  for(const y of [9.1,9.6]) box(0,y,7.4,34,.055,.06,rail);
+  box(0,9.22,7.4,34,1.1,.22,metal);
+  box(0,9.52,7.27,34,.15,.04,b.team);
+  box(0,9.79,7.4,34,.076,.28,rail);
   for(let x=-17;x<=17;x+=1.7) box(x,9.15,7.4,.05,1,.05,rail);
 }
 
@@ -348,22 +371,41 @@ function entrance(root:Object3D,id:Hall,accent?:Color) {
   }
   for(const x of [-2,0,2]) b.box(x,deck+.30,-portal,.045,.60,.045,metal);
   b.box(0,deck+.60,-portal,2*jamb,.053,.055,rail);
+  if(id==='floodlightpark'){
+    for(const x of [-2,0,2]) b.box(x,deck+.83,-portal,.046,.47,.046,rail);
+    b.box(0,deck+1.07,-portal,2*jamb,.055,.055,rail);
+  }
   const rear=portal+3*run;
   b.box(0,(roof+last)/2,-(deep+rear)/2,2*jamb,last-roof,deep-rear,stone);
-  b.box(0,last+.54,-deep,2*jamb,.064,.076,rail);
+  if(id==='floodlightpark'){
+    // Return the parapet to both raked banks across the diagonal roof.
+    for(const s of sides){
+      const x=s*(jamb-.035);
+      b.box(x,last+.51,-deep+.48,.14,1.02,.96,metal);
+      b.box(x,last+1.04,-deep+.48,.19,.075,.96,rail);
+      for(const h of [.61,1.07]){
+        b.bar([x,deck+h,-portal],[x,deck+.58+h,-rear],.056,rail);
+      }
+      for(let i=0;i<=3;i++){
+        b.box(x,deck+.53+i*.58/3,-portal-i*run,.055,1.08,.055,rail);
+      }
+    }
+    b.box(0,last+.51,-deep,2*jamb,1.02,.2,metal);
+    b.box(0,last+1.04,-deep,2*jamb,.075,.23,rail);
+  } else b.box(0,last+.54,-deep,2*jamb,.064,.076,rail);
   for(const x of [-2,0,2]) b.box(x,last+.27,-deep,.06,.54,.06,metal);
   b.finish();
   style[id].arch(group,door,lintel,-portal);
 }
 
-export function mountSingleBowl(root:Object3D,id:Hall,accent?:Color) {
+export function mountSingleBowl(root:Object3D,id:Hall,accent?:Color,art?:Artwork) {
   const goalShadows=singleBowlFloor(root,id,accent);
   const under=new Mesh(new PlaneGeometry(50.6,40.1).rotateX(-Math.PI/2),
     new MeshBasicMaterial({color:style[id].shade,toneMapped:false}));
   under.name='Bowl foundation';
   under.position.y=-.045;
   root.add(under);
-  style[id].shell(root,accent);
+  style[id].shell(root,accent,art);
   entrance(root,id,accent);
   courtsidePress(root,id,accent);
   function seating(end:boolean) {
