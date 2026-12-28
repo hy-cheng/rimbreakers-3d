@@ -1,3 +1,4 @@
+import { onlookers } from './coastFans';
 import { Concrete } from './coastConcrete';
 import { spall, washing } from './streetWear';
 import { CanvasTexture, Object3D, SRGBColorSpace } from 'three';
@@ -213,6 +214,9 @@ export function blocs(parent:Object3D,art:Artwork,cast:CanvasTexture) {
       walk.box(s*18.1,1.27,z,2.4,1.55,1.44,limestone);
       for(let j=-1;j<=1;j++)oleander(flank,s*(18+j*.67),2.05,z,rand);
     }
+    const railCrowd=onlookers(end,flank,true,s);
+    railCrowd(15.62,.61,[-7.6,-6.79,-4.26,-3.48,2.77,3.67,5.83,6.66,7.45],.025);
+    railCrowd(17.54,.51,[-6.12,-5.29,-2.56,3.26,4.18,6.83],.17,.73);
     const rail=new Paint();
     for(const [index,start] of [-9,-2,5].entries()){
       const a=start,b=a+4,x=s*15.94;
@@ -259,6 +263,13 @@ export function blocs(parent:Object3D,art:Artwork,cast:CanvasTexture) {
     scooter(p,-10.24,s*10.8,0x244778);
     scooter(p,-9.9,s*9.88,0xe9e3d5);
     for(const x of [9.52,10.46,11.21])guest(edge,x,0,s*10.5);
+    const terrace=onlookers(edge,p,false,s);
+    terrace(12.67,3.2,[-8.64,-7.8,-6.92,-3.84,-3.07,1.93,2.76,3.62,6.4,7.34],.19,.77);
+    terrace(9.28,-.016,[-3.82,-3.03,-2.16,2.36,3.22],.11);
+    for(const sign of [-1,1]){
+      // Leave the inner half of each flight clear for people passing.
+      for(const step of [2,5,9,12])terrace(9.32+step*.32,(step+1)*.2+.018,[sign*(13.68+.12*Math.sin(step))],0);
+    }
     // The coast road follows the contour behind the estate landing.
     slab.box(0,.4,s*24,48,5.1,5,0x948379);
     slab.box(0,2.99,s*24,48,.09,5,0x6c6b74);

@@ -1,3 +1,4 @@
+import { onlookers } from './coastFans';
 import { Concrete, marineConcrete } from './coastConcrete';
 import { spall } from './streetWear';
 import { chainLink } from './chainLink';
@@ -96,6 +97,14 @@ export function undertow(root:Object3D,art:Artwork,cast:CanvasTexture){
         steel.post(x,z,-.015,-.011,.32,0x756458,0);
         addFan(group,j===1?'park-crowd':'block-crowd',(i*3+j+3+s)%10,x,y,z,Math.atan2(-x,-z),1.71+j*.06,.88,j===2);
       }
+    }
+    const crowd=onlookers(group,steel,across,s);
+    if(across){
+      crowd(16.93,-.016,[-8.18,-7.32,-6.43,-4.06,-3.2,-2.39,2.47,3.38,4.25,6.06,6.88,7.74],.18,.74);
+      crowd(15.45,-.016,[-5.14,-4.27,-3.4,2.74,3.64,6.26,7.18]);
+    }else{
+      crowd(11.58,-.016,[-13.73,-12.86,-11.96,-9.37,-8.51,-5.65,-4.76,-3.89,-1.23,-.36,3.84,4.75,5.6,8.07,8.96,11.86,12.71,13.58],.24,.7);
+      crowd(9.94,-.016,[-10.38,-9.47,-8.61,-6.12,-2.32,-1.47,.96,1.87,5.75,6.61,7.48,8.39,10.14,13.85]);
     }
     paint.mount(group,'Tagged kick plates',art.get('coast-walls')!);
     barriers.mount(group,'Undertow concrete barriers');

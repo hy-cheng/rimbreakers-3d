@@ -272,7 +272,8 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
   const kit = homeColor ?? (hall ? hallColors[id as keyof typeof hallColors] : undefined);
   const home = kit == null ? undefined : new Color(kit);
   const indoor = hall || artByVenue[id] === bowl || id === 'retrogym' || id === 'underground';
-  const placed = indoor || id === 'streetcourt' ? new Map<FanSheet, Fan[]>() : undefined;
+  const coastal = id === 'blocs' || id === 'undertow' || id === 'quartier' || id === 'palmcove';
+  const placed = indoor || id === 'streetcourt' || coastal ? new Map<FanSheet, Fan[]>() : undefined;
   const preview = isPreviewCourt(id);
   const sections: (Plane & { group: Object3D; cut?: CutPlane; show?: ReturnType<typeof undergroundSightline> })[] = [];
   const banks: Object3D[] = [];

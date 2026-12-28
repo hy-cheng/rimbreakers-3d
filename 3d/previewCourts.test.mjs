@@ -182,6 +182,25 @@ function verifyScene(id, root, update) {
 
   // Test a camera outside each corner. Near rows recede and far rows stay.
   const rows = meshes.filter(m => m.name.startsWith('Spectators '));
+  if (!horizon[id]) {
+    // Check the actual fan anchors on all four approaches, including
+    // spectators on higher landings and behind the fence.
+    const banks = [[], [], [], []];
+    for (const row of rows) {
+      const pos = row.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i += 4) {
+        const {x, z} = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(row.matrixWorld);
+        const end = Math.abs(x) >= 14.8;
+        const depth = end ? x : z;
+        assert.ok(end || Math.abs(z) > 9.05, id + ' spectator on court');
+        banks[(end ? 2 : 0) + Number(depth > 0)].push(Math.abs(depth));
+      }
+    }
+    for (const depths of banks) {
+      assert.ok(depths.length >= 18, id + ' sparse spectator bank');
+      assert.ok(Math.max(...depths) - Math.min(...depths) > 1, id + ' flat spectator bank');
+    }
+  }
   const cuts = new Set(rows.map(m => m.material.clippingPlanes[0]));
   assert.ok(cuts.size >= 4, id + ' requires independent sections');
   const lens = new PerspectiveCamera(50, 16 / 9, 6, 240);

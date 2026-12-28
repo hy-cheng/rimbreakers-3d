@@ -1,3 +1,4 @@
+import { onlookers } from './coastFans';
 import { Concrete } from './coastConcrete';
 import { spall, washing } from './streetWear';
 import {CanvasTexture, SRGBColorSpace, type Object3D} from 'three';
@@ -305,6 +306,9 @@ export function palmCove(parent:Object3D,_art:Artwork,cast:CanvasTexture){
     for(const x of [-14,-12.6,-7.4,-6,-4.9,13.6])bed(p,x,0,z,.96+.4*Math.cos(x));
     for(const [i,x] of [-10,-9.2,-3.4,-2.62,-1.77,7.31,8.2,11.7].entries())
       addFan(row,'park-crowd',(i+3+s)%10,x,0,z-s*.51,Math.atan2(-x,-z),1.69+.12*Math.cos(x),.95,i%2===0);
+    const promenade=onlookers(row,p,false,s);
+    promenade(9.35,-.016,[-12.04,-11.15,-8.32,-6.76,-5.88,.12,1.03,2.02,4.21,5.09,6.01,9.33,10.17,12.67],.12);
+    promenade(10.81,-.016,[-11.52,-10.67,-9.72,-3.95,-3.03,1.62,2.48,6.74,7.62,8.47,11.08,12.02],.16,.75);
     const graffiti=new Paint();
     for(const [a,b,l] of [[-13,-5,0],[-1,3,.51],[7,13,.28]]){
       slab.box((a+b)/2,.44,z,b-a,.88,.26,0xc39176);
@@ -329,6 +333,11 @@ export function palmCove(parent:Object3D,_art:Artwork,cast:CanvasTexture){
         q.post(x,z,.357,.362,.33,0x8e7769,0);
         addFan(end,'block-crowd',(i+4+3*a)%10,x,.36,z,Math.atan2(-x,-z),1.75,.96,i%2===1);
       }
+    }
+    const stands=onlookers(end,q,true,s);
+    for(const sign of [-1,1]){
+      stands(16.29,.676,[2.46,3.36,4.19,5.12,6.95,7.75].map(v=>sign*v),.05);
+      stands(16.89,.996,[2.91,3.78,5.59,6.41,7.28].map(v=>sign*v),.04,.77);
     }
     if(s<0){
       // Low highway on the ridge behind the tiled roofs.

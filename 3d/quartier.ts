@@ -1,3 +1,4 @@
+import { onlookers } from './coastFans';
 import { Concrete } from './coastConcrete';
 import { fadedCloth as cloth, spall, washing } from './streetWear';
 import { CanvasTexture, SRGBColorSpace, type Object3D } from 'three';
@@ -437,6 +438,14 @@ export function quartier(root:Object3D,_art:Artwork,cast:CanvasTexture){
       const j=Math.floor(rand()*20);
       addFan(fans,j<10?'park-crowd':'block-crowd',j%10,x,-.015,z,Math.atan2(-x,-z),1.59+rand()*.3,.94,rand()>.5);
       shade.post(x,z,-.013,-.012,.32,0x806d63,0);
+    }
+    const crowd=onlookers(fans,shade,across,s);
+    if(across){
+      crowd(16.65,-.016,[-7.53,-6.66,-5.83,-3.71,-2.86,2.26,3.17,4.03,5.96,6.86,7.74],.23,.76);
+      crowd(15.48,-.016,[-5.13,4.72,5.54]);
+    }else{
+      crowd(11.08,-.016,[-13.12,-12.19,-9.16,-8.32,-7.47,-5.01,-4.12,-3.28,3.56,4.47,5.31,8.21,9.04,9.89,12.14,13.12],.21,.77);
+      crowd(9.64,-.016,[-10.82,-6.23,-5.37,-3.57,2.48,3.26,6.28,7.07,9.72,10.54]);
     }
     shade.mount(fans,'Quartier · spectator shadows');
   }
