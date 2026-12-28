@@ -7,13 +7,13 @@ const crown:Point=[0,1,0];
 const ruby={...crimson,base:'#B91D32',light:'#D83644',edge:'#330F22',return:'#651129'};
 const rootRed={...carmine,base:'#951931',light:'#B32234'};
 
-export function valHair(head:Sculpt,anchor:Fasten) {
+export function valHair(head:Sculpt,anchor:Fasten,softWeave=false) {
   cap(head,false,'#79142C');
   const back=anchor([-.15,.62,-3.3],.48,-1,'nape');
   const braid=anchor([5.69,.42,-3.21],-.31,1,'plait');
   rearMane(head,back);
   fringe(anchor([-1.28,5.91,3.41],0,0,'fringe'),anchor);
-  plait(braid);
+  plait(braid,softWeave);
 }
 
 function rearMane(head:Sculpt,back:Sculpt) {
@@ -240,7 +240,7 @@ function rightFan(head:Sculpt) {
     ruby,{axis:front,fire:.73,light:[.293,.057,-.013]});
 }
 
-function plait(head:Sculpt) {
+function plait(head:Sculpt,softWeave:boolean) {
   const spine=[[5.63,1.38,-3.28,1.06],[6.87,-3.81,-3.55,1.31],[6.84,-8.54,.73,1.54],
     [6.32,-13.17,4.99,1.44],[5.81,-17.98,6.39,1.22],[5.61,-22.1,6.62,.73]];
   const tuck=(y:number)=>1.45*smooth(-.88,-4.88,y)*smooth(-9.26,-6.77,y);
@@ -278,12 +278,16 @@ function plait(head:Sculpt) {
       const d=Math.cos(a),h=Math.sin(a);
       const n=add(scale(row.w,h),scale(row.n,d));
       const own=outward[j];
-      const under=smooth(.726,-.12,dot(n,own));
+      const under=softWeave?smooth(.95,-.65,dot(n,own))*.79:smooth(.726,-.12,dot(n,own));
       const crest=n[1]+.255*n[2]-.08*n[0];
       const wash=dye('#AE142E','#E42F43',smooth(-.36,.39,crest));
       const warm=dye(wash,'#F85660',.304*smooth(.13,.3,crest));
       const shade=Math.min(1,.917*under+.87*smooth(-.39,-.86,crest));
       const c=dye(warm,'#440D23',shade);
+      if(softWeave){
+        const thread=.5+.5*Math.cos(9*a+.06*j+strand);
+        return {p:pointOn(row,a),c:dye(c,'#ff8364',.105*thread**4*(1-under)),art:[.18,0,.26]};
+      }
       return {p:pointOn(row,a),c,art:[.195+.318*under,0,.154]};
     },true);
     const brush=(t:number,a:number,flank=false)=>{

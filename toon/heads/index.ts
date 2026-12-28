@@ -55,7 +55,8 @@ export type Anchor = (center:Point, movement:number, side?:number)=>Clay;
  * The runtime builds the solid once for each athlete. Hair fastened to the
  * skull shares its draw call. Long lengths pivot at the actual tie or plait.
  */
-export function createHead(id:string, skin:string, material:Material) {
+export function createHead(id:string, skin:string, material:Material,
+  study?:(face:Sculpt,hair:Sculpt,anchor:Fasten)=>void) {
   const name=identity(id);
   const root=new Group();
   root.name=name+' • portrait';
@@ -77,10 +78,13 @@ export function createHead(id:string, skin:string, material:Material) {
   if(name==='val'||name==='dani') {
     const dani=name==='dani';
     const scalp=new Sculpt(),form=faceForm(dani);
-    sculptFace(scalp,dani,skin,form);
-    if(dani)daniHair(hairpiece,anchor,form);
-    else valHair(hairpiece,anchor);
-    actFace(scalp,dani,form);
+    if(study) study(scalp,hairpiece,anchor);
+    else {
+      sculptFace(scalp,dani,skin,form);
+      if(dani)daniHair(hairpiece,anchor,form);
+      else valHair(hairpiece,anchor);
+      actFace(scalp,dani,form);
+    }
     const {mesh,act}=scalp.finish(material,label);
     root.add(mesh);
     expression=act;
