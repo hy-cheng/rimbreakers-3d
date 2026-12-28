@@ -27,6 +27,7 @@ import {createDriver} from './driver';
 import {createFinishClock} from './finishClock';
 import {createRimExit} from './rimExit';
 import {createPassArrival} from './actions/passArrival';
+import {createPassArc} from './actions/passArc';
 import {createBlockedLanding} from './actions/blockedLanding';
 import {outgoingBall,createCatchLane} from './flight';
 import {liveInertia} from './inertia';
@@ -334,6 +335,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
   const emptyHand=createEmptyHand();
   const receiveLow=createLowReceive();
   const passArrival=createPassArrival();
+  const passArc=createPassArc();
   const blockedLanding=createBlockedLanding();
   const lobRoom=createLobRoom();
   const challengeRise=createChallengeRise();
@@ -417,6 +419,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
       frame.inertia=actor.secondary.sample(frame.pose,frame.origin,s.live,frame.speed);
     }
     runGather.remember(s,actors);
+    passArc.apply(s,actors,leatherWorld);
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
   }
   function reset(){
@@ -424,6 +427,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     finishClock.reset();sampled=-Infinity;paused=false;
     exitArms.reset();
     passArrival.reset();
+    passArc.reset();
     blockedLanding.reset();lobRoom.reset();challengeRise.reset();passBlock.reset();denyRoom.reset();contestLaunch.reset();
     setPick.reset();catchLane.reset();resetDelivery(actors);
     flight.reset();swat.reset();runGather.reset();pressure.reset();turnGuard.reset();descent.reset();launch.reset();redirect.reset();reload.reset();grounded.reset();postSpace.reset();emptyHand.reset();receiveLow.reset();
