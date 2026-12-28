@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { mock } from 'node:test';
-import { Box3, Group, PerspectiveCamera, Raycaster, TextureLoader, Texture, SRGBColorSpace, Vector3 } from 'three';
-import { isPreviewCourt, previewCourts } from './previewCourts.ts';
+import { Box3, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, TextureLoader, Texture, SRGBColorSpace, Vector3 } from 'three';
+import { isPreviewCourt, previewCourts, tourCourts } from './previewCourts.ts';
 import { venues } from './venues.mjs';
 
 // Resolve Vite-style local imports and atlas JSON in Node 24.
@@ -18,6 +18,14 @@ const hooks = registerHooks({
 });
 
 const expected = {
+  financialdistrict: [],
+  firehouse: [],
+  mallatrium: [],
+  weightroom: [],
+  musclebeach: ['backdrop'],
+  moonveilmanor: ['backdrop'],
+  cinemasquare: [],
+  highschooltrack: [],
   quartier: [], blocs: ['pieces', 'tags'], palmcove: [], undertow: ['mural'],
   platform: ['backdrop', 'express', 'station', 'concourse'],
   nightstore: ['backdrop', 'stock', 'street', 'block'],
@@ -60,6 +68,30 @@ function verifyScene(id, root, update) {
   root.traverse(node => {
     if (node.isMesh) meshes.push(node);
   });
+  if (Object.hasOwn(tourCourts,id)) {
+    const box = new Box3().setFromObject(root);
+    assert.ok(box.min.x < -15 && box.max.x > 15 && box.min.z < -10 && box.max.z > 10, id);
+    assert.ok(box.max.y > 4 && meshes.length > 2, id);
+    if(id==='weightroom'){
+      const glazing=meshes.filter(m=>m.name.endsWith('Westhaven training room glazing'));
+      assert.equal(glazing.length,1);
+      assert.ok(new Box3().setFromObject(glazing[0]).max.z < -9);
+    }
+    // A sky quad and a ground plane alone must not satisfy the depth check.
+    const counts=[0,0,0], v=new Vector3();
+    for (const mesh of meshes) {
+      const points=mesh.geometry.attributes.position;
+      for(let n=0;n<points.count;n++){
+        v.fromBufferAttribute(points,n).applyMatrix4(mesh.matrixWorld);
+        assert.ok(Number.isFinite(v.x+v.y+v.z),id);
+        if(v.y<.2||v.y>5)continue;
+        if(Math.abs(v.z)<9 && Math.abs(v.x)>14 && Math.abs(v.x)<26)counts[v.x<0?0:1]++;
+        if(Math.abs(v.x)<14 && v.z<-9 && v.z>-19)counts[2]++;
+      }
+    }
+    assert.ok(counts.every(count=>count>80),id+' model coverage '+counts);
+    return;
+  }
   function one(name) {
     const mesh = meshes.find(m => m.name.endsWith(name));
     assert.ok(mesh, id + ' missing ' + name);
@@ -276,9 +308,10 @@ try {
     const { art, buildVenue } = await loadCityArt(id);
     assert.equal(typeof buildVenue, 'function', id);
     const sheets = ['park-crowd', 'block-crowd', ...paintings.map(p => id + '-' + p)];
-    if (!paintings.includes('backdrop')) sheets.push('coast-ridge', 'coast-bay', 'coast-walls');
+    if (!Object.hasOwn(tourCourts,id) && !paintings.includes('backdrop')) sheets.push('coast-ridge', 'coast-bay', 'coast-walls');
     if (id === 'blocs' || id === 'quartier' || id === 'palmcove') sheets.push('lower-town');
     if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
+    if (id === 'weightroom' || id === 'firehouse') sheets.push('brick-row');
     if (id === 'platform') sheets.push('summer-park');
     assert.deepEqual(new Set(art.keys()), new Set(sheets), id);
     for (const map of art.values()) assert.equal(map.colorSpace, SRGBColorSpace);
@@ -298,7 +331,32 @@ try {
       verifyPenthouse(room, mountCity(room, id, art));
     }
   }
-  console.log('PASS eight preview court layouts, sight lines, assets and three existing city venues');
+  // Changing visitors alone must never recolor either key.
+  const { broadcastUniforms } = await import('../2d/teamUniform.ts');
+  const { detailCityFloor } = await import('./cityFloor.ts');
+  const { mountHomePaint } = await import('./homePaint.ts');
+  const scene = new Group();
+  const keys = new Mesh(undefined, new MeshStandardMaterial({ name: 'RT_Pool' }));
+  keys.name = 'CourtGraphics';
+  scene.add(keys);
+  broadcastUniforms('#dd2244','#22bb77');
+  detailCityFloor(scene,'cinemasquare');
+  const apron = scene.getObjectByName('Courtside apron').material;
+  const originalFinish = apron.onBeforeCompile;
+  const refresh = mountHomePaint(scene);
+  assert.equal(apron.onBeforeCompile, originalFinish);
+  const shader = { uniforms:{},vertexShader:'#include <project_vertex>',
+    fragmentShader:'#include <color_fragment>\n#include <opaque_fragment>' };
+  keys.material.onBeforeCompile(shader);
+  const paint = shader.uniforms.homePaint.value;
+  assert.equal(paint.getHexString(),'dd2244');
+  broadcastUniforms('#dd2244','#889900');
+  refresh();
+  assert.equal(paint.getHexString(),'dd2244');
+  broadcastUniforms('#3377cc','#889900');
+  refresh();
+  assert.equal(paint.getHexString(),'3377cc');
+  console.log('PASS sixteen preview court layouts, sight lines, assets and three existing city venues');
 } finally {
   mock.restoreAll();
   delete globalThis.Path2D;

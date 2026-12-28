@@ -3,10 +3,18 @@ import {
   PlaneGeometry, SRGBColorSpace,
 } from 'three';
 import type { CityVenue } from './courtside';
-import type { PreviewCourt } from './previewCourts';
+import { tourCourts, type PreviewCourt } from './previewCourts';
 
 type Floor = CityVenue | PreviewCourt;
+type PaintedFloor = Exclude<Floor,'cinemasquare'>;
 const outdoorPaint = {
+  financialdistrict: ['#34303c', '#235543', '#756969'],
+  firehouse: ['#687b98', '#c73232', '#594b45'],
+  mallatrium: ['#68aaaa', '#17747b', '#c5978c'],
+  weightroom: ['#df9e60', '#ae2934', '#bd8051'],
+  musclebeach: ['#ed925e', '#23848b', '#c59376'],
+  moonveilmanor: ['#292957', '#542b82', '#423b60'],
+  highschooltrack: ['#3d7073', '#33533c', '#ba9472'],
   cage: ['#4b6989', '#395344', '#334d3e'],
   projects: ['#626570', '#af5445', '#c9ad92'],
   undertow: ['#343849', '#eaaa34', '#51505a'],
@@ -62,7 +70,84 @@ function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
     pool(c, 8, -3, 9, 7, '#f4d6b532');
     pool(c, 1, 6, 15, 4, '#392d4214');
   }
+  if (Object.hasOwn(tourCourts, id)) {
+    tourFinish(c, roll, id);
+    return;
+  }
   concreteCracks(c, roll);
+}
+
+// Paint the light cast by each court's surroundings in court space so
+// the long shadows stay attached as the camera switches ends.
+function tourFinish(c: Brush, roll: Random, id: Floor) {
+  if (id === 'mallatrium' || id === 'weightroom') {
+    const gym = id === 'weightroom';
+    if (gym) {
+      for (let row = -51; row < 51; row++) {
+        const z = row * .18;
+        for (let x = -18 + 3*roll(); x < 15;) {
+          const w = 2.3 + 1.7*roll();
+          c.fillStyle = roll() < .48 ? '#5f27171a' : '#ffdf9d26';
+          c.fillRect(x,z,w-.012,.174);
+          c.fillStyle = '#67322330';
+          c.fillRect(x,z,w,.011);
+          c.fillRect(x,z,.012,.18);
+          for (let i=0;i<6;i++) {
+            c.fillStyle = i%2 ? '#72372314' : '#ffefb926';
+            c.fillRect(x+roll()*.84,z+roll()*.17,roll()*(w-.85),.012);
+          }
+          x+=w;
+        }
+      }
+      for (const x of [-9.6,-4.8,0,4.8,9.6]) pool(c,x,-6,.85,7,'#fff2d843');
+    }
+    c.save();
+    c.rotate(gym ? -.33 : .49);
+    c.fillStyle=gym ? '#ffdc7e51' : '#fff4c73a';
+    for(const x of gym ? [-11,-9.4] : [-8,-6.55,-5.1,3.1,4.55,6]) {
+      for(let i=-5;i<6;i++)c.fillRect(x,i*1.81,1.31,1.68);
+    }
+    c.restore();
+    for (let i=0;i<3200;i++) {
+      c.fillStyle=i%2?'#ffffdc14':'#3445670b';
+      c.fillRect(roll()*30-15,roll()*18-9,roll()*.58,.016);
+    }
+    return;
+  }
+  concreteCracks(c,roll);
+  if (id === 'financialdistrict') {
+    c.save();
+    c.rotate(-.42);
+    c.fillStyle='#140f2648';
+    for(const x of [-13,-11,-6,2,7,12]) c.fillRect(x,roll()*5-6,1.5+roll(),15);
+    c.restore();
+    pool(c,-7.7,-1,1.81,14,'#ffb45174');
+    pool(c,-7.7,-1,.32,12,'#ffff9667');
+  } else if (id === 'moonveilmanor') {
+    pool(c,4.2,.1,2.25,13,'#79adff68');
+    // Broken reflections of lamps, windows and moonlight.
+    for(const x of [-13,-8,-4,0,2,4.2,7,12]){
+      const tint=x===4.2?'#a5caff':'#ffc675';
+      for(let j=0;j<420;j++){
+        const a=roll()**2;
+        const u=x*(1+a*.067)+(roll()-.5)*(.26+a*1.07);
+        c.fillStyle=tint+(a<.25?'29':'11');
+        c.fillRect(u,-8+a*9,roll()*.37,.014+roll()*.038);
+        c.fillRect(-14+a*7,u*.54,.04,roll()*.22);
+        c.fillRect(14-a*7,u*.54,.04,roll()*.22);
+      }
+    }
+    for (const x of [-11,-5,4,10.5]) {
+      pool(c,x,-7,1.1,4.5,'#ff91473f');
+      pool(c,x,-7,.31,3.9,'#ffcc7759');
+    }
+    for(let i=0;i<3800;i++){
+      c.fillStyle=i%2?'#e8eeff12':'#1a143812';
+      c.fillRect(roll()*30-15,roll()*18-9,roll()*.81,.034);
+    }
+  } else {
+    pool(c,2,-3,13,9,'#ffe3a239');
+  }
 }
 
 function concreteCracks(c: Brush, roll: Random) {
@@ -141,7 +226,7 @@ function concrete(c: Brush, roll: Random) {
   }
 }
 
-function paint(id: Floor, span: number, depth: number) {
+function paint(id: PaintedFloor, span: number, depth: number) {
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
   canvas.height = id === 'nightstore' ? 1536 : 1270;
@@ -157,6 +242,10 @@ function paint(id: Floor, span: number, depth: number) {
   for (const s of [-1,1]) {
     pool(c, 13*s, 0,1.14,1.07,'#11203690');
     if (id === 'penthouse') continue;
+    if (Object.hasOwn(tourCourts, id) && id !== 'moonveilmanor' && id !== 'highschooltrack') {
+      pool(c,0,s*9,18,1.9,'#1a132845');
+      continue;
+    }
     if (id === 'nightstore') {
       // Four banks along the shop side, with warm light from the windows.
       for (const x of [6, 16]) {
@@ -203,7 +292,7 @@ function paint(id: Floor, span: number, depth: number) {
     }
     pool(c, 0,8.9*s,19,1.43,'#10203b83');
   }
-  if (id === 'palmcove') {
+  if (id === 'palmcove' || id === 'musclebeach') {
     // Long shadows from the palms just outside the fence.
     for(const [x,z] of [[-8,-5.8],[9,-6.1],[11.3,4.5]]){
       c.save();
@@ -261,6 +350,7 @@ const reflection = `
 // The in-bounds surface and lane overlay share a world-space map so
 // width changes in replays never stretch the grain or wear marks.
 export function detailCityFloor(root: Object3D, id: Floor) {
+  if(id==='cinemasquare')return premiereFloor(root);
   const [span,depth] = id === 'nightstore' ? lotSize : courtSize;
   const map = paint(id,span,depth);
   const apron = new Mesh(new PlaneGeometry(span,depth).rotateX(-Math.PI/2),
@@ -271,10 +361,19 @@ export function detailCityFloor(root: Object3D, id: Floor) {
   root.add(apron);
   const polished = id === 'penthouse';
   const trim = id === 'nightstore' ? null : new Color(polished ? '#1c293e' : outdoorPaint[id][2]);
-  const coastal = coastalCourt(id);
-  const border = trim ? `
+  const coastal = coastalCourt(id) || Object.hasOwn(tourCourts,id);
+  const border = id === 'firehouse' ? `
+    vec2 edgeDist = abs(ground) - vec2(12.,7.5);
+    float apronWidth = max(edgeDist.x,edgeDist.y);
+    // The two lane meshes face opposite directions at the apron seam.
+    float stripe = step(.5,fract((abs(ground.x) + abs(ground.y))*.84));
+    outgoingLight = apronWidth < .56 ? mix(vec3(.064,.055,.071),vec3(.92,.54,.044),stripe)
+                                       : vec3(.36,.245,.185);
+  ` : trim ? `
     vec3 apr = vec3(${trim.toArray().map(x=>x.toFixed(5)).join(',')});
     outgoingLight = apr * (${coastal ? '.48 + 1.27 * diffuseColor.r' : '.35 + 5. * diffuseColor.r'});` : '';
+  const glints = id === 'mallatrium' ? '.66' : id === 'weightroom' ? '.47'
+    : id === 'moonveilmanor' ? '.13' : null;
   const customize = (m: MeshStandardMaterial, edge: string) => {
     m.toneMapped = false;
     m.customProgramCacheKey = () => id + edge;
@@ -291,7 +390,11 @@ export function detailCityFloor(root: Object3D, id: Floor) {
       `).replace('#include <opaque_fragment>', `
         outgoingLight = diffuseColor.rgb;
         ${edge}
-        ${polished ? reflection : ''}
+        ${polished ? reflection : glints ? `{
+          vec3 basePaint = outgoingLight;
+          ${reflection}
+          outgoingLight = mix(basePaint, outgoingLight, ${glints});
+        }` : ''}
         outgoingLight *= mix(vec3(.56,.62,.74),vec3(1.),getShadowMask());
         #include <opaque_fragment>
       `);
@@ -302,12 +405,61 @@ export function detailCityFloor(root: Object3D, id: Floor) {
     if (!(obj instanceof Mesh) || !(obj.material instanceof MeshStandardMaterial)) return;
     const m = obj.material;
     if (m.name === 'RT_Ivory') {
-      m.color.setHex(polished ? 0xfbf7ec : 0xfff9ed);
+      const line = id === 'weightroom' ? 0x352428 : id === 'financialdistrict' ? 0xffbe56
+        : id === 'moonveilmanor' ? 0xd8cbff : polished ? 0xfbf7ec : 0xfff9ed;
+      m.color.setHex(line);
       m.roughness = .98;
     } else if (m.name === 'RT_Acrylic' || m.name === 'RT_Pool') {
       m.map = map;
       m.color.setHex(0xffffff);
       customize(m, border && m.name === 'RT_Pool' ? 'if(abs(ground.y)>2. || abs(ground.x)>12.) {' + border + '}' : '');
     }
+  });
+}
+
+// Mirror the festival light rigs in the lacquer. Projecting their positions
+// through the floor keeps the highlights moving with both gameplay cameras.
+const obsidian = `
+  vec2 q=abs(venuePoint);
+  vec2 viewSlope=(venuePoint-cameraPosition.xz)/max(cameraPosition.y,.1);
+  vec2 hit=abs(venuePoint+viewSlope*3.89);
+  vec2 sideGap=abs(hit-vec2(12.2,11.16));
+  vec2 endGap=abs(hit.yx-vec2(7.2,18.45));
+  vec2 gap=dot(sideGap,sideGap)<dot(endGap,endGap)?sideGap:endGap;
+  float beam=length(vec2(max(gap.x-1.32,0.),gap.y*.65));
+  float row=1.-smoothstep(.09,.25,abs(fract(gap.x/.46+.5)-.5)*.46);
+  vec3 shine=vec3(.21,.235,.28)*exp(-beam*1.42);
+  shine+=vec3(.48,.46,.41)*row*exp(-beam*beam*15.);
+  float grazing=1.-inversesqrt(1.+dot(viewSlope,viewSlope));
+  vec3 base=vec3(.003,.004,.008);
+  if(q.x>=7. && q.x<=12. && q.y<=1.97)base=diffuseColor.rgb;
+  vec2 rail=abs(venuePoint+viewSlope*1.05);
+  float edge=min(abs(rail.x-15.4),abs(rail.y-8.7));
+  shine+=vec3(.13,.017,.024)*exp(-edge*1.4);
+  outgoingLight=(base+shine+vec3(.018,.027,.046)*grazing*grazing)*mix(.52,1.,getShadowMask());
+`;
+
+function premiereFloor(root:Object3D){
+  const apron=new Mesh(new PlaneGeometry(...courtSize).rotateX(-Math.PI/2),
+    new MeshStandardMaterial({name:'RT_Acrylic'}));
+  apron.name='Courtside apron';
+  apron.position.y=-.006;
+  apron.receiveShadow=true;
+  root.add(apron);
+  root.traverse(obj=>{
+    if(!(obj instanceof Mesh)||!(obj.material instanceof MeshStandardMaterial))return;
+    const m=obj.material;
+    if(m.name==='RT_Ivory'){m.color.setHex(0xfff9ed);return;}
+    if(m.name!=='RT_Acrylic'&&m.name!=='RT_Pool')return;
+    m.toneMapped=false;
+    m.customProgramCacheKey=()=> 'cinemasquare-obsidian';
+    m.onBeforeCompile=shader=>{
+      const varying='varying vec2 venuePoint;\n';
+      shader.vertexShader=varying+shader.vertexShader.replace('#include <project_vertex>',
+        'venuePoint=(modelMatrix*vec4(transformed,1.)).xz;\n#include <project_vertex>');
+      shader.fragmentShader=varying+shader.fragmentShader
+        .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
+        .replace('#include <opaque_fragment>',obsidian+'\n#include <opaque_fragment>');
+    };
   });
 }

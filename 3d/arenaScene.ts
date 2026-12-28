@@ -22,6 +22,7 @@ import { animateOutdoors, detailOutdoors } from './outdoorDetail';
 import { animateVenue, detailVenue } from './venueDetail';
 import { detailCarsbrook } from './carsbrook';
 import { weatherCourt } from './courtWear';
+import { mountHomePaint } from './homePaint';
 import { mountCourtLines } from './courtLines';
 import { stabilizeBoundaries } from './courtBoundary';
 import { TakeoffWave } from './takeoffWave';
@@ -56,6 +57,14 @@ const lighting: Record<string, typeof standard> = {
   quartier: { ...standard, sky: 0x2887e1, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
   blocs: { ...standard, sky: 0x2887e1, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
   palmcove: { ...standard, sky: 0x2887e1, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
+  financialdistrict: { ...standard, sky: 0xfcba86, ambient: 0xf9e1df, key: 0xffcf91, intensity: 2.3, power: 23 },
+  firehouse: { ...standard, sky: 0x67b4f2, ambient: 0xddeaff, key: 0xfff2db, intensity: 2.3, power: 23 },
+  mallatrium: { ...standard, sky: 0xc7e8f5, ambient: 0xe4f6ff, key: 0xfff1da, intensity: 2.3, power: 23 },
+  weightroom: { ...standard, sky: 0xc2d5da, ambient: 0xfff4ed, key: 0xffe3bb, intensity: 2.3, power: 23 },
+  musclebeach: { ...standard, sky: 0x1686ee, ambient: 0xdcf4ff, key: 0xfff1ce, intensity: 2.3, power: 23 },
+  moonveilmanor: { ...standard, sky: 0x101834, ambient: 0xadbaff, key: 0xc5c6ff, intensity: 2.3, power: 23 },
+  cinemasquare: { ...standard, sky: 0x060813, ambient: 0xccdaff, key: 0xffd9b2, intensity: 2.3, power: 23 },
+  highschooltrack: { ...standard, sky: 0xf5bd91, ambient: 0xf6eceb, key: 0xffe4b7, intensity: 2.3, power: 23 },
   platform: { ...standard, sky: 0xacddff, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
   nightstore: {
     sky: 0x120e2c, ambient: 0x9ba9e6, key: 0xe5eeff, intensity: 1.65,
@@ -608,6 +617,7 @@ class ArenaScene {
   private updateGoals?: ReturnType<typeof mountGoals>;
   private animateVenue?: (root: Object3D, timeS: number) => void;
   private updateCity?: ReturnType<typeof mountCity>;
+  private updatePaint?: () => void;
   private updateSightlines?: ReturnType<typeof mountBowlSightlines>;
   private updateFans?: ReturnType<typeof mountFans>;
   private props: ForegroundProp[] = [];
@@ -675,6 +685,7 @@ class ArenaScene {
     this.updateGoals = undefined;
     this.animateVenue = undefined;
     this.updateCity = undefined;
+    this.updatePaint = undefined;
     this.updateFans = undefined;
     this.updateSightlines = undefined;
     release(this.root);
@@ -809,6 +820,7 @@ class ArenaScene {
       }
       if (venueArt) this.updateFans = mountFans(scene, id, venueArt, accent?.getHex());
       weatherCourt(scene, id);
+      this.updatePaint = mountHomePaint(scene);
       stabilizeBoundaries(scene);
       this.updateLines = mountCourtLines(scene);
       if (club) mountHomeSign(scene, club, id);
@@ -873,6 +885,7 @@ class ArenaScene {
     this.animateVenue?.(this.root, state?.live ?? 0);
     cam.setBroadcastFallback(false);
     this.updateCity?.(cam, state);
+    this.updatePaint?.();
     this.updateFans?.(cam, state);
     this.updateSightlines?.(cam);
     // Share the camera's CSS dimensions, independent of the cartoon overlay's DPR.
