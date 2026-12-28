@@ -1,3 +1,4 @@
+import { spall, washing } from './streetWear';
 import {CanvasTexture, SRGBColorSpace, type Object3D} from 'three';
 import {addFan,fanBank,type Artwork} from './arenaFans';
 import {Paint,type Point} from './platformMesh';
@@ -50,6 +51,7 @@ function plaster(){
     for(let j=0;j<30000;j++){
       c.fillStyle=j%2?'#431b2626':'#fff9d637';c.fillRect(768*r(),512*r(),2,1);
     }
+    if(i!==5)spall(c,768,512,1208+i*321);
     c.restore();
   }
   const map=new CanvasTexture(canvas);map.colorSpace=SRGBColorSpace;
@@ -140,6 +142,7 @@ function villa(p:Paint,skin:Paint,x:number,y:number,z:number,index:number,near:b
   for(let k=0;k<2;k++)p.post(x+1.43+.33*k,z+.43,h+2.66,h+2.97,.115,0x8f4834);
   for(const side of [-1,1]){
     const face=z+side*3.25;
+    if(near||index%2===1)washing(p,x+(index%2?1:-1),y+3.6,face+side*.27,side,index,5);
     panel(skin,[x-4.2,y,face+side*.009],[x+4.2,y,face+side*.009],h-y,index%5);
     panel(skin,[x+4.21*side,y,z-3.25],[x+4.21*side,y,z+3.25],h-y,index%5);
     if(index%2){
@@ -301,6 +304,14 @@ export function palmCove(parent:Object3D,_art:Artwork){
     for(const x of [-14,-12.6,-7.4,-6,-4.9,13.6])bed(p,x,0,z,.96+.4*Math.cos(x));
     for(const [i,x] of [-10,-9.2,-3.4,-2.62,-1.77,7.31,8.2,11.7].entries())
       addFan(row,'park-crowd',(i+3+s)%10,x,0,z-s*.51,Math.atan2(-x,-z),1.69+.12*Math.cos(x),.95,i%2===0);
+    const graffiti=new Paint();
+    for(const [a,b,l] of [[-13,-5,0],[-1,3,.51],[7,13,.28]]){
+      p.box((a+b)/2,.44,z,b-a,.88,.26,0xc39176);
+      p.box((a+b)/2,.9,z,b-a,.085,.31,0xd5b493);
+      const f=z-s*.141;
+      graffiti.skin([a,0,f],[b,0,f],[b,.87,f],[a,.87,f],l,.505,l+.47,.745);
+    }
+    graffiti.mount(row,'Palm Cove · spray-painted garden walls',_art.get('coast-walls')!);
     skin.mount(row,'Palm Cove \u00b7 weathered stucco',map);
     p.mount(row,'Palm Cove · terraces');
     const end=fanBank(parent,'x',14.6*s),q=new Paint();
@@ -362,6 +373,18 @@ export function palmCove(parent:Object3D,_art:Artwork){
       }
       for(const z of [-5,5])for(let j=0;j<8;j++)bed(q,17.92,.46*j,z,.67);
     }
+    const tags=new Paint();
+    const f=17.365*s;
+    for(const a of [-10.5,-1.5,7.5]){
+      const l=a<0?.04:.58;
+      tags.skin([f,0,a],[f,0,a+3],[f,1.48,a+3],[f,1.48,a],l,.506,l+.38,.746);
+    }
+    for(const d of [-1,1])for(let k=0;k<3;k++){
+      const face=(15.44+k*.58)*s,low=k*.32,hi=low+.315;
+      const a=2*d,b=8*d,t=.514+(2-k)*.073;
+      tags.skin([face,low,a],[face,low,b],[face,hi,b],[face,hi,a],.025,t,.96,t+.072);
+    }
+    tags.mount(end,'Palm Cove · faded wall tags',_art.get('coast-walls')!);
     finish.mount(end,'Palm Cove \u00b7 sea glass and plaster',map);
     q.mount(end,'Palm Cove · garden bleachers');
   }

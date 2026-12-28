@@ -1,9 +1,10 @@
-import type { Object3D } from 'three';
+import { washing } from './streetWear';
+import type { Object3D, Texture } from 'three';
 import { Paint } from './platformMesh';
 import { fanBank } from './arenaFans';
 
 // Continue the headland past both baskets, keeping the bay on the downhill side.
-export function district(root:Object3D,id:string,sea:number){
+export function district(root:Object3D,id:string,sea:number,wall:Texture){
   const port=id==='undertow', hills=id==='palmcove';
   let seed=3147;
   const r=()=> (seed=seed*16807%2147483647)/2147483647;
@@ -46,7 +47,7 @@ export function district(root:Object3D,id:string,sea:number){
   land.mount(root,'Coastal headland and sea wall');
 
   for(const s of [-1,1]){
-    const end=fanBank(root,'x',s*18.6),p=new Paint();
+    const end=fanBank(root,'x',s*18.6),p=new Paint(),worn=new Paint();
     end.rotation.y=-s*Math.PI/2;
     end.position.x=s*(hills&&s===-1?30:20);
     const street=hills&&s===-1?3.68:-.08;
@@ -66,6 +67,16 @@ export function district(root:Object3D,id:string,sea:number){
         const h=levels*2.9;
         const stucco=[0xffcb92,0xc89176,0xf0d4b2,0xe0a384,0xf1b765,0xd3baa3][Math.floor(r()*6)];
         p.box(u,(floor+h+sea)/2,v-4,width-.39,floor+h-sea,8,stucco);
+        if(!k){
+          const left=u-width*.5+.2,right=u+width*.5-.2,face=v+.012;
+          const top=floor+2.69;
+          const t=port?.756:hills?.505:.005;
+          const l=(j+2)*.117;
+          worn.skin([left,floor,face],[right,floor,face],[right,top,face],[left,top,face],l,t,l+.52,t+.236);
+          if(!port && j%2===0)washing(p,u,floor+3.43,face+.37,1,j+3,6);
+          p.post(left+.18,v+.16,floor,floor+h,.09,0x71534a);
+          p.box(u,top,v+.13,width-.38,.17,.33,0xc4a07e);
+        }
         p.box(u,floor+h,v-4,width,.26,8.3,port?iron:0xa34f36);
         p.box(u+width*.22,floor+h+.52,v-3,1,.95,.73,sand);
         p.box(u+width*.22,floor+h+1,v-3,1.18,.18,.92,0x925644);
@@ -95,6 +106,7 @@ export function district(root:Object3D,id:string,sea:number){
         p.rod([x,y,z],[x,y+.78,z],1.91,i%2?0x788836:0x527043,.62,7);
       }
     }
+    worn.mount(end,'Lower street · washed stucco and paste-ups',wall);
     p.mount(end,'Hillside street and umbrella pines');
   }
 }

@@ -22,13 +22,13 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
   };
   for(let i=-64;i<64;++i) {
     const u = (n:number) => 1-Math.abs((n+80)%64-32)/32;
-    horizon.skin(rim(i,-1),rim(i+1,-1),rim(i+1,60),rim(i,60),u(i),0,u(i+1),.802);
+    horizon.skin(rim(i,-1),rim(i+1,-1),rim(i+1,50),rim(i,50),u(i),0,u(i+1),.786);
   }
   horizon.mount(root,'Mediterranean skyline',art.get('coast-bay')!);
   let seed=737;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   harbourWater(root,y);
-  district(root,id,y);
+  district(root,id,y,art.get('coast-walls')!);
   for(const [x,z,s] of [[-9,-63,1],[32,-81,.68],[-54,-78,.61],[62,-52,.48]]){
     const boat=new Paint();
     boat.box(0,.48,0,10,1,2.7,0x254f82);

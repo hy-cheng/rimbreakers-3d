@@ -1,3 +1,4 @@
+import { spall, washing } from './streetWear';
 import { CanvasTexture, SRGBColorSpace, type Object3D } from 'three';
 import { Paint, type Rand } from './platformMesh';
 import { addFan, fanBank, type Artwork } from './arenaFans';
@@ -6,7 +7,7 @@ const iron=0x293137, stone=0xf2ce9e, cloth=[0xfff5dd,0x79a5cd,0xffc8ac,0x545e7c,
 const stucco=[0xe6ac70,0xe69a78,0xf1c499,0xc78056];
 
 // Four whole facades on one sheet with the hand-painted shop fascias.
-function plaster(r:Rand) {
+function plaster(r:Rand,art:Artwork) {
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=2048;
   const c=canvas.getContext('2d')!;
@@ -31,6 +32,11 @@ function plaster(r:Rand) {
       for(let k=0;k<9;k++)c.lineTo(x+=r()*10-5,y+=r()*12);
       c.strokeStyle='#65332455'; c.stroke();
     }
+    spall(c,1024,896,197+i*3561);
+    const wall=art.get('coast-walls')!.image as HTMLImageElement;
+    c.globalAlpha=.91;
+    c.drawImage(wall,wall.width*(i%2?.48:.005),wall.height*.012,wall.width*.51,wall.height*.228,0,695,1024,201);
+    c.globalAlpha=1;
     const grad=c.createLinearGradient(0,742,0,896);
     grad.addColorStop(0,'#43232700'); grad.addColorStop(1,'#4323278a');
     c.fillStyle=grad; c.fillRect(0,742,1024,154);
@@ -334,7 +340,7 @@ function market(p:Paint,skin:Paint,x:number,id:number,r:Rand){
 export function quartier(root:Object3D,_art:Artwork){
   let seed=6783;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
-  const map=plaster(rand);
+  const map=plaster(rand,_art);
   for(let i=0;i<4;i++){
     const across=i>=2,s=i%2?1:-1;
     const group=fanBank(root,across?'x':'z',s*(across?16.6:11.1));
@@ -352,7 +358,8 @@ export function quartier(root:Object3D,_art:Artwork){
         entry(p,side*13.54,i+(side>0?4:1));
         if(side>0)entry(p,side*16.2,3);
         else flowers(p,-16.2,0,.77,rand);
-        if((side>0)!==!!i)laundry(p,x,5.68,1.42,rand);
+        if((side>0)!==!!i)laundry(p,x,6.18,1.42,rand);
+        washing(p,side*11.75,3.76,.52,1,i+(side>0?1:4),5);
         p.post(side*2.3,1.35,0,3.04,.063,iron);
         p.post(side*2.3,1.35,0,.45,.13,iron,.084);
         p.post(side*2.3,1.35,3,3.39,.13,0xffe7ac,.22);
@@ -363,6 +370,14 @@ export function quartier(root:Object3D,_art:Artwork){
         }
         vine(p,side*14.9,rand);
       }
+      const corners=new Paint();
+      for(const s of [-1,1]){
+        const x=s*2.19;
+        const l=s===1?.005:.53;
+        corners.skin([x,-1,-6.96],[x,-1,0],[x,2.66,0],[x,2.66,-6.96],l,.004,l+.46,.247);
+        corners.skin([x,2.66,-6.96],[x,2.66,0],[x,8,0],[x,8,-6.96],.36,.004,.63,.073);
+      }
+      corners.mount(group,'Quartier · tagged alley returns',_art.get('coast-walls')!);
       // The rue des Pêcheurs descends from the plaza to the quayside.
       for(let k=0;k<40;k++){
         const z=-.74-k*.42;
@@ -399,9 +414,11 @@ export function quartier(root:Object3D,_art:Artwork){
           for(let k=-6;k<=6;k++)p.box(w+.205*k,1.67,.42,.026,1.64,.09,iron);
           p.box(w,.76,.28,2.94,.12,.49,0xad7150);
           for(const d of [-.77,.77])flowers(p,w+d,.82,.44,rand);
-          laundry(p,x,5.61,1.33,rand);
+          washing(p,x,3.59,.46,1,bay,7);
+          laundry(p,x,6.7,1.33,rand);
           vine(p,x+(i===2?3.42:-3.63),rand);
         }else{
+          if(bay%2)washing(p,x-n*2.56,4.34,.29,1,bay,4);
           market(p,skin,x,2*(i-2)+(n+1)/2,rand);
           entry(p,x-n*3.51,(bay+2)%6);
           vine(p,x+n*3.46,rand);

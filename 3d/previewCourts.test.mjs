@@ -187,7 +187,7 @@ try {
     const { art, buildVenue } = await loadCityArt(id);
     assert.equal(typeof buildVenue, 'function', id);
     const sheets = ['park-crowd', 'block-crowd', ...paintings.map(p => id + '-' + p)];
-    if (!paintings.includes('backdrop')) sheets.push('coast-bay');
+    if (!paintings.includes('backdrop')) sheets.push('coast-bay', 'coast-walls');
     if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
     if (id === 'platform') sheets.push('summer-park');
     assert.deepEqual(new Set(art.keys()), new Set(sheets), id);

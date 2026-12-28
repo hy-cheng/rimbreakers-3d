@@ -1,3 +1,4 @@
+import { spall, washing } from './streetWear';
 import { CanvasTexture, Object3D, SRGBColorSpace } from 'three';
 import { addFan, type Artwork } from './arenaFans';
 import { courtsideSection } from './courtside';
@@ -52,6 +53,7 @@ function mistral(rand:Rand) {
     fill(blue,'M'+x+' 139 l-42 -76 6 -4 38 58 14 -24 7 23 Z');
   }
   fill(foam,'M899 256 Q1140 128 1510 232 Q1160 164 1069 256 M1190 256 Q1460 190 1680 254 Q1433 226 1330 256');
+  spall(c,2048,256,7923);
   return finish(c,rand);
 }
 
@@ -60,6 +62,7 @@ function facade(rand:Rand) {
   for(let i=0;i<4;i++)for(let j=0;j<8;j++){
     c.save();c.translate(i*256,j*192);
     c.fillStyle=['#c8a48b','#938078','#d7b796'][Math.floor(rand()*3)];c.fillRect(0,0,256,192);
+    spall(c,256,192,39+i*71+j*127);
     for(const x of [26,93,160]){
       c.fillStyle='#e8d6bc';c.fillRect(x,29,67,161);
       c.fillStyle=rand()<.4?'#192236':'#3f505e';c.fillRect(x+3,32,61,156);
@@ -115,7 +118,9 @@ function apartments(root:Object3D,x:number,z:number,yaw:number,rand:Rand,map:Can
       for(let k=0;k<7;k++)p.box(u+.87,y+1.7+k*.076,.68,.89,.034,.02,0x696969);
       p.rod([u+1.51,y+1.95,.3],[u+1.51,y,.3],.036,0xe6daba);
     }
-    if(rand()<.38){
+    if(j===0 && (i===0 || i===3)){
+      washing(p,u,y+1.96,1.23,1,i+(x>0?2:0),4);
+    }else if(rand()<.38){
       for(let k=0;k<4;k++){
         const a=u-1.62+k*.84,b=y+1.06,h=.48+rand()*.65;
         const fabric=[0xab3935,0xfff4d6,0x4273a4,0xf3ce61,0xd98187,0xf9f4ea][Math.floor(rand()*6)];
@@ -205,6 +210,14 @@ export function blocs(parent:Object3D,_art:Artwork) {
       flank.box(s*18.1,1.27,z,2.4,1.55,1.44,limestone);
       for(let j=-1;j<=1;j++)oleander(flank,s*(18+j*.67),2.05,z,rand);
     }
+    const rail=new Paint();
+    for(const start of [-9,-2,5]){
+      const a=start,b=a+4,x=s*15.94;
+      flank.box(16*s,.94,a+2,.105,.84,4,limestone);
+      const left=start===-9?0:start===-2?.28:.54;
+      rail.skin([x,.52,a],[x,.52,b],[x,1.36,b],[x,1.36,a],left,.255,left+.46,.494);
+    }
+    rail.mount(end,'Blocs · tagged end parapets',_art.get('coast-walls')!);
     flank.mount(end,'Blocs · promenade');
     const edge=courtsideSection(parent,'z',s*9.4);
     const p=new Paint(),skin=new Paint();
@@ -254,6 +267,18 @@ export function blocs(parent:Object3D,_art:Artwork) {
       p.box(x,4.11,z,2.27,.57,1.48,0x394a5b);
       p.box(x,4.41,z,2.34,.1,1.51,chalk);
     }
+    const tags=new Paint();
+    for(const sign of [-1,1]){
+      const z=s*11.785,a=sign*7.8,b=sign*11.6;
+      const l=sign<0?.006:.526;
+      tags.skin([a,0,z],[b,0,z],[b,3.17,z],[a,3.17,z],l,.254,l+.466,.495);
+      for(let step=0;step<3;step++){
+        const y=step*.43,v=s*(9.69+step*.62);
+        tags.skin([sign*4.42,y,v],[sign*8.86,y,v],[sign*8.86,y+.41,v],[sign*4.42,y+.41,v],
+          l,.278+(2-step)*.07,l+.46,.347+(2-step)*.07);
+      }
+    }
+    tags.mount(edge,'Blocs · graffiti on terraces',_art.get('coast-walls')!);
     p.mount(edge,'Blocs · tribunes and scooters');
     skin.mount(edge,'Blocs · Le Mistral',mural);
   }

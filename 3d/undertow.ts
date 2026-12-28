@@ -1,3 +1,4 @@
+import { spall } from './streetWear';
 import { chainLink } from './chainLink';
 import { CanvasTexture, SRGBColorSpace, Mesh, PlaneGeometry, type Object3D } from 'three';
 import { Paint, type Point } from './platformMesh';
@@ -5,7 +6,7 @@ import { addFan, fanBank, type Artwork } from './arenaFans';
 const iron=0x303441,rust=0x985d42,cement=0xb6a698;
 
 export function undertow(root:Object3D,art:Artwork){
-  const map=plaster(), stains=new Paint();
+  const map=plaster(art), stains=new Paint();
   const bank=fanBank(root,'z',-10), p=new Paint(), murals=new Paint();
   const at=(x:number,y:number,d:number):Point=>[x,y,-17.4-.008*x*x-.21*x+d];
   for(let x=-64;x<64;x+=2){
@@ -69,7 +70,11 @@ export function undertow(root:Object3D,art:Artwork){
       for(const h of [.46,3.14])steel.rod(point(a,h),point(b,h),.043,iron);
       steel.box(...point((a+b)/2,.21),across?.34:2.69,.46,across?2.69:.34,cement);
       const start=(i*7%11)*.044;
-      paint.skin(point(a,0,-s*.175),point(b,0,-s*.175),point(b,.42,-s*.175),point(a,.42,-s*.175),start,.72,start+.55,.98);
+      if((i+1)%4===0 || i===0 || i===5){
+        steel.box(...point((a+b)/2,.74),across?.33:2.69,.62,across?2.69:.33,cement);
+        paint.skin(point(a,.41,-s*.18),point(b,.41,-s*.18),point(b,1.05,-s*.18),point(a,1.05,-s*.18),start,.756,start+.55,.91);
+      }
+      paint.skin(point(a,0,-s*.175),point(b,0,-s*.175),point(b,.42,-s*.175),point(a,.42,-s*.175),start,.91,start+.55,.995);
       if(i%3===0)steel.rod(point(a,.48),point(b,3.12),.024,iron);
       if(i%3!==1||Math.abs(a)<2)continue;
       for(let j=0;j<3;j++){
@@ -78,7 +83,7 @@ export function undertow(root:Object3D,art:Artwork){
         addFan(group,j===1?'park-crowd':'block-crowd',(i*3+j+3+s)%10,x,y,z,Math.atan2(-x,-z),1.71+j*.06,.88,j===2);
       }
     }
-    paint.mount(group,'Tagged kick plates',art.get('undertow-mural')!);
+    paint.mount(group,'Tagged kick plates',art.get('coast-walls')!);
     steel.mount(group,'Galvanised gate frames');
   }
   port(root);
@@ -110,19 +115,22 @@ function port(root:Object3D){
 
 // Paint several individual footprints into a single map. The shaded plaster,
 // ghost lettering and salt line sit behind the dimensional workshop fittings.
-function plaster(){
+function plaster(art:Artwork){
   const sheet=document.createElement('canvas');
   sheet.width=2048;sheet.height=1152;
   const c=sheet.getContext('2d')!;
   let seed=991;
   const roll=()=> (seed=seed*16807%2147483647)/2147483647;
-  const labels=['FILETS','M?CANIQUE','QUAI 13','LES DARSES','HANGAR 5','LA CRI?E','GLACE','NAVAL','P?CHE','ATELIER 9'];
+  const labels=['FILETS','M\u00c9CANIQUE','QUAI 13','LES DARSES','HANGAR 5','LA CRI\u00c9E','GLACE','NAVAL','P\u00caCHE','ATELIER 9'];
   for(let k=0;k<12;k++){
     c.save();
     c.translate(512*(k%4),384*Math.floor(k/4));
     c.beginPath();c.rect(0,0,512,384);c.clip();
     c.fillStyle=['#e3b688','#fde6bf','#d6b68b','#c9b195','#bf7056','#e6bf90','#e9e0c7','#adb7b6','#ffebbe','#e9af76','#ac9984','#a8917e'][k];
     c.fillRect(0,0,512,384);
+    spall(c,512,384,739+k*93);
+    const wall=art.get('coast-walls')!.image as HTMLImageElement;
+    c.drawImage(wall,wall.width*((k%4)*.158),wall.height*.753,wall.width*.52,wall.height*.241,0,207,512,177);
     const grad=c.createLinearGradient(0,0,0,384);
     grad.addColorStop(0,'#1a152699');grad.addColorStop(.23,'#24233303');
     grad.addColorStop(.65,'#44364109');grad.addColorStop(1,'#2b223577');

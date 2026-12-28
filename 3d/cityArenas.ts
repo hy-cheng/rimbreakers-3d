@@ -33,7 +33,7 @@ export async function loadCityArt(id: CityVenue | PreviewCourt) {
   if (isPreviewCourt(id)) {
     const sheets: Illustration[] = ['park-crowd', 'block-crowd'];
     if (id === 'undertow' || id === 'quartier' || id === 'blocs' || id === 'palmcove') {
-      sheets.push('coast-bay');
+      sheets.push('coast-bay', 'coast-walls');
       if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
       if (id === 'undertow') sheets.push('undertow-mural');
     }

@@ -56,6 +56,33 @@ function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
     for(let j=-16;j<17;j+=2)c.fillRect(j,2,.08,.46);
     c.restore();
   }
+  if(id==='blocs'||id==='quartier'||id==='palmcove'||id==='undertow'){
+    // Exposed aggregate and old repairs below the regulation line mesh.
+    if(id==='quartier'||id==='undertow'){
+      const x=id==='quartier'?-5.3:8.1,z=id==='quartier'?5.4:-4.6;
+      c.save();
+      c.translate(x,z);
+      c.rotate(.08);
+      c.fillStyle='#24202c8a';c.fillRect(-1,-.64,2,1.28);
+      c.fillStyle='#7c736ec9';c.fillRect(-.96,-.6,1.92,1.2);
+      for(let j=0;j<870;j++){
+        c.fillStyle=j%2?'#3938415e':'#dbceb94f';
+        c.fillRect(roll()*2-1,roll()*1.28-.64,.02+roll()*.06,.031);
+      }
+      c.restore();
+    }
+    const bare=id==='palmcove'?'#efd6aac2':id==='blocs'?'#c69676c4':'#968373ae';
+    for(let i=0;i<170;i++){
+      const x=roll()*24-12,z=roll()*15-7.5;
+      const size=(.1+.6*roll()**3)*(Math.abs(z)>5||Math.abs(x)>8?1:.52);
+      pool(c,x,z,size*1.7,size,'#362f3950');
+      for(let j=0;j<54;j++){
+        const a=roll()*6.28,d=size*roll()**2;
+        c.fillStyle=j%4?bare:'#e4cfac70';
+        c.fillRect(x+Math.cos(a)*d,z+.68*Math.sin(a)*d,.035+size*roll()*.24,.018+size*roll()*.15);
+      }
+    }
+  }
   // Irregular brush marks and aggregate cluster around a few worn spots.
   // Keep the area between them quiet even at oblique viewing angles.
   for (let i = 0; i < 420; ++i) {
