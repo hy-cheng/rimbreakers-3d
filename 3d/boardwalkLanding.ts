@@ -1,4 +1,6 @@
 // A walkable route from the east deck over the water to the strand.
+import { Concrete, dryConcrete, marineConcrete } from './coastConcrete';
+import { Paint } from './platformMesh';
 import { BoxGeometry, InstancedMesh, Matrix4, Mesh, type Object3D, PlaneGeometry, ShadowMaterial } from 'three';
 import { addFan, fanBank } from './arenaFans';
 import type { Scenery } from './outdoorDetail';
@@ -95,13 +97,26 @@ export function townLanding(root:Object3D,b:Scenery,lights:number[]) {
   // Land continues under the promenade, road and back streets to the horizon.
   b.put(100,-1.122,0,152.4,1.939,350,0x795763);
   b.put(26.65,-.084,0,5.7,.141,126,0xbe8066);
-  b.put(23.813,-.686,0,.227,1.36,126,oak);
+  const finish=dryConcrete(),slab=new Concrete(finish),wall=new Paint();
+  // The promenade rests on a stained seawall. Let the tide meet the
+  // individual fenders, with a dry coping under the timber edge.
+  for(let i=-10;i<10;i++){
+    const z=i*6.3;
+    wall.skin([23.695,-1.53,z],[23.695,-1.53,z+6.3],[23.695,-.09,z+6.3],[23.695,-.09,z],0,0,1,1,.78);
+    slab.box(23.81,-.093,z+3.15,.38,.172,6.27,0xcc9e85);
+  }
+  wall.mount(b.stage,'Boardwalk tidal wall',marineConcrete());
+  for(const z of [-6,6])for(const x of [17,20.4,23.8]){
+    slab.box(x,-1.18,z,.71,.81,.72,0xa58175);
+    slab.box(x,-.77,z,.78,.12,.79,0xcba793);
+  }
   b.put(23.752,-.207,0,.146,.209,126,wood);
   for(let i=-13;i<=13;i++){
     const z=i*4;
     if(Math.abs(z)>6) {
       b.put(23.7,-.64,z,.32,1.56,.32,tar,'round');
       b.put(23.7,.151,z,.353,.101,.353,brass,'round');
+      for(const h of [-.42,-1.07])b.put(23.7,h,z,.36,.087,.36,rail,'round');
     }
     b.put(26.63,.006,z,5.61,.008,.04,0x925f5b);
   }
@@ -119,5 +134,16 @@ export function townLanding(root:Object3D,b:Scenery,lights:number[]) {
     addFan(people,'park-crowd',index,x,.01,z,Math.atan2(-x,-z),1.73+.08*Math.sin(x),.91,z>0,0xffe5d5);
     b.put(x,.009,z,.53,.003,.65,0x9a5f51,'round');
   }
-  boardwalkTown(b);
+  boardwalkTown(b,slab);
+  slab.mount(b.stage,'Boardwalk esplanade concrete');
+
+  // Keep the seat bases with the spectators as the near side cuts away.
+  const seating=fanBank(b.stage,'z',-9.73),bases=new Concrete(finish),slats=new Paint();
+  for(const x of [-7,0,7]){
+    for(const s of [-1,1])bases.box(x+s*1.37,.194,-10.19,.32,.39,.66,0xc7a28e);
+    bases.box(x,.32,-10.2,3.67,.22,.58,0xcca78d);
+    for(let j=0;j<4;j++)slats.box(x,.458,-9.96-j*.16,3.84,.064,.147,j%2?oak:wood);
+  }
+  bases.mount(seating,'Boardwalk concrete benches');
+  slats.mount(seating,'Boardwalk cedar seats');
 }

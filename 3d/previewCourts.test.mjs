@@ -161,6 +161,11 @@ function verifyScene(id, root, update) {
     assert.ok(train.max.z - train.min.z > 2.5);
     assert.ok(bounds('vaulted concourse glazing').max.z < train.min.z - 8);
   } else if (id === 'dockyard') {
+    const wall = bounds('Dockyard tidal walls'), sea = bounds('open water');
+    assert.ok(wall.min.y < sea.min.y && wall.max.y > sea.max.y);
+    assert.ok(one('Dockyard tidal walls').material.map.isCanvasTexture);
+    assert.equal(one('Dockyard coping').material.map, one('Dockyard concrete fence sill').material.map);
+    assert.equal(meshes.filter(m => m.name === 'Dockyard concrete fence sill').length, 4);
     const truck = bounds('service truck cab');
     const paving = meshes.find(m => m.geometry.type === 'PlaneGeometry' && m.geometry.parameters.width === 48);
     const deck = new Box3().setFromObject(paving);

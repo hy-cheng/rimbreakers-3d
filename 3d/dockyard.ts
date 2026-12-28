@@ -1,3 +1,5 @@
+import { Concrete, dryConcrete, marineConcrete } from './coastConcrete';
+import { Paint } from './platformMesh';
 import {
   BufferGeometry, CanvasTexture, Float32BufferAttribute, DoubleSide, Group, Mesh, MeshBasicMaterial, Object3D,
   InstancedBufferAttribute, InstancedMesh, type Material, PlaneGeometry, RepeatWrapping, SRGBColorSpace, type Texture,
@@ -350,7 +352,9 @@ function lights(s:Scenery,x:number,z:number) {
   }
 }
 
-function perimeter(root:Object3D,end:boolean,sign:number,random:Random) {
+// Low segmented kick boards share the fence cutaway. Leave the two
+// basket approaches accessible, with worn yellow caps at the openings.
+function perimeter(root:Object3D,end:boolean,sign:number,random:Random,finish:CanvasTexture) {
   const baseline=14.48,sideline=8.08;
   const half=end?sideline:baseline;
   const distance=sign*(end?baseline:sideline);
@@ -359,6 +363,15 @@ function perimeter(root:Object3D,end:boolean,sign:number,random:Random) {
   group.rotation.y=end?-sign*Math.PI/2:sign>0?Math.PI:0;
   const s=yard(group);
   const count=Math.round(half/1.11);
+  const curb=new Concrete(finish);
+  for(let j=0;j<count;j++){
+    const width=half*2/count,x=(j+.5)*width-half;
+    if(end&&Math.abs(x)<1)continue;
+    curb.box(x,.098,0,width-.024,.22,.24,0x9b8380);
+    curb.box(x,.219,0,width-.034,.026,.212,0xb59c89);
+    if(j%3===0||j===count-1)curb.box(x,.109,.124,.38,.079,.014,0xe6a541);
+  }
+  curb.mount(group,'Dockyard concrete fence sill');
   const wire=sheet(128,128,c=>{
     c.strokeStyle='#211c34bf'; c.lineWidth=5;
     c.beginPath(); c.moveTo(0,0); c.lineTo(128,128); c.moveTo(0,128); c.lineTo(128,0); c.stroke();
@@ -430,6 +443,7 @@ export function buildVenue(root:Object3D, art:Artwork):void {
   const dock=new Group();
   root.add(dock);
   const ground=yard(dock,0x603c65);
+  const finish=dryConcrete();
   // One continuous apron from the spectator lanes to the transfer quay.
   const concrete=sheet(2048,2048,c=>{
     c.fillStyle='#65576a'; c.fillRect(0,0,2048,2048);
@@ -438,13 +452,25 @@ export function buildVenue(root:Object3D, art:Artwork):void {
       c.fillStyle=['#77616b','#746070','#6c5b69','#725f6a'][Math.floor(random()*4)];
       c.fillRect(a,b,169,169);
       c.strokeStyle='#483949'; c.lineWidth=1.6;
-      c.beginPath(); c.moveTo(a,b+79);
-      for(let n=1;n<=8;n++)c.lineTo(a+n*7,b+79+random()*11+n*3);
-      c.stroke();
+      const y=b+23+(i*73+j*39)%108;
+      c.beginPath(); c.moveTo(a,y);
+      for(let n=1;n<=8;n++)c.lineTo(a+n*7,y+random()*11+n*((i+j)%7-3));
+      if((i+2*j)%3===0)c.stroke();
     }
     for(let i=0;i<68000;i++){
       c.fillStyle=i%2?'#2b203433':'#f9b59c33';
       c.fillRect(random()*2048,random()*2048,1+random()**5*16,1+random()*3);
+    }
+    c.save();
+    c.globalCompositeOperation='multiply';
+    for(let y=0;y<2048;y+=128)for(let x=0;x<2048;x+=256){
+      c.drawImage(finish.image,x,y,256,128);
+    }
+    c.restore();
+    // Paired rubber scuffs bend into the pickup bay.
+    for(const x of [1190,1211,1340,1361]){
+      c.strokeStyle='#25192c42';c.lineWidth=7;
+      c.beginPath();c.moveTo(x,685);c.quadraticCurveTo(x+21,403,x-203,317);c.stroke();
     }
     for(const b of [555,1430]){
       c.save();
@@ -479,8 +505,33 @@ export function buildVenue(root:Object3D, art:Artwork):void {
   concrete.repeat.y=46/48;
   const paving=new Mesh(apron,new MeshBasicMaterial({map:concrete}));
   paving.rotation.x=-Math.PI/2; paving.position.set(0,-.016,-1);
+  paving.name='Dockyard loading apron';
   dock.add(paving);
-  ground.put(0,-.63,-1,48,1.22,46,0x44384d);
+  const coping=new Concrete(finish),wall=new Paint();
+  for(const s of [-1,1]){
+    const z=-1+s*23,x=s*24;
+    for(let i=0;i<8;i++){
+      const a=-24+i*6,b=-24+i*5.75;
+      wall.skin([a,-1.27,z],[a+6,-1.27,z],[a+6,-.017,z],[a,-.017,z],0,0,1,1,.47);
+      wall.skin([x,-1.27,b],[x,-1.27,b+5.75],[x,-.017,b+5.75],[x,-.017,b],0,0,1,1,.39);
+      // The shipping lane and east return already have steel caps and
+      // paired bitts in dockShips. Finish the remaining two faces here.
+      if(s>0){
+        coping.box(a+3,-.064,z,5.97,.15,.37,0xab8d82);
+        ground.put(a+3,-.64,z+.16,.82,1.18,.26,ink);
+        for(const h of [-.26,-.95])ground.put(a+3,h,z+.17,.85,.09,.28,rust);
+        ground.put(a+3,.13,z-.35,.31,.32,.31,ink,'round');
+        ground.put(a+3,.31,z-.35,.44,.1,.44,orange,'round');
+      }else{
+        coping.box(x,-.064,b+2.875,.37,.15,5.72,0xab8d82);
+        ground.put(x-.16,-.64,b+2.875,.26,1.18,.82,ink);
+        ground.put(x+.35,.13,b+2.875,.31,.32,.31,ink,'round');
+        ground.put(x+.35,.31,b+2.875,.44,.1,.44,orange,'round');
+      }
+    }
+  }
+  wall.mount(dock,'Dockyard tidal walls',marineConcrete());
+  coping.mount(dock,'Dockyard coping');
   dockShips(ground);
   ground.finish();
 
@@ -498,7 +549,7 @@ export function buildVenue(root:Object3D, art:Artwork):void {
       group.rotation.y=end?-sign*Math.PI/2:sign>0?Math.PI:0;
       const s=yard(group);
       const {tier,mount}=freightRow(group);
-      perimeter(root,end,sign,random);
+      perimeter(root,end,sign,random,finish);
       if(end){
         for(const k of [-1,1]){
           lights(s,k*8.34,-2.14);

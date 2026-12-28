@@ -56,7 +56,7 @@ function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
     for(let j=-16;j<17;j+=2)c.fillRect(j,2,.08,.46);
     c.restore();
   }
-  if (coastalCourt(id)) {
+  if (coastalCourt(id) || id === 'dockyard') {
     // Broad sun bleaching leaves the ball and court markings legible.
     pool(c, -5, 2, 12, 8, '#f6dfb938');
     pool(c, 8, -3, 9, 7, '#f4d6b532');
@@ -72,7 +72,7 @@ function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
   // Keep the area between them quiet even at oblique viewing angles.
   for (let i = 0; i < 420; ++i) {
     const x = roll()*28-14, z = roll()*18-9;
-    const rough = i % 5 === 0 || ((id === 'projects' || id === 'dockyard') && Math.abs(x) > 7 && Math.abs(z) < 2);
+    const rough = i % 5 === 0 || (id === 'projects' && Math.abs(x) > 7 && Math.abs(z) < 2);
     const radius = rough ? .65 : .36;
     c.fillStyle = rough ? '#efd4b675' : '#dadee533';
     for (let j = 0; j < (rough ? 35 : 11); ++j) {
