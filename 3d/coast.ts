@@ -1,3 +1,4 @@
+import { lowerTown } from './lowerTown';
 import { harbourWater } from './coastWater';
 import { district } from './coastDistrict';
 import { CanvasTexture, SRGBColorSpace, type Object3D } from 'three';
@@ -13,22 +14,30 @@ const districts = { quartier, blocs, palmcove: palmCove, undertow };
 // Model the inner harbour so the boats, wake and sea wall separate as the
 // camera tracks. Only the opposite shore is painted on the distant cylinder.
 export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts) {
-  const y = id === 'undertow' ? -1.65 : id === 'blocs' ? -4 : -8;
+  const y = id === 'undertow' ? -1.65 : id === 'blocs' ? -6 : -12;
   const horizon = new Paint(), coast = new Paint(), quay = new Paint();
-  const offset = {quartier:.21, blocs:-.18, palmcove:.04, undertow:.91}[id];
+  const offset = {quartier:-.23, blocs:-.27, palmcove:-.11, undertow:.05}[id];
   const rim = (i:number,h:number):Point => {
     const a = Math.PI*i/64+offset;
     return [125*Math.sin(a),y+h,-125*Math.cos(a)];
   };
+  // Only the harbour-facing arc contains downtown. Keep the lower ridge
+  // on the other three arcs so the tower cluster never repeats on a turn.
+  const ridge=new Paint();
   for(let i=-64;i<64;++i) {
     const u = (n:number) => 1-Math.abs((n+80)%64-32)/32;
-    horizon.skin(rim(i,-1),rim(i+1,-1),rim(i+1,50),rim(i,50),u(i),0,u(i+1),.786);
+    const arc=i>=-16 && i<16?horizon:ridge;
+    arc.skin(rim(i,-1),rim(i+1,-1),rim(i+1,50),rim(i,50),u(i),0,u(i+1),.786);
   }
+  ridge.mount(root,'Outer bay hills',art.get('coast-ridge')!);
   horizon.mount(root,'Mediterranean skyline',art.get('coast-bay')!);
   let seed=737;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   harbourWater(root,y);
   district(root,id,y,art.get('coast-walls')!);
+  const inland=id!=='undertow';
+  if(inland)lowerTown(root,id,y,art.get('lower-town')!);
+  const channel=(z:number)=>inland?z*.46-64:z;
   for(const [x,z,s] of [[-9,-63,1],[32,-81,.68],[-54,-78,.61],[62,-52,.48]]){
     const boat=new Paint();
     boat.box(0,.48,0,10,1,2.7,0x254f82);
@@ -48,11 +57,12 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
     boat.mount(root,'Coastal shuttle');
     const mesh=root.children.at(-1)!;
     mesh.scale.setScalar(s);
-    mesh.position.set(x,y,z);
+    mesh.position.set(x,y,channel(z));
     mesh.rotation.y=x*.029;
   }
   // Small sail craft break up the scale between the quay and the ferry lane.
-  for(const [x,z,h] of [[4,-76,5],[-23,-57,3.3],[49,-62,4.8],[38,-54,3.5],[-58,-49,5.5],[1,-93,5]]){
+  for(const [x,position,h] of [[4,-76,5],[-23,-57,3.3],[49,-62,4.8],[38,-54,3.5],[-58,-49,5.5],[1,-93,5]]){
+    const z=channel(position);
     coast.box(x,y+.22,z,h*.77,.37,h*.22,0xece0c3);
     coast.post(x,z,y+.4,y+h,.038,0x485464);
     for(const s of [-1,1]){

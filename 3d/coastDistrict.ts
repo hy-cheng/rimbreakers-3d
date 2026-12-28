@@ -12,7 +12,8 @@ export function district(root:Object3D,id:string,sea:number,wall:Texture){
   const land=new Paint();
   const block=(x:number,z:number,w:number,d:number,h:number,c:number)=>
     land.box(x,(sea+h)/2-.25,z,w,h-sea+.5,d,c);
-  block(0,43,144,60,-.18,0xb9a482);
+  if(port||hills)block(0,43,144,60,-.18,0xb9a482);
+  else for(const side of [-1,1])block(side*52,43,40,60,-.18,0xb9a482);
   for(const s of [-1,1]){
     block(45*s,.1,51,26.4,-.12,0x928b7c);
     block(41*s,-17,43,8,port?-.37:-.23,0xb9a281);
@@ -28,16 +29,12 @@ export function district(root:Object3D,id:string,sea:number,wall:Texture){
     }
   }
   if(!port){
-    const z=hills?-47:-36;
-    block(0,z,91,6,sea+.85,0xaf967c);
+    const z=hills?-44:id==='blocs'?-28:-36;
+    block(0,z+1,91,2,sea+.85,0xaf967c);
     block(0,(z-13)/2,79,-z-13,sea+.26,0xaa9275);
-    for(let i=-22;i<=22;i++){
-      land.box(2*i,sea+.97,z-2.72,1.96,.25,.45,0xf6dbb9);
-      if(i%3===0)land.post(2*i,z-2.43,sea+.86,sea+1.54,.13,iron);
-    }
+    if(!hills)block(0,(-z+13)/2,79,-z-13,sea+.26,0xaa9275);
   }
-  // Close the uphill side with a retaining terrace and raised parapet.
-  for(let i=-8;i<=8;i++){
+  if(port||hills)for(let i=-8;i<=8;i++){
     const x=i*4;
     block(x,29,3.99,6,1.7,0xc1a383);
     land.box(x,1.84,26,4,.25,.52,sand);

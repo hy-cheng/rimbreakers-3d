@@ -86,6 +86,13 @@ function verifyScene(id, root, update) {
       const hit = down.intersectObject(headland)[0];
       assert.ok(hit && hit.point.y > sea.max.y, id + ' missing ground at ' + [x,z]);
     }
+    if (id !== 'undertow') {
+      const fronts = bounds('stepped facades');
+      assert.ok(fronts.min.z < -58 && fronts.max.z < -26, id + ' needs several downhill blocks');
+      assert.ok(fronts.min.x < -12 && fronts.max.x > 12);
+      assert.ok(bounds('Coastal shuttle').max.z < fronts.min.z, id + ' ferry in the street');
+      assert.ok(one('stepped facades').material.map.image.width > 512);
+    }
     assert.ok(one('Inner harbour').material.isShaderMaterial);
     const sight = new Raycaster();
     for (const x of [-11, -6, 0, 6, 11]) for (const z of [-6, 0, 6]) {
@@ -187,7 +194,8 @@ try {
     const { art, buildVenue } = await loadCityArt(id);
     assert.equal(typeof buildVenue, 'function', id);
     const sheets = ['park-crowd', 'block-crowd', ...paintings.map(p => id + '-' + p)];
-    if (!paintings.includes('backdrop')) sheets.push('coast-bay', 'coast-walls');
+    if (!paintings.includes('backdrop')) sheets.push('coast-ridge', 'coast-bay', 'coast-walls');
+    if (id === 'blocs' || id === 'quartier' || id === 'palmcove') sheets.push('lower-town');
     if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
     if (id === 'platform') sheets.push('summer-park');
     assert.deepEqual(new Set(art.keys()), new Set(sheets), id);
