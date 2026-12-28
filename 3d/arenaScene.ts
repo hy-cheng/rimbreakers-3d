@@ -21,6 +21,7 @@ import { mountBowlSightlines } from './bowlSightlines';
 import { animateOutdoors, detailOutdoors } from './outdoorDetail';
 import { animateVenue, detailVenue } from './venueDetail';
 import { detailCarsbrook } from './carsbrook';
+import { weatherCourt } from './courtWear';
 import { mountCourtLines } from './courtLines';
 import { stabilizeBoundaries } from './courtBoundary';
 import { TakeoffWave } from './takeoffWave';
@@ -807,6 +808,7 @@ class ArenaScene {
         detailCarsbrook(scene);
       }
       if (venueArt) this.updateFans = mountFans(scene, id, venueArt, accent?.getHex());
+      weatherCourt(scene, id);
       stabilizeBoundaries(scene);
       this.updateLines = mountCourtLines(scene);
       if (club) mountHomeSign(scene, club, id);

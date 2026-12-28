@@ -61,25 +61,6 @@ function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
     pool(c, -5, 2, 12, 8, '#f6dfb938');
     pool(c, 8, -3, 9, 7, '#f4d6b532');
     pool(c, 1, 6, 15, 4, '#392d4214');
-    concreteCracks(c, roll);
-    return;
-  }
-  for (let i = 0; i < 210; ++i) {
-    pool(c, roll()*30-15, roll()*20-10, .4 + roll()*2.7, .34 + roll()*1.7,
-      roll() < .44 ? '#2c36541a' : '#e3d7bd13');
-  }
-  // Irregular brush marks and aggregate cluster around a few worn spots.
-  // Keep the area between them quiet even at oblique viewing angles.
-  for (let i = 0; i < 420; ++i) {
-    const x = roll()*28-14, z = roll()*18-9;
-    const rough = i % 5 === 0 || (id === 'projects' && Math.abs(x) > 7 && Math.abs(z) < 2);
-    const radius = rough ? .65 : .36;
-    c.fillStyle = rough ? '#efd4b675' : '#dadee533';
-    for (let j = 0; j < (rough ? 35 : 11); ++j) {
-      const r = roll() ** 2 * radius, a = roll()*Math.PI*2;
-      const size = .008 + roll() ** 2 * .07;
-      c.fillRect(x + r*Math.cos(a), z + r*Math.sin(a)*.6, size, size * (.3 + roll()*.7));
-    }
   }
   concreteCracks(c, roll);
 }
