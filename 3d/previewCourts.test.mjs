@@ -78,6 +78,18 @@ function verifyScene(id, root, update) {
     const sea = bounds('Inner harbour');
     assert.ok(sea.min.y < -1 && sea.min.z < -100 && sea.max.x > 100);
     assert.ok(bounds('Salt-stained paving').max.y < 0);
+    const dry = one('Quay foundation').material.map;
+    assert.ok(dry?.isCanvasTexture);
+    const key = {
+      undertow: 'concrete deck and beams', quartier: 'concrete stairs and balconies',
+      blocs: 'concrete stairs and terraces', palmcove: 'concrete bleachers',
+    }[id];
+    for (const mesh of [one(key), one('Coastal headland and sea wall'), one('Quay foundation')]) {
+      assert.equal(mesh.material.map, dry);
+      const { uv, position } = mesh.geometry.attributes;
+      assert.equal(uv.count, position.count);
+      assert.ok(uv.array.every(Number.isFinite));
+    }
     // The Action camera looks beyond both hoops. Check for actual
     // ground under the neighbourhood, even with the near row hidden.
     const headland = one('Coastal headland and sea wall');
@@ -119,6 +131,11 @@ function verifyScene(id, root, update) {
       const bridge = bounds('curved motorway, girders and drainpipes');
       assert.ok(bridge.min.x < -50 && bridge.max.x > 50 && bridge.max.z < -9);
       assert.ok(bounds('painted piers').max.y > 4);
+      const rocks=bounds('riprap'), footing=bounds('weathered marine concrete');
+      assert.ok(rocks.min.y < sea.min.y && rocks.max.y > sea.max.y + 1);
+      assert.ok(rocks.max.z < -8 && rocks.max.y < 0, 'rocks stay below the quay');
+      assert.ok(footing.min.y < sea.min.y);
+      assert.ok(one('peeling hull paint').material.map.isCanvasTexture);
     }
   }
   if (id === 'nightstore') {

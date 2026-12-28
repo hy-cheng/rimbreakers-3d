@@ -1,15 +1,16 @@
+import { Concrete } from './coastConcrete';
 import { washing } from './streetWear';
-import type { Object3D, Texture } from 'three';
+import type { CanvasTexture, Object3D, Texture } from 'three';
 import { Paint } from './platformMesh';
 import { fanBank } from './arenaFans';
 
 // Continue the headland past both baskets, keeping the bay on the downhill side.
-export function district(root:Object3D,id:string,sea:number,wall:Texture){
+export function district(root:Object3D,id:string,sea:number,wall:Texture,finish:CanvasTexture){
   const port=id==='undertow', hills=id==='palmcove';
   let seed=3147;
   const r=()=> (seed=seed*16807%2147483647)/2147483647;
   const sand=0xe7c399, iron=0x354255;
-  const land=new Paint();
+  const land=new Concrete(finish);
   const block=(x:number,z:number,w:number,d:number,h:number,c:number)=>
     land.box(x,(sea+h)/2-.25,z,w,h-sea+.5,d,c);
   if(port||hills)block(0,43,144,60,-.18,0xb9a482);
@@ -44,15 +45,15 @@ export function district(root:Object3D,id:string,sea:number,wall:Texture){
   land.mount(root,'Coastal headland and sea wall');
 
   for(const s of [-1,1]){
-    const end=fanBank(root,'x',s*18.6),p=new Paint(),worn=new Paint();
+    const end=fanBank(root,'x',s*18.6),slab=new Concrete(finish),p=new Paint(),worn=new Paint();
     end.rotation.y=-s*Math.PI/2;
     end.position.x=s*(hills&&s===-1?30:20);
     const street=hills&&s===-1?3.68:-.08;
-    p.box(0,street-.23,-4,36,.45,8,0x727078);
-    if(street>0)p.box(0,street/2-.46,-6,36,street+.1,12,0xbc9e7b);
+    slab.box(0,street-.23,-4,36,.45,8,0x727078);
+    if(street>0)slab.box(0,street/2-.46,-6,36,street+.1,12,0xbc9e7b);
     for(let i=-8;i<=8;i++){
       p.box(i*2,street,-4,.96,.022,.1,0xe1d6b6);
-      for(const v of [-.3,-7.68])p.box(i*2,street+.12,v,1.98,.26,.54,0xd1bfa8);
+      for(const v of [-.3,-7.68])slab.box(i*2,street+.12,v,1.98,.26,.54,0xd1bfa8);
     }
     for(let k=0;k<2;k++){
       const width=8+k*2;
@@ -63,7 +64,7 @@ export function district(root:Object3D,id:string,sea:number,wall:Texture){
         const levels=(port?1:hills?2:3)+Math.floor(r()*(k+2));
         const h=levels*2.9;
         const stucco=[0xffcb92,0xc89176,0xf0d4b2,0xe0a384,0xf1b765,0xd3baa3][Math.floor(r()*6)];
-        p.box(u,(floor+h+sea)/2,v-4,width-.39,floor+h-sea,8,stucco);
+        slab.box(u,(floor+h+sea)/2,v-4,width-.39,floor+h-sea,8,stucco);
         if(!k){
           const left=u-width*.5+.2,right=u+width*.5-.2,face=v+.012;
           const top=floor+2.69;
@@ -104,6 +105,7 @@ export function district(root:Object3D,id:string,sea:number,wall:Texture){
       }
     }
     worn.mount(end,'Lower street · washed stucco and paste-ups',wall);
+    slab.mount(end,'Hillside concrete');
     p.mount(end,'Hillside street and umbrella pines');
   }
 }

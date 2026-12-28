@@ -1,3 +1,4 @@
+import { Concrete } from './coastConcrete';
 import { spall, washing } from './streetWear';
 import { CanvasTexture, Object3D, SRGBColorSpace } from 'three';
 import { addFan, type Artwork } from './arenaFans';
@@ -80,25 +81,25 @@ function facade(rand:Rand) {
   return finish(c,rand);
 }
 
-function apartments(root:Object3D,x:number,z:number,yaw:number,rand:Rand,map:CanvasTexture) {
+function apartments(root:Object3D,x:number,z:number,yaw:number,rand:Rand,map:CanvasTexture,cast:CanvasTexture) {
   const group=new Object3D();
   group.position.set(x,0,z);group.rotation.y=yaw;root.add(group);
-  const p=new Paint(),walls=new Paint();
-  p.box(0,9.5,-4.04,16,29,8,chalk);
+  const slab=new Concrete(cast),p=new Paint(),walls=new Paint();
+  slab.box(0,9.5,-4.04,16,29,8,chalk);
   walls.skin([-8,0,0],[8,0,0],[8,24,0],[-8,24,0],x<0?1:0,0,x<0?0:1,1);
   for(const s of [-1,1]){
     walls.skin([8.01*s,0,-8],[8.01*s,0,0],[8.01*s,24,0],[8.01*s,24,-8],0,0,.5,1,.86);
     p.post(7.75*s,1.74,0,24,.071,0x896855);
-    p.box(s*5.3,24.67,-3,2,1.34,2,limestone);
+    slab.box(s*5.3,24.67,-3,2,1.34,2,limestone);
     p.post(s*6,-4,24,26,.048);
     for(let j=0;j<4;j++)p.box(s*6,25.45+j*.14,-4,1.12,.03,.03,navy);
   }
-  for(let k=0;k<=8;k++)p.box(0,k*3, .73,16.2,.22,1.85,chalk);
-  for(let i=0;i<5;i++)p.box(i*4-8,12,.72,.23,24,1.63,chalk);
+  for(let k=0;k<=8;k++)slab.box(0,k*3, .73,16.2,.22,1.85,chalk);
+  for(let i=0;i<5;i++)slab.box(i*4-8,12,.72,.23,24,1.63,chalk);
   for(let j=0;j<8;j++)for(let i=0;i<4;i++){
     const u=i*4-6,y=j*3+.11;
     const color=rand()<.5?chalk:limestone;
-    p.box(u,y+.3,1.43,3.8,.6,.17,color);
+    slab.box(u,y+.3,1.43,3.8,.6,.17,color);
     for(let k=0;k<8;k++)p.box(u+rand()*3.6-1.8,y+.3,1.52,rand()*.08,rand()*.59,.009,0xc3a58e);
     p.box(u,y+1.03,1.47,3.88,.052,.052,navy);
     for(let k=-7;k<=7;k++)p.box(u+.24*k,y+.81,1.45,.022,.43,.028,navy);
@@ -139,6 +140,7 @@ function apartments(root:Object3D,x:number,z:number,yaw:number,rand:Rand,map:Can
       p.rod([u+.89,y+1.45,1.74],[u+.69,y+1.57,2.05],.021,navy);
     }
   }
+  slab.mount(group,'Blocs concrete balconies');
   walls.mount(group,'Blocs · shutters and curtains',map);
   p.mount(group,'Blocs · inhabited loggias');
 }
@@ -183,7 +185,7 @@ function oleander(p:Paint,x:number,y:number,z:number,r:Rand) {
   }
 }
 
-export function blocs(parent:Object3D,art:Artwork) {
+export function blocs(parent:Object3D,art:Artwork,cast:CanvasTexture) {
   const pieces=art.get('blocs-pieces')!, tags=art.get('blocs-tags')!;
   let seed=3085;
   const rand=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
@@ -196,10 +198,10 @@ export function blocs(parent:Object3D,art:Artwork) {
   }
   for(const s of [-1,1]){
     const end=courtsideSection(parent,'x',s*14.9);
-    const flank=new Paint();
-    apartments(end,s*21.5,0,-s*Math.PI/2,rand,map);
-    flank.box(s*22.6,-2,0,14.6,5.02,23,limestone);
-    for(let k=-5;k<=5;k++)flank.box(s*15.63,.55,k*2,.72,.12,1.98,chalk);
+    const flank=new Paint(),walk=new Concrete(cast);
+    apartments(end,s*21.5,0,-s*Math.PI/2,rand,map,cast);
+    walk.box(s*22.6,-2,0,14.6,5.02,23,limestone);
+    for(let k=-5;k<=5;k++)walk.box(s*15.63,.55,k*2,.72,.12,1.98,chalk);
     for(let i=-9;i<=9;i++){
       flank.box(16*s,1.05,i,.035,1.12,.035,navy);
       if(Math.abs(i)>=3&&rand()<.78)guest(end,s*16.56,.51,i);
@@ -208,31 +210,32 @@ export function blocs(parent:Object3D,art:Artwork) {
     for(const z of [-8.7,8.7])oleander(flank,s*15.65,.61,z,rand);
     for(const side of [-1,1]){
       const z=side*8.4;
-      flank.box(s*18.1,1.27,z,2.4,1.55,1.44,limestone);
+      walk.box(s*18.1,1.27,z,2.4,1.55,1.44,limestone);
       for(let j=-1;j<=1;j++)oleander(flank,s*(18+j*.67),2.05,z,rand);
     }
     const rail=new Paint();
     for(const [index,start] of [-9,-2,5].entries()){
       const a=start,b=a+4,x=s*15.94;
-      flank.box(16*s,.94,a+2,.105,.84,4,limestone);
+      walk.box(16*s,.94,a+2,.105,.84,4,limestone);
       // Alternate three different hands behind each hoop.
       const row=(s<0?[0,1,4]:[2,3,0])[index];
       const left=s<0?.006:.506;
       rail.skin([x,.52,a],[x,.52,b],[x,1.36,b],[x,1.36,a],left,row/6+.006,left+.488,(row+1)/6-.006);
     }
     rail.mount(end,'Blocs · tagged end parapets',tags);
+    walk.mount(end,'Blocs concrete promenade');
     flank.mount(end,'Blocs · promenade');
     const edge=courtsideSection(parent,'z',s*9.4);
-    const p=new Paint(),skin=new Paint();
+    const slab=new Concrete(cast),p=new Paint(),skin=new Paint();
     // The upper landing joins both stair heads and carries the estate above the quay.
-    p.box(0,-.91,s*18.08,48,8.2,7.6,limestone);
-    for(let i=-15;i<=15;i++)p.box(i*1.5,3.2,s*14.58,1.48,.03,.58,chalk);
+    slab.box(0,-.91,s*18.08,48,8.2,7.6,limestone);
+    for(let i=-15;i<=15;i++)slab.box(i*1.5,3.2,s*14.58,1.48,.03,.58,chalk);
     for(const sign of [-1,1]){
-      apartments(edge,sign*15.6,s*17.7,(s===1?Math.PI:0)+s*sign*.26,rand,map);
+      apartments(edge,sign*15.6,s*17.7,(s===1?Math.PI:0)+s*sign*.26,rand,map,cast);
       for(let i=0;i<16;i++){
         const h=(i+1)*.2;
-        p.box(sign*13,h/2,s*(9.32+i*.32),2.84,h,.32,limestone);
-        p.box(sign*13,h,s*(9.32+i*.32),2.87,.035,.33,chalk);
+        slab.box(sign*13,h/2,s*(9.32+i*.32),2.84,h,.32,limestone);
+        slab.box(sign*13,h,s*(9.32+i*.32),2.87,.035,.33,chalk);
       }
       for(const x of [11.61,14.39]){
         p.rod([x*sign,1.17,s*9.32],[x*sign,4.17,s*14.12],.046,navy);
@@ -240,15 +243,15 @@ export function blocs(parent:Object3D,art:Artwork) {
       }
       for(let i=0;i<3;i++){
         const h=.43*(i+1);
-        p.box(sign*6.64,h/2,s*(10.02+i*.62),4.46,h,.62,limestone);
-        p.box(sign*6.64,h,s*(10.02+i*.62),4.53,.05,.65,chalk);
+        slab.box(sign*6.64,h/2,s*(10.02+i*.62),4.46,h,.62,limestone);
+        slab.box(sign*6.64,h,s*(10.02+i*.62),4.53,.05,.65,chalk);
       }
       for(const x of [4.94,5.9,7.32,8.25])guest(edge,sign*x,0,s*9.67,true);
       for(const x of [5.42,7.97])guest(edge,sign*x,.87,s*10.94,true);
       oleander(p,sign*10.94,3.2,s*13.3,rand);
       guest(edge,sign*9.5,3.2,s*12.92);
     }
-    p.box(0,1.57,s*13.37,23.2,3.26,3.12,limestone);
+    slab.box(0,1.57,s*13.37,23.2,3.26,3.12,limestone);
     skin.skin([s*11.6,0,s*11.8],[-s*11.6,0,s*11.8],[-s*11.6,3.2,s*11.8],[s*11.6,3.2,s*11.8],0,s<0?0:.84,1,s<0?1:.994);
     for(let k=-7;k<=7;k++)p.post(k*1.61,s*12.07,3.2,4.36,.041,navy);
     for(let i=-70;i<=70;i++)p.box(i*.161,3.74,s*12.07,.017,1.07,.017,navy);
@@ -257,8 +260,8 @@ export function blocs(parent:Object3D,art:Artwork) {
     scooter(p,-9.9,s*9.88,0xe9e3d5);
     for(const x of [9.52,10.46,11.21])guest(edge,x,0,s*10.5);
     // The coast road follows the contour behind the estate landing.
-    p.box(0,.4,s*24,48,5.1,5,0x948379);
-    p.box(0,2.99,s*24,48,.09,5,0x6c6b74);
+    slab.box(0,.4,s*24,48,5.1,5,0x948379);
+    slab.box(0,2.99,s*24,48,.09,5,0x6c6b74);
     for(let k=-11;k<=11;k++){
       p.post(k*2,s*22,3,3.8,.045,navy);
       p.box(k*2,3.05,s*24,1.1,.02,.09,chalk);
@@ -287,6 +290,7 @@ export function blocs(parent:Object3D,art:Artwork) {
     }
     risers.mount(edge,'Blocs painted steps',tags);
     panels.mount(edge,'Blocs · graffiti on terraces',pieces);
+    slab.mount(edge,'Blocs concrete stairs and terraces');
     p.mount(edge,'Blocs · tribunes and scooters');
     if(s>0)skin.mount(edge,'Blocs violet and gold',tags);
     else skin.mount(edge,'Blocs · Le Mistral',mural);

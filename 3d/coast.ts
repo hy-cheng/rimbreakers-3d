@@ -1,3 +1,4 @@
+import { Concrete, dryConcrete } from './coastConcrete';
 import { lowerTown } from './lowerTown';
 import { harbourWater } from './coastWater';
 import { district } from './coastDistrict';
@@ -15,7 +16,8 @@ const districts = { quartier, blocs, palmcove: palmCove, undertow };
 // camera tracks. Only the opposite shore is painted on the distant cylinder.
 export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts) {
   const y = id === 'undertow' ? -1.65 : id === 'blocs' ? -6 : -12;
-  const horizon = new Paint(), coast = new Paint(), quay = new Paint();
+  const finish=dryConcrete();
+  const horizon = new Paint(), coast = new Paint(), quay = new Concrete(finish);
   const offset = {quartier:.055, blocs:.004, palmcove:.148, undertow:.05}[id];
   const rim = (i:number,h:number):Point => {
     const a = Math.PI*i/64+offset;
@@ -36,9 +38,9 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
   let seed=737;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   harbourWater(root,y);
-  district(root,id,y,art.get('coast-walls')!);
+  district(root,id,y,art.get('coast-walls')!,finish);
   const inland=id!=='undertow';
-  if(inland)lowerTown(root,id,y,art.get('lower-town')!);
+  if(inland)lowerTown(root,id,y,art.get('lower-town')!,finish);
   const channel=(z:number)=>inland?z*.46-64:z;
   for(const [x,z,s] of [[-9,-63,1],[32,-81,.68],[-54,-78,.61],[62,-52,.48]]){
     const boat=new Paint();
@@ -107,6 +109,11 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
       c.restore();
     }
   }
+  c.save();
+  c.globalCompositeOperation='multiply';
+  c.globalAlpha=.78;
+  for(let x=-20;x<20;x+=8)for(let z=-14;z<14;z+=4)c.drawImage(finish.image,x,z,8,4);
+  c.restore();
   // A border along the pavement stays in frame when the near wall
   // is cut away for broadcast. Use materials from each neighbourhood.
   const tile = {
@@ -161,5 +168,5 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
   const pavement=new Paint();
   pavement.skin([-20,-.017,14],[20,-.017,14],[20,-.017,-14],[-20,-.017,-14],0,0,1,1);
   pavement.mount(root,'Salt-stained paving',map);
-  districts[id](root,art);
+  districts[id](root,art,finish);
 }

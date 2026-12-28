@@ -1,9 +1,10 @@
 import type { Paint, Point } from './platformMesh';
 
+export const fadedCloth=[0xb8aa95,0x727e82,0xa88b78,0xc5bfae,0x55575b,0x886d67,0x939781];
+
 // Lines project out from window brackets. Clothes follow the sag of the
 // line at the pegs and twist away from the masonry at the hem.
 export function washing(p:Paint,x:number,y:number,z:number,side:number,variant:number,count=5){
-  const palette=[0xfff8de,0x4d82ae,0xe5a68c,0xfff9ec,0x283956,0xc2493d,0xf4d7a6];
   const half=count*.44;
   const height=(u:number)=>y+.33*(u/half)**2;
   const depth=z+side*.89;
@@ -14,7 +15,7 @@ export function washing(p:Paint,x:number,y:number,z:number,side:number,variant:n
   for(let j=0;j<count;j++){
     const a=-half+j*.88,b=a+.88,u=a+.44;
     p.rod([x+a,height(a),depth],[x+b,height(b),depth],.016,0x403a3b);
-    const kind=(variant+j*3)%5, tint=palette[(variant*3+j*5)%7];
+    const kind=(variant+j*3)%5, tint=fadedCloth[(variant*3+j*5)%fadedCloth.length];
     const len=[1.12,.85,1.32,.78,1.06][kind];
     const cloth=(f:number,t:number,raised=0):Point=>[
       x+u+f+.1*t, height(u+f)-len*t,
@@ -25,7 +26,7 @@ export function washing(p:Paint,x:number,y:number,z:number,side:number,variant:n
       const light=.85+.15*Math.cos(k*1.45+j);
       p.quad(cloth(l,0),cloth(r,0),cloth(r,bottom),cloth(l,bottom),tint,light);
       if(kind===0)for(const t of [.83,.9])
-        p.quad(cloth(l,t,.021),cloth(r,t,.021),cloth(r,t+.034,.021),cloth(l,t+.034,.021),0x804438);
+        p.quad(cloth(l,t,.021),cloth(r,t,.021),cloth(r,t+.034,.021),cloth(l,t+.034,.021),0x655954);
     }
     for(const d of [-1,1]){
       if(kind===1||kind===3)p.quad(cloth(d*.33,0),cloth(d*.46,.14),cloth(d*.42,.44),cloth(d*.33,.34),tint,.87);

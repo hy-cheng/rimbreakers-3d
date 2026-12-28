@@ -1,9 +1,10 @@
-import { spall, washing } from './streetWear';
+import { Concrete } from './coastConcrete';
+import { fadedCloth as cloth, spall, washing } from './streetWear';
 import { CanvasTexture, SRGBColorSpace, type Object3D } from 'three';
 import { Paint, type Rand } from './platformMesh';
 import { addFan, fanBank, type Artwork } from './arenaFans';
 
-const iron=0x293137, stone=0xf2ce9e, cloth=[0xfff5dd,0x79a5cd,0xffc8ac,0x545e7c,0xc25839];
+const iron=0x293137, stone=0xf2ce9e;
 const stucco=[0xe6ac70,0xe69a78,0xf1c499,0xc78056];
 
 // Four whole facades on one sheet with the hand-painted shop fascias.
@@ -97,8 +98,8 @@ function vine(p:Paint,x:number,r:Rand){
   }
 }
 
-function balcony(p:Paint,x:number,y:number,w:number,r:Rand){
-  p.box(x,y-.08,.48,w,.16,1,stone);
+function balcony(p:Paint,slab:Concrete,x:number,y:number,w:number,r:Rand){
+  slab.box(x,y-.08,.48,w,.16,1,stone);
   p.box(x,y-.18,.38,w-.12,.08,.76,0xb18562);
   for(const s of [-1,1]){
     const u=x+s*(w/2-.12);
@@ -110,7 +111,7 @@ function balcony(p:Paint,x:number,y:number,w:number,r:Rand){
   for(let u=x-w/2+.21;u<x+w/2-.11;u+=.15)p.box(u,y+.5,.92,.023,.82,.024,iron);
   flowers(p,x-w*.31,y+.84,1.02,r);
   if(w>4)for(let j=0;j<4;j++){
-    const u=x-.62+j*.59,h=.64+r()*.55,color=cloth[Math.floor(r()*5)];
+    const u=x-.62+j*.59,h=.64+r()*.55,color=cloth[Math.floor(r()*cloth.length)];
     for(let n=0;n<5;n++){
       const a=u+n*.11,b=a+.11,d=n%2*.055;
       p.quad([a,y+.95,.97+d],[b,y+.95,1.025-d],[b,y+.95-h,1.12-d],[a,y+.95-h,1.065+d],color,n%2?.71:1);
@@ -119,16 +120,16 @@ function balcony(p:Paint,x:number,y:number,w:number,r:Rand){
   }
 }
 
-function facade(p:Paint,skin:Paint,x:number,w:number,floors:number,id:number,r:Rand){
+function facade(p:Paint,slab:Concrete,skin:Paint,x:number,w:number,floors:number,id:number,r:Rand){
   const h=3.65+floors*3.04,l=id%2*.5,t=(id>>1)*.4375;
-  p.box(x,h/2-2,-3.51,w,h+4,7,stucco[id]);
+  slab.box(x,h/2-2,-3.51,w,h+4,7,stucco[id]);
   skin.skin([x-w/2,0,0],[x+w/2,0,0],[x+w/2,h,0],[x-w/2,h,0],l+.002,t+.002,l+.498,t+.435);
   p.box(x,h,-3.42,w+.13,.26,7.45,0x99492f);
-  p.box(x,h-.19,.08,w,.16,.24,stone);
-  p.box(x,h+.52,-2,.54,1,.63,stone);
+  slab.box(x,h-.19,.08,w,.16,.24,stone);
+  slab.box(x,h+.52,-2,.54,1,.63,stone);
   p.box(x,h+1,-2,.65,.14,.73,0xb95130);
-  p.box(x,.25,.024,w,.5,.08,0xa1806b);
-  p.box(x,3.42,.07,w,.16,.19,stone);
+  slab.box(x,.25,.024,w,.5,.08,0xa1806b);
+  slab.box(x,3.42,.07,w,.16,.19,stone);
   p.post(x-w/2+.19,.15,0,h-.1,.073,0x6e6458);
   for(let i=0;i<h;i+=1.8)p.post(x-w/2+.19,.15,i,i+.085,.091,iron);
   const count=Math.max(2,Math.floor(w/2.5)), shutter=[0x47665a,0x815240,0x547998,0xa14837][id];
@@ -141,7 +142,7 @@ function facade(p:Paint,skin:Paint,x:number,w:number,floors:number,id:number,r:R
       p.box(u,y+.98,.12,.98,1.88,.025,r()>.5?0x3d535b:0x202931);
       p.box(u,y+1,.14,.048,2,.04,0xb09176);
       p.box(u,y+1.55,.142,1,.055,.04,0xb09176);
-      p.box(u,y-.04,.14,1.52,.12,.37,stone);
+      slab.box(u,y-.04,.14,1.52,.12,.37,stone);
       const style=(j+id+f*2)%5;
       if(style===1 || style===3){
         const blind=style===1?.56:1.14;
@@ -161,7 +162,7 @@ function facade(p:Paint,skin:Paint,x:number,w:number,floors:number,id:number,r:R
     if((f===0 && id!==2) || r()>.55){
       const narrow=(f+id)%2;
       const u=narrow?x+w/2-w/(count*2):x,d=narrow?2.15:w-.64;
-      balcony(p,u,y,d,r);
+      balcony(p,slab,u,y,d,r);
       p.quad([u-d*.5,y-.17,.009],[u+d*.5,y-.17,.009],
         [u+d*.53,y-.63,.009],[u-d*.45,y-.63,.009],stucco[id],.52);
     }
@@ -337,7 +338,7 @@ function market(p:Paint,skin:Paint,x:number,id:number,r:Rand){
   }else scooter(p,x+1.28,1.53,id?0x306da2:0xa93725);
 }
 
-export function quartier(root:Object3D,_art:Artwork){
+export function quartier(root:Object3D,_art:Artwork,cast:CanvasTexture){
   let seed=6783;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   const map=plaster(rand,_art);
@@ -346,12 +347,12 @@ export function quartier(root:Object3D,_art:Artwork){
     const group=fanBank(root,across?'x':'z',s*(across?16.6:11.1));
     group.rotation.y=across?-s*Math.PI/2:i===1?Math.PI:0;
     group.position.set(across?s*18.4:0,0,across?0:s*13.45);
-    const p=new Paint(),skin=new Paint();
+    const slab=new Concrete(cast),p=new Paint(),skin=new Paint();
     if(!across){
       for(const side of [-1,1]){
         const x=side*6.57;
-        facade(p,skin,x,8.72,side===1?3:4,(i*2+(side+1)/2),rand);
-        facade(p,skin,14.66*side,7.46,side===1?4:3,side===1?2:3,rand);
+        facade(p,slab,skin,x,8.72,side===1?3:4,(i*2+(side+1)/2),rand);
+        facade(p,slab,skin,14.66*side,7.46,side===1?4:3,side===1?2:3,rand);
         shop(p,skin,x,i*2+(side+1)/2);
         scooter(p,10.44*side,1.41,side===1?0x29597e:0xe2dccd);
         entry(p,side*3.16,i+(side>0?2:0));
@@ -381,8 +382,8 @@ export function quartier(root:Object3D,_art:Artwork){
       // The rue des Pêcheurs descends from the plaza to the quayside.
       for(let k=0;k<40;k++){
         const z=-.74-k*.42;
-        p.box(0,-.21-k*.19,z,4.6,.42,.423,k%2?0xc1a690:0xc8b3a0);
-        for(const sign of [-1,1])p.box(sign*2.08,-.045-k*.19,z,.26,.63,.42,stone);
+        slab.box(0,-.21-k*.19,z,4.6,.42,.423,k%2?0xc1a690:0xc8b3a0);
+        for(const sign of [-1,1])slab.box(sign*2.08,-.045-k*.19,z,.26,.63,.42,stone);
       }
       for(const sign of [-1,1]){
         p.rod([sign*1.98,.87,-.57],[sign*1.98,-6.65,-17.27],.038,iron);
@@ -394,8 +395,8 @@ export function quartier(root:Object3D,_art:Artwork){
           for(let j=0;j<3;j++)for(const d of [-1,1])p.box(x-sign*3.08,y-1.5-j*2.67,z+d*.69,.12,1.35,.7,0x384a4c);
         }
       }
-      p.box(0,-7.75,-19,38,.69,3.9,0x766e6a);
-      p.box(0,-7.18,-20.8,38,.48,.14,0xb5a48f);
+      slab.box(0,-7.75,-19,38,.69,3.9,0x766e6a);
+      slab.box(0,-7.18,-20.8,38,.48,.14,0xb5a48f);
       for(const x of [-11,-3,5,14]){
         p.box(x,-7,-19,2.9,.72,1.33,x>0?0xb23929:0xb9bdbb);
         p.box(x,-6.46,-19,1.86,.47,1.24,0x354250);
@@ -404,7 +405,7 @@ export function quartier(root:Object3D,_art:Artwork){
       for(let n=-1;n<=1;n++){
         const x=n*8.96;
         const bay=n+1+3*(i-2);
-        facade(p,skin,x,8.96,[3,2,4,2,3,3][bay],[1,0,2,3,1,2][bay],rand);
+        facade(p,slab,skin,x,8.96,[3,2,4,2,3,3][bay],[1,0,2,3,1,2][bay],rand);
         if(n===0){
           // Clear view of the basket against a single quieter residential lobby.
           entry(p,x+(i===2?-1.85:1.82),bay);
@@ -425,6 +426,7 @@ export function quartier(root:Object3D,_art:Artwork){
         }
       }
     }
+    slab.mount(group,'Quartier concrete stairs and balconies');
     p.mount(group,'Quartier · ironwork, laundry and market');
     skin.mount(group,'Quartier · lime plaster and painted fascias',map);
     const fans=fanBank(root,across?'x':'z',s*(across?15.1:9.55));

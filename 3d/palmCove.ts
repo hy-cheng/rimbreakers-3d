@@ -1,3 +1,4 @@
+import { Concrete } from './coastConcrete';
 import { spall, washing } from './streetWear';
 import {CanvasTexture, SRGBColorSpace, type Object3D} from 'three';
 import {addFan,fanBank,type Artwork} from './arenaFans';
@@ -113,13 +114,13 @@ function bed(p:Paint,x:number,y:number,z:number,size:number){
   }
 }
 
-function villa(p:Paint,skin:Paint,x:number,y:number,z:number,index:number,near:boolean){
+function villa(p:Paint,slab:Concrete,skin:Paint,x:number,y:number,z:number,index:number,near:boolean){
   const tint=walls[index%5],shutter=[0x5b8278,0x5478a5,0x923e32,0xe6c59b,0x385373,0x854834][index];
   const h=y+6.4+index%3*.29;
-  p.box(x,(h+y-1.3)/2,z,8.4,h-y+1.3,6.5,tint);
-  p.box(x,y+.21,z,8.52,.42,6.62,cream);
+  slab.box(x,(h+y-1.3)/2,z,8.4,h-y+1.3,6.5,tint);
+  slab.box(x,y+.21,z,8.52,.42,6.62,cream);
   p.box(x,h-.17,z,8.66,.22,6.74,0xa16750);
-  p.box(x,h-.04,z,8.83,.13,6.94,cream);
+  slab.box(x,h-.04,z,8.83,.13,6.94,cream);
   for(const sign of [-1,1]){
     const edge=z+sign*3.62;
     p.quad([x-4.55,h,edge],[x+4.55,h,edge],[x+2.6,h+1.51,z],[x-2.6,h+1.51,z],0xbe553a);
@@ -146,7 +147,7 @@ function villa(p:Paint,skin:Paint,x:number,y:number,z:number,index:number,near:b
     panel(skin,[x-4.2,y,face+side*.009],[x+4.2,y,face+side*.009],h-y,index%5);
     panel(skin,[x+4.21*side,y,z-3.25],[x+4.21*side,y,z+3.25],h-y,index%5);
     if(index%2){
-      p.box(x,y+3.07,face,8.5,.17,.42,cream);
+      slab.box(x,y+3.07,face,8.5,.17,.42,cream);
       p.box(x,y+2.92,face,8.4,.12,.14,0xb2765f);
     }
     for(let i=-1;i<=1;i++)for(let j=0;j<2;j++){
@@ -201,7 +202,7 @@ function villa(p:Paint,skin:Paint,x:number,y:number,z:number,index:number,near:b
       bed(p,u+Math.sin(k*2)*.23,y+t*4.1,face+side*.41,.68+.22*Math.cos(k));
     }
     if(index===3||index===4){
-      p.box(x,y+3.36,face+side*.47,6.82,.2,1.1,cream);
+      slab.box(x,y+3.36,face+side*.47,6.82,.2,1.1,cream);
       for(let k=-18;k<=18;k++)p.post(x+k*.18,face+side*.94,y+3.44,y+4.47,.019,iron);
       for(const b of [3.53,4.44])p.box(x,y+b,face+side*.94,6.62,.05,.06,iron);
       for(const u of [-2.85,-1.95,2.73])bed(p,x+u,y+3.46,face+side*.71,.72);
@@ -243,28 +244,28 @@ function hatchback(p:Paint,x:number,z:number,color:number){
   }
 }
 
-function waterside(p:Paint,skin:Paint){
+function waterside(p:Paint,skin:Paint,slab:Concrete){
   // The road falls one storey per block. The skyline stays open over the bay.
-  p.box(0,-.054,-12.31,40,.09,3.34,0x827675);
+  slab.box(0,-.054,-12.31,40,.09,3.34,0x827675);
   hatchback(p,-.64,-12.24,0xeee8da);
   hatchback(p,10.81,-12.3,0xc74934);
   for(let i=0;i<3;i++){
     const z=-14-i*10,y=-.01-2.28*i;
-    p.quad([1.83,y,z],[8.17,y,z],[8.17,y-2.28,z-10],[1.83,y-2.28,z-10],0x887977);
+    slab.quad([1.83,y,z],[8.17,y,z],[8.17,y-2.28,z-10],[1.83,y-2.28,z-10],0x887977);
     for(const s of [-1,1]){
       const u=5+s*3.14;
       p.rod([u,y,z],[u,y-2.28,z-10],.12,cream);
       const x=5+s*8.5;
       const level=y-(s===1?3.25:1.1);
-      p.box(x,level-4,z-5,10.68,8,10,cream);
-      villa(p,skin,x,level,z-5,i+1+(s===1?2:0),false);
+      slab.box(x,level-4,z-5,10.68,8,10,cream);
+      villa(p,slab,skin,x,level,z-5,i+1+(s===1?2:0),false);
       const end=u+s*.08;
-      p.quad([end,y,z],[end,y-2.28,z-10],[end,-8,z-10],[end,-8,z],0xbba189);
+      slab.quad([end,y,z],[end,y-2.28,z-10],[end,-8,z-10],[end,-8,z],0xbba189);
       for(const j of [1,4,8])bed(p,x-s*4.76,level,z-j,.85);
     }
   }
-  villa(p,skin,-12,.02,-17.48,0,true);
-  p.box(-13.32,-4,-19,8.9,8,10,cream);
+  villa(p,slab,skin,-12,.02,-17.48,0,true);
+  slab.box(-13.32,-4,-19,8.9,8,10,cream);
   for(const [x,z,h,l] of [[-15,-10,7.2,.89],[-6.5,-10,8.95,-.88],[15,-10,6.7,1],[-8,-22,7,1.3]])
     palm(p,x,z<-14?-2:0,z,h,l);
   for(let i=0;i<4;i++){
@@ -282,21 +283,21 @@ function waterside(p:Paint,skin:Paint){
   p.rod([-3,5.48,-12],[-9,6.36,-14],.025,iron);
 }
 
-export function palmCove(parent:Object3D,_art:Artwork){
+export function palmCove(parent:Object3D,_art:Artwork,cast:CanvasTexture){
   const map=plaster();
   for(const s of [-1,1]){
-    const skin=new Paint();
+    const slab=new Concrete(cast),steps=new Concrete(cast),skin=new Paint();
     const row=fanBank(parent,'z',9*s),p=new Paint(),z=10.1*s;
-    if(s<0)waterside(p,skin);
+    if(s<0)waterside(p,skin,slab);
     else{
-      p.box(0,-4,18,31,8,8,cream);
-      for(let i=-1;i<=1;i++)villa(p,skin,i*10,.02,17.8,i+3,true);
+      slab.box(0,-4,18,31,8,8,cream);
+      for(let i=-1;i<=1;i++)villa(p,slab,skin,i*10,.02,17.8,i+3,true);
       palm(p,-10,0,12,7,-1.3);
       palm(p,8,0,12,8,.6);
     }
     for(let i=-14;i<14;i++){
       if(i===4||i===5)continue;
-      p.box(i+.5,.12,z,1,.24,.31,cream);
+      slab.box(i+.5,.12,z,1,.24,.31,cream);
       p.box(i+.5,1.11,z,1,.073,.072,rust);
       p.box(i+.5,.37,z,1,.043,.043,iron);
       for(let j=0;j<5;j++)p.box(i+j/5,.65,z,j===0?.06:.026,.92,.042,j===0?rust:iron);
@@ -306,20 +307,21 @@ export function palmCove(parent:Object3D,_art:Artwork){
       addFan(row,'park-crowd',(i+3+s)%10,x,0,z-s*.51,Math.atan2(-x,-z),1.69+.12*Math.cos(x),.95,i%2===0);
     const graffiti=new Paint();
     for(const [a,b,l] of [[-13,-5,0],[-1,3,.51],[7,13,.28]]){
-      p.box((a+b)/2,.44,z,b-a,.88,.26,0xc39176);
-      p.box((a+b)/2,.9,z,b-a,.085,.31,0xd5b493);
+      slab.box((a+b)/2,.44,z,b-a,.88,.26,0xc39176);
+      slab.box((a+b)/2,.9,z,b-a,.085,.31,0xd5b493);
       const f=z-s*.141;
       graffiti.skin([a,0,f],[b,0,f],[b,.87,f],[a,.87,f],l,.505,l+.47,.745);
     }
     graffiti.mount(row,'Palm Cove · spray-painted garden walls',_art.get('coast-walls')!);
     skin.mount(row,'Palm Cove \u00b7 weathered stucco',map);
+    slab.mount(row,'Palm Cove concrete terraces');
     p.mount(row,'Palm Cove · terraces');
     const end=fanBank(parent,'x',14.6*s),q=new Paint();
-    q.box(18*s,-.4,0,4,.72,22,cream);
-    q.box(17.6*s,.73,0,.39,1.55,21.6,walls[1]);
-    q.box(17.6*s,1.53,0,.48,.13,21.6,cream);
+    steps.box(18*s,-.4,0,4,.72,22,cream);
+    steps.box(17.6*s,.73,0,.39,1.55,21.6,walls[1]);
+    steps.box(17.6*s,1.53,0,.48,.13,21.6,cream);
     for(const a of [-1,1]){
-      for(let i=0;i<3;i++)q.box((15.75+i*.58)*s,.16+i*.32,a*5,.61,.39+i*.64,6,cream);
+      for(let i=0;i<3;i++)steps.box((15.75+i*.58)*s,.16+i*.32,a*5,.61,.39+i*.64,6,cream);
       palm(q,18.47*s,0,7.6*a,6.6+a,.75*s);
       for(let j=0;j<5;j++)bed(q,16.82*s,0,a*(8.36+j*.58),1.17);
       for(let i=0;i<4;i++){
@@ -330,13 +332,13 @@ export function palmCove(parent:Object3D,_art:Artwork){
     }
     if(s<0){
       // Low highway on the ridge behind the tiled roofs.
-      q.box(-25,-2,0,10,11.4,52,0xb99c76);
-      q.box(-25,3.77,0,10,.16,52,0x726c69);
+      steps.box(-25,-2,0,10,11.4,52,0xb99c76);
+      steps.box(-25,3.77,0,10,.16,52,0x726c69);
       for(let i=-12;i<=12;i++){
         q.post(-20.23,i*2,3.8,4.48,.048,iron);
         if(i%3===0)bed(q,-20.86,3.87,i*2,1.66);
       }
-      q.box(-20.23,4.39,0,.13,.24,52,0xa4aaac);
+      steps.box(-20.23,4.39,0,.13,.24,52,0xa4aaac);
       for(let i=-2;i<=2;i++){
         const z=i*10+1;
         q.box(-23,4.34,z,1.74,.79,3.9,i%2?cream:0x4a6f92);
@@ -348,13 +350,13 @@ export function palmCove(parent:Object3D,_art:Artwork){
     for(let i=-3;i<=3;i++){
       const z=i*3;
       panel(finish,[17.39*s,0,z-1.5],[17.39*s,0,z+1.5],1.47,(i+4)%4);
-      q.box(17.36*s,.74,z-1.5,.22,1.52,.2,cream);
+      steps.box(17.36*s,.74,z-1.5,.22,1.52,.2,cream);
       q.box(17.36*s,1.54,z-1.5,.34,.14,.33,0xb77958);
       if(s<0)for(let j=0;j<3;j++)bed(q,-19.68,0,z+j-.8,1.45+.4*Math.sin(i+j));
     }
     if(s<0){
       panel(finish,[-19.97,0,-11],[-19.97,0,11],3.66,5);
-      for(const z of [-10,-5,0,5,10])q.box(-19.93,1.83,z,.33,3.66,.21,0xbba48b);
+      for(const z of [-10,-5,0,5,10])steps.box(-19.93,1.83,z,.33,3.66,.21,0xbba48b);
       for(let i=-9;i<=9;i++){
         const z=i*1.14;
         bed(q,-19.64,3.47,z,.8+.4*Math.sin(i*5));
@@ -386,6 +388,7 @@ export function palmCove(parent:Object3D,_art:Artwork){
     }
     tags.mount(end,'Palm Cove · faded wall tags',_art.get('coast-walls')!);
     finish.mount(end,'Palm Cove \u00b7 sea glass and plaster',map);
+    steps.mount(end,'Palm Cove concrete bleachers');
     q.mount(end,'Palm Cove · garden bleachers');
   }
 }
