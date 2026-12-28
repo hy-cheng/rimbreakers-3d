@@ -1,5 +1,6 @@
 import {CourtPlayers} from '../3d/courtPlayers';
-import {fitCourtHeight,opponentBody} from './fitting';
+import {fitCourtHeight} from '../play/height';
+import {opponentBody} from './fitting';
 import {dress} from './wardrobe';
 import {opponentIds, type OpponentId} from './lineup';
 import {cheerJacket,dressRecruit} from './recruits';

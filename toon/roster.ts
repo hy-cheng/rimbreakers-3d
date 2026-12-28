@@ -1,3 +1,4 @@
+import { bodySize } from '../play/height';
 import { Color } from 'three';
 import clubs from '../../leagueTeams.json';
 import { profiles } from '../../playerProfiles';
@@ -57,7 +58,7 @@ export const tint = (a:string,b:string,k:number) => '#' + new Color(a).lerp(new 
 function body(id:Hero) {
   const gear=looks[id], {width, mens, power}=gear;
   const inches=profiles[id][0];
-  const size=inches<72 ? 'small' : inches>=78 ? 'large' : 'medium';
+  const size=bodySize(inches);
   // Keep a continuous difference within each of the three size ranges.
   const height=inches*.0254;
   const build=(size==='small' ? .965 : size==='large' ? 1.04 : 1) * width;

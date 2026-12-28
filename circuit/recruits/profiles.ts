@@ -1,3 +1,4 @@
+import { bodySize } from '../../play/height';
 import type { Body } from '../../toon/roster';
 
 // Width moves the shoulder sockets. Arm girth sets the sleeve and muscle
@@ -130,7 +131,7 @@ export function isRecruit(id:string):id is Recruit {
 // metres here so the game and contacts apply the size scale exactly once.
 export function recruitBody(id:Recruit, inches:number):Body {
   const {width,mens,skin,number,arm}=profiles[id];
-  const size=inches<72?'small':inches>=78?'large':'medium';
+  const size=bodySize(inches);
   const height=inches*.0254;
   const build=width*(size==='small'?.965:size==='large'?1.04:1);
   const shoulder=(mens?10.45:8.25)*build;
