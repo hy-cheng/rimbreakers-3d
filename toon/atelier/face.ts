@@ -1,56 +1,53 @@
 import { clamp, mix, tau, type Point } from '../heads/mesh';
-import { faceForm } from '../heads/portrait';
 import { dye, gold, line, section, skinTone, smooth, type Sculpt, type Tint } from '../heads/sculpt';
 
 const bell=(x:number)=>Math.exp(-x*x);
 const pi=Math.PI;
 const eyeArt:Point=[1,0,-3];
 const irisCenter=2.174;
-// Height, half-width, facial plane, underside of the jaw or back of
-// the skull. Separate the chin's turn under the lip from its front taper.
-const form=faceForm(false);
+// Horizontal sections from chin to crown. Height, half-width, face,
+// back, nasal relief and slope from the midline toward the temple.
 const cuts=[
-  [-6.89,.009,4.68,4.64],[-6.8,.204,4.906,4.15],[-6.63,.454,5.025,3.42],
-  [-6.27,1.035,5.089,2.22],[-5.935,1.575,5.096,1.375],[-5.618,2.013,5.189,.43],
-  [-5.37,2.272,5.327,-.39],[-5.22,2.447,5.377,-.884],[-4.94,2.656,5.397,-1.734],
-  [-4.68,2.807,5.366,-2.57],[-4.15,3.082,5.155,-3.92],[-3.3,3.515,5.063,-5.31],
-  [-2.18,3.89,4.986,-5.96],[-1.2,4.065,5.232,-6.16],[.23,4.408,5.36,-6.23],
-  ...form.cuts.filter(([y])=>y>=1.62)
+  [-6.89,.009,4.524,4.49,0,.52],[-6.8,.222,4.755,4.04,0,.52],
+  [-6.63,.483,4.861,3.28,0,.52],[-6.27,1.035,4.926,2.03,0,.56],
+  [-5.935,1.575,4.981,.94,0,.64],[-5.618,2.013,5.072,-.07,0,.7],
+  [-5.3,2.36,5.153,-.94,0,.71],[-5.08,2.56,5.18,-1.63,.043,.705],
+  [-4.68,2.825,5.14,-2.83,.189,.667],[-4.27,3.026,5.035,-3.78,.513,.63],
+  [-3.91,3.21,4.948,-4.43,.915,.62],[-3.61,3.36,4.843,-4.91,.84,.626],
+  [-3.14,3.583,4.739,-5.43,.535,.632],[-2.69,3.75,4.659,-5.74,.397,.638],
+  [-2.18,3.89,4.593,-5.96,.396,.64],[-1.2,4.065,4.692,-6.16,.276,.621],
+  [.23,4.408,4.835,-6.23,.073,.49],[1.62,4.79,4.712,-6.13,0,.4],
+  [3.04,4.44,4.36,-5.77,0,.34],[4.58,3.93,3.76,-4.93,0,.31],
+  [5.57,3.06,2.54,-3.74,0,.27],[6.27,1.99,1.28,-2.45,0,.2],[6.62,.02,-.38,-.42,0,.1]
 ];
-function depth(x:number,y:number,c:number,f:number,b:number) {
-  const eye=bell((y+2.09)/1.24)*smooth(.12,.44,c);
-  const round=c<=0?c:c**(.68-.385*eye);
-  const a=Math.abs(x);
-  const d=form.planes(x,y);
-  const soften=bell(x/.52)*bell((y+3.88)/.61);
-  const tip=(form.planes(x,y-.16)+form.planes(x,y+.16)+d)/3;
-  const skull=(f+b+(f-b)*round)/2+.89*mix(d,.95*tip,soften)*smooth(.06,.4,c);
-  // Give the eye a continuous curve of its own. Following the nose
-  // bridge and cheekbone directly bends the pupil sideways in profile.
-  const orbital=smooth(.54,1.26,a)*smooth(3.83,3.34,a)*smooth(.08,.38,c)
-    *smooth(-3.36,-2.69,y)*smooth(.46,-1.07,y);
-  const dx=irisCenter-a;
-  const brow=.57*smooth(-1.58,-.23,y);
-  return mix(skull,3.855+.55*dx-.116*dx*dx-.074*(y+1.98)**2+brow,orbital);
+function depth(x:number,y:number,c:number,[,w,f,b,nose,slope]:number[]) {
+  // A single curved surface carries the lids, cheek and jaw. The cubic
+  // turn into the temple meets the rear ellipse with the same tangent.
+  const fall=(a:number)=>slope*(Math.hypot(a,.58)-.58);
+  const side=(3*(f-fall(w))+b)/4;
+  const h=c<0?side+(side-b)*c:f-fall(x)-(side-b)/3*(1-c)**3;
+  const ridge=nose*bell(x/(.629+.53*smooth(-3.83,-1.43,y)))*smooth(0,.3,c);
+  const round=(f+b+(f-b)*c)/2;
+  return mix(h,round,smooth(.68,3.04,y))+ridge;
 }
 function z(x:number,y:number) {
-  const [,w,f,b]=section(cuts,y);
-  return depth(x,y,Math.sqrt(Math.max(0,1-(x/w)**2)),f,b);
+  const row=section(cuts,y);
+  return depth(x,y,Math.sqrt(Math.max(0,1-(x/row[1])**2)),row);
 }
 const at=(x:number,y:number,d:number):Point=>[x,y,z(x,y)+d];
 
 export function atelierFace(head:Sculpt,skin:string) {
   head.grid(176,144,(u,v)=>{
     const y=v<.8?mix(cuts[0][0],.55,v/.8):mix(.55,cuts[cuts.length-1][0],(v-.8)/.2);
-    const [,w,f,b]=section(cuts,y),t=(u-.5)*tau,r=t-.6*Math.sin(t);
-    const x=w*Math.sin(r),a=Math.abs(x),c=Math.cos(r);
+    const row=section(cuts,y),t=(u-.5)*tau,r=t-.6*Math.sin(t);
+    const x=row[1]*Math.sin(r),a=Math.abs(x),c=Math.cos(r);
     const blush=.115*bell((a-2.78)/1.07)*bell((y+3.43)/.85)+.13*bell(a/.68)*bell((y+3.98)/.41);
     const hollow=.18*bell((a-2.16)/1.39)*bell((y+1.79)/.74)+.1*bell(a/.7)*bell((y+4.18)/.18);
     const tint=dye(skin,'#e66062',smooth(.12,.55,c)*blush);
-    const z=depth(x,y,c,f,b);
+    const z=depth(x,y,c,row);
     // Roll the underside into the throat without pulling down the chin.
     const throat=smooth(-.45,-.98,c)*smooth(-4.25,-5.68,y)*
-      (.49*bell((z-.84)/1.46)+.32*bell((z+1.27)/1.52));
+      (.21*bell((z-.84)/1.46)+.27*bell((z+1.27)/1.52));
     return {p:[x,y-throat,z],c:dye(tint,'#883944',smooth(.1,.51,c)*hollow+.21*smooth(.3,-.64,c)),art:skinTone};
   },true);
   head.stroke([[.018,-3.88,.001],[.051,-4.01,.029],[.16,-4.14,.003]],
