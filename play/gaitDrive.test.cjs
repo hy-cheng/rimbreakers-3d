@@ -4,7 +4,7 @@ const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({
   stdin:{resolveDir:__dirname,contents:`
     export {Quaternion,Vector3} from 'three';
-    export {createNaturalGait,createBrakeStep,createForwardDrive,createRunLean,drivePressure,createSupportExit,createStrideTransfer,softPush} from './actions/naturalGait';
+    export {createNaturalGait,createBrakeStep,createForwardDrive,createRunLean,drivePressure,createSupportExit,createStrideTransfer,createSidePush,softPush} from './actions/naturalGait';
     export {createProtectDribble} from './actions/protectDribble';
     export {createDriveLane,createCatchRelease} from './actions/handles';
     export {createPullStep} from './actions/pullStep';
@@ -131,6 +131,54 @@ test('a last off-ball plant steps to the idle stance after the opposite shoe tak
     assert.ok(drift<.005);
     assert.ok(step<.16);
     assert.ok(Math.abs(previous.z*b.unit-.16)<1e-5);
+  }
+});
+
+test('side steps load the opposite shoe and alternate support independently of the bounce',async()=>{
+  const {gameAthlete,rest,Vector3,Joint,createSidePush,soleHeight,hipY,kneeY,ankleY}=await rig;
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120])for(const direction of [-1,1]){
+    const b=gameAthlete(id),push=createSidePush(b),origin=new Vector3(),dt=1/hz;
+    const rear=direction>0?Joint.RThigh:Joint.LThigh;
+    const lead=direction>0?Joint.LThigh:Joint.RThigh;
+    const start=rest(b);
+    for(const j of [Joint.Hip,Joint.RThigh,Joint.LThigh])start[j].at.y=46;
+    for(const j of [rear,lead]){
+      start[j+2].at.y=soleHeight(0);
+      start[j+2].at.x=j===rear?-direction*7:direction*7;
+    }
+    const low=shoe=>shoe.at.y-soleHeight(Math.asin(-new Vector3(0,0,1).applyQuaternion(shoe.rotation).y));
+    let loaded=0,extended=0,air=0;
+    const posts=[];
+    for(let i=1;i<=hz;i++){
+      const speed=Math.min(3.6,i*10*dt);
+      origin.x+=direction*speed*dt/b.unit;
+      const pose=push(start,origin,dt,true,true,speed,direction*Math.PI/2,0);
+      if(i<.09*hz)continue;
+      assert.deepEqual(pose[Joint.RPalm],start[Joint.RPalm]);
+      assert.deepEqual(pose[Joint.LPalm],start[Joint.LPalm]);
+      const legs=[rear,lead];
+      for(const j of legs){
+        assert.ok(Math.abs(pose[j].at.distanceTo(pose[j+1].at)-(hipY-kneeY))<1e-5);
+        assert.ok(Math.abs(pose[j+1].at.distanceTo(pose[j+2].at)-(kneeY-ankleY))<1e-5);
+      }
+      const post=legs.find(j=>low(pose[j+2])*b.unit<.003);
+      if(post!==undefined&&post!==posts.at(-1))posts.push(post);
+      air=post===undefined?air+dt:0;
+      assert.ok(air<.085,'no long glide above the court');
+      if(posts.length===1&&post===rear){
+        const length=pose[rear].at.distanceTo(pose[rear+2].at);
+        if(!loaded){
+          loaded=length;
+          assert.ok(pose[Joint.Hip].at.x*direction<-.5);
+          assert.ok(pose[Joint.Hip].at.y<45);
+        }
+        extended=Math.max(extended,length);
+      }
+    }
+    assert.deepEqual(posts.slice(0,3),[rear,lead,rear]);
+    assert.ok(extended-loaded>2,'the planted leg extends before releasing');
+    assert.equal(push(start,origin,dt,false,false,0,0,0),start);
+    assert.equal(push(start,origin,dt,true,true,4,0,0),start);
   }
 });
 
