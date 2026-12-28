@@ -14,10 +14,10 @@ const alabaster=color('#F6D6C3','#FFEBDD','#B38A79');
 // Short cropped curls follow the skull in overlapping courses. Turn the
 // outside curl back into each mass, letting the high points catch light.
 function curls(k:Kit,h:Hair,size:number,top:number,shave:number) {
-  const {head}=k;
+  const head=k.loose(top>.4?'halo':'crop');
   const height=6.94+top;
   const bleached=k.id==='indy';
-  roots(head,bleached?color('#C58B65','#EAAF7A','#854C37'):black,c=>-.86+(c>0?3.24:4.06)*c,.44);
+  roots(k.head,bleached?color('#C58B65','#EAAF7A','#854C37'):black,c=>-.86+(c>0?3.24:4.06)*c,.44);
   const hairline=(c:number)=>shave+1.04*c-(k.id==='indy'?3.34:k.id==='taz'?2.56:.38)*Math.max(0,-c);
   head.grid(86,32,(u,v)=>{
     const b=u*tau,c=cos(b),y=hairline(c)-.26,t=PI*.4999*v;
@@ -74,7 +74,7 @@ export const indy:Style=k=>{
   curls(k,alabaster,.91,.51,2.27);
   for(let j=-5;j<=5;j++){
     const a=j*.212,x=sin(a),z=-cos(a),w=sin(2.73*j),y=-.61+1.73*x*x+.29*w;
-    ribbon(k.head,alabaster,[[x*4.78+.32,y+2.81,z*5.96-.52,.39],[x*5.4+.63,y+2.09,z*6.49-.62,.84,.58],
+    ribbon(k.loose('halo'),alabaster,[[x*4.78+.32,y+2.81,z*5.96-.52,.39],[x*5.4+.63,y+2.09,z*6.49-.62,.84,.58],
       [x*5.91+.41,y+1.26,z*6.83-.68,.93,.69],[x*6.02-.34,y+.52,z*6.81-.71,.68,.54],
       [x*6.14-.59,y-.26,z*6.84-.47,.49,.38],[x*6.21-.34,y-.74,z*7.12-.37,.32],
       [x*6.15+.4,y-.83,z*7.19-.57,.19],[x*6.03+.64,y-.37,z*7.09-.98,.01]],[x,.16,z],w*.69,.53,.15);
@@ -97,11 +97,11 @@ export const trip:Style=k=>{
   }
   slashes(k,2,'#BC7C56');
 };
-export const superStyle:Style=({head})=>{
+export const superStyle:Style=({head,loose})=>{
 
   for(let j=-4;j<=4;j++){
     const a=j*.352,s=sin(a),c=cos(a),f=sin(2.74*j);
-    tuft(head,mocha,[[s*4.69,1.32,-c*5.52-.49,.56],[s*4.6,-1.15,-c*5.64-.54,1,.62],
+    tuft(loose('tufts'),mocha,[[s*4.69,1.32,-c*5.52-.49,.56],[s*4.6,-1.15,-c*5.64-.54,1,.62],
       [s*4.72,-3.4+.4*c,-c*5.85-.67,1.31,.71],[s*4.5+.29*f,-3.74-.71*c+.28*f,-c*5.46-.75,.58],[s*4.77-.4,-4.1-.71*c+.52*f,-c*5.49-.86,.004]],[s,0,-c]);
   }
   const stitch=(a:number)=>Math.pow(.5+.5*cos(46*a),3);
@@ -115,19 +115,19 @@ export const superStyle:Style=({head})=>{
     return {p:[5.61*d*sin(a),y,6.77*d*cos(a)-.57],c:trim?'#14221D':cloth,art:[.21,0,.03]};
   },true);
 };
-export const reef:Style=({head})=>{
+export const reef:Style=({head,loose})=>{
   roots(head,coal,c=>-1+(c>0?3.19:4.42)*c,.61);
   for(let i=0;i<28;i++){
     const a=i*2.39996,s=sin(a),c=cos(a),t=.27+.043*i+.18*c;
     const x=s*cos(t)*5.24,y=sin(t)*7,z=c*cos(t)*6.11-.46;
     const dy=.48+1.18*cos(i*.8);
-    tuft(head,i%3?coal:raven,[[x*.77,y*.81,z*.8,.43],[x,y,z,1.09,.96],
+    tuft(loose('crop'),i%3?coal:raven,[[x*.77,y*.81,z*.8,.43],[x,y,z,1.09,.96],
       [x*.9+1.07*s,y+.64,z-1.47,1.13,.91],[x*.84+1.78*s,y+dy,z-3.32,.85,.73],
       [x*.83+1.94*s,y+dy-.96,z-4.01,.53],[x*.8+2*s,y+dy-1.41,z-4.1,.08]],[s,.73,c]);
   }
   for(let i=-5;i<=5;i++){
     const a=.328*i,x=sin(a),z=-cos(a),t=sin(3.71*i);
-    ribbon(head,i%3?coal:raven,[[4.12*x,3.25,z*4.62,.36],[5.86*x,3.37+t,z*6.36-.62,1.17,.91],
+    ribbon(loose('tufts'),i%3?coal:raven,[[4.12*x,3.25,z*4.62,.36],[5.86*x,3.37+t,z*6.36-.62,1.17,.91],
       [6.17*x-.17,1.19+t,z*7.13-.71,1.06,.82],[6.43*x-.43,-.11+t,z*7.46-.39,.79,.58],
       [6.81*x-.36,-1.48+.74*t,z*7.72-.49,.59],[7.17*x-.27,-1.66+.71*t,z*7.71-.61,.23]],[x,.16,z],x*.26,.41,.24);
   }

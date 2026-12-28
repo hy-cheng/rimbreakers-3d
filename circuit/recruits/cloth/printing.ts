@@ -10,7 +10,7 @@ import {fittedTop,fittedBottom,relay} from './fitted';
 import {workTop,workBottom} from './work';
 import {profession,workPants} from './service';
 import {sportTop,sportBottom} from './street';
-import {elastic,shirtFolds,trouserFolds} from './folds';
+import {elastic,shirtFolds,topstitch,trouserFolds} from './folds';
 import {legs,limbs} from './sleeves';
 import {snaps} from './stitching';
 
@@ -52,6 +52,7 @@ function border(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
   const rib=id==='lani'||id==='maris'?'#9470C0':id==='reina'?black:id==='atlas'||id==='zuri'?gold:
     lad?white:id==='paloma'||id==='liv'?p.edge:is.rescue(id)?p.shirt:p.edge;
   line(c,outline,2.39,neck);line(c,rib,1.01,neck);
+  c.save();c.translate(0,-.85);topstitch(c,neck);c.restore();
   if(b.shortSleeve&&id!=='paloma'||is.plaid(id))return;
   both(c,()=>{
     const d=b.mens?'M7.11 82.76Q9.08 80.54 7.66 76.21Q7.22 73.47 11.24 72.69':
@@ -113,7 +114,7 @@ export function prints(id:string,b:Body,p=pattern(id)){
     else {fittedTop(c,id,back,p);workTop(c,id,b,back,p);profession(c,id,b,back,p);sportTop(c,id,back,p);}
     if(['kitt','ro','drew','fader','cue','jace','reef'].includes(id))trainingFolds(c,id,back,p);
     else{
-      c.save();if(numberless(id))c.globalAlpha=.48;
+      c.save();c.globalAlpha=numberless(id)?.48:is.gi(id)?.67:.53;
       shirtFolds(c,id,back,p);c.restore();
     }
     if(!numberless(id))border(c,id,b,back,p);
@@ -122,6 +123,7 @@ export function prints(id:string,b:Body,p=pattern(id)){
       line(c,'#ED6873',.31,scallop);
     }else if(p.crop){
       band(c,'#1C0B279C',p.crop,.19);band(c,'#1C0B2759',p.crop+1.03,.12);
+      if(id!=='ro')topstitch(c,`M-13 ${p.crop+.56}H13`);
     }
     applique(c,id,b,back,p);
   });
@@ -130,12 +132,15 @@ export function prints(id:string,b:Body,p=pattern(id)){
     if(numberless(id))matchShorts(c,id,back,p);
     else {fittedBottom(c,id,back,p);workPants(c,id,p);sportBottom(c,id,back,p);}
     c.save();
-    if(numberless(id))c.globalAlpha=id==='indy'||id==='zia'?.13:id==='leni'||id==='cue'||id==='ro'?.36:.55;
+    c.globalAlpha=id==='zia' ? .13 : id==='leni'||id==='cue'||id==='ro' ? .36 : numberless(id) ? .55 : .62;
     trouserFolds(c,id,back,p);c.restore();workBottom(c,id,b,back,p);
     snaps(c,id,b,back);
     if(!p.pants&&p.trim&&id!=='ren'&&id!=='kat'&&id!=='luz'){
       const hem=p.hem??50.04;
       band(c,p.trim,hem-2,2.75);band(c,'#1A0F2942',hem+.74,.093);
+    }
+    if(!p.pants&&!is.pleats(id)&&p.hem){
+      topstitch(c,`M-13 ${p.hem+(p.trim ? .84 : .56)}H13`);
     }
   });
   if(!is.ninja(id)&&!is.suit(id)&&!is.gi(id)&&!is.pleats(id))draw('belt',(c,back)=>{

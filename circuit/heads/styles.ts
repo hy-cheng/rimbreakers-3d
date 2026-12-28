@@ -4,7 +4,7 @@ import type { Form } from '../../toon/heads/portrait';
 import { dye, gold, line, loft, smooth, type Sculpt, type Tint } from '../../toon/heads/sculpt';
 import type { OpponentId } from '../lineup';
 
-export type Length='fringe'|'bob'|'pony'|'drape'|'crest';
+export type Length='fringe'|'bob'|'pony'|'drape'|'crest'|'halo';
 export type Cut=(kit:{
   id:OpponentId;
   form:Form;
@@ -83,15 +83,19 @@ export function hoops(head:Sculpt,width=.54,length=.86,start=-4.07) {
       start-length*(1-Math.cos(a)),base[2]-side*width*Math.sin(a)*.7+extra];
     head.oval(base,[.23,.25,.2],'#6E372B',metal,14,9);
     head.oval([base[0],start+.03,.37],[.169,.19,.16],gold,metal,14,9);
+    const end=head.pendant(base);
     const path:Knot[]=Array.from({length:21},(_,i)=>[...arc(tau*i/20),.133]);
     head.tube(path,'#5A251A',metal,undefined,2,8);
     head.tube(path.map(([x,y,z])=>[x,y,z+.039,.12]),gold,metal,undefined,2,8);
+    end();
     head.oval([base[0],start+.078,.551],[.053,.044,.052],'#FFF8DA',line,10,6);
     head.oval([base[0],start-.291,.273],[.136,.161,.131],gold,metal,12,7);
+    const finish=head.pendant(base);
     for(const t of [.41,2.84,4.31]){
       head.tube([[...arc(t,.163),.004],[...arc(t+.22,.163),.063],
         [...arc(t+.52,.163),.006]],'#FFF5E3',line,undefined,3,6);
     }
+    finish();
   }
 }
 

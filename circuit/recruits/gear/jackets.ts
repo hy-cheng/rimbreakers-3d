@@ -144,12 +144,14 @@ function hood(g:Detail,remy:boolean,id=''){
   for(const s of sides){
     const cord=steps(25,t=>c.front(s*(3.28+.526*t+.19*Math.sin(t*4.61)),
       78.94-(8.91+s*.414)*t,.382+.328*(1-t)**5+.251*t));
+    g.panel('cord');
     g.line(cord,id==='drew'?.319:.193,fold);
     g.line(cord.map(p=>shift(p,0,0,.136)),id==='drew'?.246:id==='ro'?.17:.144,id==='fader'?'#F23C80':'#FFEBCF');
     const tip=cord.at(-1)!;
     if(id==='ro')g.oval(g.mount(tip.x,tip.y,.82),.39,.36,.33,linen);
-    g.stud(g.mount(cord[0].x,cord[0].y,.632),.267,linen);
     g.line([tip,shift(tip,.032*s,-.731,.058)],.185,linen,metal);
+    g.panel('fixed');
+    g.stud(g.mount(cord[0].x,cord[0].y,.632),.267,linen);
   }
 }
 

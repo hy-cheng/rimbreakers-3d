@@ -70,7 +70,7 @@ export const flip:Style=k=>{
   }
   stud(k.head,1);
 };
-export const facet:Style=({head})=>{
+export const facet:Style=({head,loose})=>{
   roots(head,latte,c=>-.67+(c>0?3.1:3.61)*c,.35);
   // The short cut follows a diagonal part. One side fans into the
   // temple, the far side and nape are clipped much closer.
@@ -85,7 +85,7 @@ export const facet:Style=({head})=>{
     const x=sin(a),z=cos(a);
     const p=(r:number,h:number,q:number,w:number):Knot=>
       [r*x+q*skew*z,h,(r+1.03)*z-.44-q*skew*x,w*width,w*.64];
-    ribbon(head,width<.9?pearl:latte,[p(1.84,5.82,-1.71,.22),p(3.59,5.48,-1.18,1.14),
+    ribbon(loose('crop'),width<.9?pearl:latte,[p(1.84,5.82,-1.71,.22),p(3.59,5.48,-1.18,1.14),
       p(4.72,4.16,-.47,1.03),p(5.26,y+.57,.11,.69),p(5.41,y+.06,.72,.37),
       p(5.68,y-.32,1.1,.009)],[x,.31,z],-.51*skew,.43+.081*x,.31);
   }
@@ -107,7 +107,7 @@ export const facet:Style=({head})=>{
   for(const [z,lift,sweep] of [[-3.91,.27,-1.22],[-2.56,.63,-.97],[-1.49,.41,-.71],
     [-.32,.84,.3],[1.11,.26,.44],[2.37,.67,.74],[3.51,.31,1.29]]){
     const y=6.72-.101*z*z;
-    ribbon(head,lift>.48?pearl:latte,[[-4.53,y-2.61,z-.33,.19],[-3.2,y-.42,z+.11,1.13,.72],
+    ribbon(loose('crop'),lift>.48?pearl:latte,[[-4.53,y-2.61,z-.33,.19],[-3.2,y-.42,z+.11,1.13,.72],
       [-1.37,y+.29+lift*.6,z+.36,1.23,.72],[.4,y+.42+lift*.71,z+.53*sweep,.93,.56],
       [1.68,y+.53+lift*.71,z+1.26*sweep,.48,.32],[2.81+sweep*.41,y+.22+lift,z+1.57*sweep,.011]],
       [.19,1,z*.19],.54*sweep,.38+.06*sweep,.34);

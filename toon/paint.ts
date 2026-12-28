@@ -1,3 +1,5 @@
+import {studio} from './atelier/lighting';
+import {clothFinish,textile} from './atelier/textile';
 import { gouache } from './looks';
 import { hairDepth } from './hairDepth';
 import { bakeFaceLight } from './faceLight';
@@ -72,6 +74,9 @@ const vertexShader = /* glsl */`
   #ifdef PRINT
     varying vec2 vLabel;
     attribute vec4 tailoring;
+    #ifdef TEXTILE
+      varying float vSideWeave;
+    #endif
   #else
     attribute vec3 headArt;
     varying vec3 vSunLocal;
@@ -99,6 +104,9 @@ const vertexShader = /* glsl */`
     vPaint = color.rgb;
     #ifdef PRINT
       vLabel = uv;
+      #ifdef TEXTILE
+        vSideWeave = smoothstep(.37,.88,abs(normal.x));
+      #endif
       vMaterial = tailoring;
       vHead = vec3(0.);
     #else
@@ -139,6 +147,10 @@ const vertexShader = /* glsl */`
 
 const fragmentShader = /* glsl */`
   #include <common>
+  uniform float illustration;
+  #ifndef PRINT
+    uniform float portraitMask,noseY;
+  #endif
   #ifndef CONTOUR
     #include <shadowmap_pars_fragment>
     uniform bool receiveShadow;
@@ -146,6 +158,9 @@ const fragmentShader = /* glsl */`
   #endif
   #ifdef PRINT
     uniform sampler2D lettering;
+    #ifdef TEXTILE
+      varying float vSideWeave;
+    #endif
     #ifdef BODY
       uniform sampler2D armPaint;
       uniform vec2 sockets;
@@ -233,6 +248,13 @@ const fragmentShader = /* glsl */`
           vec4 mark=texture2D(lettering,vLabel);
         #endif
         paper = mix(paper, mark.rgb, mark.a);
+      #endif
+      #ifdef CAPTAIN
+        float band=abs(vLocal.y-72.1+.15*vLocal.z);
+        float width=max(.03,fwidth(band));
+        float badge=1.-smoothstep(1.1-width,1.1+width,band);
+        float trim=1.-smoothstep(.088-width,.088+width,abs(band-.86));
+        paper=mix(paper,mix(vec3(.078,.009,.023),vec3(.98,.54,.105),trim),badge);
       #endif
       float shadow = getShadowMask();
       float key = ndl + .092*facing + .045 - .86*occ;
@@ -335,6 +357,8 @@ const fragmentShader = /* glsl */`
       #ifndef PRINT
         base*=1.-cut(fringe,.45,.08)*vec3(.22,.39,.34)*(.66+.34*lit);
       #endif
+      ${studio}
+      ${textile}
       gl_FragColor = vec4(mix(base,paper,protectedInk),1.);
     #endif
     #include <colorspace_fragment>
@@ -348,6 +372,7 @@ export function createPaint() {
   function portrait() {
     const material = new ShaderMaterial({...base,lights:true,side:DoubleSide,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
+        illustration:{value:.52},portraitMask:{value:.93},noseY:{value:-3.79},
         faceMask:{value:mask},fringeDepth:{value:null}}});
     Object.assign(material.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1]});
     return material;
@@ -365,14 +390,17 @@ export function createPaint() {
     const defines:Record<string,number>={PRINT:1};
     if(!texture)defines.PLAIN=1;
     if(body)defines.BODY=1;
+    if(label==='jacket')defines.CAPTAIN=1;
     if(label==='vest')defines.JERSEY=1;
     if(label==='inset')defines.GUSSET=1;
     if(label==='shorts')defines.SHORTS=1;
     if(label==='torso')defines.TORSO=1;
     if(label==='shoe')defines.FOOTWEAR=1;
+    const finish=clothFinish(label,texture?.name);
+    if(finish)defines.TEXTILE=finish;
     const mat=new ShaderMaterial({...base,lights:true,side:DoubleSide,defines,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
-        lettering:{value:texture},armPaint:{value:arms},sockets:{value:offset}}});
+        illustration:{value:.52},lettering:{value:texture},armPaint:{value:arms},sockets:{value:offset}}});
     mat.name=label;
     return mat;
   }

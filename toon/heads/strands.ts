@@ -8,7 +8,7 @@ import type { Pose } from '../rig';
 type Control=[name:string,position:Point,parent?:number];
 export type Impulse=readonly [lateral:number,lift:number,forward:number,yaw:number];
 export interface Air {near:Impulse;far:Impulse;plait?:number;fan?:Point;sweep?:Point}
-export type Mount='fringe'|'crest'|'curl'|'temple'|'nape'|'plait'|'fall'|'bob'|'pony'|'drape'|'ribbon';
+export type Mount='fringe'|'crest'|'curl'|'temple'|'nape'|'plait'|'fall'|'bob'|'pony'|'drape'|'ribbon'|'halo'|'crop'|'tufts';
 export type Motion={
   time:number; pace:number; yaw:number; height:number; headPitch:number; headYaw:number;
   sway:number; bounce:number; pose?:Pose; air?:Air;
@@ -123,6 +123,33 @@ function bangs(dani:boolean):Chain {
         const wisp=side===1?wispL:wispR;
         if(wisp)wisp.rotation.set(-.047*fy-.056*fz,.056*drag,.052*fx+.025*side*fy,'YXZ');
       }
+    }
+  };
+}
+
+// Symmetric short hair. Hold the scalp and band, flex the outer coils
+// and let exposed ends below a cap trail farther than a fitted crop.
+function crown(kind:'halo'|'crop'|'tufts'):Chain {
+  const trailing=kind==='tufts';
+  const flex=kind==='crop'?.44:1;
+  return {
+    controls:[['Crown seat',[0,1,-.6]],['Crown shell',[0,1,-.6]]],
+    influences:(x,y,z)=>{
+      const radius=Math.hypot(x,(y-1)*.92,(z+.6)*.82);
+      const t=trailing?smooth(.26,-4.42,y):smooth(4.95,7.74,radius)
+        *(smooth(1.95,5.34,y)+smooth(.45,-3.2,y));
+      return [[0,1-t],[1,t]];
+    },
+    pose:([,shell],{pace,yaw,air,sway,bounce})=>{
+      // Baked impulses are damped. Sample absolutely for seeks and redraws.
+      const [x,y,z,twist]=air?.near??[0,0,0,0];
+      const [tx,ty,tz,drag]=air?.far??[0,0,0,0];
+      const lift=trailing?-1:1;
+      shell.position.set(flex*(.09*x+.055*tx+.043*pace*sway),
+        flex*(.13*y+.084*ty+.062*pace*bounce),flex*(.094*z+.065*tz-.068*pace));
+      shell.rotation.set(lift*flex*(.014*z+.009*tz-.009*pace),
+        flex*(.023*twist+.012*drag-.022*yaw),
+        -lift*flex*(.013*x+.009*tx+.007*pace*sway),'YXZ');
     }
   };
 }
@@ -277,6 +304,7 @@ export function bakePlait(samples:readonly RecordedPose[],hz:number) {
 export function dressHair(mesh:Mesh,pivot:Bone,dani:boolean,mount:Mount,side:number) {
   const chain=mount==='curl'?curls(side):mount==='plait'?plait():mount==='temple'?tendrils(side):
     mount==='fringe'?bangs(dani):mount==='crest'?tuft():mount==='nape'?nape():mount==='drape'?drape():
+    mount==='halo'||mount==='crop'||mount==='tufts'?crown(mount):
     mount==='ribbon'?ribbons():cascade(mount);
   const joints=attach(chain,pivot);
   const g=mesh.geometry,a=g.getAttribute('position');

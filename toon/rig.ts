@@ -1,3 +1,6 @@
+import {gearMotion} from './atelier/gear';
+import {jewelry,noseHeight} from './atelier/jewelry';
+import {tailor} from './atelier/tailor';
 import type { Inertia } from './dynamics';
 import { Euler, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { createHead } from './heads';
@@ -84,6 +87,7 @@ export function makeModel(b:Body,kit:Uniform,paint:Paint,fit:Fitting) {
 export function assembleModel(assembled:ReturnType<typeof athleteKit>,head:ReturnType<typeof createHead>,
   headPaint:ReturnType<Paint['portrait']>,paint:Paint) {
   const {root:group,joints:bones,skin:body,slots,garments}=assembled;
+  tailor(assembled);
   finishSurfaces(assembled);
   paint.fitHair(headPaint,head.root);
   bones[slots[Joint.Head]].add(head.root);
@@ -96,12 +100,17 @@ export function assembleModel(assembled:ReturnType<typeof athleteKit>,head:Retur
     }
     edge.name='Contour';edge.renderOrder=2;piece.add(edge);
   }
+  const drape=gearMotion(assembled);
+  const swing=jewelry(pieces);
+  headPaint.uniforms.noseY.value=noseHeight(pieces);
   const gaze=new Euler();
 
   function apply(pose:Pose,time=0,speed=0,turn=0,lift=0,expression?:{focus?:number;effort?:number;blink?:number;gazeX?:number;gazeY?:number},inertia?:Inertia) {
     assembled.apply(pose,inertia?.cloth);
+    drape(inertia?.cloth);
     gaze.setFromQuaternion(pose[Joint.Chest].rotation.clone().invert().multiply(pose[Joint.Head].rotation),'YXZ');
     head.update(time,speed,turn,lift,gaze.y,gaze.x,expression,pose,inertia?.hair);
+    swing?.(time,speed,turn,gaze.x,inertia?.hair);
   }
   function dispose() {
     group.removeFromParent();

@@ -18,16 +18,13 @@ export function details(head:Sculpt,form:Form,fit:Portrait,skin:string,id:string
     const draw=(points:Brush[],c:Tint=warm)=>{
       head.stroke(points.map(([x,y,w])=>[s*x,y,w]),form.at(.063),c,line);
     };
-    draw([[.281*wing,tip-.357,.002],[.719*wing,tip-.278,.032+.048*broad],
+    draw([[.281*wing,tip-.357,.002],[.719*wing,tip-.278,.028+.031*broad],
       [1.099*wing,tip-.359,.001]],dark);
-    if(broad>.41){
-      draw([[.744*wing,tip+.524,.002],[wing,tip+.164,.049],[1.021*wing,tip-.077,.002]],dye(bright,skin,.51));
-      draw([[.919*wing,tip+.155,.001],[1.084*wing,tip-.091,.052],[1.034*wing,tip-.339,.028],
-        [.891*wing,tip-.46,.001]],dark);
-      draw([[.137*wing,tip-.376,.001],[.486*wing,tip-.33,.081],[.757*wing,tip-.305,.114],
-        [.971*wing,tip-.411,.001]],dye(skin,'#2D0F14',.838));
-      draw([[.228*wing,tip+.93,.002],[.423*wing,tip+.516,.032],[.613*wing,tip+.309,.002]],
-        dye(skin,'#6A2A1D',.499));
+    // Let the sculpt describe the wings. A broken warm accent keeps
+    // the far side legible without joining the nostrils into a dark bar.
+    if(broad>.41&&s===1){
+      draw([[.981*wing,tip+.084,.001],[1.065*wing,tip-.117,.035],
+        [.938*wing,tip-.285,.001]],dye(skin,'#672A22',.35));
     }
     if(relief>.48){
       draw([[1.243,-2.724,.004],[2.111,-2.849,.034],[3.016,-2.576,.002]]);

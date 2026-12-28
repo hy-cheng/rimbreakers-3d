@@ -68,6 +68,7 @@ export function wardrobe(b:Body,c:Colors) {
     g.scale((w-2*gutter)/(r*tau),-(h-2*gutter)/(hi-lo));
     g.lineCap='round';g.lineJoin='round';
     draw(Math.PI*r,Math.PI*r/2);
+    finishPanel(id,Math.PI*r,Math.PI*r/2);
     g.restore();
     const texture=new CanvasTexture(sheet);
     texture.name=b.id+' · '+id;
@@ -88,6 +89,38 @@ export function wardrobe(b:Body,c:Colors) {
   }
   function mirror(x:number,k:number,draw:()=>void) {
     g.save();g.translate(x,0);g.scale(k,1);draw();g.restore();
+  }
+  // In pattern space the stitches compress and stretch with each fold.
+  function finishPanel(id:Panel,back:number,s:number){
+    const track=(path:string,x:number,y:number)=>{
+      line(path,'#220F253D',.105);
+      g.save();
+      g.translate(x,y);
+      g.setLineDash([.136,.095]);
+      line(path,'#FFF4D95C',.052);
+      g.restore();
+    };
+    if(id==='vest'){
+      for(const x of [0,back])for(const side of sides)mirror(x,side,()=>{
+        const shape=mens?'M8.63 74.1Q6.44 71.6 7.38 67.4':
+          'M8.44 74.7Q6.18 71.5 6.67 68.2';
+        track(shape+'T7.62 '+(val?65.6:62.4),-.144,0);
+      });
+      if(!val&&!mens)mirror(back,1,()=>{
+        track('M-7.6 75.74Q0 73.63 7.6 75.74',0,.127);
+        bar(-.91,74.47,1.82,.39,'#27162757');
+        bar(-.78,74.7,1.56,.06,'#FFF3D67D');
+      });
+    }else if(id==='shorts'&&!kit?.trousers){
+      for(const side of sides)mirror(side>0?0:back,side,()=>{
+        track('M-5.8 51.11Q-.69 50.72 3.5 51.2L5.45 52.27',0,.133);
+        for(let i=0;i<4;i++)line('M5.23 '+(52.18+i*.079)+'l.49 .1','#24172B66',.046);
+      });
+    }else if(id==='belt'){
+      for(const y of val?[58.12,59.86]:[60.47,61.84]){
+        track('M'+(-s-.3)+' '+y+'h'+(2*back+.6),0,.087);
+      }
+    }
   }
   const mens=isMens(b.id)?mensPrint(b.id,c,shorts,{paint,line,bar,mirror}):undefined;
 
@@ -186,6 +219,7 @@ export function wardrobe(b:Body,c:Colors) {
       });
     }else{
       for(const [x,sign] of [[0,1],[back,-1]])mirror(x,sign,()=>{
+        g.globalAlpha=.56;
         paint('M-8.58 76.62Q-5.85 73.58 -2.99 71.83Q.72 69.07 5.14 73.38L2.13 69.28L4.47 70.81L-1.08 66.71L1.51 70.06L-3.31 67.61L-.69 70.55L-4.49 69.09Z',dye('#DA5005',c.fold));
         paint('M-6.27 71.71L-3.59 69.93L-1.06 68.98L-3.01 69.31L-5.37 70.14Z',dye('#AD400D',c.deep));
         paint('M-6.14 66.82Q-2.09 66.92 3.32 71.32L.71 68.69L3.13 69.92Q.66 67.24 -3.8 66.15Z',dye('#FF9B28',glint));
@@ -262,7 +296,7 @@ export function wardrobe(b:Body,c:Colors) {
     if(mina&&c.signature)bar(-s-.5,44,back*2+1,20,gold);
     for(const half of sides)mirror(half>0?0:back,half,()=>{
       // Seams settle into the inner thigh on both legs.
-      if(custom)g.globalAlpha=mina&&c.signature?.29:.56;
+      g.globalAlpha=mina&&c.signature?.29:val?.62:.42;
       paint('M-8.37 62L-4.46 60L-4.73 58.2Q-1.12 55.6 1.14 55L-3.04 55.94L-5.33 56.7Q-4.47 54.72 -1.37 52.52L-3.77 53.56L-6.47 49.68L-8.47 47Z',
         val?dye('#C00D1B',c.shadow):dye('#D44C06',c.shadow));
       paint('M-6.46 49.4L-4.72 52.55L-3.47 51.18Q-2.16 50.47 -.78 50.39L-3.39 50.5L-4.85 51.6L-6.13 49.6Z',val?dye('#920521',c.deep):dye('#A7350E',c.deep));

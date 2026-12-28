@@ -85,7 +85,7 @@ function crop(head:Sculpt) {
   }
 }
 
-export function hair(head:Sculpt,_fasten:Fasten) {
+export function hair(head:Sculpt,fasten:Fasten) {
   fade(head);
-  crop(head);
+  crop(fasten([0,1,-.6],0,0,'crop'));
 }

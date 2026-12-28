@@ -201,10 +201,20 @@ export function legs(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
       const gi=is.gi(id);
       const shadow=gi?p.team?.shadow??'#3B245445':'#0D081E9A';
       const light=gi?p.team?.shine??'#FFFFFFDB':'#CDB1C42B';
-      fill(c,shadow,back?
-        'M1 46L6 42L8 45L4 40ZM10 36Q5.65 32 1 32L8.01 31L3.2 29L4.69 26L7.17 30L9.32 28ZM1.13 27L4.6 26L1.53 14ZM8.72 24L6.23 15L8 16L4.37 11L9.58 13.52Z':
-        'M0 48L5 44L2.97 43.59L5.91 36.77L1.68 42.83ZM10 45.06L7.5 35.66L4.91 32.28L7.55 33.35L5.43 31.04L8.99 29.31L4.67 23.87L7.77 25.99L6.94 21.74L10.75 26ZM1.6 35.73L4.48 32.1L2.44 31.9L6.17 27.41L2.86 28.44L1.15 22.41ZM1 21.29L7.23 15.88L3.22 17.78L5.04 12.58L.54 14.03Z');
-      fill(c,light,'M4.66 47L8.31 42.79L6.02 35.42L6.06 41.73L4.03 43.32L6 43.88ZM2.03 39L5.09 34.31L2.45 35.56ZM2.03 31.33L4.72 30.6L5.82 26.59ZM8.97 28L6.33 22.89L5.55 18.28L5.82 23.8ZM1.73 17.57L6.46 13.33L3.71 13.03Z');
+      c.save();
+      c.globalAlpha*=id==='kitt'?.26:gi?.53:.46;
+      // Form the fabric under the kneecap, then let it fall into the cuff.
+      if(is.suit(id)||is.office(id)){
+        line(c,shadow,.17,'M5.1 50Q5.47 39 4.98 31L5.56 12');
+        line(c,light,.28,'M5.34 50Q5.71 39 5.22 31L5.8 12');
+      }else{
+        fill(c,shadow,back?'M1 36Q5 31 9 34Q6 29 1 36ZM8 31Q5 30 2 27Q4 30.5 8 31Z':
+          'M1.6 37Q3.8 32 6.4 31Q3.1 31.3 1.6 37ZM9.6 35Q8.8 29 4.26 25Q8.04 29.66 9.6 35Z');
+        fill(c,light,'M4.3 47Q7.8 41 6.4 35Q6.1 41 4.3 47ZM3.2 30Q5 28 7.3 28.6Q4.8 27.25 3.2 30Z');
+      }
+      fill(c,shadow,gi?'M1 21Q4.2 16 9.32 16Q4 15 1 21ZM8.8 19Q7 15 3 14.31Q8 14.31 8.8 19Z':
+        'M1 20.41Q4 16 7.9 15Q3.42 15.26 1 20.41ZM8 22Q7 18 3.4 17Q7 17.24 8 22Z');
+      c.restore();
       if(is.gi(id)){
         line(c,'#7B688B99',.12,'M9.43 49Q8.12 34 8.68 17L8.1 10.6');
         line(c,shadow,.18,'M1.4 12.27H9.7M2.31 10.72H8.77');

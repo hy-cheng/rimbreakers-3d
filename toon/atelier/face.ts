@@ -55,12 +55,14 @@ function ear(head:Sculpt,s:number,skin:string) {
       c:dye(skin,'#a13d39',.19+.43*bowl-.16*bell((r-.82)/.11)),art:skinTone};
   },true,s<0);
   head.oval([s*4.64,-3.973,.29],[.126,.14,.122],gold,[.6,0,.91]);
+  const end=head.pendant([s*4.64,-4.013,.29]);
   head.grid(10,56,(u,v)=>{
     const t=v*tau,l=u*tau,r=.41+.055*Math.cos(l);
     const x=r*Math.sin(t),d=.055*Math.sin(l);
     return {p:[s*(4.74+.73*x+.68*d-.1*Math.cos(t)),-4.85+(.837+.055*Math.cos(l))*Math.cos(t),.29-.68*x+.73*d],
       c:dye('#a75319',gold,.64+.36*Math.cos(l-.87)),art:[.65,0,.91]};
   },true,s<0);
+  end();
 }
 
 function eye(head:Sculpt,s:number,skin:string) {

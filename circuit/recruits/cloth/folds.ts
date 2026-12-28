@@ -44,26 +44,61 @@ export function shirtFolds(c:Ctx,id:string,back:boolean,p:Pattern){
   }
   fill(c,dark,'M-8 62.7L-4 63.91L-3.37 63.18L.61 64.02L-2.29 62.64L3.73 63.41L1.97 62.28L8.96 63.12V60H-8Z');
 }
+// The dark groove, turned lip and broken thread follow the panel through a bend.
+export function topstitch(c:Ctx,path:string){
+  c.save();
+  line(c,'#1A102944',.18,path);
+  c.translate(0,.105);
+  line(c,'#FFF1DF3F',.082,path);
+  c.translate(0,.15);
+  c.setLineDash([.19,.123]);
+  line(c,'#FFFAE68C',.074,path);
+  c.restore();
+}
+
 export function trouserFolds(c:Ctx,id:string,back:boolean,p:Pattern){
+  if(is.pleats(id))return;
   const [shadow,light,dark]=shading(p.pants??p.shorts??p.shirt);
+  const tailored=is.suit(id)||is.office(id)||is.cop(id);
+  const canvas=is.plaid(id)||is.pit(id)||is.rescue(id)||id==='bly'||id==='nae';
+  const hem=p.pants?47:p.hem??50.04;
   if(is.ninja(id)||id==='ren'||id==='vivi'){
-    fill(c,shadow,'M-6 56Q-1 54-.46 51L-1.17 46H.72L.57 51Q1.52 54 5 56L.09 52.26Z');
-    fill(c,light,'M-7 53.66L-3.25 48.95L-5.14 45.13ZM3 52.2L6.94 55L5.8 49Z');
+    fill(c,shadow,back?'M-6 54Q0 51 6 54Q0 49-6 54Z':'M-5 56Q-.6 54 0 51Q.85 54 5 55Q1 53 0 49Q-1.2 53-5 56Z');
     return;
   }
   both(c,s=>{
-    if(s===-1)c.transform(1,.128,0,1,0,-.31);
-    fill(c,shadow,'M.4 60L1.3 56L1.71 58.86L3.12 56L2.66 61ZM3.72 60L4.4 56.33L4.91 60ZM8.23 60L6.93 55L10 60Z');
-    if(back){
-      fill(c,shadow,'M.36 55Q3.51 50 8 52L3.73 50.06L7.71 48.27L1.4 49.21Z');
-      fill(c,light,'M.78 55.76L3.14 53.71L5.8 53.61Z');
+    if(canvas||tailored){
+      // Slacks keep a pressed crease. Work twill gathers behind the pocket.
+      if(tailored){
+        fill(c,light,`M4.56 56Q5.38 53 5.23 ${hem}H4.84Z`);
+        line(c,shadow,.12,`M4.49 56Q5.02 52 4.79 ${hem}`);
+      }
+      if(!back){
+        const mouth=canvas?'M5.61 59Q6 56.2 8.95 54.5':'M6.04 59L8.68 54.84';
+        line(c,dark,.37,mouth);
+        topstitch(c,mouth);
+        line(c,light,.19,canvas?'M8.67 54.36l.42 .44':'M8.39 54.76l.43 .3');
+      }else{
+        const welt=canvas?'M2.25 56.27Q4.7 55.95 7.2 56.5':'M2.31 56.64L6.7 56.83';
+        line(c,dark,.45,welt);topstitch(c,welt);
+      }
     }else{
-      fill(c,dark,'M0 50.56L1.56 54.61L5.83 57.66L2.8 54.1L7.27 55.9L2.12 51.32L5.33 52.3L1.88 50.3L4.74 48.4L1.51 49.14L.09 46.14Z');
-      fill(c,light,'M1.83 51.82L7.32 55.35L4.13 51.37L7.61 52.21L4.16 50.41Z');
+      // Vary the length and direction of each gather beneath the elastic.
+      fill(c,shadow,s<0?'M1 60Q1.86 58.3 1.53 56Q2.39 58.2 2 60ZM4.46 60Q4.47 57.42 3.68 55Q5.46 57.54 5.18 60Z':
+        'M2.21 60Q2.4 58.66 3.22 56.71L2.97 60ZM5.27 60Q6.2 57.73 5.69 56L6.44 60Z');
     }
-    if((p.hem??50)<44.71){
-      fill(c,shadow,'M4.02 50.42L6.04 44.98L4.73 46.14L2.35 38.63L2.71 45.78ZM7.89 54L8 45.37L10.32 39.15Z');
-      fill(c,light,'M4.65 49.76L7.25 46.71L6.27 42.97ZM.73 46L2.21 44.14L1.61 40Z');
+    if(back){
+      fill(c,shadow,'M.21 55.6Q2.32 50.17 7.49 52Q2.05 49.29 .21 55.6Z');
+      fill(c,light,'M.8 55.97Q3 53.16 5.8 53.61Q2.8 52.9 .8 55.97Z');
+    }else{
+      fill(c,shadow,s<0?'M.04 52Q2.32 55.4 6.45 55.8Q2.13 54.37 .04 50Z':
+        'M.04 52Q2.5 54.91 5.91 57Q1.48 52.31 .04 50Z');
+      fill(c,light,s<0?'M1.71 51.37Q4.54 54.03 7.48 54Q4.36 53.49 1.71 51.37Z':
+        'M1.29 51.61Q4.31 54.51 6 54.96Q3.97 53.53 1.29 51.61Z');
+    }
+    if(hem<45&&!tailored){
+      fill(c,shadow,`M1.1 51Q4.8 47 2.63 ${hem}H1.58Q3.89 46 1.1 51Z`);
+      fill(c,light,`M5.23 50Q4.11 46 4.02 ${hem}H4.86Z`);
     }
   });
 }

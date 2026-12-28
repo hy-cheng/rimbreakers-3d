@@ -178,12 +178,12 @@ export const drew:Style=({head,loose})=>{
       [x,.36,z],lean*.72,.37+.1*x,.27);
   }
 };
-export const fader:Style=({head})=>{
+export const fader:Style=({head,loose})=>{
   roots(head,shade,c=>-.69+(c>0?3.29:3.91)*c,.48);
   for(let i=0;i<51;i++) {
     const a=2.39996*i,x=sin(a),z=cos(a),b=.27+.025*i+.21*z;
     const u=x*5.13*cos(b),v=z*6.17*cos(b)-.61,y=6.57*sin(b);
-    tuft(head,raven,[[u*.84,y-.29,v*.83,.28],[u,y+.1,v,1.05,.93],[u+x*.62+.66,y+1.05,v+z*.73,1.04,.84],
+    tuft(loose('crop'),raven,[[u*.84,y-.29,v*.83,.28],[u,y+.1,v,1.05,.93],[u+x*.62+.66,y+1.05,v+z*.73,1.04,.84],
       [u+x+.97,y+1.17,v+z*1.28,.78,.69],[u+x+1.42,y+.76,v+z*1.71,.38,.34]],[x,.43,z]);
   }
 };

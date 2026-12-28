@@ -13,7 +13,7 @@ function stud(head:Sculpt,side:number){
 }
 
 export function ring(head:Sculpt,side:number,w:number,h:number,gauge=.102){
-  const p=stud(head,side);
+  const p=stud(head,side),finish=head.pendant(p);
   const arc=(a:number,lift:number):Point=>add(p,[
     side*(w*Math.sin(a)+.09*(1-Math.cos(a))),-h*(1-Math.cos(a)),-.68*w*Math.sin(a)+lift,
   ]);
@@ -24,12 +24,13 @@ export function ring(head:Sculpt,side:number,w:number,h:number,gauge=.102){
     head.tube([[...arc(a,gauge+.039),.007],[...arc(a+.3,gauge+.053),gauge*.47],
       [...arc(a+.616,gauge+.039),.006]],'#FFF9E5',line,undefined,3,6);
   }
+  finish();
 }
 
 // Fold the two gold faces of the drop over a central ridge. Its underside
 // is visible behind the lower point when the head turns past the camera.
 export function pendant(head:Sculpt,side:number,triangle=false){
-  const p=stud(head,side);
+  const p=stud(head,side),finish=head.pendant(p);
   const z=(x:number,y:number,d:number):Point=>add(p,[side*(x-.072*y),y,-x*.483+d]);
   head.tube([[...p,.067],[...z(0,-.277,.027),.078],[...z(0,-.54,0),.05]],underside,metal);
   const width=triangle?.571:.486;
@@ -51,4 +52,5 @@ export function pendant(head:Sculpt,side:number,triangle=false){
     if(!triangle)head.tube([[...start,.039],[...z(0,-2.334,0),.03]],underside,metal,undefined,1,7);
   }
   if(triangle)head.tube([[...z(-width,-1.599,0),.049],[...z(width,-1.599,0),.049]],underside,metal,undefined,1,7);
+  finish();
 }

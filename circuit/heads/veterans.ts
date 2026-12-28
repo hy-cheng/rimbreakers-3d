@@ -144,8 +144,8 @@ function halo(head:Sculpt){
   },true);
 }
 
-export const afro:Cut=({head})=>{
-  halo(head);
+export const afro:Cut=({head,loose})=>{
+  halo(loose('halo'));
   const under={...steel,base:'#766673',light:'#938795',return:'#4F424D'};
   roots(head,under,c=>-1.749+(c>0?4.224:3.41)*c,.371);
   // Cream elastic with a single rust-red centre stripe. Bias the front up

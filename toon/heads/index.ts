@@ -1,3 +1,4 @@
+import {atelierFace} from '../atelier/face';
 import { portrait, type Extended } from './extended/portraits';
 import { hair as freya } from './extended/freya';
 import { hair as jiyeon } from './extended/jiyeon';
@@ -55,8 +56,7 @@ export type Anchor = (center:Point, movement:number, side?:number)=>Clay;
  * The runtime builds the solid once for each athlete. Hair fastened to the
  * skull shares its draw call. Long lengths pivot at the actual tie or plait.
  */
-export function createHead(id:string, skin:string, material:Material,
-  study?:(face:Sculpt,hair:Sculpt,anchor:Fasten)=>void) {
+export function createHead(id:string, skin:string, material:Material) {
   const name=identity(id);
   const root=new Group();
   root.name=name+' • portrait';
@@ -78,12 +78,17 @@ export function createHead(id:string, skin:string, material:Material,
   if(name==='val'||name==='dani') {
     const dani=name==='dani';
     const scalp=new Sculpt(),form=faceForm(dani);
-    if(study) study(scalp,hairpiece,anchor);
-    else {
-      sculptFace(scalp,dani,skin,form);
-      if(dani)daniHair(hairpiece,anchor,form);
-      else valHair(hairpiece,anchor);
-      actFace(scalp,dani,form);
+    if(dani){
+      sculptFace(scalp,true,skin,form);
+      daniHair(hairpiece,anchor,form);
+      actFace(scalp,true,form);
+    }else{
+      atelierFace(scalp,skin);
+      valHair(hairpiece,anchor,true);
+      hairpiece.tube([[-1.3,6.6,2.65,.022],[-2.65,7.43,2.51,.067],[-4.47,7.03,2.12,.049],
+        [-5.53,5.72,1.81,.006]],'#BF2B39',[.18,0,.65]);
+      hairpiece.tube([[-.82,6.76,2.43,.048],[1.3,7.55,1.45,.066],[3.75,6.44,.5,.032],
+        [4.94,4.25,.26,.004]],'#DE4444',[.21,0,.68]);
     }
     const {mesh,act}=scalp.finish(material,label);
     root.add(mesh);

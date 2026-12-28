@@ -80,6 +80,12 @@ export const pointOn=(f:Frame,a:number,push=0):Point=>
  *  Expression changes upload only the vertices of the eyes, brow and mouth. */
 export class Sculpt {
   private positions:number[]=[];
+  private pendants:{pivot:Point;start:number;end:number}[]=[];
+  // Capture only loose jewelry. Studs and the lobe remain on the head.
+  pendant(pivot:Point){
+    const start=this.positions.length;
+    return ()=>{this.pendants.push({pivot,start,end:this.positions.length});};
+  }
   private normals:number[]=[];
   private colors:number[]=[];
   private materials:number[]=[];
@@ -161,6 +167,10 @@ export class Sculpt {
     geometry.setIndex(this.faces);
     const mesh=new Mesh(geometry,material);
     mesh.name=label;
+    if(this.pendants.length){
+      pos.setUsage(DynamicDrawUsage);
+      geometry.userData.pendants=this.pendants;
+    }
     if(!this.moving.length)return {mesh,act:undefined};
     const begin=this.moving[0].index,end=this.moving[this.moving.length-1].index+3;
     const count=end-begin;

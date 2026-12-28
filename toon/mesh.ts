@@ -133,6 +133,18 @@ export class Tailor {
       const b=row[i===w-1 ? (closed?0:w-1) : i+1];
       const u=b.clone().sub(a),r=rows[Math.max(0,j-1)][i],s=rows[Math.min(h-1,j+1)][i];
       const n=u.cross(s.clone().sub(r)).normalize();
+      // At a pinched panel tip a full row can collapse to one point.
+      // Take the transverse tangent one row in, following the same winding.
+      if(!n.lengthSq()){
+        for(const next of [j+1,j-1]){
+          if(!rows[next])continue;
+          const left=rows[next][i===0?(closed?w-1:0):i-1];
+          const right=rows[next][i===w-1?(closed?0:w-1):i+1];
+          n.subVectors(right,left).cross(rows[next][i].clone().sub(p)).multiplyScalar(next-j).normalize();
+          if(n.lengthSq())break;
+        }
+        if(!n.lengthSq())n.set(0,j===0?-1:1,0);
+      }
       return {p,n,ink:'',index:-1};
     }));
     if(closed) for(const row of samples)row.push(this.print ? {...row[0]} : row[0]);
