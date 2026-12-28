@@ -244,7 +244,7 @@ export function buildVenue(root:Object3D,_art:Artwork){
     surface.fillStyle=j%4?'#30293832':'#fffcec8c';
     surface.fillRect(rand()*1024,rand()*512,1+rand()*3,1+rand()*3);
   }
-  const apron=new Concrete(finish), stripes=new Paint();
+  const apron=new Concrete(finish);
   apron.box(0,-1.06,0,48,2.08,38,0xc4a99b);
   apron.mount(root,'Firehouse forecourt');
 
@@ -268,16 +268,6 @@ export function buildVenue(root:Object3D,_art:Artwork){
   }
   equipment.mount(root,'Station-side reserve hose and rescue cases');
   for(const s of [-1,1]){
-    for(const end of [false,true]){
-      const n=end?15:24;
-      const edge=(a:number,b:number,y:number):Point=>end?[s*(12.1+b),y,a]:[a,y,s*(7.58+b)];
-      stripes.quad(edge(-n/2-.1,0,.001),edge(n/2+.1,0,.001),edge(n/2+.44,.35,.001),edge(-n/2-.1,.35,.001),ink);
-      for(let j=-n/2;j<n/2;j++)
-        stripes.quad(edge(j,0,.003),edge(j+.48,0,.003),edge(j+.82,.35,.003),edge(j+.34,.35,.003),0xf2be39);
-    }
-  }
-  stripes.mount(root,'Firehouse hazard stripe');
-  for(const s of [-1,1]){
     const group=fanBank(root,'z',s*9.4);
     group.position.z=s*12.25;
     if(s>0)group.rotation.y=Math.PI;
@@ -299,7 +289,6 @@ export function buildVenue(root:Object3D,_art:Artwork){
         c.box(x,2.57,-2.4,5.12,5.14,4.12,0x824f48);
         face(x,0,5.23,5.23,-.32);
         p.box(x,5.27,-.42,5.51,.21,.98,cream);
-        lockers(p,x,.28);
         for(const t of [-1,1])window(x+t*1.1,3.91,1.44);
         for(let j=0;j<12;j++)foliage(trees,d*(16.98+rand()*2.91),rand()*1.33,-.17+rand(),1.18,.91,rand);
       }
