@@ -109,8 +109,9 @@ export function assembleModel(assembled:ReturnType<typeof athleteKit>,head:Retur
     assembled.apply(pose,inertia?.cloth);
     drape(inertia?.cloth);
     gaze.setFromQuaternion(pose[Joint.Chest].rotation.clone().invert().multiply(pose[Joint.Head].rotation),'YXZ');
-    head.update(time,speed,turn,lift,gaze.y,gaze.x,expression,pose,inertia?.hair);
-    swing?.(time,speed,turn,gaze.x,inertia?.hair);
+    const airflow=inertia?.hair.pace??speed;
+    head.update(time,airflow,turn,lift,gaze.y,gaze.x,expression,pose,inertia?.hair);
+    swing?.(time,airflow,turn,gaze.x,inertia?.hair);
   }
   function dispose() {
     group.removeFromParent();

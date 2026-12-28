@@ -414,7 +414,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     impact.apply(s,actors,leatherWorld);
     for(const actor of actors){
       const frame=actor.frame!;
-      frame.inertia=actor.secondary.sample(frame.pose,frame.origin,s.live);
+      frame.inertia=actor.secondary.sample(frame.pose,frame.origin,s.live,frame.speed);
     }
     runGather.remember(s,actors);
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);

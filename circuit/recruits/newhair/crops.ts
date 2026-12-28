@@ -88,11 +88,11 @@ export const buzzer:Style=k=>{
   slashes(k,1,'#CE8F68');
 };
 export const trip:Style=k=>{
-  const {head}=k;
-  roots(head,black,c=>-.71+(c>0?3.01:4.16)*c,.53);
+  roots(k.head,black,c=>-.71+(c>0?3.01:4.16)*c,.53);
+  const tips=k.loose('crop');
   for(let i=0;i<189;i++){
     const a=2.39996*i,c=cos(a),s=sin(a),b=.45+.18*c+i*.00556;
-    head.oval([5.23*s*cos(b),7.02*sin(b),6.32*c*cos(b)-.46],[.417,.365,.442],
+    tips.oval([5.23*s*cos(b),7.02*sin(b),6.32*c*cos(b)-.46],[.417,.365,.442],
       dye(black.base,black.light,.27+.26*sin(i*9.18)),[.13,0,.02],9,5);
   }
   slashes(k,2,'#BC7C56');

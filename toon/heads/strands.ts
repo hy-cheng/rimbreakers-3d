@@ -7,8 +7,22 @@ import type { Pose } from '../rig';
 
 type Control=[name:string,position:Point,parent?:number];
 export type Impulse=readonly [lateral:number,lift:number,forward:number,yaw:number];
-export interface Air {near:Impulse;far:Impulse;plait?:number;fan?:Point;sweep?:Point}
-export type Mount='fringe'|'crest'|'curl'|'temple'|'nape'|'plait'|'fall'|'bob'|'pony'|'drape'|'ribbon'|'halo'|'crop'|'tufts';
+export interface Air {near:Impulse;far:Impulse;pace?:number;plait?:number;fan?:Point;sweep?:Point}
+const still:Impulse=[0,0,0,0];
+
+// A loose end is still travelling when the tie changes direction.
+// Extend the delay between springs, tapering at the travel limit.
+// Both inputs come from the same tick, also during a replay seek.
+function trail(near:number,far:number){
+  return far+.23*(far-near)*(1-far*far);
+}
+
+// An unloaded tassel can travel on a gentle cut. Compress hard checks
+// progressively so the same response stays bounded on a landing.
+function toss(v:number){
+  return 1.8*v/Math.sqrt(1+2.24*v*v);
+}
+export type Mount='fringe'|'crest'|'curl'|'temple'|'nape'|'plait'|'fall'|'backBraid'|'bob'|'pony'|'drape'|'ribbon'|'halo'|'crop'|'tufts';
 export type Motion={
   time:number; pace:number; yaw:number; height:number; headPitch:number; headYaw:number;
   sway:number; bounce:number; pose?:Pose; air?:Air;
@@ -56,7 +70,66 @@ function attach(chain:Chain,pivot:Bone) {
   return joints;
 }
 
-function plait():Chain {
+// A long weave continues well below the short gold tie. Divide the
+// actual drop at the middle of the brush, in positive shoulder space
+// (the right-side mount reflects this whole chain). Short tassels keep
+// their original six links, including the one used by bakePlait.
+function brushLink(mesh:Mesh) {
+  const points=mesh.geometry.getAttribute('position');
+  let lowest=0;
+  for(let i=0;i<points.count;i++)lowest=Math.min(lowest,points.getY(i));
+  const drop=-24.51-lowest;
+  if(drop<8)return;
+  const span=.46*drop,y=-24.51-span;
+  let x=0,z=0,count=0;
+  for(let i=0;i<points.count;i++){
+    if(Math.abs(points.getY(i)-y)>1.1)continue;
+    x+=Math.abs(points.getX(i));z+=points.getZ(i);count++;
+  }
+  const position:Point=[count?x/count:5.45,y,count?z/count:6.95];
+  const parent=new Quaternion(),inverse=new Quaternion(),angle=new Quaternion();
+  const down=new Vector3(),guide=new Vector3();
+  const load=smooth(8,19,drop);
+
+  // Lean progressively toward gravity. Do this in the parent space of
+  // each link, so an elbow clearing the collar cannot throw the entire
+  // brush sideways. Let the ends follow the slower of the two springs.
+  function follow(joints:Bone[],pose:Pose|undefined,air:Air|undefined,
+                  activity:number,time:number,cross:number,kick:number){
+    joints[6].quaternion.identity();
+    const [x,y,z,spin]=air?.near??still;
+    const [u,v,w,twist]=air?.far??still;
+    const energy=activity*activity+x*x+y*y+z*z+spin*spin+u*u+v*v+w*w+twist*twist;
+    if(!energy)return;
+    const moving=energy/(energy+.0025);
+    if(pose)parent.copy(pose[Joint.Head].rotation);
+    else parent.identity();
+    for(let i=0;i<4;i++)parent.multiply(joints[i].quaternion);
+    for(let i=4;i<=6;i++){
+      const joint=joints[i],phase=time*10.8-.84*i;
+      const lane=i===6?.35*cross:.17*cross+.19*u;
+      const rise=i===6?.29*kick:.14*kick+.21*w;
+      // A hard stop sends the two springs through zero at different
+      // times. Roll into the rear limit (-.062) with no step at rest.
+      const arc=.5*(rise+Math.hypot(rise,.124)-.124);
+      guide.set(lane+.115*activity*Math.cos(phase),0,
+        arc+activity*(.084-.095*Math.sin(phase)));
+      if(pose)guide.applyQuaternion(pose[Joint.Chest].rotation);
+      guide.y-=1;
+      guide.normalize().applyQuaternion(inverse.copy(parent).invert());
+      down.set(0,-1,0).applyQuaternion(joint.quaternion);
+      const ease=i===4?.31:i===5?.57+.12*load:.78;
+      guide.lerp(down,1-moving*ease).normalize();
+      joint.quaternion.premultiply(angle.setFromUnitVectors(down,guide));
+      parent.multiply(joint.quaternion);
+    }
+  }
+  return {position,half:.58*span,load,follow};
+}
+
+function plait(mesh?:Mesh):Chain {
+  const settlePlait=plaitFitter();
+  const brush=mesh&&brushLink(mesh);
   const controls:Control[]=[
     ['Plait root',[5.69,.42,-3.21]],
     ['Plait shoulder',[6.85,-8.54,1.46]],
@@ -65,11 +138,12 @@ function plait():Chain {
     ['Plait gold tie',[5.61,-22.1,6.62]],
     ['Plait free ends',[5.45,-24.51,6.95]]
   ];
+  if(brush)controls.push(['Plait trailing brush',brush.position]);
   return {
     controls,
     influences:(_x,y)=>{
       for(let i=1;i<controls.length;i++) {
-        const at=controls[i][1][1],half=i===1?2.9:i<4?2.03:1.1;
+        const at=controls[i][1][1],half=i===1?2.9:i<4?2.03:i===6&&brush?brush.half:1.1;
         if(y<at-half)continue;
         const w=smooth(at+half,at-half,y);
         return [[i-1,1-w],[i,w]];
@@ -78,19 +152,29 @@ function plait():Chain {
     },
     pose:(joints,{time,pace,yaw,height,headPitch,headYaw,pose,air})=>{
       const bend=Math.sin(headYaw),activity=pace+.33*height;
-      for(let i=1;i<joints.length;i++) {
+      const [nx,ny,nz,turn]=air?.near??still;
+      const [fx,fy,fz,twist]=air?.far??still;
+      const dx=trail(nx,fx)-fx,dy=trail(ny,fy)-fy,dz=trail(nz,fz)-fz,dt=trail(turn,twist)-twist;
+      const kickOut=toss(fz+dz+.54*(fy+dy));
+      const cross=toss(fx+dx+.46*(twist+dt));
+      for(let i=1;i<=5;i++) {
         const phase=time*10.8-i*.58,tip=i/5;
-        const lift=(.009+.021*tip)*Math.sin(phase*1.57)*activity;
-        const swing=air?air.near[0]*(1-tip)+air.far[0]*tip:0;
-        const kick=air?air.near[1]*(1-tip)+air.far[1]*tip:0;
-        const drag=air?air.near[2]*(1-tip)+air.far[2]*tip:0;
-        const spin=air?air.near[3]*(1-tip)+air.far[3]*tip:0;
+        const loose=tip*tip;
+        const free=smooth(2,5,i)*(brush?.79-.19*brush.load:1);
+        const lift=(.009+.031*tip)*Math.sin(phase*1.57)*activity;
+        const swing=nx+(fx-nx)*tip+dx*loose;
+        const kick=ny+(fy-ny)*tip+dy*loose;
+        const drag=nz+(fz-nz)*tip+dz*loose;
+        const spin=turn+(twist-turn)*tip+dt*loose;
         const load=i===1?-.094*bend-.084*headPitch:i===2?.103*bend:i===3?.127*bend:0;
-        joints[i].rotation.set(load+lift-(i===1?.041*activity:0)-.058*drag-.062*kick,
-          -.031*yaw+tip*.064*activity*Math.sin(phase)+.004*Math.sin(time*3.1-i*.57)+.077*spin,
-          tip*(.043*activity*Math.cos(phase)+.066*yaw)+(i===1?.034*bend:0)+.083*swing,'YXZ');
+        const flick=free*(.108*cross+.102*activity*Math.cos(phase-.41));
+        const rise=free*(.113*Math.max(0,kickOut)+.059*Math.abs(cross)+.042*activity*(1-Math.sin(phase*1.57)));
+        joints[i].rotation.set(load+lift-(i===1?.041*activity:0)-(.058+.025*loose)*drag-(.062+.024*loose)*kick-rise,
+          -.031*yaw+tip*.079*activity*Math.sin(phase)+.004*Math.sin(time*3.1-i*.57)+(.077+.048*loose)*spin,
+          tip*(.057*activity*Math.cos(phase)+.066*yaw)+(i===1?.034*bend:0)+(.083+.042*loose)*swing+flick,'YXZ');
       }
       if(pose)settlePlait(joints,pose,air);
+      brush?.follow(joints,pose,air,activity,time,cross,kickOut);
     }
   };
 }
@@ -112,16 +196,17 @@ function bangs(dani:boolean):Chain {
       return [[0,1-loose],[1,loose*(1-wing)],[x<0?2:3,loose*wing]];
     },
     pose:([root,point,right,left,wispR,wispL],{pace,sway,yaw,air})=>{
-      const [nx,ny,nz,spin]=air?.near??[0,0,0,0];
-      const [fx,fy,fz,drag]=air?.far??[0,0,0,0];
+      const [nx,ny,nz,spin]=air?.near??still;
+      const [fx,fy,fz,drag]=air?.far??still;
       root.rotation.set(-.027*nz,.023*spin,.019*nx,'YXZ');
-      point.rotation.set(-.088*fz-.061*fy-.038*pace,.035*drag,.052*fx+.017*yaw,'YXZ');
+      point.rotation.set(-.093*fz-.067*fy-.038*pace,.043*drag,.059*fx+.017*yaw,'YXZ');
       for(const side of [-1,1]){
         const wing=side===1?left:right;
-        wing.rotation.set(-.037*ny-.042*fz,.045*drag-.051*side*nz,
-          .098*side*ny+.072*side*fy+.04*fx+.023*pace*sway,'YXZ');
+        wing.rotation.set(-.042*ny-.051*fz,.06*drag-.054*side*nz,
+          .109*side*ny+.083*side*fy+.056*fx+.03*pace*sway,'YXZ');
         const wisp=side===1?wispL:wispR;
-        if(wisp)wisp.rotation.set(-.047*fy-.056*fz,.056*drag,.052*fx+.025*side*fy,'YXZ');
+        if(wisp)wisp.rotation.set(-.061*fy-.069*trail(nz,fz),.074*trail(spin,drag),
+          .073*trail(nx,fx)+.037*side*fy,'YXZ');
       }
     }
   };
@@ -131,7 +216,7 @@ function bangs(dani:boolean):Chain {
 // and let exposed ends below a cap trail farther than a fitted crop.
 function crown(kind:'halo'|'crop'|'tufts'):Chain {
   const trailing=kind==='tufts';
-  const flex=kind==='crop'?.44:1;
+  const flex=kind==='crop'?.55:trailing?1.33:1.18;
   return {
     controls:[['Crown seat',[0,1,-.6]],['Crown shell',[0,1,-.6]]],
     influences:(x,y,z)=>{
@@ -142,13 +227,13 @@ function crown(kind:'halo'|'crop'|'tufts'):Chain {
     },
     pose:([,shell],{pace,yaw,air,sway,bounce})=>{
       // Baked impulses are damped. Sample absolutely for seeks and redraws.
-      const [x,y,z,twist]=air?.near??[0,0,0,0];
-      const [tx,ty,tz,drag]=air?.far??[0,0,0,0];
+      const [x,y,z,twist]=air?.near??still;
+      const [tx,ty,tz,drag]=air?.far??still;
       const lift=trailing?-1:1;
       shell.position.set(flex*(.09*x+.055*tx+.043*pace*sway),
         flex*(.13*y+.084*ty+.062*pace*bounce),flex*(.094*z+.065*tz-.068*pace));
       shell.rotation.set(lift*flex*(.014*z+.009*tz-.009*pace),
-        flex*(.023*twist+.012*drag-.022*yaw),
+        flex*(.023*twist+.019*drag-.026*yaw),
         -lift*flex*(.013*x+.009*tx+.007*pace*sway),'YXZ');
     }
   };
@@ -162,82 +247,99 @@ function tuft():Chain {
       return [[0,1-t],[1,t]];
     },
     pose:([base,end],{time,pace,yaw,air})=>{
-      const [nx,ny,nz,spin]=air?.near??[0,0,0,0];
-      const [fx,fy,fz,drag]=air?.far??[0,0,0,0];
-      base.rotation.set(.03*nz,.049*spin+.041*nz,-.11*ny+.032*pace*Math.sin(time*16),'YXZ');
-      end.rotation.set(.081*fx,.118*drag+.095*fz+.042*yaw,-.16*fy+.051*nx,'YXZ');
+      const [nx,ny,nz,spin]=air?.near??still;
+      const [fx,fy,fz,drag]=air?.far??still;
+      base.rotation.set(.03*nz,.053*spin+.046*nz,-.127*ny+.04*pace*Math.sin(time*16),'YXZ');
+      end.rotation.set(.105*trail(nx,fx),.149*trail(spin,drag)+.112*fz+.047*yaw,
+        -.214*trail(ny,fy)+.056*nx,'YXZ');
     }
   };
 }
 
 /** Solve the suspended braid in chest space. Keep the full rest length of
  *  each section and transfer the uncorrected roll onto the new tangent. */
-function settlePlait(joints:Bone[],pose:Pose,air?:Air) {
-  const chest=pose[Joint.Chest],head=pose[Joint.Head];
-  const inverse=chest.rotation.clone().invert();
-  const at=(i:Joint)=>pose[i].at.clone().sub(chest.at).applyQuaternion(inverse);
-  const shoulder=at(Joint.LArm),elbow=at(Joint.LFore);
-  const upper=elbow.clone().sub(shoulder);
-  const parent=inverse.clone().multiply(head.rotation);
-  // As the head turns toward the plait, the tie travels behind the shoulder.
-  // Let the first loop drop with it. The elbow still takes priority on a reach.
-  const look=new Euler().setFromQuaternion(parent,'YXZ');
-  const sweep=smooth(.08,.47,look.y);
-  const p=joints[0].position.clone().applyQuaternion(parent).add(at(Joint.Head));
-  const near=air?.near,far=air?.far;
-  const lateral=(near?.[0]??0)*.28+(far?.[0]??0)*.91+(far?.[3]??0)*.44;
-  const up=(near?.[1]??0)*.28+(far?.[1]??0)*1.14+(far?.[2]??0)*.93;
-  let bendAxis:Vector3|undefined,offset:Vector3|undefined,fittedParent:Quaternion|undefined;
-  for(let i=0;i<joints.length-1;i++) {
-    if(i===3&&air?.plait)bendAxis=new Vector3(0,0,1).applyQuaternion((fittedParent??parent).clone().invert());
-    const q=parent.clone().multiply(joints[i].quaternion);
-    const v=joints[i+1].position.clone().applyQuaternion(q);
-    const aim=p.clone().add(v);
+function plaitFitter(){
+  const inverse=new Quaternion(),parent=new Quaternion(),fittedParent=new Quaternion();
+  const q=new Quaternion(),fitted=new Quaternion(),aimRotation=new Quaternion(),look=new Euler();
+  const shoulder=new Vector3(),elbow=new Vector3(),upper=new Vector3(),p=new Vector3();
+  const v=new Vector3(),aim=new Vector3(),arm=new Vector3(),target=new Vector3();
+  const bendAxis=new Vector3(),offset=new Vector3();
+  // The first two links pass the shoulder. Give the released braid its
+  // lateral throw and delayed lift mostly below that support.
+  const spans=[
+    [6.15,1.83,3.03,0,.15,.24,.37],
+    [5.78,2.38,6.54,.14,.35,.2,.62],
+    [5.32,1.46,7.62,.5,.6,.34,.78],
+    [5.15,.82,7.94,.44,.88,.68,.95],
+    [5.11,.32,7.99,.38,.95,.82,1]
+  ];
+  return (joints:Bone[],pose:Pose,air?:Air)=>{
+    const chest=pose[Joint.Chest],head=pose[Joint.Head];
+    inverse.copy(chest.rotation).invert();
+    shoulder.subVectors(pose[Joint.LArm].at,chest.at).applyQuaternion(inverse);
+    elbow.subVectors(pose[Joint.LFore].at,chest.at).applyQuaternion(inverse);
+    upper.subVectors(elbow,shoulder);
+    const lengthSq=Math.max(1e-8,upper.lengthSq());
+    parent.copy(inverse).multiply(head.rotation);
+    fittedParent.copy(parent);
+    look.setFromQuaternion(parent,'YXZ');
+    const sweep=smooth(.08,.47,look.y);
     const reach=smooth(4,12,elbow.z)*smooth(16,9,elbow.x)*smooth(-8,4,elbow.y);
-    const x=[6.15,5.78,5.32,5.15,5.11][i]-reach*[1.83,2.38,1.46,.82,.32][i];
-    const z=[3.03,6.54,7.62,7.94,7.99][i]+reach*[0,.14,.5,.44,.38][i];
-    const influence=[.15,.35,.6,.88,.95][i];
-    aim.x=x+(aim.x-x)*[.24,.2,.34,.68,.82][i]+lateral*influence*(1-reach*.7);
-    const dz=aim.z-z+up*influence;
-    aim.z=z+.5*(dz+Math.sqrt(dz*dz+.23))*[.37,.62,.78,.95,1][i];
-    if(i===0) {
-      aim.z-=2.5*sweep*(1-reach*.9);
-      aim.x-=1.56*sweep*(1-reach*.9);
-    }
-    const arm=shoulder.clone().addScaledVector(upper,clamp(aim.clone().sub(shoulder).dot(upper)/upper.lengthSq()));
-    const d=5.62**2-(arm.y-aim.y)**2-(arm.z-aim.z)**2;
-    if(d>0) {
-      const over=aim.x-arm.x+Math.sqrt(d);
-      aim.x-=.5*(over+Math.sqrt(over*over+.12))*smooth(0,5,d);
-    }
-    const tangent=aim.sub(p).normalize();
-    q.premultiply(new Quaternion().setFromUnitVectors(v.clone().normalize(),tangent));
-    v.copy(joints[i+1].position).applyQuaternion(q);
-    // First find the free drape. Redirect only the loaded section and
-    // use the following turns to recover the original line and swing.
-    let fitted=q;
-    if(i===0) {
-      const bank=smooth(.052,.133,-look.z);
-      const support=Math.max(bank,smooth(.455,.585,-look.x));
-      if(support>0){
-        const back=smooth(.59,.9,look.y)*bank;
-        const target=v.clone();
-        target.z+=2.12*smooth(11.55,9.23,p.y+v.y)*support-1.4*back;
-        target.x+=(.32*support+1.6*back)*sweep;
-        fitted=new Quaternion().setFromUnitVectors(tangent,target.clone().normalize()).multiply(q);
-        offset=target.setLength(v.length()).sub(v);
+    p.subVectors(head.at,chest.at).applyQuaternion(inverse).add(v.copy(joints[0].position).applyQuaternion(parent));
+    const [nx,ny,nz,spin]=air?.near??still;
+    const [fx,fy,fz,drag]=air?.far??still;
+    const lateral=.28*nx+1.08*trail(nx,fx)+.56*trail(spin,drag);
+    const up=.28*ny+1.32*trail(ny,fy)+1.07*trail(nz,fz);
+    const tossX=1.16*toss(.68*lateral),tossZ=.94*toss(.48*up);
+    const bank=smooth(.052,.133,-look.z);
+    const support=Math.max(bank,smooth(.455,.585,-look.x));
+    for(let i=0;i<spans.length;i++){
+      if(i===3&&air?.plait)bendAxis.set(0,0,1).applyQuaternion(aimRotation.copy(fittedParent).invert());
+      q.copy(parent).multiply(joints[i].quaternion);
+      v.copy(joints[i+1].position).applyQuaternion(q);
+      aim.addVectors(p,v);
+      const [x0,reachX,z0,reachZ,influence,side,front]=spans[i];
+      const x=x0-reach*reachX,z=z0+reach*reachZ;
+      const free=smooth(1,4,i);
+      aim.x=x+(aim.x-x)*side+(lateral*influence+tossX*free)*(1-reach*.7);
+      const dz=aim.z-z+up*influence+tossZ*free;
+      aim.z=z+.5*(dz+Math.sqrt(dz*dz+.23))*front;
+      if(i===0){
+        aim.z-=2.5*sweep*(1-reach*.9);
+        aim.x-=1.56*sweep*(1-reach*.9);
       }
-    }else if(offset&&i<=2){
-      const target=v.clone().sub(offset).setLength(v.length());
-      fitted=new Quaternion().setFromUnitVectors(tangent,target.clone().normalize()).multiply(q);
-      offset.add(target).sub(v);
+      const along=clamp(target.subVectors(aim,shoulder).dot(upper)/lengthSq);
+      arm.copy(shoulder).addScaledVector(upper,along);
+      const d=5.62**2-(arm.y-aim.y)**2-(arm.z-aim.z)**2;
+      if(d>0){
+        const over=aim.x-arm.x+Math.sqrt(d);
+        aim.x-=.5*(over+Math.sqrt(over*over+.12))*smooth(0,5,d);
+      }
+      const tangent=aim.sub(p).normalize();
+      q.premultiply(aimRotation.setFromUnitVectors(v.normalize(),tangent));
+      v.copy(joints[i+1].position).applyQuaternion(q);
+      // Settle the loaded section locally, then return the original length
+      // and swing over the next two links. No state carries between frames.
+      fitted.copy(q);
+      if(support>0&&i<=2){
+        if(i===0){
+          const back=smooth(.59,.9,look.y)*bank;
+          target.copy(v);
+          target.z+=2.12*smooth(11.55,9.23,p.y+v.y)*support-1.4*back;
+          target.x+=(.32*support+1.6*back)*sweep;
+          offset.setScalar(0);
+        }else target.copy(v).sub(offset);
+        target.setLength(v.length());
+        offset.add(target).sub(v);
+        fitted.premultiply(aimRotation.setFromUnitVectors(tangent,target.normalize()));
+      }
+      joints[i].quaternion.copy(fittedParent).invert().multiply(fitted);
+      p.add(v);
+      parent.copy(q);
+      fittedParent.copy(fitted);
     }
-    joints[i].quaternion.copy(fittedParent??parent).invert().multiply(fitted);
-    p.add(v);
-    parent.copy(q);
-    fittedParent=fitted===q?undefined:fitted;
-  }
-  if(bendAxis&&air?.plait)joints[3].quaternion.premultiply(new Quaternion().setFromAxisAngle(bendAxis,-air.plait));
+    if(air?.plait)joints[3].quaternion.premultiply(aimRotation.setFromAxisAngle(bendAxis,-air.plait));
+  };
 }
 
 type RecordedPose={pose:Pose;speed:number;turn:number;lift:number;inertia:{hair:Air}};
@@ -302,10 +404,10 @@ export function bakePlait(samples:readonly RecordedPose[],hz:number) {
 /** Each detachable length owns its skin and bind pose. The root is kept
  *  in head space while all subsequent joints are local to their parent. */
 export function dressHair(mesh:Mesh,pivot:Bone,dani:boolean,mount:Mount,side:number) {
-  const chain=mount==='curl'?curls(side):mount==='plait'?plait():mount==='temple'?tendrils(side):
+  const chain=mount==='curl'?curls(side):mount==='plait'?plait(mesh):mount==='temple'?tendrils(side,mesh):
     mount==='fringe'?bangs(dani):mount==='crest'?tuft():mount==='nape'?nape():mount==='drape'?drape():
     mount==='halo'||mount==='crop'||mount==='tufts'?crown(mount):
-    mount==='ribbon'?ribbons():cascade(mount);
+    mount==='backBraid'?backBraid():mount==='ribbon'?ribbons():cascade(mount);
   const joints=attach(chain,pivot);
   const g=mesh.geometry,a=g.getAttribute('position');
   const indices=new Uint16Array(a.count*4),weights=new Float32Array(a.count*4);
@@ -332,8 +434,15 @@ function fanAngles(t:number,raised:number):Point {
   return [smooth(.152,.463,t),smooth(.03+.076*raised,.235+.235*raised,t),
     smooth(.042+.084*raised,.211+.206*raised,t)];
 }
-function tendrils(side:number):Chain {
+function tendrils(side:number,mesh:Mesh):Chain {
   const s=side<0?'R':'L';
+  // A short cheek curl can finish above the first swinging length. It
+  // still has depth over the cheek, so let it twist at its temple pin.
+  const points=mesh.geometry.getAttribute('position');
+  let lowest=Infinity;
+  for(let i=0;i<points.count&&lowest>-3.71;i++)lowest=Math.min(lowest,points.getY(i));
+  const short=smooth(-3.71,-3.4,lowest);
+  const position=new Vector3(),inverse=new Quaternion();
   const controls:Control[]=[['Temple '+s,[side*4.45,-2.65,2.33]],['Temple tip '+s,[side*4.16,-5.28,2.39]]];
   if(side<0)controls.push(['Temple fan R',[-6.18,-3.24,-.32],1]);
   return {
@@ -346,7 +455,7 @@ function tendrils(side:number):Chain {
       const sweep=Math.max(smooth(-4.79,-5.65,x),smooth(-11.75,-13.12,y));
       return [[0,1-w],[1,w*(1-sweep)],[2,w*sweep]];
     },
-    pose:([base,end,sweep],{pace,yaw,headPitch,headYaw,sway,air,pose})=>{
+    pose:([base,end,sweep],{pace,yaw,headPitch,headYaw,sway,bounce,air,pose})=>{
       const t=side*Math.sin(headYaw);
       // Keep the plait-side temple lock falling in front of its own shoulder.
       // The three unbraided lengths on the right tuck closer to the ear
@@ -356,7 +465,7 @@ function tendrils(side:number):Chain {
       const carry=side>0?air?.sweep?.[2]??0:0;
       if(pose){
         const chest=pose[Joint.Chest],joint=pose[side<0?Joint.RFore:Joint.LFore];
-        const elbow=joint.at.clone().sub(chest.at).applyQuaternion(chest.rotation.clone().invert());
+        const elbow=position.subVectors(joint.at,chest.at).applyQuaternion(inverse.copy(chest.rotation).invert());
         // The fan eases off the sleeve over a longer arc than the root.
         // Below the shoulder its lower points stay clear of the jersey.
         raised=armRise(elbow.y);
@@ -365,17 +474,20 @@ function tendrils(side:number):Chain {
       // Wrap the loose side around the jaw as the head turns. The elbow
       // influences the lower fold separately, so lifting the arm cannot
       // abruptly release the hair near the cheek.
-      const [wrap,tuck,fold]=side<0?air?.fan??fanAngles(t,raised):[0,0,0];
+      const [wrap,tuck,fold]=side<0?air?.fan??fanAngles(t,raised):still;
+      const [nx,,nz,spin]=air?.near??still;
+      const [fx,,fz,drag]=air?.far??still;
       if(sweep) {
         // Let the strands slide off a lifted sleeve over a wider arc.
         sweep.rotation.set(.136*wrap+.244*tuck-.036*guard,0,(.683-.064*tuck)*guard,'YXZ');
         sweep.scale.y=1-.238*tuck-.051*wrap;
       }
-      base.rotation.set(.303*wrap+.19*settle-.09-.34*headPitch-.11*t-.04*(air?.near[2]??0),.04*yaw,
-        -.046*carry+.022*pace*sway+.041*(air?.near[0]??0)-.052*side*guard,'YXZ');
+      const flick=short*(.043*pace*bounce+.029*trail(spin,drag));
+      base.rotation.set(.303*wrap+.19*settle-.09-.34*headPitch-.11*t-.045*nz,.04*yaw+flick,
+        -.046*carry+.027*pace*sway+.047*nx-.052*side*guard,'YXZ');
       end.scale.y=1-.154*fold-.281*wrap;
-      end.rotation.set((.745-.17*smooth(.31,.43,t)*smooth(.076,.171,-headPitch))*wrap+.42*settle+.491*fold-.107-.251*headPitch-.63*t-.073*pace-.167*(air?.far[2]??0),
-        -.152*headYaw+.098*(air?.far[3]??0),.029*pace*sway+.132*(air?.far[0]??0)-.178*side*guard,'YXZ');
+      end.rotation.set((.745-.17*smooth(.31,.43,t)*smooth(.076,.171,-headPitch))*wrap+.42*settle+.491*fold-.107-.251*headPitch-.63*t-.073*pace-.189*trail(nz,fz),
+        -.152*headYaw+.12*trail(spin,drag),.038*pace*sway+.158*trail(nx,fx)-.178*side*guard,'YXZ');
     }
   };
 }
@@ -394,6 +506,8 @@ function nape():Chain {
       return [[0,(1-w)*(1-side)],[1,w*mass],[2,side],[3,w*wing]];
     },
     pose:([root,tips,ear,wing],{time,pace,yaw,height,headPitch,headYaw,air})=>{
+      const [nx,ny,,spin]=air?.near??still;
+      const [fx,fy,,drag]=air?.far??still;
       if(air?.sweep) {
         root.rotation.z-=air.sweep[1];
         root.rotation.x+=air.sweep[0];
@@ -401,10 +515,10 @@ function nape():Chain {
       wing.rotation.y=-.865*smooth(.193,.472,-headYaw);
       root.rotation.y-=.156*smooth(.55,.8,-headYaw);
       ear.rotation.y=1.47*smooth(.2,.81,headYaw);
-      root.rotation.x+=-.46*headPitch+.043*(air?.near[1]??0)+.061;
-      root.rotation.y+=-.29*headYaw+.042*(air?.near[3]??0);
-      tips.rotation.set(.139*pace+.072*height-.51*headPitch+.03*pace*Math.sin(time*15.6)+.122*(air?.far[1]??0),
-        -.154*yaw-.55*headYaw+.15*(air?.far[3]??0),.063*pace*Math.sin(time*10.6)+.079*yaw+.12*(air?.far[0]??0),'YXZ');
+      root.rotation.x+=-.46*headPitch+.047*ny+.061;
+      root.rotation.y+=-.29*headYaw+.05*spin;
+      tips.rotation.set(.151*pace+.082*height-.51*headPitch+.045*pace*Math.sin(time*15.6)+.154*trail(ny,fy),
+        -.16*yaw-.55*headYaw+.187*trail(spin,drag),.082*pace*Math.sin(time*10.6)+.081*yaw+.158*trail(nx,fx),'YXZ');
     }
   };
 }
@@ -412,6 +526,7 @@ function nape():Chain {
 function curls(side:number):Chain {
   const s=side<0?'R':'L';
   const near=new Vector3(),far=new Vector3();
+  const relative=new Quaternion(),angles=new Euler();
   return {
     controls:[
       ['Curl tie '+s,[4.68*side,.83,-3.91]],
@@ -433,8 +548,8 @@ function curls(side:number):Chain {
         far.setScalar(0);
       }
       if(pose){
-        const q=pose[Joint.Chest].rotation.clone().invert().multiply(pose[Joint.Head].rotation);
-        const roll=new Euler().setFromQuaternion(q,'YXZ').z;
+        const q=relative.copy(pose[Joint.Chest].rotation).invert().multiply(pose[Joint.Head].rotation);
+        const roll=angles.setFromQuaternion(q,'YXZ').z;
         q.invert();
         near.applyQuaternion(q);
         far.applyQuaternion(q);
@@ -450,7 +565,7 @@ function curls(side:number):Chain {
       // Rebuild from bind space on each sample, including a replay seek.
       high.position.set(.88*side+.47*nx,2.54+.52*ny+.13*fy,.17+.3*nz);
       low.position.set(1.89*side+.94*fx+.24*nx,-2+.77*fy+.43*ny,-.22+.75*fz);
-      tips.position.set(2.54*side+.26*fx,-.28+.31*fy,.11+.24*fz);
+      tips.position.set(2.54*side+.32*trail(nx,fx),-.28+.37*trail(ny,fy),.11+.29*trail(nz,fz));
       low.scale.set(1-.019*ny,1+.035*ny,1-.016*ny);
       root.rotation.z+=.111*side*ny+.047*nx;
       root.rotation.y+=.091*spin-.065*side*nz;
@@ -458,8 +573,8 @@ function curls(side:number):Chain {
         .035*side*pace*sway-.124*nx+.094*side*ny,'YXZ');
       low.rotation.set(.052*pace*carry+.107*height-.127*fz+.137*fy,-.125*yaw+.155*drag,
         .064*pace*sway+.044*side*height+.157*fx+.122*side*fy,'YXZ');
-      tips.rotation.set(.102*pace*carry-.17*fz,-.145*yaw-.03*height+.16*drag,
-        .091*pace*carry+.059*side*height+.12*fx+.155*side*fy,'YXZ');
+      tips.rotation.set(.126*pace*carry-.18*trail(nz,fz),-.149*yaw-.03*height+.19*trail(spin,drag),
+        .108*pace*carry+.064*side*height+.134*trail(nx,fx)+.176*side*trail(ny,fy),'YXZ');
     }
   };
 }
@@ -488,16 +603,22 @@ function ribbons():Chain {
     },
     pose:(joints,{time,pace,yaw,height,headPitch,headYaw,air})=>{
       joints[0].rotation.set(0,0,0);
+      const [nx,ny,nz,turn]=air?.near??still;
+      const [fx,fy,fz,twist]=air?.far??still;
       for(const s of [-1,1])for(let k=0;k<3;k++){
-        const [cross,lift,trail,spin]=(k===0?air?.near:air?.far)??[0,0,0,0];
+        const cross=k===0?nx:k===1?fx:trail(nx,fx);
+        const lift=k===0?ny:k===1?fy:trail(ny,fy);
+        const drag=k===0?nz:k===1?fz:trail(nz,fz);
+        const spin=k===0?turn:k===1?twist:trail(turn,twist);
         const phase=time*10.7-.87*k+.58*s;
         const wave=pace*Math.sin(phase);
         const bend=k===0?-.48*headPitch:0;
-        const turn=k===0?-.42*headYaw:0;
+        const follow=k===0?-.42*headYaw:0;
+        const flex=.94+.26*k;
         joints[(s<0?1:4)+k].rotation.set(
-          bend+.14*pace+.075*height+.105*lift-.09*trail+.085*wave,
-          turn-.09*yaw+.12*spin+.075*wave,
-          .13*cross+.07*yaw+.058*s*pace+.105*pace*Math.cos(phase),'YXZ');
+          bend+.14*pace+.075*height+flex*(.105*lift-.09*drag+.085*wave),
+          follow-.09*yaw+flex*(.12*spin+.075*wave),
+          .07*yaw+.058*s*pace+flex*(.13*cross+.105*pace*Math.cos(phase)+.034*s*lift),'YXZ');
       }
     }
   };
@@ -505,6 +626,7 @@ function ribbons():Chain {
 
 function cascade(kind:'fall'|'bob'|'pony'):Chain {
   const bob=kind==='bob',high=kind==='pony';
+  const relative=new Quaternion(),angles=new Euler();
   const rest:Point[]=bob?[[0,2.2,-1.3],[0,-1.13,-1.8],[0,-4.6,-2.83]]:
     high?[[.56,6.33,-5.49],[2.34,3.97,-10.14],[3.11,-4.31,-11.6],[1.67,-13.7,-13.89]]:
       [[0,1,-5.03],[0,-5.88,-6.38],[0,-12.37,-9.11],[0,-22.27,-12.08]];
@@ -520,28 +642,71 @@ function cascade(kind:'fall'|'bob'|'pony'):Chain {
       }
       return [[rest.length-1,1]];
     },
-    pose:([tie,...chain],{time,pace,yaw,height,headPitch,headYaw,pose,air})=>{
-      const [nx,ny,nz,spin]=air?.near??[0,0,0,0];
-      const [fx,fy,fz,drag]=air?.far??[0,0,0,0];
-      const roll=pose?new Euler().setFromQuaternion(pose[Joint.Chest].rotation.clone().invert().multiply(pose[Joint.Head].rotation),'YXZ').z:0;
-      const force=high?1.28:.77;
+    pose:(joints,{time,pace,yaw,height,headPitch,headYaw,pose,air})=>{
+      const tie=joints[0];
+      const [nx,ny,nz,spin]=air?.near??still;
+      const [fx,fy,fz,drag]=air?.far??still;
+      const roll=pose?angles.setFromQuaternion(relative.copy(pose[Joint.Chest].rotation).invert().multiply(pose[Joint.Head].rotation),'YXZ').z:0;
+      const force=high?1.44:.91;
       tie.rotation.set(bob?0:-headPitch*.62+.12*pace,-headYaw*(bob?.05:.55),bob?0:-.73*roll,'YXZ');
-      for(let i=0;i<chain.length;i++){
-        const t=i/(chain.length-1),beat=time*10.67-.74*i;
-        const lift=ny+(fy-ny)*t,trail=nz+(fz-nz)*t,cross=nx+(fx-nx)*t;
+      for(let i=0;i<rest.length-1;i++){
+        const t=i/(rest.length-2),beat=time*10.67-.74*i;
+        const lift=t===1?trail(ny,fy):ny+(fy-ny)*t;
+        const pull=t===1?trail(nz,fz):nz+(fz-nz)*t;
+        const cross=t===1?trail(nx,fx):nx+(fx-nx)*t;
+        const twist=t===1?trail(spin,drag):spin+(drag-spin)*t;
         if(bob){
           // Short lengths need more angular travel below the ears. Keep
           // the crown fitted and delay the feathered ends by one fold.
-          chain[i].rotation.set(.045*pace+.068*pace*Math.sin(beat*1.39)+.05*height+.084*lift-.063*trail,
-            .09*(spin+(drag-spin)*t)-.084*yaw+.056*pace*Math.sin(beat),
-            .108*cross+.082*pace*Math.cos(beat)+.056*yaw,'YXZ');
+          joints[i+1].rotation.set(.05*pace+.082*pace*Math.sin(beat*1.39)+.061*height+.101*lift-.078*pull,
+            .116*twist-.094*yaw+.071*pace*Math.sin(beat),
+            .131*cross+.096*pace*Math.cos(beat)+.062*yaw,'YXZ');
           continue;
         }
-        const rocking=.041*pace*Math.sin(beat*1.39)+.054*height+.066*lift-.054*trail;
+        const rocking=.048*pace*Math.sin(beat*1.39)+.057*height+.069*lift-.058*pull;
         const back=i===0?-.28*headPitch+.073*pace:.047*pace;
-        chain[i].rotation.set(back+force*rocking,force*(.065*(spin+(drag-spin)*t)-.052*yaw+.028*pace*Math.sin(beat)),
-          force*(.092*cross+.032*pace*Math.cos(beat)+.031*yaw),'YXZ');
+        joints[i+1].rotation.set(back+force*rocking,force*(.077*twist-.057*yaw+.031*pace*Math.sin(beat)),
+          force*(.097*cross+.037*pace*Math.cos(beat)+.036*yaw),'YXZ');
       }
+    }
+  };
+}
+
+// A rear braid that reaches the thighs has two distinct free lengths
+// below the jacket. Let the heavy weave bend through the last crossings.
+// The clasp stays rigid and only the lighter brush turns underneath it.
+function backBraid():Chain {
+  const base=cascade('fall');
+  const controls:Control[]=[...base.controls,
+    ['Lower weave',[-3.32,-36.47,-13.29]],['Brush',[-3.31,-48.28,-12.64]]];
+  const parent=new Quaternion(),gravity=new Vector3();
+  return {
+    controls,
+    influences:(x,y,z)=>{
+      if(y>=-28)return base.influences(x,y,z);
+      if(y>=-48.28){
+        const w=smooth(-28,-44.5,y);
+        return [[3,1-w],[4,w]];
+      }
+      const w=smooth(-48.28,-52.4,y);
+      return [[4,1-w],[5,w]];
+    },
+    pose:(joints,motion)=>{
+      base.pose(joints,motion);
+      const {air,pose,pace,yaw,time}=motion;
+      const [x,y,z,spin]=air?.near??still;
+      const [u,v,w,twist]=air?.far??still;
+      if(pose)parent.copy(pose[Joint.Head].rotation);
+      else parent.identity();
+      for(let i=0;i<4;i++)parent.multiply(joints[i].quaternion);
+      gravity.set(0,-1,0).applyQuaternion(parent.invert());
+      const lag=toss(u-.62*x+.31*(twist-spin));
+      const pitch=toss(w-.65*z-.44*(v-y));
+      const step=time*10.67-2.62;
+      joints[4].rotation.set(-.32*gravity.z-.11*pitch+.067*pace*(1+Math.sin(step*1.39)),
+        .088*twist-.064*yaw,.39*gravity.x+.147*lag+.054*pace*Math.cos(step),'YXZ');
+      joints[5].rotation.set(-.17*pitch+.117*pace*Math.sin(step*1.39-1.11),
+        .136*trail(spin,twist),.218*lag+.094*pace*Math.cos(step-.82),'YXZ');
     }
   };
 }
@@ -571,8 +736,8 @@ function drape():Chain {
     },
     pose:(joints,motion)=>{
       const {pace,time,pose,yaw,height,air}=motion;
-      const [nx,ny,nz,spin]=air?.near??[0,0,0,0];
-      const [fx,fy,fz,drag]=air?.far??[0,0,0,0];
+      const [nx,ny,nz,spin]=air?.near??still;
+      const [fx,fy,fz,drag]=air?.far??still;
       const side=(joint:Joint)=>{
         if(!pose)return 0;
         inverse.copy(pose[Joint.Chest].rotation).invert();
@@ -582,7 +747,7 @@ function drape():Chain {
       const right=side(Joint.RFore),left=side(Joint.LFore);
       const pull=Math.max(right,left);
       const [root,shoulder,mid,tip]=joints;
-      base.pose([root,shoulder,mid,tip],motion);
+      base.pose(joints,motion);
       const step=time*10.7;
       root.rotation.x+=.134*pace+.104*pull-.037*nz;
       root.rotation.y-=.047*yaw;
@@ -596,8 +761,8 @@ function drape():Chain {
         const flick=pace*Math.cos(step-2.271-.63*s);
         joints[i].rotation.set(.124*pace+.187*arm+.081*gust+.111*ny-.075*nz,
           -.095*yaw+.123*spin+.036*gust,.094*nx+s*(.126*pace+.046*gust)+.033*yaw,'YXZ');
-        joints[i+1].rotation.set(.169*fy-.14*fz+.119*flick+.091*height,
-          .178*drag-.103*yaw+.069*flick,.151*fx+s*(.071*pace+.135*flick),'YXZ');
+        joints[i+1].rotation.set(.198*trail(ny,fy)-.158*trail(nz,fz)+.139*flick+.099*height,
+          .225*trail(spin,drag)-.107*yaw+.082*flick,.179*trail(nx,fx)+s*(.071*pace+.148*flick),'YXZ');
       }
     }
   };

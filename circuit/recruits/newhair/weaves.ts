@@ -37,7 +37,9 @@ function cornrows(k:Kit,y:number,side:number,number:number,h:Hair,w:number) {
 }
 
 function bun(k:Kit,x:number,y:number,z:number,size:number) {
-  const {head}=k;
+  // Keep the rows on the scalp. Only the outer coils of the knot give
+  // under acceleration, with a matching response on its encircling plait.
+  const head=k.loose('crop');
   head.oval([x,y,z],[size*.95,size*.94,size*.92],umber.return,[.23,0,.05]);
   for(let j=-4;j<=4;j++){
     const l=size*j*.236,r=Math.sqrt(size*size-l*l);
@@ -63,7 +65,7 @@ export const imani:Style=k=>{
     const a=i*tau/16;
     return [-3.71+3.39*sin(a),5.81+4.04*cos(a),-7.66+2.23*sin(a),.33];
   });
-  plait(k.head,loop,[-1,.39,.18],umber,8,.16,true);
+  plait(k.loose('crop'),loop,[-1,.39,.18],umber,8,.16,true);
   for(const s of sides){
     tip(k,s,4.71+.48*s,-8.83+.72*s,4.37);
     const h=k.loose('fall',s);
@@ -80,10 +82,12 @@ export const relay:Style=k=>{
   cornrows(k,-4.25,0,9,charcoal,.71);
   bun(k,0,-4.88,-7.36,3.09);
   for(const s of sides){
+    const finish=k.head.pendant([s*4.77,-4.05,.34]);
     k.head.tube(Array.from({length:20},(_,j)=>{
       const a=j*tau/19;
       return [s*(4.74+.24*sin(a)),-4.68+.71*cos(a),.21+.49*sin(a),.092] as Knot;
     }),'#F2ECDE',metal);
+    finish();
     stud(k.head,s);
   }
 };

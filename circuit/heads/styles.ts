@@ -4,7 +4,7 @@ import type { Form } from '../../toon/heads/portrait';
 import { dye, gold, line, loft, smooth, type Sculpt, type Tint } from '../../toon/heads/sculpt';
 import type { OpponentId } from '../lineup';
 
-export type Length='fringe'|'bob'|'pony'|'drape'|'crest'|'halo';
+export type Length='fringe'|'bob'|'pony'|'drape'|'crest'|'halo'|'crop'|'tufts';
 export type Cut=(kit:{
   id:OpponentId;
   form:Form;

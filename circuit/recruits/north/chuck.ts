@@ -14,7 +14,7 @@ const cocoa:Hair={...russet,base:'#673322',light:'#8C492E',glint:'#C57A46'};
 const edge=(c:number)=>2.973+(c>0?.987:1.263)*c;
 const depth=(c:number)=>5.799-1.004*smooth(-.143,.849,c);
 
-function crop(head:Sculpt,form:Form){
+function crop(head:Sculpt,form:Form,tips:Sculpt){
   // A narrow temple step and straight sideburn lead into a clipped fade.
   clip(head,form,(a,c)=>{
     const temple=Math.abs(a),step=smooth(.643,.947,temple),burn=smooth(.94,1.12,temple)*smooth(1.44,1.24,temple);
@@ -60,7 +60,7 @@ function crop(head:Sculpt,form:Form){
       [tx-.264*tilt+.039*s,end-.402+.073*k,tz-.018+.036*c,w*.504,.084],
       [tx,end,tz,.006],
     ];
-    lock(head,path,i%4?russet:cocoa,{axis,thin:true,twist:.274+.338*k,edge:.597,
+    lock(tips,path,i%4?russet:cocoa,{axis,thin:true,twist:.274+.338*k,edge:.597,
       light:i%4===1?[.633+.086*j,.077,-.069]:undefined});
   }
   // Stagger the short interior rows so that a high court camera sees a
@@ -81,13 +81,13 @@ function crop(head:Sculpt,form:Form){
         [x+.123+.106*k,y-.147,z+.127+.114*v,.188,.172],
         [x+.268+.164*k,y+.141,z+.224+.146*v,.006],
       ];
-      lock(head,path,(i+row)%4?russet:cocoa,
+      lock(tips,path,(i+row)%4?russet:cocoa,
         {axis:[u*.339,.228,.936],thin:true,twist:.304*k});
     }
   }
 }
 
-export const chuck:Style=({head,form})=>{
-  crop(head,form);
+export const chuck:Style=({head,form,loose})=>{
+  crop(head,form,loose('crop'));
   aviators(head,'chuck');
 };

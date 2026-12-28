@@ -58,7 +58,7 @@ export function recruitHead(id:Recruit, skin:string, material:Material):ReturnTy
     height+=(clamp(lift,0,1.5)-height)*k;
     for(const {pivot,side,strand,mount} of sections){
       strand.pose(hairMotion(pivot,0,side,time,pace,yaw,height,look,pitch,pose,air));
-      if(mount==='fall'&&pose)clearJacket(strand.joints,pose);
+      if((mount==='fall'||mount==='backBraid')&&pose)clearJacket(strand.joints,pose);
     }
   };
   function dispose(){
