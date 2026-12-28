@@ -1,0 +1,119 @@
+import { CanvasTexture, SRGBColorSpace, type Object3D } from 'three';
+import type { Artwork } from './arenaFans';
+import { Paint, type Point } from './platformMesh';
+import { quartier } from './quartier';
+import { blocs } from './blocs';
+import { palmCove } from './palmCove';
+import { undertow } from './undertow';
+
+const districts = { quartier, blocs, palmcove: palmCove, undertow };
+
+// Model the inner harbour so the boats, wake and sea wall separate as the
+// camera tracks. Only the opposite shore is painted on the distant cylinder.
+export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts) {
+  const y = id === 'undertow' ? -1.65 : id === 'blocs' ? -4 : -8;
+  const horizon = new Paint(), coast = new Paint(), quay = new Paint();
+  const offset = {quartier:.21, blocs:-.18, palmcove:.04, undertow:.91}[id];
+  const rim = (i:number,h:number):Point => {
+    const a = Math.PI*i/64+offset;
+    return [125*Math.sin(a),y+h,-125*Math.cos(a)];
+  };
+  for(let i=-64;i<64;++i) {
+    const u = (n:number) => 1-Math.abs((n+80)%64-32)/32;
+    horizon.skin(rim(i,-1),rim(i+1,-1),rim(i+1,60),rim(i,60),u(i),0,u(i+1),.802);
+  }
+  horizon.mount(root,'Mediterranean skyline',art.get('coast-bay')!);
+  let seed=737;
+  const rand=()=> (seed=seed*16807%2147483647)/2147483647;
+  coast.box(0,y-.1,0,254,.2,254,0x126ba2);
+  for(let i=0;i<6500;i++){
+    const x=rand()*202-101,z=rand()*197-98;
+    const w=.08+rand()**2*2.4,d=.04+rand()*.32;
+    coast.quad([x,y+.02,z],[x+w,y+.02,z-d],[x+w*.7,y+.02,z],[x-.4*w,y+.02,z+d],
+      [0x258ec1,0x135996,0x328ccc,0x67bfdf,0xbcebfa][Math.floor(rand()**2*5)]);
+  }
+  for(const [x,z,s] of [[-9,-63,1],[32,-81,.68],[-45,42,.61],[58,17,.48]]){
+    const boat=new Paint();
+    boat.box(0,.48,0,10,1,2.7,0x254f82);
+    boat.box(0,1,0,10.2,.37,2.8,0xfff6dd);
+    for(let j=0;j<2;j++){
+      boat.box(-.4,1.5+j*.8,0,8-j*2,.8,2.25,0xfffdf2);
+      for(let k=-4+j;k<=3-j;k++)boat.box(k*.89,1.56+j*.8,0,.74,.46,2.28,0x396593);
+      boat.box(-.4,1.9+j*.8,0,8.4-j*2,.1,2.55,0xe6e7de);
+    }
+    boat.box(-2,3,0,1,.87,1,0xe45734);
+    boat.post(1,0,2.7,4,.06,0xf3e9dc);
+    boat.box(1,3.74,0,.92,.14,.15,0xf3e9dc);
+    for(const sign of [-1,1]){
+      boat.quad([5,.07,sign*1.36],[6.7,1.2,0],[5,1.2,sign*1.36],[5,.07,sign*1.36],0xe7eff8);
+      boat.rod([-4,.06,sign],[-15,.06,sign*3],.27,0x91d8dc,.05);
+    }
+    boat.mount(root,'Coastal shuttle');
+    const mesh=root.children.at(-1)!;
+    mesh.scale.setScalar(s);
+    mesh.position.set(x,y,z);
+    mesh.rotation.y=x*.029;
+  }
+  // Small sail craft break up the scale between the quay and the ferry lane.
+  for(const [x,z,h] of [[4,-76,5],[-23,-48,3.3],[49,-36,4.8],[38,26,3.5],[-58,18,5.5],[1,58,5]]){
+    coast.box(x,y+.22,z,h*.77,.37,h*.22,0xece0c3);
+    coast.post(x,z,y+.4,y+h,.038,0x485464);
+    for(const s of [-1,1]){
+      const tip=x+h*s*.29;
+      coast.quad([x,y+.64,z],[tip,y+.75,z],[x,y+h*(s>0?.98:.81),z],[x,y+.64,z],
+        s>0?0xfff9ef:0xa3cfe3);
+    }
+    for(let k=0;k<15;k++)coast.box(x+rand()*2-1,y+.05,z+rand()*4,.66,.016,.08,0x79b5d5);
+  }
+  coast.mount(root,'Inner harbour');
+  quay.box(0,y/2-.02,0,40,-y,28,0x94847b);
+  quay.mount(root,'Quay foundation');
+  const canvas=document.createElement('canvas');
+  canvas.width=2048;canvas.height=1434;
+  const c=canvas.getContext('2d')!;
+  c.scale(51.2,1434/28);
+  c.translate(20,14);
+  c.fillStyle='#82786d';
+  c.fillRect(-20,-14,40,28);
+  for(let j=-14;j<14;j++)for(let i=-11;i<10;i++){
+    const x=i*2+(j&1);
+    c.fillStyle=['#b5a693','#ac9c89','#ad9e8d','#b8a695'][Math.floor(rand()*4)];
+    c.fillRect(x,j,1.985,.984);
+    c.fillStyle='#fffdda55';c.fillRect(x,j,1.98,.018);
+    for(let k=0;k<96;k++){
+      c.fillStyle=k%2?'#f7eada40':'#4d433738';
+      c.fillRect(x+rand()*2,j+rand(),rand()*.068,.02);
+    }
+  }
+  for(const sign of [-1,1]){
+    for(const side of [true,false]){
+      c.save();
+      if(!side)c.rotate(Math.PI/2);
+      c.scale(1,sign);
+      const line=side?9:14.6;
+      const shade=c.createLinearGradient(0,line,0,line+4.4);
+      shade.addColorStop(0,'#28304a00');shade.addColorStop(.38,'#27203660');shade.addColorStop(1,'#18203a9c');
+      c.fillStyle=shade;c.fillRect(-20,line,40,6);
+      c.fillStyle='#42364365';c.fillRect(-20,line,40,.09);
+      c.restore();
+    }
+  }
+  // Joints, drainage grates, patched concrete and windblown leaves.
+  for(const sign of [-1,1]){
+    for(let i=-3;i<=3;i++){
+      c.fillStyle='#5c554d';c.fillRect(i*4- .44,sign*9.26-.16,.88,.32);
+      c.fillStyle='#27283a';
+      for(let k=0;k<14;k++)c.fillRect(i*4-.4+k*.06,sign*9.26-.11,.037,.22);
+    }
+    for(let i=0;i<340;i++){
+      const x=rand()*33-16.5,z=sign*(9.12+rand()**2*4);
+      c.fillStyle=['#584636','#745e43','#b59253','#716a43'][i%4];
+      c.beginPath();c.ellipse(x,z,.024+rand()*.07,.025,rand()*3,0,Math.PI*2);c.fill();
+    }
+  }
+  const map=new CanvasTexture(canvas);map.colorSpace=SRGBColorSpace;
+  const pavement=new Paint();
+  pavement.skin([-20,-.017,14],[20,-.017,14],[20,-.017,-14],[-20,-.017,-14],0,0,1,1);
+  pavement.mount(root,'Salt-stained paving',map);
+  districts[id](root,art);
+}

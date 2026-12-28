@@ -18,6 +18,7 @@ const hooks = registerHooks({
 });
 
 const expected = {
+  quartier: [], blocs: [], palmcove: [], undertow: ['mural'],
   platform: ['backdrop', 'express', 'station', 'concourse'],
   nightstore: ['backdrop', 'stock', 'street', 'block'],
   dockyard: ['backdrop', 'steel', 'terminal'],
@@ -69,9 +70,25 @@ function verifyScene(id, root, update) {
     nightstore: 'distant hills', dockyard: 'West terminal to east shipping lane',
     platform: 'distant towers above the tree line', waterfront: 'continuous ferry, bay and glass spire panorama',
   };
-  const edge = one(horizon[id]).geometry.attributes.position;
+  const edge = one(horizon[id] ?? 'Mediterranean skyline').geometry.attributes.position;
   for (let i = 0; i < edge.count; ++i) {
     assert.ok(Math.hypot(edge.getX(i), edge.getZ(i)) >= 90, id + ' skyline encroaches on the court');
+  }
+  if (!horizon[id]) {
+    const sea = bounds('Inner harbour');
+    assert.ok(sea.min.y < -1 && sea.min.z < -100 && sea.max.x > 100);
+    assert.ok(bounds('Salt-stained paving').max.y < 0);
+    const sight = new Raycaster();
+    for (const x of [-11, -6, 0, 6, 11]) for (const z of [-6, 0, 6]) {
+      sight.set(new Vector3(x, 8, z), new Vector3(0, -1, 0));
+      const hit = sight.intersectObject(root)[0];
+      assert.ok(hit && hit.point.y < 0, id + ' obstruction at ' + [x, z]);
+    }
+    if (id === 'undertow') {
+      const bridge = bounds('curved motorway, girders and drainpipes');
+      assert.ok(bridge.min.x < -50 && bridge.max.x > 50 && bridge.max.z < -9);
+      assert.ok(bounds('painted piers').max.y > 4);
+    }
   }
   if (id === 'nightstore') {
     const road = bounds('two lane street and crosswalks'), shops = bounds('side street shop insets');
@@ -161,6 +178,8 @@ try {
     const { art, buildVenue } = await loadCityArt(id);
     assert.equal(typeof buildVenue, 'function', id);
     const sheets = ['park-crowd', 'block-crowd', ...paintings.map(p => id + '-' + p)];
+    if (!paintings.includes('backdrop')) sheets.push('coast-bay');
+    if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
     if (id === 'platform') sheets.push('summer-park');
     assert.deepEqual(new Set(art.keys()), new Set(sheets), id);
     for (const map of art.values()) assert.equal(map.colorSpace, SRGBColorSpace);
@@ -180,7 +199,7 @@ try {
       verifyPenthouse(room, mountCity(room, id, art));
     }
   }
-  console.log('PASS four preview court layouts, sight lines, assets and three existing city venues');
+  console.log('PASS eight preview court layouts, sight lines, assets and three existing city venues');
 } finally {
   mock.restoreAll();
   delete globalThis.Path2D;

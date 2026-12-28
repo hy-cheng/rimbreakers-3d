@@ -51,6 +51,10 @@ const lighting: Record<string, typeof standard> = {
   },
   cage: { ...standard, sky: 0xacddff, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
   projects: { ...standard, sky: 0xa2d4ff, ambient: 0xd8e6ff, key: 0xffdfb8, intensity: 2.2, power: 26 },
+  undertow: { ...standard, sky: 0x2887e1, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
+  quartier: { ...standard, sky: 0x2887e1, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
+  blocs: { ...standard, sky: 0x2887e1, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
+  palmcove: { ...standard, sky: 0x2887e1, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
   platform: { ...standard, sky: 0xacddff, ambient: 0xdaedff, key: 0xffefce, intensity: 2.4, power: 24 },
   nightstore: {
     sky: 0x120e2c, ambient: 0x9ba9e6, key: 0xe5eeff, intensity: 1.65,

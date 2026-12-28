@@ -9,6 +9,10 @@ type Floor = CityVenue | PreviewCourt;
 const outdoorPaint = {
   cage: ['#4b6989', '#395344', '#334d3e'],
   projects: ['#626570', '#af5445', '#c9ad92'],
+  undertow: ['#343849', '#eaaa34', '#51505a'],
+  quartier: ['#537c9c', '#557d9e', '#a38f7f'],
+  blocs: ['#bd624b', '#679fa1', '#a57660'],
+  palmcove: ['#84bbab', '#b1a0bc', '#c3ac94'],
   platform: ['#486e98', '#426043', '#254e42'],
   dockyard: ['#495f83', '#495c50', '#36413e'],
   waterfront: ['#099dac', '#086374', '#102b49'],
@@ -42,6 +46,15 @@ function asphalt(c: Brush, roll: Random, id: keyof typeof outdoorPaint) {
   for (let i = 0; i < 210; ++i) {
     pool(c, roll()*30-15, roll()*20-10, .4 + roll()*2.7, .34 + roll()*1.7,
       roll() < .44 ? '#2c36541a' : '#e3d7bd13');
+  }
+  if (id === 'undertow') {
+    c.save();
+    c.rotate(.21);
+    c.fillStyle = '#10163569';
+    c.fillRect(-18,-7,36,9);
+    c.fillRect(-18,2.12,36,.13);
+    for(let j=-16;j<17;j+=2)c.fillRect(j,2,.08,.46);
+    c.restore();
   }
   // Irregular brush marks and aggregate cluster around a few worn spots.
   // Keep the area between them quiet even at oblique viewing angles.
@@ -188,6 +201,29 @@ function paint(id: Floor, span: number, depth: number) {
       }
     }
     pool(c, 0,8.9*s,19,1.43,'#10203b83');
+  }
+  if (id === 'palmcove') {
+    // Long shadows from the palms just outside the fence.
+    for(const [x,z] of [[-8,-5.8],[9,-6.1],[11.3,4.5]]){
+      c.save();
+      c.translate(x,z);
+      c.fillStyle='#15233750';
+      c.fillRect(-.12,-6,.24,6);
+      c.beginPath();
+      for(let k=0;k<15;k++){
+        c.rotate(2.4);
+        const len=1.8+roll()*1.68;
+        for(const sign of [-1,1])for(let j=0;j<20;j++){
+          const t=j/20,u=t*len,v=.32*t*t;
+          c.moveTo(u,v);
+          c.lineTo(u+.39,v+sign*.39*Math.sin(t*3.14));
+          c.lineTo(u+.12,v-.024);
+          c.closePath();
+        }
+      }
+      c.fill();
+      c.restore();
+    }
   }
   const map = new CanvasTexture(canvas);
   map.anisotropy = 4;
