@@ -2,8 +2,6 @@ import {
   CanvasTexture, Color, Mesh, MeshStandardMaterial, Object3D,
   PlaneGeometry, SRGBColorSpace,
 } from 'three';
-import { broadcastColor, teamUniform } from '../2d/teamUniform';
-import { teamColor } from '../2d/ink';
 import type { CityVenue } from './courtside';
 import { tourCourts, type PreviewCourt } from './previewCourts';
 
@@ -434,7 +432,7 @@ const obsidian = `
   shine+=vec3(.48,.46,.41)*row*exp(-beam*beam*15.);
   float grazing=1.-inversesqrt(1.+dot(viewSlope,viewSlope));
   vec3 base=vec3(.003,.004,.008);
-  if(q.x>=7. && q.x<=12. && q.y<=1.97)base=opponentPaint;
+  if(q.x>=7. && q.x<=12. && q.y<=1.97)base=diffuseColor.rgb;
   vec2 rail=abs(venuePoint+viewSlope*1.05);
   float edge=min(abs(rail.x-15.4),abs(rail.y-8.7));
   shine+=vec3(.13,.017,.024)*exp(-edge*1.4);
@@ -442,15 +440,6 @@ const obsidian = `
 `;
 
 function premiereFloor(root:Object3D){
-  const color=new Color();
-  let previous='';
-  const update=(human?:number)=>{
-    // Circuit coaches visit. Spectated matches retain the host colors.
-    const team=human===0?1:0;
-    const hex=broadcastColor(team)??teamUniform(team)?.primary??teamColor(team);
-    if(hex!==previous){color.set(hex);previous=hex;}
-  };
-  update();
   const apron=new Mesh(new PlaneGeometry(...courtSize).rotateX(-Math.PI/2),
     new MeshStandardMaterial({name:'RT_Acrylic'}));
   apron.name='Courtside apron';
@@ -465,14 +454,12 @@ function premiereFloor(root:Object3D){
     m.toneMapped=false;
     m.customProgramCacheKey=()=> 'cinemasquare-obsidian';
     m.onBeforeCompile=shader=>{
-      shader.uniforms.opponentPaint={value:color};
       const varying='varying vec2 venuePoint;\n';
       shader.vertexShader=varying+shader.vertexShader.replace('#include <project_vertex>',
         'venuePoint=(modelMatrix*vec4(transformed,1.)).xz;\n#include <project_vertex>');
-      shader.fragmentShader=varying+'uniform vec3 opponentPaint;\n'+shader.fragmentShader
+      shader.fragmentShader=varying+shader.fragmentShader
         .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
         .replace('#include <opaque_fragment>',obsidian+'\n#include <opaque_fragment>');
     };
   });
-  return update;
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { mock } from 'node:test';
-import { Box3, Group, PerspectiveCamera, Raycaster, TextureLoader, Texture, SRGBColorSpace, Vector3 } from 'three';
+import { Box3, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, TextureLoader, Texture, SRGBColorSpace, Vector3 } from 'three';
 import { isPreviewCourt, previewCourts, tourCourts } from './previewCourts.ts';
 import { venues } from './venues.mjs';
 
@@ -331,21 +331,30 @@ try {
       verifyPenthouse(room, mountCity(room, id, art));
     }
   }
-  // A reused scene must follow both the control side and a new matchup.
+  // Changing visitors alone must never recolor either key.
   const { broadcastUniforms } = await import('../2d/teamUniform.ts');
   const { detailCityFloor } = await import('./cityFloor.ts');
+  const { mountHomePaint } = await import('./homePaint.ts');
   const scene = new Group();
+  const keys = new Mesh(undefined, new MeshStandardMaterial({ name: 'RT_Pool' }));
+  keys.name = 'CourtGraphics';
+  scene.add(keys);
   broadcastUniforms('#dd2244','#22bb77');
-  const refresh = detailCityFloor(scene,'cinemasquare');
-  const shader = { uniforms:{},vertexShader:'',fragmentShader:'' };
-  scene.getObjectByName('Courtside apron').material.onBeforeCompile(shader);
-  const paint = shader.uniforms.opponentPaint.value;
-  for (const [human,hex] of [[1,'dd2244'],[0,'22bb77'],[-1,'dd2244']]) {
-    refresh(human);
-    assert.equal(paint.getHexString(),hex);
-  }
+  detailCityFloor(scene,'cinemasquare');
+  const apron = scene.getObjectByName('Courtside apron').material;
+  const originalFinish = apron.onBeforeCompile;
+  const refresh = mountHomePaint(scene);
+  assert.equal(apron.onBeforeCompile, originalFinish);
+  const shader = { uniforms:{},vertexShader:'#include <project_vertex>',
+    fragmentShader:'#include <color_fragment>\n#include <opaque_fragment>' };
+  keys.material.onBeforeCompile(shader);
+  const paint = shader.uniforms.homePaint.value;
+  assert.equal(paint.getHexString(),'dd2244');
+  broadcastUniforms('#dd2244','#889900');
+  refresh();
+  assert.equal(paint.getHexString(),'dd2244');
   broadcastUniforms('#3377cc','#889900');
-  refresh(1);
+  refresh();
   assert.equal(paint.getHexString(),'3377cc');
   console.log('PASS sixteen preview court layouts, sight lines, assets and three existing city venues');
 } finally {

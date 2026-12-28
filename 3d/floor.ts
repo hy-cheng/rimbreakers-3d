@@ -1,5 +1,6 @@
 import { fibaCorner, fibaRadius } from './courtLines';
 import { gold } from '../2d/ink';
+import { homePaintColor } from './homePaint';
 import type { MatchState } from '../../sim/types';
 import type { CourtCamera } from '../court';
 import { type Context, type Vertex, face, halftone, ink, path, stroke, tau, teams } from './ink';
@@ -95,7 +96,10 @@ function endZone(c: Context, cam: CourtCamera, team: 0 | 1, state: MatchState, u
   const line = baseline - 4.6 * s;
   const halfKey = 2.35;
   const lane = rect(baseline, -halfKey, line, halfKey);
-  face(c, cam, lane, team ? '#2186d4ed' : '#e34a2bed');
+  c.save();
+  c.globalAlpha *= .93;
+  face(c, cam, lane, homePaintColor());
+  c.restore();
   c.save();
   c.clip();
   for (let i = -2; i < 9; i++) {

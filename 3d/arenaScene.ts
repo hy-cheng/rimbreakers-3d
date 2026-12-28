@@ -22,6 +22,7 @@ import { animateOutdoors, detailOutdoors } from './outdoorDetail';
 import { animateVenue, detailVenue } from './venueDetail';
 import { detailCarsbrook } from './carsbrook';
 import { weatherCourt } from './courtWear';
+import { mountHomePaint } from './homePaint';
 import { mountCourtLines } from './courtLines';
 import { stabilizeBoundaries } from './courtBoundary';
 import { TakeoffWave } from './takeoffWave';
@@ -616,6 +617,7 @@ class ArenaScene {
   private updateGoals?: ReturnType<typeof mountGoals>;
   private animateVenue?: (root: Object3D, timeS: number) => void;
   private updateCity?: ReturnType<typeof mountCity>;
+  private updatePaint?: () => void;
   private updateSightlines?: ReturnType<typeof mountBowlSightlines>;
   private updateFans?: ReturnType<typeof mountFans>;
   private props: ForegroundProp[] = [];
@@ -683,6 +685,7 @@ class ArenaScene {
     this.updateGoals = undefined;
     this.animateVenue = undefined;
     this.updateCity = undefined;
+    this.updatePaint = undefined;
     this.updateFans = undefined;
     this.updateSightlines = undefined;
     release(this.root);
@@ -817,6 +820,7 @@ class ArenaScene {
       }
       if (venueArt) this.updateFans = mountFans(scene, id, venueArt, accent?.getHex());
       weatherCourt(scene, id);
+      this.updatePaint = mountHomePaint(scene);
       stabilizeBoundaries(scene);
       this.updateLines = mountCourtLines(scene);
       if (club) mountHomeSign(scene, club, id);
@@ -881,6 +885,7 @@ class ArenaScene {
     this.animateVenue?.(this.root, state?.live ?? 0);
     cam.setBroadcastFallback(false);
     this.updateCity?.(cam, state);
+    this.updatePaint?.();
     this.updateFans?.(cam, state);
     this.updateSightlines?.(cam);
     // Share the camera's CSS dimensions, independent of the cartoon overlay's DPR.
