@@ -6,6 +6,57 @@ import { BackSide, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, Vecto
 // The only passes are an opaque material and a recessed back hull on each
 // subject. Both test against the regular scene's depth. Court, ball and UI
 // never go through a colour pass, ID mask, screen edge filter or compositor.
+// Shared by both the league wash and the Circuit cel pass. Material
+// response stays on the existing skin and cloth surfaces, including in replays.
+const surfaceFinish = /* glsl */`
+  {
+    float grazing=1.-smoothstep(.06,.42,facing);
+    float rim=grazing*smoothstep(-.28,.68,world.y+.31*world.x);
+    #ifdef SHORTS
+      rim*=smoothstep(.95,2.44,abs(vLocal.x));
+    #endif
+    float shine=clamp(gloss,0.,1.);
+    #ifndef PRINT
+      // Hardware and hair share a mesh but use different paint tags.
+      float metal=smoothstep(.61,.87,hair);
+      float locks=smoothstep(.035,.11,hair)*(1.-metal);
+      float sweep=smoothstep(-.52,.79,dot(normalize(vLocal+vec3(0.,1.,.44)),vSunLocal));
+      float plane=mix(sweep,smoothstep(-.32,.59,key),.28);
+      vec3 fibre=paper*mix(vec3(.54,.48,.69),vec3(1.08,1.015,1.03),plane);
+      vec3 glint=vec3(.048,.043,.061)+paper*.34;
+      float split=1.-smoothstep(.06,.17,abs(band+.26));
+      // A dark lock has less diffuse return. Let its authored edge
+      // carry the shape instead of painting a pale stripe across it.
+      float reflection=mix(.39,1.,smoothstep(.025,.30,max(paper.r,max(paper.g,paper.b))));
+      fibre+=glint*(reflection*(ribbon*(.45+.55*plane)*(.68+.32*closeUp)
+        +.28*split*closeUp*smoothstep(.34,.86,sheen))+.81*rim);
+      base=mix(base,fibre,locks*.79);
+      base+=metal*(vec3(.38,.34,.26)*cut(sheen,.913,.033)+rim*paper*.4);
+      float skinArea=skin;
+    #else
+      float skinArea=skin*(1.-mark.a);
+      #ifndef GUSSET
+        float fabric=1.-skin;
+        #ifdef FOOTWEAR
+          // A soft leather upper, matte outsole and waxed piping.
+          float upper=smoothstep(1.48,2.68,vLocal.y);
+          float reflection=smoothstep(.79,.99,sheen);
+          base+=upper*lit*(.034*reflection+.084*shine*cut(sheen,.966,.012));
+          base*=.93+.07*upper;
+        #else
+          // Painted transfer ink and fabric stay separate at a fold.
+          float thread=closeUp*shine*cut(sheen,.916,.038);
+          float hem=smoothstep(.12,.32,shine)*smoothstep(.18,.95,lit);
+          base+=fabric*(1.-.78*mark.a)*(paper+.092)*(.32*thread+.18*hem+.14*rim);
+        #endif
+      #endif
+    #endif
+    float scatter=skinArea*(1.-smoothstep(.02,.32,abs(lit-.47)));
+    base+=scatter*vec3(.043,.008,.004);
+    base+=skinArea*(1.-.84*face)*rim*(paper+.16)*vec3(.15,.136,.17);
+  }
+`;
+
 const vertexShader = /* glsl */`
   #include <common>
   #include <skinning_pars_vertex>
@@ -122,9 +173,11 @@ const fragmentShader = /* glsl */`
       // At grazing angles the projecting far liner can emerge past the
       // bridge of the nose. Hide it progressively from the outer corner.
       if(vHead.z < -2.5 && vHead.z > -3.5) {
-        float away = atan(-vSide * sign(vLocal.x),vForward);
+        // Test the far-side half-plane directly. A signed zero at exact
+        // center must never send one eye to the back of the face.
+        float away = -vSide * sign(vLocal.x);
         float limit = mix(1.241,1.139,smoothstep(.67,3.77,abs(vLocal.x)));
-        if(away > limit) discard;
+        if(away>0. && away*cos(limit)>vForward*sin(limit)) discard;
       }
       if(vHead.z < -.5 && vHead.z > -1.5) {
         // The gum plane remains visible from a raking side view.
@@ -136,7 +189,10 @@ const fragmentShader = /* glsl */`
     #endif
     float protectedInk = vHead.x;
     #ifdef CONTOUR
-      vec3 ink = mix(vec3(.028,.019,.065),vec3(.143,.036,.045),skin)+paper*.051;
+      // Thinner and warmer on the key side, deep plum on the shadow side.
+      float upper=smoothstep(-.63,.8,n.y-.22*n.x);
+      vec3 ink=mix(vec3(.016,.011,.034),vec3(.106,.024,.036),skin)
+        +paper*mix(.034,.105,upper);
       gl_FragColor = vec4(ink, 1.);
     #else
       if(!gl_FrontFacing) n = -n;
@@ -242,23 +298,26 @@ const fragmentShader = /* glsl */`
       base += fleck * (1.-face) * mix(vec3(.02,.017,.016),vec3(.55,.41,.26),gloss) * (.33+gloss*.74);
       base += edge*(1.-.86*face)*(.12+skin*.14+gloss*.16)*(vec3(.47,.56,.59)+paper*.35);
       base += (bounce * (1.-lit)) * (paper*.19+vec3(.009,.004,.004));
-      float arc = n.y + .075*sin(vLocal.x*2.16+vLocal.z*.8) + .052*cos(vLocal.x*7.31);
-      float ribbon = (cut(arc,.28,.008)-cut(arc,.41,.008)) * cut(facing,.28,.045);
+      // Width of a pixel on the bind surface. Dissolve fine highlights
+      // before they start to crawl in the broadcast camera.
+      float footprint=max(length(dFdx(vLocal)),length(dFdy(vLocal)));
+      float closeUp=1.-smoothstep(.065,.39,footprint);
+      float ribbon=0.;
       #ifdef PRINT
         float muscle = (cut(sheen,.928,.009) - .47*cut(sheen,.973,.014));
         base += skin * (.068*muscle + .086*fleck)*lit*vec3(.88,.64,.58);
         base += (1. - skin) * gloss * edge * vec3(.43,.35,.31);
       #endif
-      base += hair*ribbon*lit*(vec3(.075,.035,.028)+paper*.11);
       #ifndef PRINT
-        // Fine reflected red on an upward edge, deep wine on the far turn.
-        float lock=smoothstep(.043,.215,hair);
-        float contour=cut(facing,.31,.065);
-        base *= 1.-vec3(.107,.215,.227)*lock*(1.-contour);
-        base += vec3(.186,.059,.047)*lock*(1.-cut(facing,.251,.014))*cut(world.y+.35*lit,-.119,.045);
-        base.gb*=vec2(1.)-.217*lock*(1.-.45*lit);
+        // Sweep across the crown in head space. Strand normals break
+        // the reflection locally without sliding it as the camera orbits.
+        float phase=vLocal.x*.91+vLocal.z*.54;
+        float band=vLocal.y+.064*vLocal.x*vLocal.x+.24*sin(phase)-2.04
+          +.038*vLocal.z*(vLocal.z-4.);
+        ribbon=(1.-cut(abs(band),.34,.21))*smoothstep(.05,.74,facing);
       #endif
     ${gouache}
+    ${surfaceFinish}
       #ifndef PRINT
         base*=1.-fringe*vec3(.32,.51,.48)*(.76+.24*lit);
       #endif
@@ -281,6 +340,9 @@ export function createPaint() {
   }
   function fitHair(material:ShaderMaterial,root:Parameters<typeof hairDepth>[0]){
     const texture=hairDepth(root);
+    const facial=bakeFaceLight(root);
+    material.uniforms.faceMask.value=facial;
+    material.addEventListener('dispose',()=>facial.dispose());
     material.uniforms.fringeDepth.value=texture;
     material.addEventListener('dispose',()=>texture.dispose());
   }
@@ -293,6 +355,7 @@ export function createPaint() {
     if(label==='inset')defines.GUSSET=1;
     if(label==='shorts')defines.SHORTS=1;
     if(label==='torso')defines.TORSO=1;
+    if(label==='shoe')defines.FOOTWEAR=1;
     const mat=new ShaderMaterial({...base,lights:true,side:DoubleSide,defines,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
         lettering:{value:texture},armPaint:{value:arms},sockets:{value:offset}}});

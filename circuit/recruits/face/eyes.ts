@@ -1,4 +1,5 @@
 import { clamp, mix, type Point } from '../../../toon/heads/mesh';
+import { catchlight, cornea, lashEdge, pupil } from '../../../toon/heads/iris';
 import type { Form } from '../../../toon/heads/portrait';
 import { curve, dye, smooth, type Sculpt, type Tint } from '../../../toon/heads/sculpt';
 import type { Portrait } from './portraits';
@@ -143,7 +144,7 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
   }
   const half=Math.min(height*(wing?.682:.571),radius*1.308);
   chord(radius,half,0,0,.023,()=>ink);
-  chord(radius-.068,half-.047,0,0,.045,(u,v)=>{
+  chord(radius-.068,half-.047,0,0,.045,cornea(s,(u,v)=>{
     const grain=Math.cos(44*u+1.38*Math.sin(6*u));
     const pool=dye(iris,reflection,smooth(.636,.133,v)+.173*grain*(1-v));
     const sheen=dye(pool,'#FFF9EB',.424*bell((v-.177)/.114)*(1-(2*u-1)**2));
@@ -156,9 +157,9 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
       return dye(silver,ink,Math.max(rim*.88,.83*smooth(.14,.47,y)));
     }
     return dye(sheen,ink,.899*smooth(.479,.972,v)+.497*(2*u-1)**4);
-  },28,12);
-  chord(radius*(round?.41:.354),half*.553,0,.059,.066,()=>ink,16,8);
-  chord(radius*.291,height*.103,-s*radius*.403,.156*height,.091,()=>'#FFFFFF',14,5);
+  }),28,12);
+  chord(radius*(round?.41:.354),half*.553,0,.059,.066,pupil,16,8);
+  chord(radius*.291,height*.103,-s*radius*.403,.156*height,.091,catchlight,14,5);
   chord(radius*.12,height*.05,s*radius*.471,-.078*height,.094,()=>'#FFF7EA',9,4);
   chord(radius*.35,height*.039,0,-height*.293,.081,()=>dye(reflection,'#FFF0ED',.483),13,3);
 
@@ -175,7 +176,7 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
         const y=crease?hi+.11+.157*wave:top?hi+Math.max(t-1,0)*(wing?2.271:.621):lo;
         const dy=weight*(2*v-(top?.491:1));
         return xy(x,y+dy,crease?.086:.12);
-      },crease?fold:top?liner:dye(ink,skin,.059));
+      },crease?fold:top?lashEdge(liner,u,v):dye(ink,skin,.059));
     },false,s<0);
   }
   if(!wing)return;

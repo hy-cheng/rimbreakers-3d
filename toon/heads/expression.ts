@@ -2,6 +2,7 @@ import {features} from './features';
 import { cast, type Portrait } from './cast';
 import { clamp, mix, type Point } from './mesh';
 import { Sculpt, curve, dye, gold, ink, line, smooth, type Brush, type Sample, type Tint } from './sculpt';
+import { catchlight, cornea, lashEdge, pupil } from './iris';
 import type { Form } from './portrait';
 
 const lash='#1F1018';
@@ -11,13 +12,13 @@ const eyeLine:Point=[1,0,-3];
 type Line=(x:number,y:number,push:number)=>Sample;
 
 // A tapered calligraphic mark raised just above the curved face or eyelid.
-function pen(head:Sculpt,path:Brush[],draw:Line,pigment:Tint,push=0,reverse=false) {
+function pen(head:Sculpt,path:Brush[],draw:Line,pigment:Tint,push=0,reverse=false,upper=false) {
   const rows=(path.length-1)*5;
   const strokes=Array.from({length:rows+1},(_,i)=>curve(path,i/rows));
   head.grid(1,rows,(u,_v,_i,j)=>{
     const [x,y,r]=strokes[j],a=strokes[Math.max(0,j-1)],b=strokes[Math.min(rows,j+1)];
     const dx=b[0]-a[0],dy=b[1]-a[1], k=(2*u-1)*Math.max(.001,r)/Math.max(.0001,Math.hypot(dx,dy));
-    return {...draw(x+k*dy,y-k*dx,push),c:pigment};
+    return {...draw(x+k*dy,y-k*dx,push),c:upper?lashEdge(pigment,j/rows,1-u):pigment};
   },false,reverse);
 }
 
@@ -121,7 +122,7 @@ function eye(head:Sculpt,side:number,dani:boolean,form:Form,style?:Portrait) {
   }
   const radius=f?.iris[2]??(regal?.556:dani?.615:.621),high=f?.iris[3]??(dani?.764:.698);
   iris(radius,high,0,0,.021,()=>lash);
-  iris(radius-(dani?.067:.077),high-(dani?.067:.055),0,0,.038,(u,v)=>{
+  iris(radius-(dani?.067:.077),high-(dani?.067:.055),0,0,.038,cornea(side,(u,v)=>{
     if(regal){
       const pool=dye('#A52C33','#FF9264',smooth(.58,.142,v));
       const edge=smooth(.525,.873,v)+.67*(Math.abs(u-.5)*2)**3;
@@ -143,10 +144,10 @@ function eye(head:Sculpt,side:number,dani:boolean,form:Form,style?:Portrait) {
     const radial=.018+.04*Math.cos(21*Math.PI*u);
     const pool=dye(colour,'#FFF3D8',.705*smooth(.325+radial,0,v)*(1-.75*Math.abs(u-.5)));
     return dye(pool,lash,smooth(.592,.91,v)+.57*(Math.abs(.5-u)*2)**4);
-  },32,12);
-  iris(f ? .192 : dani?.244:.132,f ? .342 : dani?.377:.303,0,.058,.053,()=>'#250F18',14,5);
+  }),32,12);
+  iris(f ? .192 : dani?.244:.132,f ? .342 : dani?.377:.303,0,.058,.053,pupil,14,5);
   iris(dani?.27:.17,dani?.082:.042,-.012,-high*.68,.052,()=>dye(style?.sparkle??gold,'#FFF6EB',dani?.54:.84),12,4);
-  iris(f ? .16 : dani?.154:.209,f ? .11 : dani?.165:.091,(f?-.32:dani?-.279:-.433)*side,.098+(f ? .042 : dani?.097:0),.075,()=>'#FFFFFF',16,4,dani?0:.028);
+  iris(f ? .16 : dani?.154:.209,f ? .11 : dani?.165:.091,(f?-.32:dani?-.279:-.433)*side,.098+(f ? .042 : dani?.097:0),.075,catchlight,16,4,dani?0:.028);
   iris(.076,.04,.36*side,-.081,.068,()=>'#FFFEF4',10,3);
   iris(.034,.047,.234*side,-.29,.073,()=>'#FFF7EF',8,3);
 
@@ -173,7 +174,7 @@ function eye(head:Sculpt,side:number,dani:boolean,form:Form,style?:Portrait) {
   else if(regal)upper.push([b+.173,outer+.097,.132],[b+.437,outer+.23,.059],[b+.665,outer+.346,.001]);
   else if(dani)upper.push([b+.174,outer+.089,.109],[b+.461,outer+.187,.001]);
   else upper.push([b+.119,outer+.098,.095],[b+.342,outer+.213,.001]);
-  pen(head,upper,trace,lash,0,side<0);
+  pen(head,upper,trace,lash,0,side<0,true);
   const lowerMark:Line=(x,y,push)=>{
     const [,lo]=lids(x);
     return {p:onEye(x,y,.09+push,0),c:lash,art:eyeLine,morph:{

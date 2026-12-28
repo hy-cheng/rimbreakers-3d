@@ -1,4 +1,5 @@
 import { clamp, mix, type Point } from '../../toon/heads/mesh';
+import { catchlight, cornea, lashEdge, pupil } from '../../toon/heads/iris';
 import { curve, dye, smooth, type Sculpt, type Tint } from '../../toon/heads/sculpt';
 import type { Form } from '../../toon/heads/portrait';
 import type { OpponentId } from '../lineup';
@@ -165,15 +166,15 @@ function eye(head:Sculpt,form:Form,id:OpponentId,skin:string,s:number){
   }
   const half=height*(heavy?.569:.633);
   chord(radius,half,0,0,.022,()=>ink);
-  chord(radius-.068,half-.049,0,0,.042,(u,v)=>{
+  chord(radius-.068,half-.049,0,0,.042,cornea(s,(u,v)=>{
     const fibre=Math.cos(42*u+1.537*Math.sin(6*u));
     const pool=dye(iris,spark,smooth(.68,.139,v)+.229*fibre*(1-v));
     const depth=id==='blackout'?.463:.914;
     const sheen=dye(pool,'#FFF8EB',.461*bell((v-.17)/.117)*(1-(2*u-1)**2));
     return dye(sheen,ink,depth*smooth(.457,.983,v)+.374*(2*u-1)**4);
-  },26,12);
-  chord(radius*(wide?.493:.386),half*.594,0,.065,.067,()=>ink,16,8);
-  chord(radius*.291,height*.092,-s*radius*.409,.149,.087,()=>'#FFFFFF',14,5);
+  }),26,12);
+  chord(radius*(wide?.493:.386),half*.594,0,.065,.067,pupil,16,8);
+  chord(radius*.291,height*.092,-s*radius*.409,.149,.087,catchlight,14,5);
   chord(radius*.116,height*.06,s*radius*.463,-.056,.089,()=>'#FFF7EE',9,4);
   chord(radius*.379,height*.037,0,-height*.298,.077,()=>dye(spark,'#FFF0ED',.524),13,3);
 
@@ -191,7 +192,7 @@ function eye(head:Sculpt,form:Form,id:OpponentId,skin:string,s:number){
         const y=fold?hi+.114+.173*arch:top?hi+Math.max(t-1,0)*(wing?2.72:1.66):lo;
         const dy=stroke*(2*v-(top?.49:1));
         return xy(x,y+dy,fold?.085:.119);
-      },fold?warm:top?ink:dye(ink,skin,.064));
+      },fold?warm:top?lashEdge(ink,u,v):dye(ink,skin,.064));
     },false,s<0);
   }
   if(wing)for(let i=0;i<4;i++){

@@ -490,6 +490,6 @@ export function athleteKit(b:Body,paint:Paint,kit:Uniform,fit:Fitting,print=ward
     textures.clear();
     base.dispose();
   };
-  return {...base,skin,slots,garments,textures,apply,dispose,
+  return {...base,skin,slots,garments,textures,apply,dispose,profile:b,
     joints:motion.bones,skeleton:motion.skeleton,attachments:motion.pins};
 }

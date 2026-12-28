@@ -5,6 +5,7 @@ import type { Body } from './roster';
 import type { Uniform } from '../2d/teamUniform';
 import type { Fitting } from './uniform';
 import { athleteKit } from './kit';
+import { finishSurfaces } from './relief';
 import { bindPoints, Joint, v } from './mesh';
 import type { createPaint } from './paint';
 
@@ -83,6 +84,7 @@ export function makeModel(b:Body,kit:Uniform,paint:Paint,fit:Fitting) {
 export function assembleModel(assembled:ReturnType<typeof athleteKit>,head:ReturnType<typeof createHead>,
   headPaint:ReturnType<Paint['portrait']>,paint:Paint) {
   const {root:group,joints:bones,skin:body,slots,garments}=assembled;
+  finishSurfaces(assembled);
   paint.fitHair(headPaint,head.root);
   bones[slots[Joint.Head]].add(head.root);
   const pieces:Mesh[]=[];
