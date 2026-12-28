@@ -186,14 +186,40 @@ function verifyScene(id, root, update) {
     // Check the actual fan anchors on all four approaches, including
     // spectators on higher landings and behind the fence.
     const banks = [[], [], [], []];
+    const dark = rows.filter(row => row.geometry.hasAttribute('feet'));
+    if (id !== 'blocs') {
+      assert.equal(new Set(dark.map(row => row.material.clippingPlanes[0])).size, 4);
+      assert.equal(new Set(dark.map(row => row.material.map)).size, 1);
+    }
     for (const row of rows) {
-      const pos = row.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i += 4) {
+      const { feet, position } = row.geometry.attributes;
+      const pos = feet ?? position;
+      for (let i = 0; i < pos.count; i += feet ? 1 : 4) {
         const {x, z} = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(row.matrixWorld);
         const end = Math.abs(x) >= 14.8;
         const depth = end ? x : z;
         assert.ok(end || Math.abs(z) > 9.05, id + ' spectator on court');
         banks[(end ? 2 : 0) + Number(depth > 0)].push(Math.abs(depth));
+      }
+    }
+    if (id !== 'blocs') {
+      const count = { quartier: 120, palmcove: 128, undertow: 138 }[id];
+      assert.equal(banks.flat().length, count, id + ' full crowd');
+      const extras = root.getObjectsByProperty('name', 'Sideline extras');
+      assert.equal(extras.length, 2);
+      const lens = new PerspectiveCamera(50, 16 / 9, 6, 240);
+      for (const x of [-17, 17]) {
+        lens.position.set(x, 6, 0);
+        lens.lookAt(0, 0, 0);
+        lens.updateMatrixWorld();
+        update({ lens, getCameraMode: () => '2k' });
+        for (const group of extras) {
+          const row = group.children.find(m => m.name.startsWith('Spectators '));
+          const z = row.geometry.attributes.position.getZ(0);
+          assert.equal(group.visible, z * x > 0, id + ' thin camera right only');
+        }
+        update({ lens, getCameraMode: () => 'broadcast' });
+        assert.ok(extras.every(group => group.visible));
       }
     }
     for (const depths of banks) {

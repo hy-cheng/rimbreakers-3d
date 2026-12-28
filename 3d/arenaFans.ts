@@ -76,6 +76,17 @@ export function fanBank(root: Object3D, axis: Plane['axis'], offset: number) {
   return group;
 }
 
+// Extra spectators are children of the normal bank so they inherit its
+// clipping plane. Only the camera-right sideline thins out in Action.
+const extraSides = new WeakMap<Object3D, number>();
+export function sidelineExtras(parent: Object3D, side: number) {
+  const group = new Group();
+  group.name = 'Sideline extras';
+  extraSides.set(group, side);
+  parent.add(group);
+  return group;
+}
+
 function place(group: Object3D, fan: Fan) {
   const row = guests.get(group);
   if (row) row.push(fan);
@@ -277,10 +288,13 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
   const preview = isPreviewCourt(id);
   const sections: (Plane & { group: Object3D; cut?: CutPlane; show?: ReturnType<typeof undergroundSightline> })[] = [];
   const banks: Object3D[] = [];
+  const extras: { group: Object3D; side: number }[] = [];
   root.traverse(group => {
     const plane = planes.get(group);
     if (plane) sections.push({ group, ...plane });
     if (guests.has(group)) banks.push(group);
+    const side = extraSides.get(group);
+    if (side) extras.push({group, side});
   });
   for (const group of banks) {
     const drawn: Fan[] = [], silhouettes: Fan[] = [];
@@ -300,7 +314,7 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
         drawn.push(f);
       } else silhouettes.push(f);
     });
-    shadows.add(group,silhouettes);
+    shadows.add(group,silhouettes,preview);
     spectators(group,drawn,art,beat,hall,indoor && !hall,home);
     guests.delete(group);
   }
@@ -323,6 +337,11 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
     }
     const eye = cam.lens.position;
     const action = cam.getCameraMode() === '2k';
+    // Z component of the lens's right vector. Leave both sides filled
+    // through the side-on part of a possession change.
+    for (const {group, side} of extras) {
+      group.visible = !action || side * cam.lens.matrixWorld.elements[2] < .5;
+    }
     for (const { group, axis, offset, cut, show } of sections) {
       if (show) {
         group.visible = show(eye, action);
