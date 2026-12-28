@@ -376,7 +376,7 @@ const walkStride=[
 // 3D elbow flex every 5% of a dribble, centred on the real low.
 const walkFlex=[25.56,22.66,20.54,18.26,17.68,17.2,14.25,11.32,9.84,9.33,9.79,12.58,16.5];
 function createWalkBall(b:Body){
-  let lastX=0,lastY=0,lastSide:Side=1,settle=0,weight=0,bearing=0;
+  let lastX=0,lastY=0,lastSide:Side=1,settle=0,weight=0,bearing=0,pace=0;
   let carrying=false,receiving=false;
   const guide=[yawPitch(),yawPitch(),yawPitch()],trail=v();
   const rad=Math.PI/180;
@@ -400,6 +400,8 @@ function createWalkBall(b:Body){
     }
     const delta=Math.hypot(dx,dy),speed=delta/dt;
     if(speed<=.31||speed>=3){settle=0;return;}
+    const gaining=prior?smooth((speed-pace)/.10):0;
+    pace=prior?mix(pace,speed,1-Math.exp(-dt*12)):speed;
     const forward=v(Math.sin(yaw),0,Math.cos(yaw)),across=v(forward.z,0,-forward.x);
     // A deliberate turn starts in the velocity before the chest turns.
     // Lead with the three real travel samples where available. In live
@@ -493,7 +495,11 @@ function createWalkBall(b:Body){
     // Ease its fall relative to the shoulder through both arm rotations.
     const swing=v(0,-armLength).applyQuaternion(upper).add(v(0,-foreLength).applyQuaternion(lower));
     const rate=prior?clamp(102*dt/Math.max(.01,trail.distanceTo(swing))):1;
-    const take=weight>=prior?rate:mix(1,rate,smooth((weight-.43)/.52));
+    // The walk weight can still rise as a player accelerates. Keep
+    // the catch guide while slowing, but let the running arm swing
+    // through the last bit of walk on the way out.
+    const release=mix(1,rate,smooth((weight-.43)/.52));
+    const take=weight>=prior?mix(rate,release,gaining):release;
     guide[0].slerp(upper,take);
     guide[1].slerp(lower,take);
     guide[2].slerp(palm,take);
@@ -561,9 +567,11 @@ function createFreeGait(b:Body,weights:number[],stopping:number[],swings:number[
   let brake:Side=-1,releaseAge=1;
   let outside:Side=1,transfer=0,stepTime=0,phaseLead=0,settle=.31,lastFacing=0,marked=0,rolling=false;
   const leg=hipY-ankleY,rad=Math.PI/180;
-  return (pose:typeof out,s:MatchState,p:PlayerState,origin:Vector3,phase:number,span:number,
+  let inheritedLean=0;
+  const sample=(pose:typeof out,s:MatchState,p:PlayerState,origin:Vector3,phase:number,span:number,
     base:number,yaw:number,dt:number,init:boolean,reserved:boolean,guard:boolean,checkLift:number,
     armDrive:number,next?:A,until?:number,future?:number)=>{
+    inheritedLean=0;
     const reset=init||dt<=0||dt>.08;
     vel.subVectors(origin,prior).setY(0);
     prior.copy(origin);
@@ -573,18 +581,20 @@ function createFreeGait(b:Body,weights:number[],stopping:number[],swings:number[
     acceleration=reset?0:mix(acceleration,change,1-Math.exp(-dt*16));
     oldSpeed=speed;
     const a=p.actionId,heading=Math.atan2(vel.x,vel.z);
+    const route=a===A.Cut||a===A.ScreenRoll||a===A.ScreenPop;
     const turn=wrap(heading-course);
     course=heading;
     const bearing=Math.abs(wrap(course-yaw)),closing=lastFacing-bearing;
     lastFacing=bearing;
     marked=reset?0:guard?.94:Math.max(0,marked-dt);
+    const coastTime=.085;
     function release(coast=false){
       // RunOffer. Lead with the open palm. Carry the trailing elbow
       // around the ribs until the original two-hand receipt takes over.
       const take=a===A.CatchBall&&s.owner!==p.index&&s.phase===P.Pass&&p.actionPhase<.40;
       // A hard change of heading can drop the free pose within one tick.
       // Ease only its upper body out while the feet take the new line.
-      const duration=coast?.085:.145;
+      const duration=coast?coastTime:.145;
       if(reset||p.air||p.stun||p.down||p.z||!coast&&(!take&&a!==A.CallForBall||
         !offerAge&&out[Joint.Chest].rotation.angleTo(pose[Joint.Chest].rotation)<.14))offerAge=1;
       if(offerAge<duration){
@@ -598,7 +608,11 @@ function createFreeGait(b:Body,weights:number[],stopping:number[],swings:number[
         const blend=(1-smooth(offerAge/duration))*(take?smooth((.4-p.actionPhase)/.14):1);
         if(blend){
           const hip=pose[Joint.Hip],chest=pose[Joint.Chest],old=out[Joint.Chest];
-          const yaw=chest.rotation.clone().slerp(old.rotation,blend*(take?.48:1));
+          // On a braking check the shoulders follow the last stride.
+          // A defender still accelerating into help only needs the arms.
+          const turnWeight=(take||route) ? .48 : a===A.Contest ? smooth(-acceleration/4) : 1;
+          if(a===A.Contest)inheritedLean=blend*turnWeight;
+          const yaw=chest.rotation.clone().slerp(old.rotation,blend*turnWeight);
           torso(pose,hip.at,hip.rotation,yaw,pose[Joint.Head].rotation);
           for(const side of sides)if(side!==offerSide){
             const j=armJoint(side),wrist=pose[j+2],arm=out[j];
@@ -659,7 +673,10 @@ function createFreeGait(b:Body,weights:number[],stopping:number[],swings:number[
     }
     if(guard||!cutting&&(a<A.Walk||a>A.Sprint||p.actionPartner>=0||p.actionFlags&~F.Loop)){
       releaseAge=1;
-      return release(guard&&previous>3.65&&a>=A.GuardStance&&a<=A.GuardShuffleR);
+      // Keep the running elbow through a cut, roll or grounded check.
+      // The feet and new route already own the change of direction.
+      const turnIn=route&&(previous>5||offerAge>0&&offerAge<coastTime);
+      return release(turnIn||a===A.Contest||guard&&previous>3.65&&a>=A.GuardStance&&a<=A.GuardShuffleR);
     }
     // Give a nearby defender or teammate the original clearance. Also read
     // the closing lane so the change of silhouette precedes the overlap.
@@ -1053,6 +1070,7 @@ function createFreeGait(b:Body,weights:number[],stopping:number[],swings:number[
     offerAge=w>.12?0:1;
     return out;
   };
+  return {sample,get inheritedLean(){return inheritedLean;}};
 }
 
 // One clock and two world-space support pins per actor. The result is owned
@@ -2926,8 +2944,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       followDribble(pose,hand,local,r,across,hesitationLoad28.mps,hesitationLoad28.release);
     passPost?.();
     naturalGait.free.fill(0);naturalGait.brake.fill(0);
-    frame.pose=freeGait(pose,s,p,origin,phase,span,base,yaw,dt,init,
-      frame.contact||frame.guided||block||holding||dribble||inStride||tipping||down||jump>.01,
+    const groundedCheck=a===A.Contest&&response.groundedRead&&carrying&&handler?.actionId===A.Dribble;
+    frame.pose=freeGait.sample(pose,s,p,origin,phase,span,base,yaw,dt,init,
+      frame.contact||frame.guided||block&&!groundedCheck||holding||dribble||inStride||tipping||down||jump>.01,
       guard,runCheck,armDrive,cue?.next,cue?.until,cue?.seconds?Math.hypot(cue.vx,cue.vy):undefined);
     frame.speed=pace;
     walkBall.sample(s,p,pose,cue,hand,phase,yaw,base+chestOffset,travelAngle,lane,
@@ -3030,7 +3049,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     }
     quickCatch(p,frame.pose,frame.ball,origin,hand,r,dt,
       !init&&freeCarry&&!prePass&&!both&&frame.contact&&!frame.guided&&!s.freeze&&!s.paused,a===A.Dribble);
-    protectDribble(s,p,frame.pose,hand,forward,dt,init,carrySpeed,
+    protectDribble(s,p,frame.pose,hand,forward,dt,init,carrySpeed,carryLine,
       !!(movingBall&&freeCarry&&frame.contact&&!frame.guided&&!inStride&&!ordinary),line);
     // A grounded closeout, contest or screen still needs the running
     // heel to pass the hip. Leave the upper-body action on its own clock.
@@ -3147,7 +3166,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       }
     }
     runLean(frame.pose,speed,driveHeading,dt,advancing&&sprintFree,p.sprinting,nearest,thrust,
-      scramble?.62*surge:surge,recoverLean||a===A.Dunk_AlleyOop&&!frame.contact&&!frame.guided,aheadPressure,sprintShape);
+      scramble?.62*surge:surge,recoverLean||a===A.Dunk_AlleyOop&&!frame.contact&&!frame.guided,aheadPressure,sprintShape,freeGait.inheritedLean);
     frame.turn=mix(frame.turn,init?0:clamp(turn,-1,1),ease(16));
     expression.focus=mix(expression.focus,guard||holding||block?.76:.34,ease(12));
     expression.effort=mix(expression.effort,clamp(.62*pace+.39*air+(down?.6:0)),ease(15));

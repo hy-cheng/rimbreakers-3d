@@ -5,6 +5,7 @@ const {outputFiles}=buildSync({
   stdin:{resolveDir:__dirname,contents:`
     export {Quaternion,Vector3} from 'three';
     export {createNaturalGait,createBrakeStep,createForwardDrive,createRunLean,drivePressure,createSupportExit,createStrideTransfer,softPush} from './actions/naturalGait';
+    export {createProtectDribble} from './actions/protectDribble';
     export {createDriveLane,createCatchRelease} from './actions/handles';
     export {createPullStep} from './actions/pullStep';
     export {createRunHandoff,createCatchLane} from './flight';
@@ -19,7 +20,7 @@ const {outputFiles}=buildSync({
     export {gameAthlete} from './size';
     export {createStrideClock,strideMode} from './stride';
     export {soleHeight} from '../toon/shoes';
-    export {Joint,hipY,kneeY,ankleY,digitIndex} from '../toon/mesh';
+    export {Joint,hipY,kneeY,ankleY,digitIndex,armJoint,armLength,foreLength} from '../toon/mesh';
   `},
   bundle:true,write:false,platform:'node',format:'esm'
 });
@@ -130,6 +131,194 @@ test('a last off-ball plant steps to the idle stance after the opposite shoe tak
     assert.ok(drift<.005);
     assert.ok(step<.16);
     assert.ok(Math.abs(previous.z*b.unit-.16)<1e-5);
+  }
+});
+
+test('a lateral dribble or retreat keeps an open guard through the bounce on either hand',async()=>{
+  const {createProtectDribble,gameAthlete,rest,Vector3,Joint,armJoint,armLength,foreLength,A,P}=await rig;
+  const forward=new Vector3(0,0,1);
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120])for(const hand of [-1,1]){
+    const b=gameAthlete(id),dt=1/hz,j=armJoint(-hand);
+    const p={team:0,index:0,x:0,y:0,z:0,faceX:0,faceY:1,vx:0,vy:0,pose:'None',actionId:A.Dribble,actionFlags:0};
+    const s={owner:0,phase:P.Carry,ballX:.36*hand,ballY:.2,players:[p],live:0};
+    for(const angle of [-Math.PI/2,Math.PI/2,Math.PI*.75,Math.PI]){
+      const guard=createProtectDribble(b);
+      const speed=angle===Math.PI?2:3.65;
+      let min=Infinity,max=-Infinity;
+      for(let tick=0;tick<=hz/2;tick++){
+        const pose=rest(b),wrist=pose[j+2],elbow=pose[j+1];
+        s.live=tick*dt;s.ballZ=.55+.42*Math.cos(s.live*12);
+        // The incoming free arm and bounce can be at opposite extremes.
+        wrist.at.y+=Math.sin(s.live*12)*7;
+        const working=pose[armJoint(hand)+2].at.clone();
+        guard(s,p,pose,hand,forward,dt,!tick,speed,angle,true,1);
+        assert.deepEqual(pose[armJoint(hand)+2].at,working);
+        if(s.live<.18)continue;
+        const relative=wrist.at.clone().sub(pose[Joint.Hip].at);
+        min=Math.min(min,relative.y);max=Math.max(max,relative.y);
+        assert.ok(relative.z>12&&relative.x*hand<0&&relative.y>3);
+        assert.ok(Math.abs(pose[j].at.distanceTo(elbow.at)-armLength)<1e-5);
+        assert.ok(Math.abs(elbow.at.distanceTo(wrist.at)-foreLength)<1e-5);
+        assert.ok(new Vector3(0,-1,0).applyQuaternion(wrist.rotation).y<.05);
+        assert.ok(wrist.rotation.angleTo(pose[j+3].rotation)<.06,'relaxed fingers');
+      }
+      assert.ok((max-min)*b.unit<.02,'the bounce does not drive the free wrist');
+    }
+  }
+});
+
+test('the shield yields to a drive, a receiving hand and linked dribble moves',async()=>{
+  const {createProtectDribble,gameAthlete,rest,Vector3,armJoint,A,P,F}=await rig;
+  const b=gameAthlete('mina_takahashi'),forward=new Vector3(0,0,1);
+  for(const hz of [60,120]){
+    const guard=createProtectDribble(b),dt=1/hz;
+    const p={team:0,index:0,x:0,y:0,z:0,faceX:0,faceY:1,vx:0,vy:0,pose:'None',actionId:A.Dribble,actionFlags:0};
+    const s={owner:0,phase:P.Carry,live:0,ballX:-.36,ballY:.2,ballZ:1,players:[p]};
+    function advance(angle=Math.PI/2,open=true,reset=false){
+      const pose=rest(b);s.live+=dt;
+      guard(s,p,pose,-1,forward,dt,reset,3.8,angle,open,1);
+      return pose;
+    }
+    const hold=()=>{for(let tick=0;tick<hz/4;tick++)advance();};
+    const same=pose=>assert.deepEqual(pose,rest(b));
+    same(advance(0));
+    hold();
+    assert.ok(advance()[armJoint(1)+2].at.z>10);
+    s.ballX=.18;s.ballZ=.22;
+    same(advance());
+    s.ballX=-.36;s.ballZ=1;
+    for(const pose of ['Carry_Load','Carry_Retreat','Carry_Split','Carry_BackSplit']){
+      p.pose=pose;same(advance());p.pose='None';
+      for(let tick=0;tick<Math.floor(hz*.09);tick++)same(advance());
+    }
+    hold();
+    assert.ok(advance()[armJoint(1)+2].at.z>10);
+    for(let tick=0;tick<hz*.17;tick++)advance(0);
+    same(advance(0));
+    hold();p.actionFlags=F.TwoHanded;
+    same(advance());p.actionFlags=0;
+    same(advance(0));
+    hold();same(advance(0,false));same(advance(0));
+    hold();same(advance(0,true,true));same(advance(0));
+  }
+});
+
+test('a guard opening into a drive moves throughout a split simulation tick',async()=>{
+  const {createProtectDribble,gameAthlete,rest,Vector3,armJoint,A,P}=await rig;
+  const b=gameAthlete('mina_takahashi'),forward=new Vector3(0,0,1);
+  for(const hand of [-1,1]){
+    const p={index:0,x:0,y:0,faceX:0,faceY:1,pose:'None',actionId:A.Dribble,actionFlags:0};
+    const s={owner:0,phase:P.Carry,ballX:.36*hand,ballY:.2,ballZ:1,players:[p],live:0};
+    for(const parts of [[1],[.5,.5],[.25,.25,.25,.25],[.4,.6]]){
+      const guard=createProtectDribble(b);
+      function sample(speed,fraction){
+        const pose=rest(b),dt=fraction/60;
+        s.live+=dt;
+        guard(s,p,pose,hand,forward,dt,false,speed,0,true,1);
+        return pose[armJoint(-hand)+2].at;
+      }
+      const start=sample(2.03,1);
+      const path=parts.map(span=>sample(2.31,span));
+      const target=sample(2.31,1),distance=target.distanceTo(start);
+      assert.ok(distance>1);
+      let prior=start;
+      for(const [i,point] of path.entries()){
+        const rate=point.distanceTo(prior)/(distance*parts[i]);
+        assert.ok(rate>.7&&rate<1.3,'free wrist progress per subframe');
+        prior=point;
+      }
+      assert.ok(prior.distanceTo(target)<1e-5);
+    }
+  }
+});
+
+test('a trailing running arm takes time to return to the guard on a hard brake',async()=>{
+  const {createProtectDribble,gameAthlete,rest,reach,Vector3,Joint,armJoint,armLength,foreLength,A,P}=await rig;
+  const forward=new Vector3(0,0,1),across=new Vector3(1,0,0);
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120])for(const hand of [-1,1]){
+    const b=gameAthlete(id),guard=createProtectDribble(b),dt=1/hz,j=armJoint(-hand);
+    const p={team:0,index:0,x:0,y:0,z:0,faceX:0,faceY:1,pose:'None',actionId:A.Dribble,actionFlags:0};
+    const s={owner:0,phase:P.Carry,ballX:.36*hand,ballY:.2,ballZ:1,players:[p],live:0};
+    let last;
+    for(let tick=0;tick<=hz*.16;tick++){
+      const pose=rest(b),hip=pose[Joint.Hip].at;
+      const target=hip.clone().add(new Vector3(-hand*15,3,2));
+      pose[j+2].at.copy(reach(pose,j,pose[j].at,target,new Vector3(-hand*.4,-1,-1),armLength,foreLength,across));
+      s.live=tick*dt;
+      guard(s,p,pose,hand,forward,dt,false,Math.max(1,2.75-13*s.live),0,true,1);
+      const wrist=pose[j+2].at;
+      if(last)assert.ok(last.distanceTo(wrist)*b.unit<dt*6.5,'avoid snapping to the guard as speed falls');
+      if(tick===0)assert.ok(wrist.distanceTo(target)<1e-5);
+      if(s.live>.14)assert.ok(wrist.z-hip.z>14,'the empty arm finishes the reach');
+      last=wrist;
+    }
+  }
+});
+
+test('a braking dribble or help step keeps its support through the final landing',async()=>{
+  const {createStrideTransfer,rest,gameAthlete,Vector3,Joint,ankleY}=await rig;
+  for(const id of ['mina_takahashi','malik'])for(const side of [-1,1])for(const dribbling of [true,false]){
+    const b=gameAthlete(id),origin=new Vector3(),transfer=createStrideTransfer(b);
+    const j=side>0?Joint.LFoot:Joint.RFoot,other=side>0?Joint.RFoot:Joint.LFoot;
+    let previous,step=0,lift=0;
+    for(let tick=0;tick<27;tick++){
+      const p=rest(b);
+      p[j-2].at.set(6*side,42,0);
+      p[j-1].at.set(6*side,22,11);
+      p[j].at.set(9*side,ankleY,(tick<13?-.14:.14)/b.unit);
+      const gap=Math.max(0,Math.min(.075,(13-tick)*(dribbling?.017:.033)));
+      p[other].at.set(-9*side,ankleY+gap/b.unit,0);
+      const speed=Math.max(0,(dribbling?1.66:1.19)-tick*.1);
+      transfer(p,origin,1/60,true,{running:!tick,heading:0,driving:false,speed,
+        settling:true,stepping:!dribbling,dribbling});
+      const shoe=p[j].at;
+      if(previous)step=Math.max(step,shoe.distanceTo(previous)*b.unit);
+      lift=Math.max(lift,(shoe.y-ankleY)*b.unit);
+      if(tick===13)assert.ok(shoe.z*b.unit<-.09,'keep the post until the other shoe lands');
+      previous=shoe;
+    }
+    assert.ok(step<.085&&lift>.02);
+    assert.ok(Math.abs(previous.z*b.unit-.14)<1e-5);
+  }
+});
+
+test('a braking dribbler rolls off the toe before lifting the heel into flight',async()=>{
+  const {createStrideTransfer,rest,gameAthlete,Vector3,Joint,soleHeight}=await rig;
+  for(const id of ['mina_takahashi','malik'])for(const side of [-1,1]){
+    const b=gameAthlete(id),origin=new Vector3(),transfer=createStrideTransfer(b);
+    const j=side>0?Joint.LFoot:Joint.RFoot,other=side>0?Joint.RFoot:Joint.LFoot;
+    const pitch=.52;
+    const step=(speed,lift)=>{
+      const p=rest(b),foot=p[j];
+      p[j-2].at.set(side*5,44,0);
+      p[j-1].at.set(side*6,23,7);
+      foot.at.set(side*8,soleHeight(pitch)+lift/b.unit,-12);
+      foot.rotation.setFromAxisAngle(new Vector3(1,0,0),pitch);
+      p[other].at.set(side*-8,soleHeight(0)+.34/b.unit,7);
+      transfer(p,origin,1/60,true,{running:true,heading:0,speed,driving:false,dribbling:true});
+      return (foot.at.y-soleHeight(pitch))*b.unit;
+    };
+    step(3.75,0);
+    const first=step(3.55,.157);
+    assert.ok(first>0&&first<.06);
+    assert.ok(step(3.35,.22)>first);
+  }
+});
+
+test('a grounded handoff inherits the existing run lean only once',async()=>{
+  const {createRunLean,rest,gameAthlete,Joint}=await rig;
+  const b=gameAthlete('mina_takahashi');
+  for(const hz of [60,120]){
+    const lean=createRunLean(),dt=1/hz;
+    const step=(running,share)=>{
+      const p=rest(b),start=p[Joint.Head].at.clone();
+      lean(p,4,0,dt,running,true,3,running?.85:0,.35,!running,0,0,share);
+      return p[Joint.Head].at.distanceTo(start)*b.unit;
+    };
+    for(let i=0;i<hz/5;i++)step(true,0);
+    assert.ok(step(true,0)>.05);
+    assert.ok(step(false,1)<1e-6,'the contest already has the lean');
+    assert.ok(step(false,0)>.01,'the outstanding lean still decays through recovery');
   }
 });
 

@@ -1359,7 +1359,7 @@ export function drivePressure(forward:number,lateral:number){
 export function createRunLean(){
   let angle=0,previous=0,traffic=0;
   const axis=v(),turn=yawPitch(0),gaze=yawPitch(0),offset=v();
-  return (pose:Pose,speed:number,bearing:number,dt:number,open:boolean,turbo:boolean,room:number,drive:number,surge:number,recover=false,pressure=0,sprint=0)=>{
+  return (pose:Pose,speed:number,bearing:number,dt:number,open:boolean,turbo:boolean,room:number,drive:number,surge:number,recover=false,pressure=0,sprint=0,inherited=0)=>{
     const change=(speed-previous)/Math.max(dt,.001);
     previous=speed;
     // A runner can become the closing defender at full speed. Ease the
@@ -1383,8 +1383,11 @@ export function createRunLean(){
     angle=mix(angle,goal,1-Math.exp(-(drive?42:goal>angle?25:15)*dt));
     if(Math.abs(angle)<.001){angle=0;return;}
     axis.set(z,0,-x);
-    turn.setFromAxisAngle(axis,angle);
-    gaze.setFromAxisAngle(axis,.18*angle);
+    // A grounded check can already contain the last running lean.
+    // Decay the full running state but apply only the share still missing.
+    const tilt=angle*(1-inherited);
+    turn.setFromAxisAngle(axis,tilt);
+    gaze.setFromAxisAngle(axis,.18*tilt);
     for(let j=Joint.Spine;j<pose.length;++j){
       if(j>=Joint.RThigh&&j<=Joint.RFoot||j>=Joint.LThigh&&j<=Joint.LFoot)continue;
       const joint=pose[j];
@@ -1425,12 +1428,12 @@ type StrideMotion={
 };
 
 export function createStrideTransfer(b:Body){
-  const feet=sides.map(()=>({point:v(),pivot:v(),pushing:false,velocity:v(),low:0,yaw:0,pitch:0,ready:false,roll:0,release:0,tuck:0,contact:0,land:0,fall:0,collect:false,quick:false,apart:false,braced:false}));
+  const feet=sides.map(()=>({point:v(),pivot:v(),pushing:false,velocity:v(),low:0,yaw:0,pitch:0,ready:false,roll:0,release:0,tuck:0,contact:0,land:0,fall:0,collect:false,quick:false,apart:false,braced:false,lastStep:false}));
   const axis=v(),goal=v(),delta=v(),along=v(),pole=v(),change=v(),width=v();
   // Durations are seconds. Rates here use metres, except for joint angles.
   let gatherTime=0,leadSide=0,alternate=0;
   const flight=.116,clearance=.096,swingSpeed=12.6,swingAccel=325,turnRate=16;
-  let remaining=0,pace=0,catchTime=0,front=0,releaseAt=0,hopping=false;
+  let remaining=0,pace=0,catchTime=0,front=0,releaseAt=0,hopping=false,landingLate=false;
   let passing=false,receivingRun=0,settle=0,post=-1,bearing=0;
   const sends=sides.map(()=>({active:false,stop:false,second:false,delay:0,age:0,span:0,release:0,low:0,pitch:0,yaw:0,from:v(),mark:v(),travel:v()}));
   const headingIn=v(),lastRoot=v();
@@ -1518,6 +1521,7 @@ export function createStrideTransfer(b:Body){
         }
       }
       remaining=pace=catchTime=gatherTime=0;
+      landingLate=false;
       for(const side of sides){
         const f=feet[side>0?1:0];
         // Keep the final ankle angle into the air. Accelerate from
@@ -1539,7 +1543,7 @@ export function createStrideTransfer(b:Body){
           foot.at.copy(reach(pose,j,hip,goal,pole,hipY-kneeY,kneeY-ankleY,delta));
           f.point.copy(foot.at).add(origin);
         }
-        f.ready=f.apart=f.braced=f.collect=f.quick=false;f.land=f.fall=f.contact=f.release=f.tuck=0;
+        f.ready=f.apart=f.braced=f.collect=f.quick=f.lastStep=false;f.land=f.fall=f.contact=f.release=f.tuck=0;
       }
       return;
     }
@@ -1563,7 +1567,14 @@ export function createStrideTransfer(b:Body){
     const entrySpeed=pace;
     const slowing=speed<pace-dt*1.5;
     pace=speed;
-    remaining=running?.20:Math.max(0,remaining-dt);
+    // Keep support through the last few centimetres of a landing.
+    // A checked dribble or stationary help step can outlast the run.
+    const stoppingDribble=motion.dribbling&&slowing&&speed<.8&&highest<.02;
+    const helpStep=stepping&&!motion.dribbling&&!motion.shuffling&&speed<.1&&highest<.045;
+    const finishStep=landingLate&&settled&&!running;
+    landingLate=!running&&remaining>0&&remaining<=dt&&!!motion.settling&&(stoppingDribble||helpStep)&&
+      Math.min(rightLow,leftLow)<.012&&feet.some(f=>f.fall>0&&f.low*b.unit>.012);
+    remaining=running ? .20 : landingLate||finishStep ? dt : Math.max(0,remaining-dt);
     // Keep the last support through a stop. The new idle stance can
     // be a whole shoe length away while the other leg is still aloft.
     if(remaining&&motion.freeRun&&speed<.8&&slowing)remaining=Math.max(remaining,flight);
@@ -1831,7 +1842,7 @@ export function createStrideTransfer(b:Body){
         const range=reverse||rollThrough||spring?.68:pivot?.39:stepIn?.53:braceStep||loaded?.46:.31;
         // Once the other foot can take the weight, step to the new
         // stance instead of dragging a second pin across the floor.
-        const closingStep=motion.freeRun&&restart&&settled&&anchor===(side>0?0:1)&&
+        const closingStep=(motion.freeRun||finishStep)&&restart&&settled&&anchor===(side>0?0:1)&&
           speed<.9&&goal.distanceTo(f.point)*b.unit>.17;
         if(closingStep&&!f.release)f.release=flight;
         const support=!toeOff&&!f.release&&(fixed||(f.tuck>0||loaded)&&(remaining>0||changing)&&
@@ -1985,7 +1996,10 @@ export function createStrideTransfer(b:Body){
         // arc from support or a fast skim through the changing stance.
         // A generic gather can start this foot already well above the
         // floor. Ease into that step after the first shoe has arrived.
-        const resetHeel=!running&&f.low*b.unit<.01&&low*b.unit>dt*4.8&&otherLow<.024;
+        // A rolled toe is still pushing off when a dribble brakes with
+        // the opposite shoe in flight. Ease that heel off the floor too.
+        const resetHeel=f.low*b.unit<.01&&low*b.unit>dt*4.8&&
+          (!running&&otherLow<.024||motion.dribbling&&slowing&&!driving&&f.pitch>.38&&otherLow>.12);
         const push=f.low*b.unit<.008&&length>dt*4.45&&low*b.unit<.025||resetHeel;
         const sweep=f.low*b.unit<.044&&length>dt*8.6&&(low*b.unit<.085||length>dt*swingSpeed);
         const turning=stepping&&axis.dot(along)<.68;
@@ -2013,6 +2027,8 @@ export function createStrideTransfer(b:Body){
         // collision interrupts the roll in mid-stride.
         const airborne=!checking&&f.low*b.unit>.03&&(low*b.unit>.028||f.release>0);
         if(airborne)change.copy(delta).multiplyScalar(1/dt).clampLength(0,swingSpeed/b.unit).sub(f.velocity);
+        if(!f.release)f.lastStep=false;
+        else if(landingLate||finishStep)f.lastStep=true;
         const firstStep=receiving==='follow'&&f.release>0&&speed<4;
         const settleStep=(planting||receivingRun&&speed<3.3||motion.opening&&restart||firstStep||restart&&f.release&&speed<1.3)&&!checking;
         const speedLimit=settleStep?(motion.opening||firstStep||!planting?9.6:7.45):swingSpeed;
@@ -2043,7 +2059,10 @@ export function createStrideTransfer(b:Body){
             // travel ends. Its height is not extra forward reach.
             const y=delta.y;
             const distance=Math.hypot(goal.x-f.point.x,goal.z-f.point.z);
-            delta.setY(0).clampLength(0,Math.min(distance,dt*speedLimit/b.unit));
+            // Use the remaining arc of a short replant. Hitting the new
+            // mark at the apex leaves the ankle hanging as it comes down.
+            const travel=f.lastStep ? distance*(1-smooth((f.release-dt)/flight)/smooth(f.release/flight)) : distance;
+            delta.setY(0).clampLength(0,Math.min(travel,dt*speedLimit/b.unit));
             if(delta.x*(goal.x-f.point.x)+delta.z*(goal.z-f.point.z)<0)delta.setScalar(0);
             delta.y=y;
           }
