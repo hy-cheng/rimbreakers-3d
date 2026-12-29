@@ -35,7 +35,9 @@ test('running hook keeps the shooting wrist continuous through release',async()=
       const held=i<free,age=Math.min(.740,i*dt);
       const t=i===free?.625:age/.740;
       const state={...s,phase:held?1:4};
-      const actor={...release,actionSide:-side,actionPhase:t,actionAge:age,actionFlags:held?0:2};
+      // Core owns the 25 cm running-hook arc, including release.
+      const z=.25*Math.max(0,1-((t-.61)/.235)**2);
+      const actor={...release,z,actionSide:-side,actionPhase:t,actionAge:age,actionFlags:held?0:2};
       const hook=runningHook(state,actor);
       assert.equal(hook.side,side);
       const hips=yawPitch(yaw),chest=yawPitch(yaw),gaze=yawPitch(yaw);
@@ -88,7 +90,8 @@ test('running hook keeps the shooting wrist continuous through release',async()=
         const bend=pose[g].at.clone().sub(elbow).angleTo(pose[g+2].at.clone().sub(elbow));
         assert.ok(bend>.85&&bend<Math.PI/2,'bent protecting arm at release');
         assert.equal(t,.625);
-        assert(hook.lift>.22&&hook.lift<.30,'moderate flight with a high reaching arm');
+        assert.equal(hook.lift,0,'no extra renderer lift');
+        assert(actor.z+hook.lift>.22&&actor.z+hook.lift<.30,'moderate flight with a high reaching arm');
       }
       if(t>=.85){
         assert.equal(hook.lift,0);

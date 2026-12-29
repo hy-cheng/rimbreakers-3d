@@ -4273,8 +4273,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           const t=clamp(d/11),u=clamp((d-11)/18);
           const w=clamp((d-29)/22);
           const landPitch=.37*smooth((d-18)/11)*(1-smooth(w));
-          const receive=from.clone().lerp(target,smooth(t)).addScaledVector(axis,roll(0,d<29?landPitch:.37));
-          const easeWalk = (t:number)=>t<.21?t*t/(.42*.79):t>.79?1-(1-t)*(1-t)/(.42*.79):(t-.105)/.79;const next=frame.pose[free].at.clone().add(origin);
+          // Use the same bounded peak speed on both recovery steps.
+          const easeWalk = (t:number)=>t<.21?t*t/(.42*.79):t>.79?1-(1-t)*(1-t)/(.42*.79):(t-.105)/.79;
+          const receive=from.clone().lerp(target,easeWalk(t)).addScaledVector(axis,roll(0,d<29?landPitch:.37));
+          const next=frame.pose[free].at.clone().add(origin);
           receive.lerp(next,easeWalk(w));
           const sole=frame.pose[free];
           if(w===1&&released===undefined&&sole.at.y<=soleHeight(-Math.asin(v(0,0,1).applyQuaternion(sole.rotation).y))+.05)released=d;

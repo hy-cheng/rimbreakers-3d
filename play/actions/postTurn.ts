@@ -95,7 +95,10 @@ export function createPostTurn(){
 
     if(!airborne){
       phase.entry.prepare({seat,plant,hold,pivot,face,winding,late});
-      if(carry&&p.z>.001&&p.actionAge>0&&!late){
+      // A small loading pulse can raise the hips while the receiving
+      // shoe is still on the floor. Only switch to flight on takeoff.
+      const takeoff=p.actionFlags===undefined||!!(p.actionFlags&F.Airborne);
+      if(carry&&takeoff&&p.z>.001&&p.actionAge>0&&!late){
         const free=loadedSide(last,unit,plant);
         airborne=createPostShot(phase.entry.load(s,p,free));
       }

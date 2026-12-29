@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const test=require('node:test');
 const {buildSync}=require('esbuild');
 
-test('running hook keeps the incoming toe planted and returns the raised shoe to facing',async()=>{
+test('running hook rolls the incoming tread without sliding and returns the raised shoe to facing',async()=>{
   const bundle=buildSync({stdin:{resolveDir:__dirname,contents:`
     export {hookStride,hookReturn,hookLandingYaw} from './actions/hookStride';
     export {v,legJoint,ankleY,hipY,kneeY} from '../toon/mesh';
@@ -12,7 +12,13 @@ test('running hook keeps the incoming toe planted and returns the raised shoe to
   const {hookStride,hookReturn,hookLandingYaw,v,legJoint,ankleY,hipY,kneeY,yawPitch,soleHeight}=
     await import('data:text/javascript,'+encodeURIComponent(bundle.outputFiles[0].text));
 
-  // Geometry-only checks at different sampling intervals. No game clocks or inputs.
+  // The curved tread rolls through successive contacts. Independently
+  // integrate the radius beneath the ankle over the change in angle.
+  function roll(angle){
+    let sum=0;
+    for(let i=0;i<64;i++)sum+=soleHeight(angle*(i+.5)/64);
+    return sum*angle/64;
+  }
   for(const side of [-1,1])for(const planted of [-1,1])for(const hz of [60]){
     const pose=Array.from({length:57},()=>({at:v(),rotation:yawPitch(0)}));
     const j=legJoint(planted);
@@ -28,9 +34,11 @@ test('running hook keeps the incoming toe planted and returns the raised shoe to
       const t=n/hz,root=v(0,0,40*t);
       stride.finish(pose,root,t);
       const foot=pose[j+2];
-      const toe=v(0,-ankleY,7.36).applyQuaternion(foot.rotation).add(foot.at).add(root);
       const pitch=-Math.asin(v(0,0,1).applyQuaternion(foot.rotation).y);
-      assert.ok(Math.abs(toe.z-7.36)<1e-6,'pivot on the same forefoot');
+      const travel=foot.at.z+root.z;
+      const arc=pitch*(soleHeight(0)+4*soleHeight(pitch/2)+soleHeight(pitch))/6;
+      assert.ok(Math.abs(travel-arc)<1e-6,'ankle tracks the contact arc');
+      assert.ok(Math.abs(travel-roll(pitch))<.01,'roll without sliding');
       assert.ok(Math.abs(foot.at.y-soleHeight(pitch))<1e-6);
       assert.ok(Math.abs(pose[j+1].at.distanceTo(pose[j].at)-(hipY-kneeY))<1e-6);
       assert.ok(Math.abs(pose[j+1].at.distanceTo(foot.at)-(kneeY-ankleY))<1e-6);
@@ -62,8 +70,7 @@ test('running hook keeps the incoming toe planted and returns the raised shoe to
         if(t>.11&&t<.19&&gap>.2)swung=true;
         if(t>=.21){
           assert.ok(Math.abs(gap)<1e-6,'ground the replant through the press');
-          const tread=v(0,-ankleY,7.36).applyQuaternion(foot.rotation).add(foot.at);
-          assert.ok(Math.abs(tread.z-step.z-7.36)<.04,'roll over the planted toe');
+          assert.ok(Math.abs(foot.at.z-step.z-roll(angle))<.04,'roll over the planted toe');
         }
       }
       assert.ok(swung,'clear the shoe during transfer');

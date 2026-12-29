@@ -4,6 +4,11 @@ import { place, reach, yawPitch, type Pose } from '../../toon/rig';
 import { soleHeight } from '../../toon/shoes';
 import type { Side } from '../../toon/roster';
 
+// Integrate the curved outsole as its contact moves toward the toe.
+function rollDistance(a:number,b:number){
+  return (b-a)*(soleHeight(a)+4*soleHeight((a+b)/2)+soleHeight(b))/6;
+}
+
 function pitch(q:Quaternion){
   return -Math.asin(clamp(v(0,0,1).applyQuaternion(q).y,-1,1));
 }
@@ -78,7 +83,7 @@ export function hookStride(pose:Pose,origin:Vector3,side:Side,serial:number,phas
     const goal=shoeIn.clone().add(from).lerp(strike,arrive).sub(root);
     // Roll over the loaded sole, then blend clearance rather than ankle
     // height so the rotating toe does not dip through the floor.
-    const offset=tip*soleHeight(tip*.5);
+    const offset=rollDistance(0,tip);
     goal.addScaledVector(v(0,0,1).applyQuaternion(heading),arrive*offset);
     goal.lerp(free.at,blend);
     if(blend>0){
@@ -152,7 +157,7 @@ export function hookStride(pose:Pose,origin:Vector3,side:Side,serial:number,phas
         // offset in flight as the shoe returns to its free trajectory.
         const support=post?j:legJoint(passing),foot=out[support+2];
         const tip=pitch(foot.rotation);
-        const roll=tip*soleHeight(tip*.5)*(1-smooth((t-.38)/.13));
+        const roll=rollDistance(0,tip)*(1-smooth((t-.38)/.13));
         const axis=v(0,0,1).applyQuaternion(foot.rotation).setY(0).normalize();
         const goal=foot.at.clone().addScaledVector(axis,roll);
         setFoot(out,goal,foot.rotation,support);
@@ -223,7 +228,7 @@ export function hookStride(pose:Pose,origin:Vector3,side:Side,serial:number,phas
       // about a fixed point behind the curved tip.
       const axis=v(0,0,1).applyQuaternion(start).setY(0).normalize();
       const goal=rear.clone().add(from).sub(root)
-        .addScaledVector(axis,(tip-angle)*soleHeight((tip+angle)*.5));
+        .addScaledVector(axis,rollDistance(angle,tip));
       goal.lerp(dest.at,k);
       orient.slerp(dest.rotation,k);
       const rise=dest.at.y-soleHeight(pitch(dest.rotation));
