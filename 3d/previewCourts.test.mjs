@@ -6,6 +6,27 @@ import { mock } from 'node:test';
 import { Box3, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, TextureLoader, Texture, SRGBColorSpace, Vector3 } from 'three';
 import { isPreviewCourt, previewCourts, tourCourts } from './previewCourts.ts';
 import { venues } from './venues.mjs';
+import { positionVenueFog, venueFog } from './venueFog.ts';
+
+// Compare the depth of the fog relative to the same world point across
+// both ends of an Action orbit and the two Broadcast lenses.
+for (const id of ['musclebeach','boardwalk','undertow','dockyard','moonveilmanor']) {
+  const fog = venueFog(id);
+  assert.ok(fog.isFog, id);
+  const lens = new PerspectiveCamera();
+  for (const eye of [[19.83,6.35,0],[-13.13,6.35,0],[1.74,6.35,14.34],[0,24.51,37.81],[1.35,13.16,39.43]]) {
+    lens.position.set(...eye);
+    lens.lookAt(-3,1,0);
+    lens.updateMatrixWorld();
+    positionVenueFog(fog,lens);
+    const centre = new Vector3().applyMatrix4(lens.matrixWorldInverse);
+    assert.ok(Math.abs(fog.near + centre.z - 31) < 1e-6, id);
+    assert.ok(Math.abs(fog.far + centre.z - 71) < 1e-6, id);
+  }
+}
+for (const id of ['quartier','palmcove','blocs','sakura','cage']) assert.equal(venueFog(id),null,id);
+assert.equal(venueFog('rooftop').density,.0052);
+assert.equal(venueFog('streetcourt').density,.0068);
 
 // Resolve Vite-style local imports and atlas JSON in Node 24.
 const hooks = registerHooks({
@@ -138,6 +159,43 @@ function verifyIronTide(root,meshes,update) {
   }
 }
 
+function verifyManor(root,meshes,update) {
+  const bounds=name=>new Box3().setFromObject(root.getObjectByName(name));
+  const door=bounds('Moonveil door and oriel glass');
+  assert.ok(door.max.z < -16 && door.max.z-door.min.z > 4, 'Set the house beyond the garden');
+  assert.ok(door.min.x > -14 && door.max.x < 14, 'Keep both ends free of buildings');
+  assert.equal(root.getObjectByName('Moonveil sky at infinity').frustumCulled,false);
+  const walk=bounds('Meandering woodland path'),brook=bounds('Forest brook');
+  assert.ok(walk.max.x < -15.99 && walk.min.x < -46);
+  assert.ok(brook.min.x > 17.99 && brook.max.x > 46);
+  assert.ok(bounds('Oak walk shrubs').max.x < -14.4, 'Keep the end border behind the baseline');
+  assert.ok(bounds('Stream bank shrubs').min.x > 14.4, 'Keep leaves off the paving by the brook');
+  const forest=meshes.filter(m=>m.name==='Moonlit tree line').map(m=>new Box3().setFromObject(m));
+  assert.ok(forest.some(box=>box.min.x < -70 && box.max.x < -20));
+  assert.ok(forest.some(box=>box.max.x > 70 && box.min.x > 20));
+
+  // The lens can start behind the trees and move inside their footprint.
+  // Exercise the real cutaways and trace to both keys and all four corners.
+  const lens=new PerspectiveCamera();
+  for(const [x,y,z] of [[19.83,6.35,0],[-22,6.35,0],[-5.53,6.35,15.99],
+    [0,24.51,37.81],[1.35,13.16,39.43],[-1.35,13.16,39.43]]){
+    lens.position.set(x,y,z);
+    lens.lookAt(0,0,0);
+    lens.updateMatrixWorld();
+    update({lens,getCameraMode:()=>y>10?'sideline':'2k'});
+    const visible=[];
+    root.traverseVisible(o=>{if(o.isMesh&&o.frustumCulled)visible.push(o);});
+    for(const side of [-1,1]){
+      for(const target of [[12*side,3.05,0],[13*side,.15,7],[13*side,.15,-7]]){
+        const dir=new Vector3(...target).sub(lens.position),far=dir.length();
+        const ray=new Raycaster(lens.position,dir.normalize(),0,far);
+        const hit=ray.intersectObjects(visible,false)[0];
+        assert.ok(!hit,'Manor sightline to '+target+' blocked by '+hit?.object.name);
+      }
+    }
+  }
+}
+
 // The old flat backdrops passed the asset-list test. Verify the distance
 // between the playable space, modelled foreground and painted horizon too.
 function verifyScene(id, root, update) {
@@ -151,6 +209,7 @@ function verifyScene(id, root, update) {
     assert.ok(box.min.x < -15 && box.max.x > 15 && box.min.z < -10 && box.max.z > 10, id);
     assert.ok(box.max.y > 4 && meshes.length > 2, id);
     if(id==='musclebeach')verifyIronTide(root,meshes,update);
+    if(id==='moonveilmanor')verifyManor(root,meshes,update);
     if(id==='weightroom'){
       const glazing=meshes.filter(m=>m.name.endsWith('Westhaven training room glazing'));
       assert.equal(glazing.length,1);
@@ -189,6 +248,7 @@ function verifyScene(id, root, update) {
     const sea = bounds('Inner harbour');
     assert.ok(sea.min.y < -1 && sea.min.z < -100 && sea.max.x > 100);
     assert.ok(bounds('Salt-stained paving').max.y < 0);
+    if (id === 'undertow') assert.ok(one('Inner harbour').material.fog);
     const dry = one('Quay foundation').material.map;
     assert.ok(dry?.isCanvasTexture);
     const key = {
