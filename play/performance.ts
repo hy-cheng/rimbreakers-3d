@@ -1,3 +1,4 @@
+import {createFinishLoad} from './finishLoad';
 import {createStopImpact} from './actions/stopImpact';
 import {createChallengeRise,createContestLaunch,createDenyRoom,createPassBlock} from './actions/challengeRise';
 import {createLobRoom} from './lobRoom';
@@ -321,6 +322,7 @@ function shootingReaction(s:MatchState,p:PlayerState){
 export function createPerformance<T extends object>(state:MatchState,view:(b:Body,p:PlayerState)=>T,fit?:(p:PlayerState)=>Body|undefined){
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const impact=createStopImpact();
+  const finishLoad=createFinishLoad();
   const runGather=createRunningGather();
   const flight=outgoingBall(),catchLane=createCatchLane(),swat=createSwat(),leather=v();
   const finishClock=createFinishClock();
@@ -420,10 +422,12 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     }
     runGather.remember(s,actors);
     passArc.apply(s,actors,leatherWorld);
+    finishLoad.apply(s,actors);
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
   }
   function reset(){
     impact.reset();
+    finishLoad.reset();
     finishClock.reset();sampled=-Infinity;paused=false;
     exitArms.reset();
     passArrival.reset();

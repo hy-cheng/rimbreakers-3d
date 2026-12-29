@@ -2,7 +2,7 @@ import {ankleY,clamp,hipY,Joint,kneeY,mix,smooth,v} from '../../toon/mesh';
 import {place,reach,type Pose} from '../../toon/rig';
 import {soleHeight} from '../../toon/shoes';
 
-import type {Vector3} from 'three';
+import {Quaternion,type Vector3} from 'three';
 import {EWebAction as A,type PlayerState} from '../../../../src/sim/types';
 import type {Side} from '../../toon/roster';
 
@@ -79,5 +79,46 @@ export function createDragEntry(){
       f.last.copy(shoe.at).add(origin);
     }
     active=entering||active;
+  };
+}
+
+// The lead shoe has already accepted the lateral bound. Carry that
+// contact through the shot gather while the other leg closes. Only
+// release the court pin when the native hop leaves the floor.
+export function createDragSupport(unit:number){
+  const pin=v(),target=v(),pole=v(),axis=v(),bend=v(),turn=new Quaternion();
+  let leg=0,serial=-1,elapsed=0;
+  return (p:PlayerState,pose:Pose,origin:Vector3,dt:number,init:boolean,drag:boolean,carrying:boolean)=>{
+    if(init||dt<=0||dt>.05||!carrying){leg=0;return;}
+    if(drag){
+      leg=0;
+      if(!p.crossShotSide||p.actionPhase<.67)return;
+      const j=p.crossShotSide>0?Joint.RThigh:Joint.LThigh;
+      const foot=pose[j+2];
+      const pitch=-Math.asin(clamp(axis.set(0,0,1).applyQuaternion(foot.rotation).y,-1,1));
+      if(Math.abs(foot.at.y+origin.y-soleHeight(pitch))*unit>.001)return;
+      leg=j;pin.copy(foot.at).add(origin);serial=p.actionSerial;elapsed=0;
+      turn.copy(foot.rotation);
+      bend.subVectors(pose[j+1].at,pose[j].at);
+      return;
+    }
+    if(!leg)return;
+    if(p.actionId!==A.ShotGather||p.actionSerial!==serial+1||p.shotCue!==1||p.lay){
+      leg=0;return;
+    }
+    if(elapsed&&p.z<=0){leg=0;return;}
+    if(p.z>0)elapsed+=dt;
+    const transfer=smooth(elapsed/.10);
+    if(transfer>=1){leg=0;return;}
+    const foot=pose[leg+2],hip=pose[leg].at;
+    target.subVectors(pin,origin);
+    target.y+=p.z/unit;
+    if(target.distanceTo(hip)>hipY-ankleY-.009){leg=0;return;}
+    foot.rotation.slerp(turn,1-transfer);
+    target.lerp(foot.at,transfer);
+    pole.subVectors(pose[leg+1].at,hip).lerp(bend,1-transfer);
+    const tip=reach(pose,leg,hip,target,pole,hipY-kneeY,kneeY-ankleY,
+      axis.set(1,0,0).applyQuaternion(foot.rotation));
+    place(pose,leg+2,tip,foot.rotation);
   };
 }

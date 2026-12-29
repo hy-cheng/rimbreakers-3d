@@ -1,7 +1,7 @@
 import { Quaternion, type Vector3 } from 'three';
 import { EWebAction as A, PlayPhase as P, WebActionFlags as F, type MatchState, type PlayerState } from '../../../src/sim/types';
 import { inMotion } from '../../../src/render/2d/anticipation';
-import { armJoint, armLength, clamp, digitIndex, fingerPath, foreLength, Joint, smooth, v } from '../../../src/render/toon/mesh';
+import { armJoint, armLength, clamp, digitIndex, fingerPath, foreLength, Joint, legJoint, smooth, v } from '../../../src/render/toon/mesh';
 import { reach, type Pose } from '../../../src/render/toon/rig';
 import { sides, type Body, type Side } from '../../../src/render/toon/roster';
 import { fingerPads } from '../../../src/render/toon/grip';
@@ -526,6 +526,7 @@ function challenge(){
 // Draw an ordinary loose-ball tip. Scores, special catches and subsequent
 // rebound jumps continue to use their own simulation contacts.
 export function createSwat(){
+  const follow=followThrough();
   const counter=createCounterCatch();
   const reads=Array.from({length:6},challenge);
   const previousBall=v(),velocity=v(),bias=v(),out=v(),step=v(),center=v();
@@ -571,6 +572,7 @@ export function createSwat(){
       const {b,frame}=actors[q.index];
       if(frame)reads[q.index](s,q,frame,world,b,actors[s.owner],init,q.index===blocker?after:0);
     }
+    follow(s,actors,first,init,dt,world);
     if(first)bias.subVectors(world,center);
     counter.apply(s,actors,world,previousBall,velocity,init);
     if(!init)velocity.subVectors(world,previousBall).clampLength(0,.148);
@@ -589,4 +591,113 @@ export function createSwat(){
     for(const side of sides)letGo(f.pose,side,point,inHand?radius-.45:radius);
   }
   return {apply,release,reset(){counter.reset();previous=-Infinity;blocker=-1;}};
+}
+
+// Transport each segment from its current attachment using only the
+// rotation difference. Preserve current lengths, wrist curl and roots.
+function carriedChain(j:number){
+  const prior=[new Quaternion(),new Quaternion(),new Quaternion()];
+  const turn=new Quaternion(),offset=v(),end=v();
+  const from=v(),to=v(),swing=new Quaternion(),twist=new Quaternion();
+  return {
+    read(p:Pose){
+      prior.forEach((q,i)=>q.copy(p[j+i].rotation));
+    },
+    // Latch the difference once. Recomputing shortest arcs every step
+    // can reverse the elbow when the live solve passes a half turn.
+    catchUp(p:Pose){
+      const gap=prior[0].angleTo(p[j].rotation);
+      prior.forEach((q,i)=>q.multiply(turn.copy(p[j+i].rotation).invert()));
+      return gap>.5;
+    },
+    blend(p:Pose,w:number,side?:Side){
+      const root=p[j].at,hinge=p[j+1].at,tip=p[j+2].at;
+      end.copy(tip);
+      offset.subVectors(tip,hinge);
+      const delta=(i:number)=>{
+        if(side){
+          if(i===2)return turn.identity().slerp(prior[i],w);
+          // Sweep the limb on the short arc. Apply axial twist separately
+          // so an elbow cannot wind through a descending ball.
+          from.set(0,-1,0).applyQuaternion(p[j+i].rotation);
+          to.copy(from).applyQuaternion(prior[i]);
+          swing.setFromUnitVectors(from,to);
+          twist.copy(swing).invert().multiply(prior[i]);
+          return turn.identity().slerp(swing,w).multiply(twist.slerp(new Quaternion(),1-w));
+        }
+        const current=p[j+i].rotation;
+        return turn.copy(current).slerp(prior[i],w).multiply(current.clone().invert());
+      };
+      hinge.sub(root).applyQuaternion(delta(0)).add(root);
+      p[j].rotation.premultiply(turn);
+      offset.applyQuaternion(delta(1)).add(hinge);
+      p[j+1].rotation.premultiply(turn);
+      if(side)turnArm(p,side,delta(2),end,offset,false);
+      else {tip.copy(offset);p[j+2].rotation.slerp(prior[2],w);}
+    }
+  };
+}
+
+function followThrough(){
+  const legs=sides.map(k=>carriedChain(legJoint(k)));
+  const guards=Array.from({length:6},()=>({
+    serial:-1,start:-Infinity,arms:sides.map(k=>carriedChain(armJoint(k))),active:[false,false]
+  }));
+  let attack=-1,shooter=-1,recover=-Infinity;
+  return (s:MatchState,actors:readonly Actor[],first:boolean,init:boolean,dt:number,world:Vector3)=>{
+    if(init){attack=shooter=-1;recover=-Infinity;for(const g of guards)g.serial=-1;}
+    const p=s.players[s.owner],shot=actors[s.owner]?.frame;
+    const released=s.phase===P.Shot&&!s.blocked&&!!shot&&!shot.contact;
+    const runningShot=p&&(p.actionId===A.Layup_L||p.actionId===A.Layup_R||p.actionId===A.Floater);
+    if(released&&p&&shot){
+      // The owner can be walking again before the shot scores.
+      if(runningShot)attack=p.index;
+      shooter=p.z>0&&runningShot?p.index:-1;
+      if(shooter>=0)for(const leg of legs)leg.read(shot.pose);
+      recover=-Infinity;
+    }else{
+      // Preserve the airborne tuck about the current hips on a rejected
+      // release. Resolve it during hit stop, well before shoe contact.
+      attack=-1;
+      if(first)recover=s.live-dt;
+      if(shooter===s.owner&&shot&&!shot.contact&&s.phase===P.Loose&&s.blocked&&
+          p.z>0&&!p.down&&!p.stun){
+        const w=(1-smooth((s.live-recover)/.135))*smooth(p.z/.32);
+        if(w>0)for(const leg of legs)leg.blend(shot.pose,w);
+      }else shooter=-1;
+    }
+    // The basket can retire multiple reach solves at once. Track each
+    // airborne arm independently, including when the partner changes.
+    for(const g of s.players){
+      const h=guards[g.index],f=actors[g.index]?.frame;
+      if(!f||f.contact||g.actionId!==A.Block||!g.z||g.stun||g.down||s.blocked){
+        h.serial=-1;continue;
+      }
+      if(released&&attack===s.owner&&paired(s,g)){
+        h.serial=g.actionSerial;h.start=-Infinity;
+        for(const arm of h.arms)arm.read(f.pose);
+      }else if(s.phase===P.Inbound&&h.serial>=0&&g.actionSerial===h.serial){
+        if(h.start===-Infinity){
+          h.start=s.live-dt;
+          h.arms.forEach((arm,i)=>h.active[i]=arm.catchUp(f.pose));
+        }
+        const w=(1-smooth((s.live-h.start)/.20))*smooth(g.z/.5);
+        if(w>0)h.arms.forEach((arm,i)=>{if(h.active[i]){
+          const side=sides[i],j=armJoint(side),root=f.pose[j].at;
+          arm.blend(f.pose,w,side);
+          const ball=world.clone().multiplyScalar(1/actors[g.index].b.unit).sub(f.origin).sub(root);
+          const dir=f.pose[j+1].at.clone().sub(root).normalize();
+          const gap=actors[g.index].b.unit*ball.length();
+          // When the carom passes directly above the shoulder, take
+          // the low arc instead of raising the elbow through it.
+          const near=smooth((gameBallRadius+.21-gap)/.14)*smooth(ball.y/5);
+          const under=dir.clone().setY(Math.min(dir.y,-.34)).normalize();
+          if(near>0){
+            const q=new Quaternion().setFromUnitVectors(dir,under).slerp(new Quaternion(),1-near*smooth(w/.12));
+            turnArm(f.pose,side,q,root.clone(),root.clone(),true);
+          }
+        }});
+      }else h.serial=-1;
+    }
+  };
 }

@@ -1,13 +1,16 @@
+import { createHeldEntry } from './actions/heldEntry';
+import { createHeldFade } from './actions/heldFade';
 import { createCrossedFall } from './actions/crossedFall';
 import { createShotCombos } from './actions/shotCombos';
 import { createOrbital } from './actions/orbital';
 import { createPostPower } from './actions/postPower';
-import { createDragEntry, dragShot } from './actions/dragShot';
+import { createDragEntry, createDragSupport, dragShot } from './actions/dragShot';
 import { createCatchSwing } from './actions/catchSwing';
 import { createRetreatPlant } from './actions/retreatPlant';
 import { createPressureStep } from './actions/pressureStep';
 import { createIdleHandle, createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
+import { createFinishStep } from './actions/finishStep';
 import { createStartLoad, createSidePush, softPush, createStrideTransfer, createForwardDrive, drivePressure, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
@@ -1258,6 +1261,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const runLean=createRunLean();
   const startLoad=createStartLoad(b),sidePush=createSidePush(b);
   let beforePush:Pose|undefined;
+  const finishStep=createFinishStep(b);
   const strideTransfer=createStrideTransfer(b);
   const forwardDrive=createForwardDrive();
   let driveHeading=0,carriedTilt=0,releaseTilt=0,priorMove=-1,nod=0,passSerial=-1;
@@ -1325,7 +1329,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const containDrive=createContainDrive(b);
   const triple150=createTriple150();
   const retreatPlant=createRetreatPlant(b);
-  const dragEntry=createDragEntry();
+  const heldFade=createHeldFade();
+  const heldEntry=createHeldEntry(unit);
+  const dragEntry=createDragEntry(),dragSupport=createDragSupport(unit);
   const catchSwing=createCatchSwing();
   let strideHold=0,catchLoad=0,catchAge=Infinity,settleHeight=Infinity;
   const postPower=createPostPower();
@@ -3389,6 +3395,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       stepping:!holding&&!frame.contact&&!frame.guided&&(sprintFree||recoverLean||pursuitRun)||
         sprintCarry&&!walkSplit&&Math.abs(Math.sin(travelAngle))>.72
     });
+    dragSupport(p,frame.pose,origin,dt,init,!!drag,holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun);
     const finishApproach=a===A.ShotGather||a>=A.Layup_L&&a<=A.ScoopLayup;
     if(grounded&&speed>.62&&(a>=A.Walk&&a<=A.Contest||a===A.CatchBall||finishApproach||
       sprintCarry||sprintFree||changeHand||recoverLean||ripExit||pursuitRun))
@@ -3455,7 +3462,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const startable=frame.pose===beforePush&&!freeMove?.load&&!brakeLoad&&
       (freeStep||openDribble&&Math.abs(Math.sin(travelAngle))<.81);
     frame.pose=startLoad(frame.pose,dt,grounded,startable,speed,face,routeRun||scramble);
+    heldFade(p,frame.pose,dt,!!(!init&&dt>0&&dt<=.05&&holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun));
+    heldEntry(p,frame.pose,origin,dt,!!(!init&&dt>0&&dt<=.05&&holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun));
     fallOver(s,p,frame,face,init);
+    finishStep.apply(p,frame.pose,origin,dt,grounded,!init&&holding&&!s.ultimate&&!s.stop&&!s.paused&&!s.freeze&&!s.oop&&!p.down&&!p.stun&&!fall.active);
     return frame;
   }
   return {sample,reset};
