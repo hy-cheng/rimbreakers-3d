@@ -1,4 +1,4 @@
-import {createPushOff} from './pushOff';
+import {createLanding,createPushOff} from './pushOff';
 import {createFinishLoad} from './finishLoad';
 import {createExpiry} from './expiry';
 import {createSplitPress} from './actions/splitPress';
@@ -326,7 +326,7 @@ function shootingReaction(s:MatchState,p:PlayerState){
 export function createPerformance<T extends object>(state:MatchState,view:(b:Body,p:PlayerState)=>T,fit?:(p:PlayerState)=>Body|undefined){
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const impact=createStopImpact();
-  const pushOff=createPushOff();
+  const pushOff=createPushOff(),landing=createLanding();
   const finishLoad=createFinishLoad();
   const expiry=createExpiry();
   const runGather=createRunningGather();
@@ -442,13 +442,14 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     runGather.remember(s,actors);
     passArc.apply(s,actors,leatherWorld);
     finishLoad.apply(s,actors);
+    landing.apply(s,actors);
     pushOff.apply(s,actors);
     expiry.apply(state,actors,leatherWorld);
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
   }
   function reset(){
     impact.reset();
-    finishLoad.reset();pushOff.reset();
+    finishLoad.reset();landing.reset();pushOff.reset();
     press.reset();
     expiry.reset();
     finishClock.reset();sampled=-Infinity;paused=false;

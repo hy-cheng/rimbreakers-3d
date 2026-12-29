@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {outputFiles}=require('esbuild').buildSync({
   stdin:{resolveDir:__dirname,contents:`
-    export {createPushOff} from './pushOff';
+    export {createPushOff,createLanding} from './pushOff';
     export {soleHeight} from '../toon/shoes';
     export {v} from '../toon/mesh';
     export {Quaternion} from 'three';
@@ -12,6 +12,59 @@ const {outputFiles}=require('esbuild').buildSync({
 const mod={exports:{}};
 new Function('module','require',outputFiles[0].text)(mod,require);
 const {createPushOff,soleHeight,v,Quaternion,A,P}=mod.exports;
+
+function landingFixture(unit){
+  const landing=mod.exports.createLanding(),source=fixture(unit);
+  return (tick,height,options={})=>{
+    const {frame}=source.sample(0,A.Idle,{single:true});
+    frame.origin.y=height/unit;
+    frame.contact=!!options.held;
+    for(const j of [8,15]){
+      frame.pose[j].at.set(0,70,0);
+      frame.pose[j+1].at.set(0,56,6);
+      frame.pose[j+2].at.set(0,60,18);
+    }
+    const actor={b:{unit},frame};
+    const p={index:0,vx:options.speed??0,vy:0,z:options.hang?0:height,down:options.down};
+    landing.apply({players:[p],live:1+tick/60},[actor]);
+    const f=actor.frame;
+    for(const j of [5,12,...(options.held?[8,15]:[])]){
+      const world=(f,k)=>f.pose[k].at.clone().add(f.origin);
+      assert.ok(world(f,j+2).distanceTo(world(frame,j+2))<1e-6);
+      for(const k of [j,j+1]){
+        const length=f=>f.pose[k].at.distanceTo(f.pose[k+1].at);
+        assert.ok(Math.abs(length(frame)-length(f))<1e-6);
+      }
+    }
+    return (frame.origin.y-f.origin.y)*unit;
+  };
+}
+
+test('impact follows visible touchdown through rim hangs and ball catches',()=>{
+  for(const unit of [.018,.0247])for(const opts of [{hang:true},{held:true},{}]){
+    const sample=landingFixture(unit);
+    for(const [t,h] of [.85,.4,.16,0].entries())assert.equal(sample(t,h,opts),0);
+    const depths=Array.from({length:26},(_,i)=>sample(i+4,0,opts));
+    assert.ok(depths[5]>.14&&depths[5]>depths[0]&&depths[5]>depths[13]);
+    assert.equal(depths.at(-1),0);
+  }
+});
+
+test('small hops soften less, moving landings recover sooner and falls cancel',()=>{
+  function load(height,speed=0){
+    const sample=landingFixture(.02);
+    sample(0,height);sample(1,.06);sample(2,0,{speed});
+    return Array.from({length:23},(_,i)=>sample(i+3,0,{speed}));
+  }
+  assert.ok(load(.15)[5]<load(.9)[5]);
+  assert.ok(load(.9,5)[13]<load(.9)[13]);
+  const sample=landingFixture(.02);
+  sample(0,.6);sample(1,0);
+  assert.ok(sample(2,0)>0);
+  assert.equal(sample(3,0,{down:true}),0);
+  assert.equal(sample(4,0),0);
+  assert.equal(sample(0,0),0);
+});
 
 function fixture(unit){
   const push=createPushOff(),actor={b:{unit}};

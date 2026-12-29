@@ -19,13 +19,13 @@ function stance(){
 
 // Only the displayed pose changes. Retain the incoming knee plane and the
 // original twist of each limb, including mirrored and single-leg plants.
-function solve(source:Frame['pose'],pose:Frame['pose'],j:number){
+function solve(source:Frame['pose'],pose:Frame['pose'],j:number,margin=.08){
   const a=source[j].at,b=source[j+1].at,c=source[j+2].at;
   const root=pose[j].at,ankle=pose[j+2].at,axis=ankle.clone().sub(root);
   const thigh=a.distanceTo(b),shin=b.distanceTo(c),d=axis.length();
   if(d<Math.abs(thigh-shin)+.01)return;
   axis.normalize();
-  const span=Math.min(d,thigh+shin-.08);
+  const span=Math.min(d,thigh+shin-margin);
   ankle.copy(root).addScaledVector(axis,span);
   const old=c.clone().sub(a).normalize();
   const pole=b.clone().sub(a);
@@ -189,6 +189,69 @@ export function createPushOff(){
         solve(f.pose,pose,j);
       }
       actor.frame={...f,origin,pose};
+    }
+  }
+  return {apply,reset};
+}
+
+// Use shoe contact rather than action age. A rim hang can continue long
+// after the simulation jump ends, and a rebound can change action midair.
+export function createLanding(){
+  const tracks=new Map<number,{time:number;peak:number;gap:number;hip:number;
+    start:number;level:number;depth:number;duration:number}>();
+  function reset(){tracks.clear();}
+  function apply(s:MatchState,actors:Actor[]){
+    if(s.paused)return;
+    for(const p of s.players){
+      const i=p.index,actor=actors[i],f=actor.frame;
+      if(!f||p.down||p.stun){tracks.delete(i);continue;}
+      const u=actor.b.unit,hip=f.pose[Joint.Hip].at.y+f.origin.y;
+      const gap=Math.min(...legs.map(j=>{
+        const shoe=f.pose[j+2];
+        return shoe.at.y+f.origin.y-soleHeight(tread(shoe.rotation));
+      }));
+      let q=tracks.get(i);
+      if(!q||s.live<q.time||s.live-q.time>.055){
+        q={time:s.live,peak:0,gap,hip,start:-Infinity,level:0,depth:0,duration:0};
+        tracks.set(i,q);
+      }
+      const dt=s.live-q.time;
+      if(gap*u>.055&&(p.z>.04||gap*u>.17)){
+        q.peak=Math.max(q.peak,gap*u);
+        q.start=-Infinity;
+      }
+      if(q.peak>.07&&gap*u<=.035&&q.gap>gap&&dt>0){
+        const speed=Math.max(0,(q.hip-hip)*u/dt);
+        const force=.55*smooth(q.peak/.8)+.45*smooth(speed/7);
+        q.start=s.live;q.level=hip;
+        q.depth=4+4.5*force;
+        q.duration=.32+.09*force-.08*smooth(Math.hypot(p.vx,p.vy)/5);
+        q.peak=0;
+      }
+      q.gap=gap;q.hip=hip;q.time=s.live;
+      const age=s.live-q.start;
+      if(age<=0||age>=q.duration)continue;
+      // Brake fastest on contact, then stand up more slowly. Credit the
+      // authored crouch and keep a running foot on its existing path.
+      const load=1-(1-clamp(age/.105))**2;
+      const recover=1-smooth((age-.105)/(q.duration-.105));
+      let drop=Math.min(hip-34,hip-q.level+q.depth*load,10)*recover;
+      if(drop<=0)continue;
+      const arms=f.contact||f.guided?[Joint.RArm,Joint.LArm]:[];
+      // Keep the wrists on the ball. Only use the bend available in the elbows.
+      for(const j of arms){
+        const a=f.pose[j].at,b=f.pose[j+1].at,c=f.pose[j+2].at;
+        const length=a.distanceTo(b)+b.distanceTo(c);
+        drop=Math.min(drop,a.y-c.y+Math.sqrt(Math.max(0,length**2-(a.x-c.x)**2-(a.z-c.z)**2)));
+      }
+      if(drop<=0)continue;
+      const pose=f.pose.map(q=>({at:q.at.clone(),rotation:q.rotation.clone()}));
+      for(const j of [...legs,...arms]){
+        pose[j+2].at.y+=drop;
+        if(arms.includes(j))pose[j+3].at.y+=drop;
+        solve(f.pose,pose,j,0);
+      }
+      actor.frame={...f,pose,origin:f.origin.clone().setY(f.origin.y-drop)};
     }
   }
   return {apply,reset};
