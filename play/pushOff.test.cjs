@@ -20,7 +20,7 @@ function fixture(unit){
     const pose=Array.from({length:19},()=>({at:v(0,48,0),rotation:new Quaternion()}));
     for(const j of [5,12]){
       const x=j===5?-5:5;
-      const y=soleHeight(0)+(j===12&&options.single?9:0);
+      const y=soleHeight(0)+(j===12&&options.single?9:0)+(options.gap??0);
       const d=48-y,h=(23**2-27.8**2+d*d)/(2*d);
       pose[j].at.set(x,48,0);
       pose[j+1].at.set(x,48-h,Math.sqrt(23**2-h*h));
@@ -28,8 +28,9 @@ function fixture(unit){
     }
     const frame={pose,origin:v(0,z/unit,0),contact:!!options.contact};
     actor.frame=frame;
-    const p={index:0,z,actionId:a,x:0,y:0};
-    const state={players:[p],live:1+t/60,phase:P.Shot,ballX:2,ballY:0,owner:1};
+    const p={index:0,z,actionId:a,x:0,y:0,air:options.air??0,actionFlags:z>0?8:0};
+    const state={players:[p],live:1+t/60,phase:P.Shot,ballX:options.close?.24:2,ballY:0,
+      ballZ:options.height??1,owner:1,blocked:!!options.blocked};
     push.apply(state,[actor]);
     assert.equal(frame.pose[0].at.y,48);
     assert.equal(frame.origin.y,z/unit);
@@ -45,6 +46,66 @@ function fixture(unit){
   return {sample,push};
 }
 
+test('a grounded block windup loads once and releases on the first airborne tick',()=>{
+  for(const unit of [.018,.0247])for(const ticks of [6,9]){
+    const {sample}=fixture(unit);
+    const start=sample(-ticks,A.Idle);
+    let last=start;
+    for(let i=1;i<=ticks;i++){
+      last=sample(i-ticks,A.Block,{air:i/60});
+      assert.ok(Math.abs(last.clearance)<.001);
+    }
+    assert.ok(last.hip<start.hip-.05);
+    const lift=sample(1,A.Block,{air:(ticks+1)/60});
+    assert.equal(lift.frame.origin.y,lift.f.origin.y);
+    assert.ok(lift.hip>last.hip&&lift.pitch>0);
+  }
+});
+test('the descending rebound foot finishes its step without planting the free leg',()=>{
+  const {sample}=fixture(.0247);
+  sample(-1,A.Run,{single:true,gap:6});
+  sample(0,A.Run,{single:true,gap:3.6});
+  const hit=sample(1,A.ReboundGrab,{single:true});
+  assert.ok(hit.clearance<.001);
+  assert.ok(hit.f.pose[14].at.y-hit.f.pose[7].at.y>8);
+  assert.ok(sample(5,A.ReboundGrab,{single:true}).span>49);
+});
+test('a running rebound can finish on the last supporting toe',()=>{
+  const {sample}=fixture(.0247);
+  sample(-2,A.Run,{single:true});
+  sample(-1,A.Run,{single:true,gap:1.2});
+  sample(0,A.Run,{single:true,gap:3.3});
+  const toe=sample(1,A.ReboundGrab,{single:true});
+  assert.ok(Math.abs(toe.clearance)<.001);
+  assert.ok(toe.f.pose[14].at.y-toe.f.pose[7].at.y>8);
+});
+test('a high carom allows a push under the ball but a reachable ball keeps its deadline',()=>{
+  for(const height of [1,3.5]){
+    const {sample}=fixture(.0247);
+    const opts={close:true,height};
+    sample(-1,A.BoxOut,opts);
+    const start=sample(0,A.BoxOut,opts);
+    const lift=sample(1,A.Block,opts);
+    if(height>3)assert.ok(lift.hip-start.hip<.06);
+    else assert.equal(lift.frame.origin.y,lift.f.origin.y);
+    const grip=sample(10,A.Block,opts);
+    assert.equal(grip.frame.origin.y,grip.f.origin.y);
+  }
+});
+test('a deflection keeps the swat height while the planted leg extends',()=>{
+  const {sample}=fixture(.018);
+  sample(0,A.Idle,{blocked:true});
+  const lift=sample(1,A.Block,{blocked:true});
+  assert.equal(lift.f.origin.y,lift.frame.origin.y);
+  assert.ok(lift.span>49);
+});
+test('box-out settles the support shoe without pulling the raised heel onto the floor',()=>{
+  const {sample}=fixture(.0247);
+  sample(-1,A.Contest);
+  const seated=sample(0,A.BoxOut,{gap:2,single:true});
+  assert.ok(Math.abs(seated.clearance)<.001);
+  assert.ok(seated.f.pose[14].at.y-seated.f.pose[7].at.y>8);
+});
 test('block and rebound load, roll over the tread, extend and merge at apex',()=>{
   for(const unit of [.018,.0247])for(const action of [A.Block,A.ReboundGrab]){
     const {sample}=fixture(unit);
@@ -61,7 +122,8 @@ test('block and rebound load, roll over the tread, extend and merge at apex',()=
 });
 
 test('attacking jumps keep the carry, free knee and source pose intact',()=>{
-  for(const action of [A.Jumper,A.Dunk_OneHand,A.Floater,A.Layup_L,A.Layup_R,A.Fadeaway,A.JumpPass,A.Putback]){
+  for(const action of [A.Jumper,A.HookShot,A.Dunk_OneHand,A.Dunk_TwoHand,A.Dunk_Windmill,
+    A.Floater,A.Layup_L,A.Layup_R,A.Fadeaway,A.JumpPass,A.Putback]){
     const {sample,push}=fixture(.021);
     const opts={single:true,contact:true};
     sample(0,A.Dribble,opts);
