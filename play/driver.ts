@@ -9,6 +9,7 @@ import {fadePickup,outsideThigh,returnSocket} from './actions/fadePickup';
 import {createSplitEntry} from './actions/splitEntry';
 import {ScoreStyle, scoringStyle} from './actions/scoringStyle';
 import { createFadeRise, movingFade } from './fadeRise';
+import { createFadeTravel } from './fadeTravel';
 import { createBetweenPickup } from './actions/betweenPickup';
 import { createGatherEntry } from './actions/gatherEntry';
 import { createLandingTransfer } from './actions/landingTransfer';
@@ -1360,6 +1361,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const betweenRise=createBetweenRise();
   const betweenExit=createBetweenExit(blendPose,carryPalm);
   const fadeRise=createFadeRise();
+  const fadeTravel=createFadeTravel();
   const postKick=createPostKick();
   const postDeflection=createPostDeflection(unit,blendPose,carryPalm);
   let joinedInFlight=false;
@@ -1704,12 +1706,14 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const speed=Math.hypot(response.vx,response.vy),run=smooth((speed-.14)/2.3);
     const pace=clamp(speed/7.4);
     const gaining=!init&&speed>frame.speed*7.4+dt;
-    const x=(p.x+fall.shiftX)/unit,z=(p.y+fall.shiftZ)/unit;
+    const lag=fadeTravel(s,p,dt,init);
+    const x=(p.x+fall.shiftX-lag.x)/unit,z=(p.y+fall.shiftZ-lag.y)/unit;
     const dist=init?0:fall.active||fall.shiftX||fall.shiftZ?fall.travel:Math.hypot(x-origin.x,z-origin.z);
     const pushDX=x-origin.x,pushDZ=z-origin.z;
     origin.set(x,0,z);
     const ordinary=spin&&holding?transferSpin(s,p,cue,init,dt,lastBounce,ball,priorPose,pushDX,pushDZ):undefined;
     if(sphere)ball.copy(sphere);else ball.set(s.ballX,s.ballZ,s.ballY);
+    if(holding&&(lag.x||lag.y)){ball.x-=lag.x;ball.z-=lag.y;}
     ball.multiplyScalar(1/unit);
     const local=ball.clone().sub(origin),r=radius/unit;
     const face=Math.atan2(p.faceX,p.faceY);
