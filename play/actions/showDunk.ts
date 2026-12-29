@@ -1,28 +1,68 @@
 import {Quaternion,type Vector3} from 'three';
 import {PlayPhase,type MatchState} from '../../../sim/types';
-import {Joint,armJoint,armLength,foreLength,v,clamp} from '../../toon/mesh';
-import {grip,reach} from '../../toon/rig';
+import {Joint,armJoint,armLength,foreLength,legJoint,hipY,ankleY,shoulderY,v,clamp} from '../../toon/mesh';
+import {blendPose} from '../../toon/bridge';
+import {along,grip,reach,torso,yawPitch} from '../../toon/rig';
 import {sides} from '../../toon/roster';
 import {gameBallRadius} from '../size';
 import {type Actor,step,wrap,fresh,world,local,shoes,legs} from './dunkPose';
 
-// Fold over planted shoes. Rotate the shoulders, hands and head with the
-// chest, keeping the pelvis and the two leg sockets below the hinge.
-function fold(actor:Actor,axis:Vector3,angle:number,sink:number){
-  const {b,frame:f}=actor;
+// Preserve the settled base while the ordinary defense driver is still
+// cycling its shuffle. Reacquire on a new play or a backwards seek.
+const plants=new WeakMap<Actor,{live:number;age:number;feet:ReturnType<typeof shoes>;hip:Vector3}>();
+
+// Brace for a charge. Keep the shoes on their original marks, stack the
+// spine over the hips and draw both elbows against the ribs.
+function braceGuard(actor:Actor,forward:Vector3,age:number,live:number){
+  const {frame:f,b}=actor;
+  const weight=step(0,.18,age)*(1-step(.82,1,age));
   if(!f)return;
-  const feet=shoes(b,f),hip=f.pose[Joint.Hip].at.clone();
+  let plant=plants.get(actor);
+  if(!plant||age<plant.age||live<plant.live||live-plant.live>.1){
+    plant={live,age,feet:shoes(b,f),hip:world(f.pose[0].at,f,b)};
+    plants.set(actor,plant);
+  }
+  plant.age=age;
+  plant.live=live;
+  if(!weight)return;
+  const raw=f.pose,pose=fresh(raw);
+  f.pose=pose;
+  const yaw=Math.atan2(forward.x,forward.z),lat=v(forward.z,0,-forward.x);
+  const flinch=step(.24,.49,age)*(1-step(.61,.85,age));
+  const pelvis=yawPitch(yaw),chest=yawPitch(yaw-.11*flinch,-.045-.085*flinch);
+  const hip=local(plant.hip,f,b).setY(50-f.origin.y);
+  // Preserve both soles even when entering from a long lateral stride.
+  for(const [i,side] of sides.entries()){
+    const foot=local(plant.feet[i].at,f,b);
+    const gap=foot.clone().sub(hip).addScaledVector(lat,-side*b.hip).setY(0);
+    const rise=Math.sqrt(Math.max(0,(hipY-ankleY-.02)**2-gap.lengthSq()));
+    hip.y=Math.min(hip.y,foot.y+rise);
+  }
+  torso(pose,hip,pelvis,chest,yawPitch(yaw-.26*flinch,.035+.17*flinch));
+  for(const side of sides){
+    pose[legJoint(side)].at.copy(hip).addScaledVector(lat,side*b.hip);
+    const arm=armJoint(side),upper=pose[Joint.Chest];
+    const root=along(upper,side*b.shoulder,shoulderY-72+.8*flinch);
+    const goal=along(upper,side*3,side*1.7-5+4*flinch,11);
+    const pole=lat.clone().multiplyScalar(side*.24).setY(-1).addScaledVector(forward,-.15);
+    const tip=reach(pose,arm,root,goal,pole,armLength,foreLength,lat);
+    grip(pose,arm,tip,lat.clone().multiplyScalar(-side).setY(.38),forward.clone().negate(),.42,.22);
+  }
+  legs(b,f,plant.feet);
+  f.pose=blendPose(raw,pose,weight);
+}
+
+function fold(actor:Actor,axis:Vector3,angle:number){
+  const {frame:f}=actor;
+  if(!f)return;
+  const hip=f.pose[Joint.Hip].at.clone();
   const turn=new Quaternion().setFromAxisAngle(v(axis.z,0,-axis.x),angle);
   f.pose=fresh(f.pose);
   for(const [i,j] of f.pose.entries()){
-    if(i===Joint.Hip||i===Joint.RThigh||i===Joint.LThigh)j.at.y-=sink;
-    else{
-      j.at.sub(hip).applyQuaternion(turn).add(hip);
-      j.at.y-=sink;
-      j.rotation.premultiply(turn);
-    }
+    if(i===Joint.Hip||i===Joint.RThigh||i===Joint.LThigh)continue;
+    j.at.sub(hip).applyQuaternion(turn).add(hip);
+    j.rotation.premultiply(turn);
   }
-  if(sink)legs(b,f,feet);
 }
 
 export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
@@ -36,17 +76,22 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
   const hurdle=p.ultName==='Dunk of Death',pike=p.ultName==='Under Both Legs';
   const other=actors[p.actionPartner];
   if(hurdle&&other?.frame&&s.players[p.actionPartner].team!==p.team){
-    const brace=step(0,.30,age)*(1-step(.60,.99,age));
     const q=s.players[p.actionPartner];
-    fold(other,v(q.faceX,0,q.faceY).normalize(),.94*brace,17*brace);
+    braceGuard(other,v(q.faceX,0,q.faceY).normalize(),age,s.live);
   }
   const tuck=step(.01,.29,u)*(1-step(.55,.87,u));
   if(!tuck)return;
-  fold(actor,axis,(hurdle?.12:pike?.52:.39)*tuck,0);
+  fold(actor,axis,(hurdle?.12:pike?.52:.39)*tuck);
   // Retain Core's travel through the crossover. The stock rim reach
   // can swap sides of the post when passing another player in the air.
   const hip=world(f.pose[0].at,f,b);
   const carry=v(p.x-hip.x,0,p.y-hip.z).multiplyScalar(step(.06,.28,u)*(1-step(.46,.78,u)));
+  // The finisher supplies clearance. Shorter jumpers need more lift
+  // when the defender is tall. Rejoin the shared grip before rim contact.
+  if(hurdle&&other?.frame){
+    const extra=Math.max(0,other.b.height+.32-(b.height*.51+1.38));
+    carry.y=extra*step(0,.30,u)*(1-step(.43,.80,u));
+  }
   hip.add(carry);
   ball.add(carry);
   for(const joint of f.pose)joint.at.addScaledVector(carry,1/b.unit);
