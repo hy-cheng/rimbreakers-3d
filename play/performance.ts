@@ -4,6 +4,7 @@ import {createSplitPress} from './actions/splitPress';
 import {createStopImpact} from './actions/stopImpact';
 import {createChallengeRise,createContestLaunch,createDenyRoom,createPassBlock} from './actions/challengeRise';
 import {createLobRoom} from './lobRoom';
+import {applyShowDunk} from './actions/showDunk';
 import {createRunningGather} from './actions/runningGather';
 import { Quaternion as PickRotation, type Vector3 as PickVector } from 'three';
 import { EWebAction as PickAction, WebActionFlags as PickFlags, type MatchState as PickState } from '../../../src/sim/types';
@@ -427,6 +428,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
       actor.frame=track.solve(s,actor.b,actor.frame!);
     }
     impact.apply(s,actors,leatherWorld);
+    applyShowDunk(s,actors,leatherWorld);
     const carrier=actors[s.owner];
     // The driver reuses its frame. Keep the press pose on the display side.
     if(carrier?.frame&&s.players[s.owner]?.pose==='Carry_Split')carrier.frame={...carrier.frame};
