@@ -45,6 +45,17 @@ for(const id of ['mina_takahashi','malik'])for(const hand of [-1,1]){
       assert.ok(at(step).distanceTo(f[11].pose[step].at)<.01);
       assert.ok(at(step).distanceTo(at(step-2))>48);
     }
+    // Movie frames 65-71. The returning shoe must catch the turn
+    // outside shoulder width with the hips supported between the feet.
+    for(let t=65+shakeTiming.post;t<=71+shakeTiming.post;t++){
+      const {pose}=f[t],foot=pose[step],anchor=pose[pivot].at;
+      const pitch=-Math.asin(v(0,0,1).applyQuaternion(foot.rotation).y);
+      assert.ok(Math.abs(foot.at.y-soleHeight(pitch))<.001);
+      const span=foot.at.clone().sub(anchor).setY(0);
+      assert.ok(span.length()>Math.max(30,2*b.shoulder));
+      const weight=pose[Joint.Hip].at.clone().sub(anchor).dot(span)/span.lengthSq();
+      assert.ok(weight>.25&&weight<.75);
+    }
     assert.ok(f[31].ball.distanceTo(f[31].pose[Joint.Chest].at)<18);
     for(let t=60;t<=62;t++){
       const {pose,ball}=f[t];

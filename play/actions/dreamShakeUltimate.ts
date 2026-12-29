@@ -27,7 +27,7 @@ export function dreamShakeUltimate(b:Body,t:number,hand:Side=-1){
   // through the sell, then draw the free foot around the pivot.
   const post=1-ease(-24,0);
   const stride=ease(0,11),lunge=ease(1,14)-ease(18,34);
-  const fake=ease(2,15)-ease(18,31),back=ease(19,36),turn=ease(36,56);
+  const fake=ease(2,15)-ease(18,31),back=ease(18,33),turn=ease(39,56);
   const show=ease(46,59)-ease(62,75),load=ease(23,34)-ease(37,54);
   // Land the returning shoe first. Both heels rise on the second fake
   // while the toes stay down, then reload before stepping under.
@@ -35,8 +35,10 @@ export function dreamShakeUltimate(b:Body,t:number,hand:Side=-1){
   const step=(121-sample(spacing,Math.max(68,Math.min(t,82))))/264,duck=ease(65,79)-ease(83,96);
   const drive=ease(81,97),land=ease(124,136),settle=ease(136,154);
   const air=Math.max(0,1-((t-113)/17)**2);
-  const x=-3+15*lunge-5*back+11*turn-8*step-3*drive+2*land;
-  const z=-5+6*lunge-6*load+3*turn+16*drive+13*ease(95,131);
+  // Shift the pelvis between the feet before pushing back out.
+  const base=back-turn;
+  const x=-3-14*post+15*lunge-5*back+11*turn-15*base-8*step-3*drive+2*land;
+  const z=-5-3*post+6*lunge-6*load-4*base+3*turn+16*drive+13*ease(95,131);
   const y=40+9*fake+6*show+12*tiptoe-7*load-7*duck+15*drive+19*air-19*land+10*settle;
   const hip=v(m*x,y,z);
   const yaw=1.12+1.68*post+1.54*ease(19,39)-2.52*ease(37,60)-.95*step+.55*drive+.26*land;
@@ -50,15 +52,18 @@ export function dreamShakeUltimate(b:Body,t:number,hand:Side=-1){
   const gaze=yawPitch(m*(1.61*(1-ease(-26,-2))+.85*(1-ease(0,13))+2.07*ease(16,44)-2.07*ease(36,64)-.44*step+.44*drive),
     .07-.52*look-.39*show+.13*duck-.35*drive+.35*land);
   const feet=sides.map(side=>{
-    const pivot=side!==hand,angle=m*(pivot?.63*yaw-.12:yaw+.15);
+    const pivot=side!==hand,angle=m*(pivot?.63*yaw-.12+.49*base:yaw+.15);
     const roll=.57*tiptoe+(pivot?.13+.39*lunge+.36*(ease(33,45)-ease(45,60))+.78*drive-.85*land:
       .09+.94*ease(87,100)-.98*land);
     const lift=pivot?10*(ease(95,110)-ease(112,132)):
       7*Math.sin(Math.PI*post)+6*Math.sin(Math.PI*stride)+10*Math.sin(Math.PI*back)+9*Math.sin(Math.PI*turn)+10*Math.sin(Math.PI*step);
-    const toe=pivot?v(-8,0,0):v(9-32*back+41*turn-20*step,0,-9-4*back+16*turn+22*step-10*Math.sin(Math.PI*Math.max(0,Math.min(1,(t-36)/24)))**2);
+    // Sweep behind the pivot instead of cutting across its heel.
+    // Keep the wide plant through the low reversal (film F65, tick 33).
+    const toe=pivot?v(-8,0,0):v(9-48*back+57*turn-20*step,0,
+      -9-15*back+27*turn+22*step-18*Math.sin(Math.PI*back)-14*Math.sin(Math.PI*turn));
     if(!pivot){
-      toe.x-=21*post;
-      toe.z-=13*post;
+      toe.x-=39*post;
+      toe.z-=11*post+9*(1-stride);
       toe.x+=30*stride*(1-back);
       toe.z+=24*stride*(1-back);
     }
