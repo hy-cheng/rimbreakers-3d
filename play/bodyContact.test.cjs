@@ -151,7 +151,7 @@ test('one impulse carries across a gather and respects an authored stagger',()=>
   assert.deepEqual(step(2,.62),[true,true]);
   const shot={offense:{actionId:A.ShotGather},defense:{actionId:A.Stun,stun:.15}};
   assert.deepEqual(step(3,.62,shot),[true,false]);
-  for(let i=4;i<26;i++)step(i,.62,shot);
+  for(let i=4;i<26;i++)assert.deepEqual(step(i,.62,shot),[true,false]);
   assert.deepEqual(step(26,.62),[false,false]);
   step(27,1.02);
   assert.deepEqual(step(28,.62),[true,true]);
@@ -167,4 +167,55 @@ test('a stationary defender, distant closeout, screen, teammate or scripted coll
   assert.deepEqual(step(2,.95),[false,false]);
   const still=pair();still(1,.62);
   assert.deepEqual(still(2,.62),[false,false]);
+});
+
+for(const [name,roster,start,gather,dx,dy] of [
+  ['Mina',[8,10,7,11,50,24],120,246,.995,.10],
+  ['Malik',[50,10,7,11,24,8],80,245,1,0]
+]){
+  test(name+' braces through the gather, releases on balance and absorbs the return',async()=>{
+    const sim=new WasmSimClient();
+    sim.mod=await (await import('../../../public/sim/rimbreakers_sim.mjs')).default();
+    assert.ok(sim.mod._sim_init());
+    sim.startMatch(1,false,300,3,false,roster);
+    sim.setFirstStep(true);
+    let last=0,release=0,land=0,peak=0,recovered=false;
+    run(1,355,i=>{
+      const held=i<=start||i>=gather+22?0:i<gather?16:1;
+      const pressed=held&~last,released=last&~held;
+      last=held;
+      return sim.stepRaw({moveX:held?dx:0,moveY:held?dy:0,held,pressed,released,
+        rsX:0,rsY:0,fwdX:0,fwdY:-1,rightX:1,rightY:0,chord:0,analog:true,keyboard:false,teamSize:3,dt:1/60});
+    },(i,s,at,ball)=>{
+      if(i<gather)return;
+      const p=s.players[0],axis=at(0,J.Head).sub(at(0,J.Hip));
+      const lean=Math.atan2(Math.hypot(axis.x,axis.z),axis.y)*180/Math.PI;
+      if(i===gather)assert.equal(p.actionId,A.ShotGather);
+      if(i<gather+19)peak=Math.max(peak,lean);
+      if(!release&&p.actionId===A.Jumper){
+        release=i;
+        assert.ok(lean>8&&lean<19,'tilt at release '+lean);
+        assert.ok(at(0,J.RPalm).distanceTo(ball)<.315,'ball left early');
+      }
+      if(release&&!land&&p.z<=.01)land=i;
+      if(land&&i===land+6)assert.ok(lean>6,'upright touchdown');
+      if(land&&i===land+20){
+        assert.ok(lean<6,'did not recover');
+        recovered=true;
+      }
+    });
+    assert.ok(peak>12&&release&&land&&recovered);
+  });
+}
+
+test('a grounded pickup inside a finish carries the bump, a clean lane stays clear',()=>{
+  for(const actionId of [A.Layup_L,A.Layup_R,A.Floater,A.ScoopLayup,A.HookShot]){
+    const close=pair(),open=pair();
+    for(let i=1;i<=28;i++){
+      const opts={offense:{actionId,z:i<10?0:.4}};
+      const contact=close(i,i===1?.83:.62,opts);
+      if(i===28)assert.deepEqual(contact,[true,true]);
+      assert.deepEqual(open(i,i===1?1.24:1.1,opts),[false,false]);
+    }
+  }
 });
