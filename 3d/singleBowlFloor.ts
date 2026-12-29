@@ -1,9 +1,10 @@
 import {
   CanvasTexture, Color, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, SRGBColorSpace, Vector2,
 } from 'three';
+import { tunnelSide } from './arenaFans';
 import { haloY, radiusX, radiusZ } from './halo';
 
-type Hall = 'foundry' | 'halo' | 'pavilion';
+type Hall = 'foundry' | 'halo' | 'pavilion' | 'floodlightpark';
 const length = 30.8, depth = 20.3;
 const finishes = {
   foundry: {
@@ -13,6 +14,10 @@ const finishes = {
   halo: {
     key: 0x3d5063, apron: 0x28292b, scorer: 0xadc0ce,
     wood: ['#d6a97d','#e3b687','#dfb285','#e3b78f','#d2a479','#dbad7e','#e5ba8d'],
+  },
+  floodlightpark: {
+    key: 0x673cb1, apron: 0x332253, scorer: 0xbc9aff,
+    wood: ['#e5a367','#e6aa6f','#efb77f','#e0a366','#e8ad70','#eaae73','#dda061'],
   },
   pavilion: {
     key: 0x124b40, apron: 0x397f70, scorer: 0x70d5be,
@@ -134,6 +139,17 @@ const lighting = {
     float banks = exp(-min(dot(a,a),min(dot(b,b),dot(c,c))));
     vec3 sheen = vec3(.063)*halo + vec3(.087)*banks;
   `,
+  floodlightpark: `
+    vec2 bank = abs(p + slope*8.9) - vec2(21.7,13.2);
+    float shine = exp(-dot(bank,bank)*.13);
+    float sky = smoothstep(.45,2.4,length(slope));
+    float rim = exp(-abs(abs(p.y+4.3*slope.y)-17.)*1.75);
+    // Reflections from the upper fascia stretch across the gloss at grazing angles.
+    vec2 fascia = abs(p + slope*4.4);
+    float ribbon = exp(-abs(fascia.y-17.3)*.85)*(1.-smoothstep(15.,18.,fascia.x));
+    vec3 sheen = vec3(.037,.046,.098)*sky + vec3(.46,.52,.68)*shine + vec3(.081,.037,.15)*rim
+      + vec3(.056,.041,.11)*ribbon + vec3(.062,.044,.093)*exp(-abs(q.y-6.88)*1.7);
+  `,
   pavilion: `
     ${wallHit}
     // The high lakeside windows stop at the curved underside of the vault.
@@ -152,7 +168,7 @@ const lighting = {
   `,
 };
 
-const falloff = `
+const falloff = (id:Hall) => `
   // The two scorer tables straddle midcourt. Use the front face for
   // reflected light and the cabinet footprint for contact on the apron.
   float tableY = (-8.65-p.y)/min(-.001,slope.y);
@@ -171,6 +187,8 @@ const falloff = `
   row *= smoothstep(.29,.9,abs(q.x-7.1));
   if (p.y < 0.) {
     row *= 1.-smoothstep(2.85,3.36,q.x)+smoothstep(9.61,10.1,q.x);
+  }
+  if (p.y * ${tunnelSide(id)}. > 0.) {
     row *= 1.-smoothstep(10.96,11.47,p.x);
   }
   float chairs = row * (1.-smoothstep(.13,.68,abs(q.y-9.18)));
@@ -248,7 +266,7 @@ export function singleBowlFloor(root: Object3D, id: Hall, accent?: Color) {
           ${id === 'foundry' ? '.34' : id === 'halo' ? '.49' : '.41'},.69,1.27);
         ${surface[m.name]}
         ${lighting[id]}
-        ${falloff}
+        ${falloff(id)}
       `;
       shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', `
         #include <shadowmap_pars_fragment>

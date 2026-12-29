@@ -311,15 +311,29 @@ try {
   const { detailVenue } = await import('./venueDetail.ts');
   const { mountBowlSightlines } = await import('./bowlSightlines.ts');
   const { mountSingleBowl } = await import('./singleBowl.ts');
-  const halls=['foundry','halo','pavilion'];
+  const halls=['foundry','halo','pavilion','floodlightpark'];
   for (const id of ['gametime','finals','solstice','retrogym','underground',...halls]) {
     const buf=readFileSync(new URL('../../../public/arenas/'+id+'.glb',import.meta.url));
     const { scene:root }=await new GLTFLoader().parseAsync(Uint8Array.from(buf).buffer,'');
     const art=await loadVenueArt(id);
     if (halls.includes(id)) {
-      mountSingleBowl(root,id);
+      mountSingleBowl(root,id,undefined,art);
       mountFans(root,id,art);
       const tunnel=root.getObjectByName('Players tunnel');
+      if(id==='floodlightpark'){
+        assert.equal(root.getObjectsByProperty('name','Players tunnel').length,1);
+        assert.deepEqual(tunnel.position.toArray(),[15.4,0,10.15]);
+        assert.equal(tunnel.rotation.y,-3*Math.PI/4);
+        assert.equal(root.getObjectsByProperty('name','Corner floodlight').length,4);
+        assert.ok(!root.getObjectByName('Pro roof'));
+        assert.ok(root.getObjectByName('Park district apartments and offices'));
+        const skies=root.getObjectsByProperty('name','Floodlight Park skyline');
+        assert.equal(new Set(skies.map(mesh=>mesh.material.map)).size,2);
+        for(const s of [-1,1]){
+          const top=name=>new Box3().setFromObject(root.getObjectByName(name+s)).max.y;
+          assert.ok(top('Sideline seating ')>top('End seating ')+3);
+        }
+      }
       const {feet,facing}=tunnel.getObjectByName('Spectators silhouettes').geometry.attributes;
       let standing=0;
       for(let i=0;i<feet.count;i++) {

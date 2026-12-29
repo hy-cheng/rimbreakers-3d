@@ -3,7 +3,8 @@ import {
   Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Quaternion, Vector3,
 } from 'three';
 import type { CourtCamera } from '../court';
-import { addFan, fanBank, hallColors, tunnelGuests } from './arenaFans';
+import { type Artwork, addFan, fanBank, hallColors, tunnelSide, tunnelGuests } from './arenaFans';
+import { parkShell, parkTunnel } from './floodlightPark';
 import { foundryShell, foundryTunnel } from './foundry';
 import { haloShell, haloTunnel } from './halo';
 import { pavilionPlanter, pavilionShell, pavilionTunnel } from './pavilion';
@@ -20,6 +21,10 @@ const style = {
   halo: {
     shell:haloShell, arch:haloTunnel, chair:0x44474a, shade:0x18191b,
     stone:0x606162, tread:0x868584, metal:0x303134, rail:0x96989b, light:0xfafaf7, wash:0xe4e5e6,
+  },
+  floodlightpark: {
+    shell:parkShell, arch:parkTunnel, chair:0x523686, shade:0x171332,
+    stone:0x393457, tread:0x766a94, metal:0x282641, rail:0xabb5d4, light:0xffe4b5, wash:0xa09aff,
   },
   pavilion: {
     shell:pavilionShell, arch:pavilionTunnel, chair:0x185248, shade:0x10242a,
@@ -92,7 +97,8 @@ function chair(b: Bank, x:number, y:number, z:number, nx:number, nz:number, row:
   const idx=Math.floor(b.random()*10);
   const near=row<2, outer=row>=6;
   const empty=b.random() < (outer ? .066 : .034);
-  const besideTunnel=x>11 && z< -6 && Math.abs(x+z-endLine+sideLine)<5;
+  const depth=z*tunnelSide(b.id);
+  const besideTunnel=x>11 && depth>6 && Math.abs(x-depth-endLine+sideLine)<5;
   const standing=!empty && b.random() < (near ? .06 : outer ? .32 : .16) && !(besideTunnel && row<4);
   const width=row < 0 ? .58 : .52;
   b.box(x+nx*.264,y+.558,z+nz*.264,width,.498,.098,b.seat,yaw);
@@ -123,6 +129,9 @@ function grandstand(b:Bank, end:boolean, sign:number) {
   const nx=end ? sign : 0, nz=end ? 0 : sign;
   const {stone,metal,light,rail,shade,tread}=b.tone;
   const far=!end && sign<0;
+  const entranceSide=tunnelSide(b.id);
+  const cutsLeft=end && sign>0 && entranceSide<0;
+  const cutsRight=end ? sign>0 && entranceSide>0 : sign===entranceSide;
   const aisle=end ? 4.32 : 7.1, step=.58;
   const pos=(u:number,y:number,d:number):Point=>end ? [sign*(extent+d),y,u] : [u,y,sign*(extent+d)];
   const fill=(u:number,y:number,d:number,w:number,h:number,t:number,c:number)=>{
@@ -131,8 +140,8 @@ function grandstand(b:Bank, end:boolean, sign:number) {
   function section(a:number,e:number) {
     // Each successive row reaches farther into the corner. Its cut end
     // tucks inside the sloping sidewall without crossing the passage.
-    const cutStart=end && sign>0 && a===-half;
-    const cutEnd=far && e===half;
+    const cutStart=cutsLeft && a===-half;
+    const cutEnd=cutsRight && e===half;
     const edge=(depth:number)=>half+curve+depth-Math.SQRT2*jamb;
     for(let row=0;row<rows;row++) {
       const y=low+rise*row,d=run*(row+.5);
@@ -155,7 +164,7 @@ function grandstand(b:Bank, end:boolean, sign:number) {
     }
     if(!end) {
       const p=far && a>0 ? Math.max(a,9.68) : far && e>0 ? -3.15 : a;
-      const q=cutEnd ? edge(-1.07) : far && e<0 ? Math.min(e,-9.68) : far ? 3.15 : e;
+      const q=cutEnd ? edge(-1.07) : far && e<0 ? Math.min(e,-9.68) : far && a<0 ? 3.15 : e;
       const n=Math.floor((q-p)/.732);
       for(let i=0;i<n;i++) chair(b,...pos(p+(q-p)*(i+.5)/n,.002,-1.07),nx,nz,-1);
     }
@@ -179,8 +188,16 @@ function grandstand(b:Bank, end:boolean, sign:number) {
   }
   const top=rows*run, outer=9.93;
   const extra=curve+top-Math.SQRT2*jamb;
-  const left=end && sign>0 ? -half-extra : -half, right=far ? half+extra : half;
+  const left=cutsLeft ? -half-extra : -half, right=cutsRight ? half+extra : half;
   fill((left+right)/2,last/2,(top+outer)*.5,right-left,last,outer-top,stone);
+  if (end && b.id==='floodlightpark') {
+    const mid=(left+right)/2;
+    fill(mid,last+.51,top+.715,right-left,1.02,.20,metal);
+    fill(mid,last+.83,top+.595,right-left,.16,.04,b.team);
+    fill(mid,last+1.04,top+.715,right-left,.075,.235,rail);
+    for(let u=left;u<=right;u+=1.6) fill(u,last+.55,top+.579,.071,1.08,.065,stone);
+    return;
+  }
   fill((left+right)/2,last+.54,top+.715,right-left,.064,.076,rail);
   for(let u=left+.1;u<right;u+=1.85)fill(u,last+.255,top+.715,.06,.518,.06,metal);
 }
@@ -215,17 +232,61 @@ function corner(end:Bank,side:Bank,sx:number,sz:number) {
     }
     const outer=(curve+9.94)/Math.max(Math.abs(nx),Math.abs(nz))+.47;
     put((outer+radius)*.5,last/2-.008,span(outer),last,outer-radius,b.tone.stone);
+    if (b.id==='floodlightpark') {
+      put(radius+.715,last+.51,span(radius+.84),1.02,.20,b.tone.metal);
+      put(radius+.595,last+.83,span(radius+.62),.16,.04,b.team);
+      put(radius+.715,last+1.04,span(radius+.85),.075,.235,b.tone.rail);
+      continue;
+    }
     put(radius+.715,last+.54,span(radius+.8),.064,.076,b.tone.rail);
     if(i%2) put(radius+.715,last+.255,.063,.518,.063,b.tone.metal);
   }
 }
 
+// A cantilevered second tier on the long sides only. Keep each balcony
+// with the lower bank so a camera cut never leaves a floating rail or fan.
+function upperDeck(b:Bank,s:number) {
+  const {light,metal,stone,rail}=b.tone;
+  const front=sideLine+rows*run+.18;
+  const box=(x:number,y:number,d:number,w:number,h:number,t:number,c:number)=>
+    b.box(x,y,s*(front+d),w,h,t,c);
+  box(0,4.02,0,34,.96,.4,metal);
+  box(0,4.06,-.22,34,.63,.05,b.team);
+  for(const y of [3.7,4.42]) box(0,y,-.25,34,.044,.06,0xd7bcff);
+  for(let x=-17;x<=17;x+=1.7) box(x,4.87,0,.045,.88,.05,rail);
+  for(const y of [4.76,5.29]) box(0,y,0,34,.04,.045,rail);
+  for(let i=0;i<9;i++){
+    const d=.65+i*run, y=4.52+i*.52;
+    box(0,y-.46,d,34,.92,run,stone);
+    for(let j=-26;j<=26;j++){
+      const x=j*.63;
+      if(Math.abs(j)===12 || Math.abs(j)===13){
+        box(x,y+.128,d+.19,.63,.255,.39,metal);
+        box(x,y+.228,d-.01,.47,.038,.03,light);
+      } else chair(b,x,y,s*(front+d),0,s,i+5);
+    }
+    for(const x of [-17,17]){
+      const edge=(offset:number,h:number):Point=>[x,y+h+offset*.52,s*(front+d+offset*run)];
+      box(x,y+.55,d,.075,1.1,.075,rail);
+      for(const h of [.39,.73,1.12]){
+        b.bar(edge(-.5,h),edge(.5,h),h===1.12 ? .082 : .045,rail);
+      }
+      for(const k of [-.33,.33]) b.bar(edge(k,.06),edge(k,1.12),.035,metal);
+    }
+  }
+  box(0,9.22,7.4,34,1.1,.22,metal);
+  box(0,9.52,7.27,34,.15,.04,b.team);
+  box(0,9.79,7.4,34,.076,.28,rail);
+  for(let x=-17;x<=17;x+=1.7) box(x,9.15,7.4,.05,1,.05,rail);
+}
+
 function entrance(root:Object3D,id:Hall,accent?:Color) {
   // The passage is still visible along the sideline after the near
   // baseline seats cut away during a change of possession.
-  const group=fanBank(root,'z',-sideLine);
-  group.position.set(endLine,0,-sideLine);
-  group.rotation.y=-Math.PI/4;
+  const side=tunnelSide(id);
+  const group=fanBank(root,'z',side*sideLine);
+  group.position.set(endLine,0,side*sideLine);
+  group.rotation.y=side>0 ? -3*Math.PI/4 : -Math.PI/4;
   group.name='Players tunnel';
   tunnelGuests(group,door/2-.57);
   const b=new Bank(group,id,1,accent);
@@ -293,6 +354,7 @@ function entrance(root:Object3D,id:Hall,accent?:Color) {
     const cap=(dx:number,h:number,size:number,color:number)=>
       b.bar([x+s*dx,toe+h,-start],[x+s*dx,crown+h,-end],size,color);
     cap(-reveal/2+.045,0,.105,stone);
+    if(id==='floodlightpark') cap(-reveal/2+.045,.068,.036,0xc8bbff);
     cap(-reveal/2-.005,-.112,.044,b.team);
     for(let i=0;i<=4;i++){
       const t=i/4, z=-start-span*t, y=toe+(crown-toe)*t;
@@ -314,22 +376,41 @@ function entrance(root:Object3D,id:Hall,accent?:Color) {
   }
   for(const x of [-2,0,2]) b.box(x,deck+.30,-portal,.045,.60,.045,metal);
   b.box(0,deck+.60,-portal,2*jamb,.053,.055,rail);
+  if(id==='floodlightpark'){
+    for(const x of [-2,0,2]) b.box(x,deck+.83,-portal,.046,.47,.046,rail);
+    b.box(0,deck+1.07,-portal,2*jamb,.055,.055,rail);
+  }
   const rear=portal+3*run;
   b.box(0,(roof+last)/2,-(deep+rear)/2,2*jamb,last-roof,deep-rear,stone);
-  b.box(0,last+.54,-deep,2*jamb,.064,.076,rail);
+  if(id==='floodlightpark'){
+    // Return the parapet to both raked banks across the diagonal roof.
+    for(const s of sides){
+      const x=s*(jamb-.035);
+      b.box(x,last+.51,-deep+.48,.14,1.02,.96,metal);
+      b.box(x,last+1.04,-deep+.48,.19,.075,.96,rail);
+      for(const h of [.61,1.07]){
+        b.bar([x,deck+h,-portal],[x,deck+.58+h,-rear],.056,rail);
+      }
+      for(let i=0;i<=3;i++){
+        b.box(x,deck+.53+i*.58/3,-portal-i*run,.055,1.08,.055,rail);
+      }
+    }
+    b.box(0,last+.51,-deep,2*jamb,1.02,.2,metal);
+    b.box(0,last+1.04,-deep,2*jamb,.075,.23,rail);
+  } else b.box(0,last+.54,-deep,2*jamb,.064,.076,rail);
   for(const x of [-2,0,2]) b.box(x,last+.27,-deep,.06,.54,.06,metal);
   b.finish();
   style[id].arch(group,door,lintel,-portal);
 }
 
-export function mountSingleBowl(root:Object3D,id:Hall,accent?:Color) {
+export function mountSingleBowl(root:Object3D,id:Hall,accent?:Color,art?:Artwork) {
   const goalShadows=singleBowlFloor(root,id,accent);
   const under=new Mesh(new PlaneGeometry(50.6,40.1).rotateX(-Math.PI/2),
     new MeshBasicMaterial({color:style[id].shade,toneMapped:false}));
   under.name='Bowl foundation';
   under.position.y=-.045;
   root.add(under);
-  style[id].shell(root,accent);
+  style[id].shell(root,accent,art);
   entrance(root,id,accent);
   courtsidePress(root,id,accent);
   function seating(end:boolean) {
@@ -338,20 +419,21 @@ export function mountSingleBowl(root:Object3D,id:Hall,accent?:Color) {
       group.name=(end?'End seating ':'Sideline seating ')+s;
       const bank=new Bank(group,id,(end?3203:9721)+s*283,accent);
       grandstand(bank,end,s);
+      if (!end && id==='floodlightpark') upperDeck(bank,s);
       if(end && id==='pavilion') for(const z of [-5.83,5.83]) pavilionPlanter(group,14.33*s,0,z,.96);
       return bank;
     });
   }
   const ends=seating(true), flanks=seating(false);
   for (const [i,end] of ends.entries()) for(const [j,side] of flanks.entries()) {
-    if(sides[i]===1 && sides[j]===-1) continue;
+    if(sides[i]===1 && sides[j]===tunnelSide(id)) continue;
     corner(end,side,sides[i],sides[j]);
   }
   for(const b of [...ends,...flanks]) b.finish();
-  const roof=root.getObjectByName('Pro roof')!;
+  const roof=root.getObjectByName('Pro roof');
   return (cam:CourtCamera)=>{
     // The contact patches leave with the stanchions on a possession turn.
     goalShadows.set(+cam.isGoalVisible(-1),+cam.isGoalVisible(1));
-    roof.visible=cam.getCameraMode()!=='sideline' && cam.lens.position.y<11.58;
+    if (roof) roof.visible=cam.getCameraMode()!=='sideline' && cam.lens.position.y<11.58;
   };
 }

@@ -117,6 +117,13 @@ export class CourtCamera {
       this.width >= 961 && this.width >= 1.1 * this.height;
   }
 
+  private openPark = false;
+  setOpenPark(enabled: boolean) {
+    if (this.openPark === enabled) return;
+    this.openPark = enabled;
+    this.syncLens();
+  }
+
   setCameraMode(mode: CameraMode) {
     this.mode = mode;
     this.syncLens();
@@ -161,11 +168,13 @@ export class CourtCamera {
         // Keep the established rail and orbit. The low Action view looks
         // just below the floor at the pivot, with the far rim near 1/4 height.
         const eye = 6.35;
-        const tilt = (22.4 + 9 * this.inboundRoom) * Math.PI / 180;
+        // Leave a strip of sky over the low end seats without cropping the near ball handler.
+        const park = this.openPark ? 1 - this.inboundRoom : 0;
+        const tilt = (22.4 - 6.6 * park + 9 * this.inboundRoom) * Math.PI / 180;
         lens.position.set(eyeX, eye, z);
         lens.lookAt(pivot, eye - orbitRadius * Math.tan(tilt), 0);
         const narrow = Math.max(0, 1.67 - width / height);
-        lens.fov = 43.5 + 18 * narrow + (this.liveBroadcast ? 0 :
+        lens.fov = 43.5 + 6.5 * park + 18 * narrow + (this.liveBroadcast ? 0 :
           Math.max(16 * this.inboundRoom, (17 + 36 * narrow) * this.turnRoom));
         lens.near = 6;
       } else {

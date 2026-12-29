@@ -14,5 +14,6 @@ export const venues = [
   ['penthouse', 'Penthouse Afternoon'],
   ['foundry', 'The Foundry'],
   ['halo', 'Halo'],
+  ['floodlightpark', 'Floodlight Park'],
   ['pavilion', 'Pavilion'],
 ];

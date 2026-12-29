@@ -47,6 +47,10 @@ const lighting: Record<string, typeof standard> = {
     sky: 0x191a1c, ambient: 0xe5e5e5, key: 0xfffefa, intensity: 1.75,
     fill: 0xb7babf, overhead: 0xf8f8f7, power: 141,
   },
+  floodlightpark: {
+    sky: 0x252565, ambient: 0xdadfff, key: 0xfff3ef, intensity: 1.86,
+    fill: 0x939fff, overhead: 0xfff6ff, power: 138,
+  },
   pavilion: {
     sky: 0xa2c9ed, ambient: 0xdaecff, key: 0xffe3c6, intensity: 1.85,
     fill: 0x96bdee, overhead: 0xfff1dc, power: 72,
@@ -700,7 +704,7 @@ class ArenaScene {
     const club = homeForVenue(id);
     const accent = club && new Color(club.color);
     const championshipBowl = id === 'gametime' || id === 'finals';
-    const singleBowl = id === 'foundry' || id === 'halo' || id === 'pavilion';
+    const singleBowl = id === 'foundry' || id === 'halo' || id === 'pavilion' || id === 'floodlightpark';
     const request = ++this.request;
     const { caption, select } = this.controls;
     this.unload();
@@ -740,7 +744,7 @@ class ArenaScene {
         try {
           if (singleBowl) {
             const { mountSingleBowl } = await import('./singleBowl');
-            mountRoom = () => mountSingleBowl(scene, id, accent);
+            mountRoom = () => mountSingleBowl(scene, id, accent, venueArt);
           }
           [venueArt,entryArt] = await Promise.all([loadVenueArt(id),loadEntryArt(id)]);
         } catch (error) {
@@ -870,6 +874,7 @@ class ArenaScene {
 
   render(cam: CourtCamera, hype: number, state?: MatchState) {
     const { select, toggle } = this.controls;
+    cam.setOpenPark(select.value === 'floodlightpark');
     const light = lighting[select.value] ?? standard;
     cam.playerLight = '#' + light.key.toString(16).padStart(6,'0');
     const mode = select.value ? cam.getCameraMode() : 'sideline';
