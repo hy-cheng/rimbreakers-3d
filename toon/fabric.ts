@@ -1,7 +1,8 @@
+import { proInset } from './pro/kits/inset';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { mobileBudget } from '../mobileBudget';
 import { gold } from '../2d/ink';
-import { type Body,type Colors, isExpansion, isMens, sides, starter, tint } from './roster';
+import { type Body,type Colors, isExpansion, isMens, isPro, sides, starter, tint } from './roster';
 import { type Print,tau,clamp } from './mesh';
 import { equipment, shortsDye, tallSockTop } from './wardrobe';
 import { mensPrint } from './mensPrint';
@@ -136,6 +137,7 @@ export function wardrobe(b:Body,c:Colors) {
 
   // Original jerseys keep their side colours below the armholes. Both ends
   // of the vest map meet at the right rib. The shorts wrap at the inseam.
+  const pro=isPro(b.id)?b.id:undefined;
   const signatureInset=c.signature&&(camille||mina);
   function originalInset(thigh:boolean) {
     if(thigh){
@@ -207,7 +209,9 @@ export function wardrobe(b:Body,c:Colors) {
         line('M-4.81 63.67Q-.62 63.01 2.18 62.88L4.42 63.09M2.97 65.07L4.42 65.72',custom?ink:auburn,.083);
       });
       // Follow the armhole down to the gathered waist on both halves.
-      if(signatureInset){
+      if(pro){
+        for(const x of [-s,s,back+s])mirror(x,x===s?1.83:-1.83,()=>proInset(pro,false,c,piping,{paint,line}));
+      }else if(signatureInset){
         for(const x of [-s,s,back+s])mirror(x,x===s?1:-1,()=>originalInset(false));
       }else if(cut){
         for(const sign of sides)for(const x of [0,back]){
@@ -283,7 +287,7 @@ export function wardrobe(b:Body,c:Colors) {
       line('M-6.08 59Q-6.1 55.25 -4.71 53.58L-4.04 52.57',val?dye('#7A121F',c.deep):dye('#943412',c.deep),.092);
       g.globalAlpha=1;
       // The two halves of each insert follow the leg into the hip fold.
-      if(signatureInset)return; // Print across both halves after the folds.
+      if(pro||signatureInset)return; // Print across both halves after the folds.
       const accent=val?wine:custom?stripe:teal;
       if(mens){
         // Both shorts lengths use the same 49.67–60.04 printed range.
@@ -310,7 +314,8 @@ export function wardrobe(b:Body,c:Colors) {
         paint('M6.67 51.5L5.94 49.46L4.6 49.31Z',val?gold:cream);
       }
     });
-    if(signatureInset)mirror(s,1,()=>originalInset(true));
+    if(pro)mirror(s,1.61,()=>proInset(pro,true,c,piping,{paint,line}));
+    else if(signatureInset)mirror(s,1,()=>originalInset(true));
     if(mens){
       if(trousers)g.restore();
       else{
@@ -342,7 +347,12 @@ export function wardrobe(b:Body,c:Colors) {
     if(mens)return mens.leg(back,s);
     if(kit){
       bar(-s-.5,5,back*2+1,49,kit.tights??b.gear!);
-      if(b.id==='freya'){
+      if(b.id==='mara'){
+        // Women's tights share the same weighted leg down to the sock.
+        // Print the exposed calf below the cropped navy compression hem.
+        bar(-s-.51,5,back*2+1.02,18.96,b.skin);
+        bar(-s-.51,23.96,back*2+1.02,.27,'#101C2F');
+      }else if(b.id==='freya'){
         // Ice ribbons disappear into the outer fold above and below the
         // knee. The loaded patella retains the dark stocking all around.
         paint('M-.43 48.25L.64 48.25Q1.57 42.61 6.18 37.82L4.52 38.06Q1.46 41.48 -.43 48.25Z','#BCE8FF');

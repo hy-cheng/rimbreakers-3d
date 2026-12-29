@@ -1,6 +1,6 @@
 import {captainTrim} from './atelier/captain';
 import type { Vector3 } from 'three';
-import { type Body, type Colors, sides, chalk, starter } from './roster';
+import { type Body, type Colors, sides, chalk, isPro, starter } from './roster';
 import { bell, blend, clamp, Joint, legJoint, mix, ring, sculpt, smooth, Tailor, tau, v, type Row } from './mesh';
 import { pattern } from './fabric';
 import { equipment, shortsDye } from './wardrobe';
@@ -15,7 +15,7 @@ const skinTorso=(p:Vector3)=>p.y<63.45?blend(Joint.Hip,Joint.Spine,p.y,59.5,3.95
 
 export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
   if(b.mens)return mensUniform(m,b,c);
-  const val=!!b.jacket, {hip}=b;
+  const val=!!b.jacket, pro=isPro(b.id), {hip}=b;
   const kit=(b.outfit??equipment(b.id)),custom=starter(b.id)||!!kit;
   const shorts=shortsDye(c,kit);
   const stripe=b.id==='mina'&&c.signature?gold:c.secondary;
@@ -260,7 +260,11 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
     p.x*=1-.067*t;
   }
   m.cord(collar,val?.144:.198,val?merlot:custom?neck:'#164549',10);
-  if(!val&&!b.outfit){
+  if(pro){
+    const lip=collar.map(p=>p.clone().add(v(.02*p.x,.173,.027*p.z)));
+    m.cord(lip,.103,c.signature?stripe:c.print,7);
+  }
+  if(!val&&(!b.outfit||pro)){
     // A folded facing sits on the actual contour of the sleeveless jersey.
     // Carry the trim from the side panel over the shoulder and turn it
     // underneath the arm with the same torso binding as the base fabric.
@@ -278,7 +282,7 @@ export function jersey(m:Tailor,b:Body,c:Colors,fit:Fitting) {
       for(let j=0;j<10;j++)facing=facing.map((point,i)=>point.clone().multiplyScalar(.5)
         .addScaledVector(facing[(i+count-1)%count],.25).addScaledVector(facing[(i+1)%count],.25));
       facing.push(facing[0]);
-      m.cord(facing,ribbed?.167:.133,dye,8);
+      m.cord(facing,pro?.211:ribbed?.167:.133,dye,8);
       // Short transverse shoulder seams on the broad knit straps.
       const edge=Array.from({length:across+1},(_,i)=>panel(s,.48,.59*i/across));
       m.cord(edge,.058,c.fold,6);

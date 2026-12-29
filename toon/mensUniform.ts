@@ -1,7 +1,7 @@
 import type { Vector3 } from 'three';
 import { pattern } from './fabric';
 import { bell, blend, Joint, legJoint, mix, sculpt, smooth, tau, v, type Tailor } from './mesh';
-import { chalk, sides, tint, type Body, type Colors, type Side } from './roster';
+import { chalk, isPro, sides, tint, type Body, type Colors, type Side } from './roster';
 import { piping, station } from './trim';
 import { equipment, shortsDye } from './wardrobe';
 
@@ -27,7 +27,7 @@ export function mensUniform(m:Tailor,b:Body,c:Colors) {
   const sleeve=b.shortSleeve?kit.sleeveColor:undefined;
   const trim=c.signature?kit.neck??c.secondary:c.secondary;
   const light=c.signature?kit.piping??chalk:c.print;
-  const wideArmhole=b.id==='malik';
+  const pro=isPro(b.id),wideArmhole=b.id==='malik';
   const width=b.shoulder,scale=b.hip/5,neck=1+(b.build-1)*.53+(b.power?.045:0);
   // The rib cage and trapezius are measured independently of the hip.
   // The extremity of the clavicle sits *inside* the moving upper arm.
@@ -198,12 +198,12 @@ export function mensUniform(m:Tailor,b:Body,c:Colors) {
     m.cord(crest,.104,track?c.fold:web,7);
   }else if(!hood){
     m.cord(collar,.221,trim,9);
-    if(c.signature&&light!==trim){
+    if(pro||(c.signature&&light!==trim)){
       const lip=collar.map(p=>p.clone().add(v(.01*p.x,.157,.025*p.z)));
-      m.cord(lip,.094,b.id==='kai'?c.secondary:b.id==='zane'?chalk:light,7);
+      m.cord(lip,pro?.121:.094,pro?(c.signature?c.secondary:c.print):b.id==='kai'?c.secondary:b.id==='zane'?chalk:light,7);
     }
   }
-  if(wideArmhole){
+  if(wideArmhole||pro){
     m.finishMask=[0,.023,.046,.16];
     // Sew the facing to the same vertices as the opening. Both take
     // their skin weights from the rib cage and clavicle.
@@ -213,7 +213,11 @@ export function mensUniform(m:Tailor,b:Body,c:Colors) {
         ...steps(19,t=>cap(s,r,t,1))
       ];
       const edge=[...half(false).slice(0,-1),...half(true).reverse()];
-      m.cord(edge,c.signature?.235:.15,c.signature?trim:c.fold,9);
+      m.cord(edge,pro?.274:c.signature?.235:.15,pro||c.signature?trim:c.fold,9);
+      if(pro){
+        const line=edge.map(p=>p.clone().add(v(-s*.24,.092,.024*p.z)));
+        m.cord(line,.092,c.signature?c.secondary:c.print,7);
+      }
     }
   }
   if(street){
