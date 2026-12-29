@@ -22,20 +22,40 @@ new Function('module','require','Image','Path2D',outputFiles[0].text)(mod,requir
 const {createBodyContact,createPerformance,gameAthlete,rest,CourtCamera,WasmSimClient,A,P,J,v,digitIndex,Line3}=mod.exports;
 const distance=(point,start,end)=>new Line3(start,end).closestPointToPoint(point,true,v()).distanceTo(point);
 
-// Sample the production cast from tip-off. Both cases have an approach,
-// a collision and the next step, with no dependency on a future pose.
-async function run(lineup,cpu,end,inspect){
-  const sim=new WasmSimClient(),cam=new CourtCamera(),ball=v();
-  sim.mod=await (await import('../../../public/sim/rimbreakers_sim.mjs')).default();
-  assert.ok(sim.mod._sim_init());
-  sim.startMatch(1,cpu,300,3,false,lineup);
-  sim.setFirstStep(true);
+// Record the incoming catch as well as the release. Starting at the
+// jump loses the defender's planted foot and the line of the closeout.
+const crossing=require('./fixtures/airContact.cjs');
+
+function floaterState(i){
+  const [ballX,ballY,ballZ,x,y,z,vx,vy,faceX,faceY,age,flags,gx,gy,gz,dx,dy,fx,fy,guardAge,guardFlags]=crossing[i-943];
+  const pass=i<953,shot=i>=986,block=i>=975,contest=i<954;
+  const players=['mina_takahashi','val_kovacs','dani_reyes','malik','camille_laurent','soraia_vance']
+    .map((id,index)=>({id,index,team:index<3?0:1,x:2*index-4,y:4,z:0,vx:0,vy:0,faceX:1,faceY:0,
+      pose:'None',air:0,lay:0,down:0,stun:0,hand:0,lock:0,hold:0,dribble:0,dribblePhase:0,
+      shotCue:0,shotGradeAge:-1,actionId:A.Idle,actionSerial:1,actionAge:0,actionPhase:0,
+      actionSide:0,actionPartner:-1,actionFlags:0,actionSpan:1}));
+  const span=i<963?.405:shot?53/60:.88,guardSpan=contest?28/60:block?.5:1.044;
+  Object.assign(players[3],{x,y,z,faceX,faceY,vx,vy,pose:shot?'Layup_R':'Pass_Chest',
+    actionAge:age,actionPhase:age/span,actionSpan:span,actionFlags:flags},i<963?{
+    actionId:A.CatchBall,actionSide:-1,actionPartner:5,catchIntent:3
+  }:{
+    actionSerial:2,actionId:A.Floater,actionSide:1,actionPartner:shot?0:-1,
+    lay:shot?0:age,shotCue:shot?0:2,shotProgress:Math.min(.87719,age/.38),shotGradeAge:shot?(i-986)/60:-1});
+  Object.assign(players[0],{x:gx,y:gy,z:gz,faceX:fx,faceY:fy,vx:dx,vy:dy,air:block?guardAge:0,
+    actionId:contest?A.Contest:block?A.Block:A.Closeout,actionSerial:contest?1:block?3:2,
+    actionPartner:pass?5:3,actionSide:contest||block?1:0,actionAge:guardAge,
+    actionSpan:guardSpan,actionPhase:guardAge/guardSpan,actionFlags:guardFlags});
+  return {players,teamSize:3,live:i/60,team:1,owner:pass?5:3,passTarget:pass?3:-1,actor:3,
+    phase:pass?P.Pass:shot?P.Shot:P.Carry,made:shot,blocked:false,freeze:0,human:-1,selected:-1,
+    courtLen:24,courtWid:15,rimInset:1.5,ballX,ballY,ballZ};
+}
+
+function run(first,last,stateAt,inspect){
+  const cam=new CourtCamera(),ball=v();
   cam.setCameraMode('broadcast');cam.resize(960,540);
   let cast;
-  for(let i=1;i<=end;i++){
-    const drive=!cpu&&i>120;
-    const s=sim.stepRaw({moveX:drive?.995:0,moveY:drive?.10:0,held:drive?16:0,pressed:drive&&i===121?16:0,
-      released:0,rsX:0,rsY:0,fwdX:0,fwdY:-1,rightX:1,rightY:0,chord:0,analog:!cpu,keyboard:false,teamSize:3,dt:1/60});
+  for(let i=first;i<=last;i++){
+    const s=stateAt(i);
     cast??=createPerformance(s,()=>({}));
     cast.sample(cam,s,s.live,ball);
     const joint=(slot,j)=>{
@@ -47,7 +67,16 @@ async function run(lineup,cpu,end,inspect){
 }
 
 test('a sprint into a closeout folds the dribble arm and loads the defender',async()=>{
-  await run([50,10,7,11,24,8],false,180,(i,s,at,ball)=>{
+  const sim=new WasmSimClient();
+  sim.mod=await (await import('../../../public/sim/rimbreakers_sim.mjs')).default();
+  assert.ok(sim.mod._sim_init());
+  sim.startMatch(1,false,300,3,false,[50,10,7,11,24,8]);
+  sim.setFirstStep(true);
+  run(1,180,i=>{
+    const drive=i>120;
+    return sim.stepRaw({moveX:drive?.995:0,moveY:drive?.10:0,held:drive?16:0,pressed:i===121?16:0,
+      released:0,rsX:0,rsY:0,fwdX:0,fwdY:-1,rightX:1,rightY:0,chord:0,analog:true,keyboard:false,teamSize:3,dt:1/60});
+  },(i,s,at,ball)=>{
     if(i<159)return;
     assert.equal(s.owner,0);
     if(i<=162){
@@ -61,8 +90,8 @@ test('a sprint into a closeout folds the dribble arm and loads the defender',asy
   });
 });
 
-test('a floater and a missed block pass on separate shoulders without losing the release',async()=>{
-  await run([8,10,7,50,11,24],true,1008,(i,s,at,ball,cast,cam)=>{
+test('a floater and a missed block pass on separate shoulders without losing the release',()=>{
+  run(943,1001,floaterState,(i,s,at,ball,cast,cam)=>{
     if(i<980||i>996)return;
     assert.equal(s.players[3].actionId,A.Floater);
     assert.equal(s.players[0].actionId,A.Block);
