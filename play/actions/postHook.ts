@@ -13,8 +13,8 @@ const neutral = {
 // then let the shooting shoulder come through as both feet leave the floor.
 export function postHook(p:PlayerState,carry=false):typeof neutral {
   // Post.Hook can retain the preceding backdown's signature bit. It
-  // uses the post clock, with neither a layup timer nor a shooting cue.
-  const postCarry=carry&&!p.lay&&!p.hold&&!p.shotCue&&!(p.actionFlags&F.ReleasePassed);
+  // uses the post clock even when a human sees a layup meter.
+  const postCarry=carry&&!p.lay&&!p.hold&&!(p.actionFlags&F.ReleasePassed);
   if(p.actionId!==A.HookShot || (p.actionFlags&F.Ultimate) || ((p.actionFlags&F.Signature)&&!postCarry) ||
      Math.abs(p.actionSpan-.74)>.017) return neutral;
   const t=p.actionAge;

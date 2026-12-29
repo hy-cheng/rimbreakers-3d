@@ -63,7 +63,7 @@ function drawFeedback(c: Ctx, p: Feedback, compact: boolean, age: number, comicP
 /** Call in screen space with the projected actor origin and positive pose scale. */
 export function drawShotMeterAndQuality(
   ctx: Ctx, x: number, y: number, scale: number, p: PlayerState, state: MatchState, timeS: number,
-  cam?: CourtCamera, comicPerfect = false,
+  cam?: CourtCamera, comicPerfect = false, railTop = 0,
 ) {
   const active = p.shotCue !== 0 && p.index === state.owner && p.shotWindow > 0;
   if (state.live < lastLive) resetShotFeedback();
@@ -101,7 +101,7 @@ export function drawShotMeterAndQuality(
   ctx.textBaseline = 'middle';
   if (active) {
     const rail = width < 600 ? clamp(scale, .58, k) : k;
-    const baseY = Math.max(117 * rail, y - 26 * scale);
+    const baseY = Math.max(railTop + 117 * rail, y - 26 * scale);
     // Leave room for the shooting hand and keep the rail stable through release.
     const gap = Math.max(offset, Math.min(66 * scale, Math.max(x, width - x) - 115 * k));
     const fits = (dir: number) => (dir > 0 ? width - x : x) >= gap + 115 * k;
@@ -141,7 +141,7 @@ export function drawShotMeterAndQuality(
         }
       }
     }
-    const top = Math.max(68 * k, labelY);
+    const top = Math.max(68 * k, labelY, railTop + (16 + 30 * age) * k);
     ctx.translate(labelX, top);
     ctx.scale(k, k);
     drawFeedback(ctx, feedback, width < 600, age, comicPerfect);
