@@ -36,6 +36,7 @@ type Entry=Seat & {
   start:number; origin:Vector3; tangent:Vector3; catchPoint:Vector3; end:Quaternion
   clockAge:number; clockStage:number; clockPhase:number; started:boolean; received?:number; lengths?:[number,number]
   supportYaw?:Quaternion;leading?:Quaternion;bend?:Vector3;turn?:number;compact?:number;liftOffset?:Vector3;liftStart?:number;launch?:Vector3;shield?:Quaternion
+  reloadFoot?:Vector3
   socket?:Vector3;handoff?:Vector3;exitTime:number;stride?:number;shotSerial?:number;shotAge?:number
   departure?:{c:Vector3;speed:Vector3};left?:Grip & {q:Quaternion}
   seat?:{delta:Vector3;velocity:Vector3;phase:number;age:number}
@@ -658,6 +659,39 @@ export function createSplitEntry(unit:number){
           end.lerp(at(k+2),airborne)
         }
         end.y=Math.max(end.y,ankle*L+hopLift)
+      }
+      // After the bounce, bring the unloaded trailing heel underneath the
+      // pelvis. Keep the new support fixed until the live bound lifts it.
+      if(early&&a.plant&&release>air&&recoveryPhase<1){
+        const foot=j[k+2].rotation
+        const flat=new Quaternion(0,foot.y,0,foot.w).normalize()
+        if(k===nearLeg){
+          const swing=clamp((release-air)/(1.65*air))
+          const target=a.reloadFoot??a.plant.clone().lerp(root.clone().add(shift),.52).setY(ankle*L)
+          if(a.received!=null&&!a.reloadFoot)a.reloadFoot=target
+          const step=a.plant.clone().lerp(target,smooth(swing))
+          step.y+=.15*L*Math.sin(Math.PI*swing)**2
+          // Roll onto the forefoot as the support leg extends. Compensate
+          // the ankle arc about the contact patch before leaving the floor.
+          if(a.supportYaw)flat.copy(a.supportYaw)
+          const roll=.24*smooth((recoveryPhase-.04)/.4)
+          const forward=v(0,0,1).applyQuaternion(flat)
+          step.addScaledVector(forward,unit*(8*(1-Math.cos(roll))+ankleY*Math.sin(roll)))
+          step.y+=unit*(soleHeight(roll)-ankleY)
+          flat.multiply(new Quaternion().setFromAxisAngle(v(1,0,0),roll))
+          const free=smooth((recoveryPhase-.44)/.56)
+          step.y+=.08*L*Math.sin(Math.PI*free)**2
+          end.lerp(step,1-free)
+          foot.slerp(flat,1-free)
+        }else if(a.received!=null){
+          const curl=clamp((since-.64*air)/(stepTime+1.36*air))
+          const from=pos(a.foot,.46,-.74,ankle)
+          const ease=curl*curl*curl*(10+curl*(6*curl-15))
+          const swing=from.lerp(native,mix(smooth(curl),ease,.1))
+          swing.y+=.12*L*Math.sin(Math.PI*curl)**2
+          end.copy(swing)
+          foot.slerp(flat,1-smooth(curl))
+        }
       }
       const pole=at(k+1).sub(at(k)).normalize().lerp(a.poles[k===nearLeg?0:1],1-opening).lerp(F.clone().addScaledVector(R,k===nearLeg?1.1+2.4*smooth(u):-.08),opening*weight)
       if(a.lane){
