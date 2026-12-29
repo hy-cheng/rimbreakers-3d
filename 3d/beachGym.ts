@@ -1,8 +1,8 @@
 import type { CanvasTexture, Object3D } from 'three';
 import { Paint, type Point } from './platformMesh';
-import { addFan, fanBank } from './arenaFans';
+import { addFan, addSilhouette, fanBank } from './arenaFans';
 import { Concrete } from './coastConcrete';
-import { beachRandom, fence, occlusion, surface } from './beachDetail';
+import { beachRandom, Contact, fence, occlusion, surface } from './beachDetail';
 import { scenicMap } from './scenicMap';
 import type { BeachPeople } from './beachPeople';
 import { Ground } from './beachSun';
@@ -160,6 +160,41 @@ function entry(group:Object3D,concrete:Concrete,p:Paint) {
   }));
 }
 
+function courtsideFans(group:Object3D) {
+  const shade=new Contact();
+  function watch(sheet:'park-crowd'|'block-crowd',index:number,x:number,z:number,h:number) {
+    const y=z < -9.24 ? .068 : 0;
+    addFan(group,sheet,index,x,y,z,Math.atan2(-x,15),h,y ? .70 : .94,x<0);
+    shade.spot(x+.12,z-.06,.55,.31,y+.003);
+  }
+  // Let the group spill through the gate. The back row stands on the
+  // raised rubber deck, in the shade cast by the barbell sign.
+  for(const x of [-1.73,1.59]){
+    addSilhouette(group,'block-crowd',0,x,.068,-9.68,0,1.61,.82,x<0);
+    shade.spot(x,-9.68,.52,.3,.071);
+  }
+  watch('park-crowd',9,-1.05,-9.58,1.66);
+  watch('block-crowd',5,.55,-9.68,1.72);
+  watch('park-crowd',3,-2.14,-8.88,1.81);
+  watch('block-crowd',1,-1.39,-8.61,1.69);
+  watch('park-crowd',4,-.68,-8.84,1.55);
+  watch('block-crowd',8,.04,-8.56,1.86);
+  watch('park-crowd',6,.89,-8.9,1.68);
+  watch('park-crowd',5,1.59,-8.62,1.78);
+  watch('block-crowd',9,2.34,-8.85,1.71);
+
+  // Leave gaps for the lifters and keep the ends clear behind the rims.
+  watch('block-crowd',4,-11.78,-8.79,1.91);
+  watch('block-crowd',6,-10.99,-8.64,1.73);
+  watch('park-crowd',2,-6.71,-8.87,1.88);
+  watch('park-crowd',8,-5.8,-8.65,1.67);
+  watch('block-crowd',7,4.67,-8.85,1.81);
+  watch('block-crowd',2,5.57,-8.62,1.76);
+  watch('block-crowd',0,10.84,-8.83,1.91);
+  watch('park-crowd',7,11.68,-8.6,1.78);
+  shade.finish(group);
+}
+
 function deck(root:Object3D) {
   const floor=new Ground();
   surface(floor,-14.5,-16.7,14.5,-9.24,.066);
@@ -209,6 +244,7 @@ export function weightYard(root:Object3D,finish:CanvasTexture,links:CanvasTextur
   deck(root);
   slab.box(0,.002,-12.97,29,.117,7.49,0xd3c2ad);
   entry(group,slab,p);
+  courtsideFans(group);
   for(const s of [-1,1]){
     slab.box(8.32*s,.137,-9.34,12.36,.165,.23,0xcaba9c);
     fence(p,wire,2.42*s,-9.35,14.36*s,-9.35,.19,1.095);

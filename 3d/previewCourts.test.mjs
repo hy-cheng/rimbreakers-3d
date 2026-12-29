@@ -74,6 +74,27 @@ function verifyIronTide(root,meshes,update) {
   const gym=bounds('Squat racks, iron and rings');
   assert.ok(gym.min.x < -12 && gym.max.x > 12 && gym.max.z < -9 && gym.max.y>2.5);
   assert.ok(bounds('Ocean Walk shop windows').max.z<gym.min.z-4);
+  const pen=root.getObjectByName('Beach weight pen');
+  const rail=bounds('Pen chain link').max.z, sign=bounds('Iron Tide weight yard sign');
+  const courtside=[];
+  for(const mesh of pen.children.filter(o=>o.name.startsWith('Spectators '))){
+    const {position,corner}=mesh.geometry.attributes;
+    if(!corner)continue;
+    for(let i=0;i<position.count;i+=4){
+      const x=position.getX(i),z=position.getZ(i);
+      if(z<=rail)continue;
+      assert.ok(z < -8.25 && corner.getW(i) > 0,'Fans watch from outside the sideline');
+      assert.ok(corner.getY(i+2)>1.5,'Standing spectators only');
+      if(Math.abs(x)<2.7)assert.ok(position.getY(i)+corner.getY(i+2)<sign.min.y,'Iron Tide sign stays clear');
+      courtside.push(x);
+    }
+  }
+  assert.ok(courtside.some(x=>Math.abs(x)<.5),'Fans gather across the open gym entrance');
+  for(const side of [-1,1]){
+    assert.ok(courtside.some(x=>x*side>1 && x*side<2.5));
+    assert.ok(courtside.some(x=>x*side>4 && x*side<7));
+    assert.ok(courtside.some(x=>x*side>10));
+  }
   const courts=meshes.filter(o=>o.name==='Pickup court');
   const boxes=courts.map(o=>new Box3().setFromObject(o));
   assert.equal(courts.length,3);
