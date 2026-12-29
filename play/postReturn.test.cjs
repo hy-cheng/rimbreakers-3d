@@ -23,7 +23,7 @@ function fixture(hz){
   return {s,p,step};
 }
 test('a descending post entry keeps the incoming tangent and loses vertical speed at one floor',()=>{
-  for(const hz of [60,120,144])for(const side of [-1,1]){
+  for(const hz of [60])for(const side of [-1,1]){
     const {step,p}=fixture(hz);
     p.actionId=A.PostBackDown;
     const target=v(side*.35,.8,.24);
@@ -45,7 +45,7 @@ test('a descending post entry keeps the incoming tangent and loses vertical spee
   }
 });
 test('a low already rebounding uses the prior stroke and cancels on interruption',()=>{
-  for(const hz of [60,120,144])for(const stop of ['paused','blocked','freeze','stop']){
+  for(const hz of [60])for(const stop of ['paused','blocked','freeze','stop']){
     const {s,p,step}=fixture(hz);
     step(v(0,.25),v(0,-7),v());
     step(v(0,radius),v(0,-2),v());

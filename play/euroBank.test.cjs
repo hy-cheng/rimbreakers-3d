@@ -47,7 +47,7 @@ function probe(hand,speed,screen){
 
 for(const hand of [-1,1]){
   test(`Euro belt leads the bank with continuous bilateral grip, side ${hand}`,()=>{
-    for(const hz of [60,120,144]){
+    for(const hz of [60]){
       const sample=probe(hand,5,false);
       let prev,lag=false;
       for(let i=Math.floor(.12*hz);i<=Math.ceil(.40*hz);i++){

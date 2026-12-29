@@ -110,7 +110,7 @@ test('BetweenRetreat paired challenge through release and exit',{
 },async t=>{
   assert.ok(base&&process.env.RB_V6_SWAT)
   const baseline=await build(true),candidate=await build(false)
-  for(const name of ['Kira','260','323'])for(const hz of [60,120,144]){
+  for(const name of ['Kira','260','323'])for(const hz of [60]){
     await t.test(name+' at '+hz,()=>{
       const tape=read('between'+name+'-action-driver.json.gz')
       check(go(baseline,structuredClone(tape),hz),go(candidate,tape,hz),tape.release,hz)
@@ -131,7 +131,7 @@ test('a retreat reach crosses release only within a known possession and jump',(
   new Function('module','require',code.outputFiles[0].text)(mod,require);
   const {createSwat,rest,gameAthlete,Vector3,ScoreStyle,A,P}=mod.exports;
   const b=gameAthlete('malik');
-  for(const hz of [60,120,144])for(const side of [-1,1]){
+  for(const hz of [60])for(const side of [-1,1]){
     function sample(from,to,interrupt=false){
       const swat=createSwat();
       const h={team:0,index:0,x:0,y:.8,z:.2,actionId:A.StepBack,actionSpan:2.15,

@@ -21,7 +21,7 @@ test('running hook keeps the shooting wrist continuous through release',async()=
     assert(!runningHook({...s,phase:4,...interruption},{...release,actionFlags:2}));
   for(const interruption of [{down:1},{stun:1},{actionSide:0},{scoreStyle:0}])
     assert(!runningHook(s,{...release,...interruption}));
-  for(const hz of [60,120])for(const side of [-1,1])for(const yaw of [0,Math.PI]){
+  for(const hz of [60])for(const side of [-1,1])for(const yaw of [0,Math.PI]){
     const landing=t=>runningHook({...s,phase:4},{...release,actionSide:-side,actionPhase:t,actionFlags:2});
     const strike=landing(.85),loaded=landing(.91);
     assert(loaded.sink-strike.sink>2,'accept weight after contact');

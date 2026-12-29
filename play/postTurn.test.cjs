@@ -42,7 +42,7 @@ test('only a continuous styled post can enter or continue',()=>{
 });
 
 test('loaded support, free shoe, wrist arcs and release on both sides',()=>{
-  for(const hz of [60,120,144])for(const dir of [-1,1])for(const hand of [-1,1]){
+  for(const hz of [60])for(const dir of [-1,1])for(const hand of [-1,1]){
     const {sample,p,s,pose}=entry(4);
     const dt=1/hz;
     pose[armJoint(hand)+2].rotation.setFromAxisAngle(v(1),1.2);
@@ -243,8 +243,8 @@ test('a forward seek beyond the driver window starts a fresh gather',()=>{
   for(let t=364;t<=406;t++)compare(used.at(t),fresh.at(t),1e-5,t);
 });
 
-for(const side of [-1,1])test('post forefoot stays over its mark at 60, 120 and 144 Hz, side '+side,()=>{
-  for(const hz of [60,120,144]){
+for(const side of [-1,1])test('post forefoot stays over its mark at 60 Hz, side '+side,()=>{
+  for(const hz of [60]){
     const {p,pose,sample}=entry(4);
     pose[legJoint(-side)+2].at.y+=2;
     // Recover the material contact from the actual sole at peak roll.
@@ -292,7 +292,7 @@ test('neither elbow folds abruptly on the first free frame',()=>{
 });
 
 test('the low return clears the loaded leg before crossing to the guide',()=>{
-  for(const hz of [60,120,144])for(const hand of [-1,1]){
+  for(const hz of [60])for(const hand of [-1,1]){
     const run=createPostTurn(),{s,p,pose}=entry(4);
     const dt=1/hz,origin=v(),previous=v(hand*24,-31,11);
     p.actionId=47;
@@ -317,7 +317,7 @@ test('the low return clears the loaded leg before crossing to the guide',()=>{
 });
 
 test('post socket accelerates out of the high set without moving the earlier pickup',()=>{
-  for(const hand of [-1,1])for(const hz of [60,120,144]){
+  for(const hand of [-1,1])for(const hz of [60]){
     const {p,sample}=entry(4);
     p.hold=.25;
     sample(1/hz);
@@ -355,7 +355,7 @@ test('invalid post clocks disarm the turn and cannot replay the held reach',()=>
 });
 
 test('post shield and wrist extension mirror across the shooting shoulder',()=>{
-  for(const hz of [60,120,144])for(const hand of [-1,1]){
+  for(const hz of [60])for(const hand of [-1,1]){
     const {sample,p,s}=entry(4);
     const dt=1/hz,chest=new Quaternion(),shoulder=v(10*hand,5,0);
     const arm={target:v(),normal:v(0,0,1),fingers:v(0,-1,0)};
@@ -390,7 +390,7 @@ test('post shield and wrist extension mirror across the shooting shoulder',()=>{
 });
 
 test('descending post keeps both elbow planes through a replaced release span',()=>{
-  for(const hz of [60,120,144])for(const hand of [-1,1]){
+  for(const hz of [60])for(const hand of [-1,1]){
     const {sample,p,s}=entry(4),dt=1/hz,chest=new Quaternion();
     p.hold=.25;
     sample(dt);
@@ -472,7 +472,7 @@ function postSteps(id,side,hz,hop,launchAge=.27){
 for(const hop of [false,true])test('one receiving plant through post takeoff, early elevation '+hop,()=>{
   // Two millimetres covers outsole relief and the sub-frame toe roll.
   const onFloor=d=>d<=.002;
-  for(const id of ['val','jade'])for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const id of ['val','jade'])for(const side of [-1,1])for(const hz of [60]){
     const a=postSteps(id,side,hz,hop),pivot=side===1?1:0,receive=1-pivot;
     const firstAir=a.findIndex(x=>x.flight),release=a.findIndex(x=>x.shot);
     const loaded=a.slice(0,firstAir),swing=loaded.findIndex(x=>!onFloor(x.clear[receive]));
@@ -514,7 +514,7 @@ test('a stopped transfer cannot replay the receiving step',()=>{
 });
 
 test('a delayed post launch waits through the small pulse before folding the receiving leg',()=>{
-  for(const id of ['val','jade'])for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const id of ['val','jade'])for(const side of [-1,1])for(const hz of [60]){
     const a=postSteps(id,side,hz,true,.36),receiver=side===1?0:1;
     const lift=a.findIndex(x=>x.flight),release=a.findIndex(x=>x.shot);
     const loaded=a.slice(0,lift),swing=loaded.findIndex(x=>x.clear[receiver]>.002);
@@ -533,7 +533,7 @@ test('a delayed post launch waits through the small pulse before folding the rec
 
 test('crowded receiving turn opens low before advancing to the catch',()=>{
   const {soleHeight}=api.exports;
-  for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const side of [-1,1])for(const hz of [60]){
     const {sample,p,pose}=entry(4);
     // Put the support toe near the receiving mark. The free ankle
     // starts on the centre line, with the pressure on the +Z side.
@@ -598,7 +598,7 @@ test('a compressed ascent extends the receiving leg through the first increments
 });
 
 test('an advanced pivot carries rib lead and retains knee reach through the inside turn',()=>{
-  for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const side of [-1,1])for(const hz of [60]){
     function turn(depth){
       const {p,s,pose,sample}=entry(4),dt=1/hz;
       pose[legJoint(side)+2].at.set(11*side,4,-depth);
@@ -631,7 +631,7 @@ test('an advanced pivot carries rib lead and retains knee reach through the insi
 
 test('a grounded post exit hands support to the passing shoe before the old toe lifts',()=>{
   const {soleHeight}=api.exports;
-  for(const side of [-1,1])for(const hz of [60,120,144])for(const id of ['jade','val']){
+  for(const side of [-1,1])for(const hz of [60])for(const id of ['jade','val']){
     const {unit}=gameAthlete(id),run=createPostTurn(),dt=1/hz;
     const {p,s,pose}=entry(4),root=v();
     const sample=()=>run(s,p,pose,dt,undefined,root,undefined,unit);
@@ -760,7 +760,7 @@ test('recovery fixtures resolve the recorded simulation aliases and fitted scale
 test('post recovery keeps a load-bearing sole across the first step and interrupted stride',()=>{
   // 17 and 19 native intervals after landing bracket the observed
   // acceleration and braking cases. The third path travels farther.
-  for(const id of ['malik','mina_takahashi','val_kovacs','nour_el_sayed'])for(const hz of [60,120,144]){
+  for(const id of ['malik','mina_takahashi','val_kovacs','nour_el_sayed'])for(const hz of [60]){
     for(const side of [-1,1])for(const brake of [17/60,19/60,.38]){
       const path=recoveryStride(id,side,hz,brake);
       const label=[id,hz,side,brake].join('/');

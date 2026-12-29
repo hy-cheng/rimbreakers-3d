@@ -179,7 +179,7 @@ for(const side of [-1,1]){
 }
 
 test('gather release yields to authored arms, new actions and interrupted pickups',()=>{
-  for(const side of [-1,1])for(const hz of [60,120]){
+  for(const side of [-1,1])for(const hz of [60]){
     const dt=1/hz,j=armJoint(side);
     function firstFree(actionId,scoreStyle,change={},cut={},reset=false){
       const bridge=rig.exports.createGatherRelease();

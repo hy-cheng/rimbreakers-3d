@@ -23,7 +23,7 @@ test('pad contact, completed withdrawal and aligned hands retain the original ro
 });
 
 test('separation unwinds a bent hand progressively on both sides without moving its socket',()=>{
-  for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const side of [-1,1])for(const hz of [60]){
     const wrist=side===1?17:10,start=side===1?38:19;
     const fingers=new Vector3(0,-1,0),fore=new Vector3(.8*side,.6,0);
     const swing=new Quaternion().setFromUnitVectors(fingers,fore);

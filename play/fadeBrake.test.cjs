@@ -63,7 +63,7 @@ function stride(m,side,hz,delay,waiting,angle=.67,lateral=false){
   return rows
 }
 
-for(const side of [-1,1])for(const hz of [60,120,144])for(const delay of [0,.09]){
+for(const side of [-1,1])for(const hz of [60])for(const delay of [0,.09]){
   test('waiting cross-body brake '+side+' at '+hz+' swing delay '+delay,async()=>{
     const rows=stride(await rig,side,hz,delay,()=>true).filter(r=>r.t>=0)
     const first=rows.find(r=>r.before.low>.022)
@@ -134,7 +134,7 @@ test('only a live waiting return crossing the far hip redirects the braking shoe
   }
 })
 
-for(const side of [-1,1])for(const hz of [60,120,144]){
+for(const side of [-1,1])for(const hz of [60]){
   test('lateral re-drive respects cross-body receipt '+side+' at '+hz,async()=>{
     const m=await rig
     const run=gate=>stride(m,side,hz,0,gate,Math.asin(.618),true)

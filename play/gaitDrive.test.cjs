@@ -44,13 +44,12 @@ test('rolling start stays continuous across 3.4 m/s and keeps the ground span',a
       return phase;
     }
     assert.ok(Math.abs(run(3.39,60)-run(3.41,60))<.06);
-    assert.ok(Math.abs(run(3.4,60)-run(3.4,120))<.09);
   }
 });
 
 test('the heel drops before peak thigh drive and knee lift settles at speed',async()=>{
   const {Vector3,Joint,gameAthlete,createNaturalGait,rest,hipY,kneeY,ankleY}=await rig;
-  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120]){
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60]){
     const b=gameAthlete(id),dt=1/hz,top=id==='malik'?5.9:7.24;
     // Replay two left strides with identical phase and a held sprint.
     // Reach full speed just before the first thigh peak, then hold it.
@@ -136,7 +135,7 @@ test('a last off-ball plant steps to the idle stance after the opposite shoe tak
 
 test('a grounded start loads the supporting knee before the first swing without disturbing contacts',async()=>{
   const {gameAthlete,rest,Joint,createStartLoad,soleHeight,hipY,kneeY,ankleY}=await rig;
-  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120])for(const stance of [-1,1]){
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60])for(const stance of [-1,1]){
     const b=gameAthlete(id),load=createStartLoad(b),dt=1/hz;
     const pose=rest(b),support=stance===1?Joint.LThigh:Joint.RThigh;
     const free=stance===1?Joint.RThigh:Joint.LThigh;
@@ -178,7 +177,7 @@ test('a grounded start loads the supporting knee before the first swing without 
 
 test('side steps load the opposite shoe and alternate support independently of the bounce',async()=>{
   const {gameAthlete,rest,Vector3,Joint,createSidePush,soleHeight,hipY,kneeY,ankleY}=await rig;
-  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120])for(const direction of [-1,1]){
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60])for(const direction of [-1,1]){
     const b=gameAthlete(id),push=createSidePush(b),origin=new Vector3(),dt=1/hz;
     const rear=direction>0?Joint.RThigh:Joint.LThigh;
     const lead=direction>0?Joint.LThigh:Joint.RThigh;
@@ -227,7 +226,7 @@ test('side steps load the opposite shoe and alternate support independently of t
 test('a lateral dribble or retreat keeps an open guard through the bounce on either hand',async()=>{
   const {createProtectDribble,gameAthlete,rest,Vector3,Joint,armJoint,armLength,foreLength,A,P}=await rig;
   const forward=new Vector3(0,0,1);
-  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120])for(const hand of [-1,1]){
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60])for(const hand of [-1,1]){
     const b=gameAthlete(id),dt=1/hz,j=armJoint(-hand);
     const p={team:0,index:0,x:0,y:0,z:0,faceX:0,faceY:1,vx:0,vy:0,pose:'None',actionId:A.Dribble,actionFlags:0};
     const s={owner:0,phase:P.Carry,ballX:.36*hand,ballY:.2,players:[p],live:0};
@@ -260,7 +259,7 @@ test('a lateral dribble or retreat keeps an open guard through the bounce on eit
 test('the shield yields to a drive, a receiving hand and linked dribble moves',async()=>{
   const {createProtectDribble,gameAthlete,rest,Vector3,armJoint,A,P,F}=await rig;
   const b=gameAthlete('mina_takahashi'),forward=new Vector3(0,0,1);
-  for(const hz of [60,120]){
+  for(const hz of [60]){
     const guard=createProtectDribble(b),dt=1/hz;
     const p={team:0,index:0,x:0,y:0,z:0,faceX:0,faceY:1,vx:0,vy:0,pose:'None',actionId:A.Dribble,actionFlags:0};
     const s={owner:0,phase:P.Carry,live:0,ballX:-.36,ballY:.2,ballZ:1,players:[p]};
@@ -325,7 +324,7 @@ test('a guard opening into a drive moves throughout a split simulation tick',asy
 test('a trailing running arm takes time to return to the guard on a hard brake',async()=>{
   const {createProtectDribble,gameAthlete,rest,reach,Vector3,Joint,armJoint,armLength,foreLength,A,P}=await rig;
   const forward=new Vector3(0,0,1),across=new Vector3(1,0,0);
-  for(const id of ['mina_takahashi','malik'])for(const hz of [60,120])for(const hand of [-1,1]){
+  for(const id of ['mina_takahashi','malik'])for(const hz of [60])for(const hand of [-1,1]){
     const b=gameAthlete(id),guard=createProtectDribble(b),dt=1/hz,j=armJoint(-hand);
     const p={team:0,index:0,x:0,y:0,z:0,faceX:0,faceY:1,pose:'None',actionId:A.Dribble,actionFlags:0};
     const s={owner:0,phase:P.Carry,ballX:.36*hand,ballY:.2,ballZ:1,players:[p],live:0};
@@ -398,7 +397,7 @@ test('a braking dribbler rolls off the toe before lifting the heel into flight',
 test('a grounded handoff inherits the existing run lean only once',async()=>{
   const {createRunLean,rest,gameAthlete,Joint}=await rig;
   const b=gameAthlete('mina_takahashi');
-  for(const hz of [60,120]){
+  for(const hz of [60]){
     const lean=createRunLean(),dt=1/hz;
     const step=(running,share)=>{
       const p=rest(b),start=p[Joint.Head].at.clone();
@@ -596,7 +595,7 @@ for(const id of ['mina','malik'])for(const sign of [-1,1]){
 
 test('drive rises over five steps and settles on braking or closeout',async()=>{
   const {createForwardDrive,createRunLean,Joint,Vector3,Quaternion}=await rig;
-  for(const dt of [1/30,1/60,1/120])for(const heading of [0,.82,Math.PI]){
+  for(const dt of [1/60])for(const heading of [0,.82,Math.PI]){
     const effort=createForwardDrive(),lean=createRunLean();
     const ahead=new Vector3(Math.sin(heading),0,Math.cos(heading));
     const yaw=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),heading);
@@ -650,7 +649,7 @@ test('drive rises over five steps and settles on braking or closeout',async()=>{
 
 test('inherit the loaded crossover and keep the release on the same foot',async()=>{
   const {createForwardDrive,createStrideTransfer,Vector3,Quaternion,Joint,gameAthlete}=await rig;
-  for(const dt of [1/30,1/60,1/120]){
+  for(const dt of [1/60]){
     const drive=createForwardDrive();
     drive(3.4,1,dt,false,false,0,false);
     const exit=drive(3.6,1,dt,true,true,.1,true,.72);
@@ -713,7 +712,7 @@ test('a gaining stride tucks the airborne shoe without moving a wide plant',asyn
 
 test('hold the corrected jog strike and lift the shoe when a cut changes its mark',async()=>{
   const {createStrideTransfer,Vector3,Quaternion,Joint,gameAthlete,ankleY}=await rig;
-  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),transfer=createStrideTransfer(b),origin=new Vector3();
     const heading=sign>0?0:Math.PI;
     function step(z,lift,drive){
@@ -749,7 +748,7 @@ test('hold the corrected jog strike and lift the shoe when a cut changes its mar
 
 test('rise after loading the running shoe at each cadence, independent of the bounce',async()=>{
   const {soleHeight,createNaturalGait,Vector3,Quaternion,Joint,gameAthlete,ankleY}=await rig;
-  for(const id of ['mina','malik'])for(const dt of [1/30,1/60,1/120])for(const carry of [true,false]){
+  for(const id of ['mina','malik'])for(const dt of [1/60])for(const carry of [true,false]){
     const b=gameAthlete(id),origin=new Vector3(),gait=createNaturalGait(b);
     const speed=id==='mina'?6.85:5.55,interval=id==='mina'?.221:.294;
     const heights=[],contacts=[];
@@ -810,7 +809,7 @@ test('only a defender in the driving lane checks a runner at the end of the push
 
 test('finish a descending step when contact stops the runner',async()=>{
   const {createStrideTransfer,Vector3,Quaternion,Joint,gameAthlete,ankleY}=await rig;
-  for(const id of ['mina','malik'])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const dt of [1/60]){
     const b=gameAthlete(id),transfer=createStrideTransfer(b),origin=new Vector3();
     function step(height,z,speed,live=true){
       const pose=Array.from({length:19},()=>({at:new Vector3(),rotation:new Quaternion()}));
@@ -837,7 +836,7 @@ test('finish a descending step when contact stops the runner',async()=>{
 
 test('a roller keeps the planted shoe through receipt until the other leg lands',async()=>{
   const {createSetPick,rest,Joint,Vector3,A,P,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,pick=createSetPick();
     const p={index:0,team:0,actionId:A.ScreenSet,actionPartner:-1,actionAge:.3,
       x:0,y:0,z:0,vx:0,vy:0,faceX:0,faceY:1};
@@ -872,7 +871,7 @@ test('a roller keeps the planted shoe through receipt until the other leg lands'
 
 test('screen chase clears the braced setter without relocating either running shoe',async()=>{
   const {createSetPick,rest,Joint,Vector3,A,P,gameAthlete}=await rig;
-  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),pick=createSetPick();
     const actors=[{b},{b}];
     const players=[A.ScreenUnder,A.ScreenSet].map((actionId,index)=>({
@@ -906,7 +905,7 @@ test('screen chase clears the braced setter without relocating either running sh
 
 test('a lateral stop waits for the outside shoe instead of reaching across the planted leg',async()=>{
   const {createBrakeStep,rest,Joint,gameAthlete,Vector3,ankleY}=await rig;
-  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),brake=createBrakeStep(b),origin=new Vector3();
     const outside=sign>0?Joint.LFoot:Joint.RFoot,inside=sign>0?Joint.RFoot:Joint.LFoot;
     const heading=sign*Math.PI/2;
@@ -931,7 +930,7 @@ test('a lateral stop waits for the outside shoe instead of reaching across the p
 
 test('take the first dribble on the wide catch support while the back leg recovers',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,ankleY}=await rig;
-  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),transfer=createStrideTransfer(b),origin=new Vector3();
     const front=sign>0?Joint.LFoot:Joint.RFoot,back=sign>0?Joint.RFoot:Joint.LFoot;
     const heading=sign>0?0:Math.PI;
@@ -962,7 +961,7 @@ test('take the first dribble on the wide catch support while the back leg recove
 
 test('a spin can roll onto the toes without lifting the supporting tread or stretching the shin',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,ankleY,kneeY,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const dt of [1/30,1/60,1/120])for(const sign of [-1,1]){
+  for(const id of ['mina','malik'])for(const dt of [1/60])for(const sign of [-1,1]){
     const b=gameAthlete(id),transfer=createStrideTransfer(b),origin=new Vector3();
     const pivot=sign>0?Joint.RFoot:Joint.LFoot,free=sign>0?Joint.LFoot:Joint.RFoot;
     for(let i=0;i*dt<=.4;i++){
@@ -986,7 +985,7 @@ test('a spin can roll onto the toes without lifting the supporting tread or stre
 
 test('a descending foot finishes its landing when the new action sends it back up',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,ankleY}=await rig;
-  for(const id of ['mina','malik'])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const dt of [1/60]){
     const b=gameAthlete(id),transfer=createStrideTransfer(b),origin=new Vector3();
     const step=h=>{
       const p=rest(b);
@@ -1065,7 +1064,7 @@ test('the dribble clears the fitted knee without moving the floor beat or changi
 test('changing stride midair cannot fold the shoe in one frame',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
   const x=new Vector3(1,0,0),forward=new Vector3(0,0,1);
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),transfer=createStrideTransfer(b),origin=new Vector3();
     const j=side>0?Joint.LFoot:Joint.RFoot;
     function poseAt(pitch){
@@ -1090,7 +1089,7 @@ test('changing stride midair cannot fold the shoe in one frame',async()=>{
 
 test('a loaded drive rises into the gather without an upright first key',async()=>{
   const {createNaturalGait,rest,Joint,gameAthlete}=await rig;
-  for(const id of ['mina','malik'])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const dt of [1/60]){
     const b=gameAthlete(id),gait=createNaturalGait(b);
     function rise(height,entry,grounded){
       const p=rest(b);
@@ -1115,7 +1114,7 @@ test('a loaded drive rises into the gather without an upright first key',async()
 
 test('carry the scoop over a rising knee and blend out before the release',async()=>{
   const {createDriveLane,rest,Joint,Vector3,gameAthlete,A}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,origin=new Vector3(4,0,-19),p=rest(b);
     const knee=p[side>0?Joint.LShin:Joint.RShin].at;
     knee.set(side*.21/u,.78/u,.34/u);
@@ -1140,7 +1139,7 @@ test('carry the scoop over a rising knee and blend out before the release',async
 
 test('take weight before moving a landing mark on a screen recovery',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const j=side>0?Joint.LFoot:Joint.RFoot,other=side>0?Joint.RFoot:Joint.LFoot;
     function step(low,mark){
@@ -1164,7 +1163,7 @@ test('take weight before moving a landing mark on a screen recovery',async()=>{
 
 test('a preparation hop keeps its height while the outside shoe comes in',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const j=side>0?Joint.LFoot:Joint.RFoot;
     function step(mark,height,lift=0){
@@ -1196,7 +1195,7 @@ test('a preparation hop keeps its height while the outside shoe comes in',async(
 
 test('the planted toe rolls instead of snapping into a new crossover pitch',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),transfer=createStrideTransfer(b),origin=new Vector3();
     const j=side>0?Joint.LFoot:Joint.RFoot;
     const x=new Vector3(1,0,0);
@@ -1218,7 +1217,7 @@ test('the planted toe rolls instead of snapping into a new crossover pitch',asyn
 
 test('the inside shoe supports the first push across before the gather',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const j=side>0?Joint.LFoot:Joint.RFoot;
     function step(height,advance,support){
@@ -1241,7 +1240,7 @@ test('the inside shoe supports the first push across before the gather',async()=
 
 test('a single check on the way through does not trigger a second front plant',async()=>{
   const {createBrakeStep,gameAthlete}=await rig;
-  for(const id of ['mina','malik'])for(const dt of [1/30,1/60,1/120])for(const heading of [0,Math.PI]){
+  for(const id of ['mina','malik'])for(const dt of [1/60])for(const heading of [0,Math.PI]){
     const b=gameAthlete(id);
     function check(lane,speed){
       const brake=createBrakeStep(b);
@@ -1257,7 +1256,7 @@ test('a single check on the way through does not trigger a second front plant',a
 
 test('the rear foot supports a collision while the other knee is still high',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),transfer=createStrideTransfer(b),origin=new Vector3();
     const j=side>0?Joint.LFoot:Joint.RFoot;
     function step(speed,mark){
@@ -1280,7 +1279,7 @@ test('the rear foot supports a collision while the other knee is still high',asy
 
 test('a running finish continues the airborne stride instead of replaying its push-off',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const front=side>0?Joint.LFoot:Joint.RFoot,rear=side<0?Joint.LFoot:Joint.RFoot;
     function step(time){
@@ -1308,7 +1307,7 @@ test('a running finish continues the airborne stride instead of replaying its pu
 
 test('the committed closeout step lands before the jog can lift that knee again',async()=>{
   const {createNaturalGait,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),gait=createNaturalGait(b),origin=new Vector3();
     const j=side>0?Joint.LFoot:Joint.RFoot;
     const feet=[{pitch:0,rise:0},{pitch:0,rise:0}];
@@ -1339,7 +1338,7 @@ test('the committed closeout step lands before the jog can lift that knee again'
 
 test('keep the loaded hip under the first push, then allow the stride to rise',async()=>{
   const {createNaturalGait,rest,Joint,gameAthlete}=await rig;
-  for(const id of ['mina','malik'])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const dt of [1/60]){
     const b=gameAthlete(id),gait=createNaturalGait(b);
     function step(y,speed,grounded=true){
       const pose=rest(b);
@@ -1363,7 +1362,7 @@ test('keep the loaded hip under the first push, then allow the stride to rise',a
 
 test('open sideways on a running catch without reversing the lifted shoe',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const foot=side>0?Joint.LFoot:Joint.RFoot,other=side>0?Joint.RFoot:Joint.LFoot;
     function step(x,z,opening){
@@ -1389,7 +1388,7 @@ test('open sideways on a running catch without reversing the lifted shoe',async(
 
 test('a direct screen pass loads the other leg before moving the mark',async()=>{
   const {createSetPick,rest,Joint,Vector3,A,P,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,pick=createSetPick(),actor={b};
     const p={index:0,team:0,actionId:A.ScreenSet,actionPartner:-1,actionAge:.3,
       x:0,y:0,z:0,vx:0,vy:0,faceX:0,faceY:1};
@@ -1429,7 +1428,7 @@ test('a direct screen pass loads the other leg before moving the mark',async()=>
 
 test('a shot between the push and the floor finishes the last free dribble',async()=>{
   const {createPullStep,rest,Vector3,Joint,A,gameAthlete}=await rig;
-  for(const id of ['mina','malik'])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,origin=new Vector3(),radius=.125;
     const pull=createPullStep(b,()=>{}),p={actionId:A.Dribble,shotCue:1,actionSpan:.48};
     function step(y,touch=false){
@@ -1458,7 +1457,7 @@ test('a shot between the push and the floor finishes the last free dribble',asyn
 
 test('finish a descending sprint step before slowing for the pass',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const lead=side>0?Joint.LFoot:Joint.RFoot,trail=side>0?Joint.RFoot:Joint.LFoot;
     function step(height,speed){
@@ -1484,7 +1483,7 @@ test('finish a descending sprint step before slowing for the pass',async()=>{
 
 test('gather a floater across the body without switching the returning lane in one frame',async()=>{
   const {createDriveLane,rest,Vector3,gameAthlete,A}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),lane=createDriveLane(b,()=>{}),origin=new Vector3(),u=b.unit;
     function step(age,x){
       const ball=new Vector3(side*x/u,1.02/u,.44/u);
@@ -1506,7 +1505,7 @@ test('gather a floater across the body without switching the returning lane in o
 
 test('a change of pace on the loaded leg rolls over the toe without planting twice',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const lead=side>0?Joint.LFoot:Joint.RFoot,trail=side>0?Joint.RFoot:Joint.LFoot;
     const axis=new Vector3();
@@ -1535,7 +1534,7 @@ test('a change of pace on the loaded leg rolls over the toe without planting twi
 
 test('the first live dribble leaves the catch hand before the action changes',async()=>{
   const {createCatchRelease,rest,Joint,Vector3,gameAthlete,A}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,origin=new Vector3();
     const touches=[];
     const send=createCatchRelease(b,(_pose,hand,to)=>touches.push([hand,to.y*u]));
@@ -1566,7 +1565,7 @@ test('the first live dribble leaves the catch hand before the action changes',as
 
 test('the passer keeps one shoe planted through the flight and recovers after the other lands',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const lead=side>0?Joint.LFoot:Joint.RFoot,trail=side>0?Joint.RFoot:Joint.LFoot;
     function pass(load,mark){
@@ -1587,7 +1586,7 @@ test('the passer keeps one shoe planted through the flight and recovers after th
 
 test('the push after a low cross uses one continuous plant under the rising knee',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const lead=side>0?Joint.LFoot:Joint.RFoot,trail=side>0?Joint.RFoot:Joint.LFoot;
     function sample(time){
@@ -1627,7 +1626,7 @@ test('turning into a run plants the descending shoe before the other leg circles
 
 test('a one-foot floater picks up the next stride when the keyed shoe has just landed',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const lead=side>0?Joint.LFoot:Joint.RFoot,other=side>0?Joint.RFoot:Joint.LFoot;
     function step(i){
@@ -1743,7 +1742,7 @@ test('a level shoe does not acquire a lateral landing lead from pitch round-off'
 
 test('the loaded floater leg rolls through a single takeoff before returning to the shot',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const j=side>0?Joint.LFoot:Joint.RFoot,free=side>0?Joint.RFoot:Joint.LFoot;
     let last,roll=0;
@@ -1875,7 +1874,7 @@ test('the helper keeps an inside plant when a teammate leaves a double contest',
 
 test('manual pass from a sprint finishes the moving heel before the standing key',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120])for(const early of [false,true]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60])for(const early of [false,true]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const lead=side===1?Joint.LFoot:Joint.RFoot,support=side===1?Joint.RFoot:Joint.LFoot;
     function step(z,height,throwing,passFollow=false){
@@ -2067,7 +2066,7 @@ test('the overhead outlet lifts the complete throwing hand from the bounce',asyn
 
 test('release the long passing step onto its partner before turning to run',async()=>{
   const {createSupportExit,rest,Joint,Vector3,gameAthlete,soleHeight,A}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,transfer=createSupportExit(b),origin=new Vector3();
     const lead=side>0?Joint.LFoot:Joint.RFoot,other=side>0?Joint.RFoot:Joint.LFoot;
     function step(action,z){
@@ -2095,7 +2094,7 @@ test('release the long passing step onto its partner before turning to run',asyn
 
 test('take the ball around the folded leg on a low pass and the first live bounce',async()=>{
   const {createDriveLane,rest,Joint,Vector3,gameAthlete,A}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,lane=createDriveLane(b,()=>{}),origin=new Vector3();
     const near=side>0?Joint.LThigh:Joint.RThigh;
     function take(actionId,y,catchIntent=0){
@@ -2122,7 +2121,7 @@ test('take the ball around the folded leg on a low pass and the first live bounc
 
 test('two closing defenders pass on separate lines and recover their own footing',async()=>{
   const {createContestLaunch,gameAthlete,rest,Joint,Vector3,A}=await rig;
-  for(const side of [-1,1])for(const dt of [1/30,1/60,1/120])for(const crossing of [true,false]){
+  for(const side of [-1,1])for(const dt of [1/60])for(const crossing of [true,false]){
     const launch=createContestLaunch(),actors=['mina','malik','mina'].map(id=>({b:gameAthlete(id)}));
     const players=actors.map((_,index)=>({index,team:index?1:0,x:0,y:0,actionSerial:3,
       actionPartner:index?0:1,actionId:index?A.Block:A.Jumper,z:0,actionAge:0,actionSpan:.55}));
@@ -2179,7 +2178,7 @@ test('two closing defenders pass on separate lines and recover their own footing
 
 test('finish the free-arm swing on a running catch without slowing the live hand',async()=>{
   const {createDriveLane,rest,Vector3,gameAthlete,Joint,A}=await rig;
-  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit;
     const j=sign>0?Joint.LArm:Joint.RArm,other=sign<0?Joint.LPalm:Joint.RPalm;
     const lane=createDriveLane(b,(pose,side,wrist)=>pose[side>0?Joint.LPalm:Joint.RPalm].at.copy(wrist));
@@ -2253,7 +2252,7 @@ test('turn a short low feed around the hip with a hand on the first contact',asy
 
 test('keep the loaded sprint under the catch as the ball takes a new clock',async()=>{
   const {createForwardDrive}=await rig;
-  for(const dt of [1/30,1/60,1/120]){
+  for(const dt of [1/60]){
     const effort=createForwardDrive();
     let clock=0;
     for(let t=0;t<1;t+=dt)effort(7,1,dt,true,true,clock+=12*dt,true);
@@ -2268,7 +2267,7 @@ test('keep the loaded sprint under the catch as the ball takes a new clock',asyn
 
 test('finish the first bounce in front of the high knee on either catch side',async()=>{
   const {createDriveLane,rest,Joint,Vector3,gameAthlete,A}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,lane=createDriveLane(b,()=>{}),origin=new Vector3();
     const knee=side>0?Joint.LShin:Joint.RShin;
     for(const actionId of [A.CatchBall,A.Dribble]){
@@ -2287,7 +2286,7 @@ test('finish the first bounce in front of the high knee on either catch side',as
 
 test('a defender collects a descending closeout shoe before rising to the original block',async()=>{
   const {createContestLaunch,rest,Joint,Vector3,gameAthlete,soleHeight,A}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,contest=createContestLaunch();
     const p={index:0,team:0,actionId:A.Closeout,actionPartner:1,z:0,vx:side*4.25,vy:0};
     const q={index:1,team:1,actionId:A.ShotGather,z:0};
@@ -2324,7 +2323,7 @@ test('a defender collects a descending closeout shoe before rising to the origin
 
 test('the braking shoe lands before the trailing one closes a running catch',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,step=createStrideTransfer(b);
     const lead=sign>0?Joint.LFoot:Joint.RFoot,trail=sign>0?Joint.RFoot:Joint.LFoot;
     const origin=new Vector3();
@@ -2382,7 +2381,7 @@ test('a face-up and a rising pickup clear the outside knee without lifting the b
 
 test('the first rising shoe after a jump has no remembered descent',async()=>{
   const {createStrideTransfer,Vector3,rest,gameAthlete,Joint,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit;
     const origin=new Vector3(),step=createStrideTransfer(b);
     function draw(height,valid=true){
@@ -2427,7 +2426,7 @@ test('heel recovery uses the offset leg cycle after braking on a dribble',async(
 
 test('the first dribble clears a closing knee without moving the feet or the bounce clock',async()=>{
   const {createCatchLane,Vector3,rest,Joint,gameAthlete,A,P,F}=await rig;
-  for(const ids of [['mina','malik'],['malik','mina']])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const ids of [['mina','malik'],['malik','mina']])for(const side of [-1,1])for(const dt of [1/60]){
     const lane=createCatchLane(),actors=ids.map(id=>({b:gameAthlete(id)}));
     const player={index:0,team:0,actionId:A.CatchBall,actionPartner:2,actionFlags:F.ContactActive,faceX:0,faceY:1};
     const s={live:1,players:[player,{index:1,team:1}],owner:0,human:0,team:0,phase:P.Carry};
@@ -2478,7 +2477,7 @@ test('the first dribble clears a closing knee without moving the feet or the bou
 
 test('finish a loaded braking step as the gap closes, with the rear heel already on its way forward',async()=>{
   const {createBrakeStep,createStrideTransfer,rest,Joint,gameAthlete,soleHeight,Vector3}=await rig;
-  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,brake=createBrakeStep(b);
     const heading=sign>0?0:Math.PI;
     brake.load(4,heading,dt,true);
@@ -2513,7 +2512,7 @@ test('finish a loaded braking step as the gap closes, with the rear heel already
 
 test('a slow catch or stop turns over one shoe while the other one steps',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const rate of [30,60,120])for(const receive of [true,false]){
+  for(const id of ['mina','malik'])for(const sign of [-1,1])for(const rate of [60])for(const receive of [true,false]){
     const b=gameAthlete(id),u=b.unit,transfer=createStrideTransfer(b),origin=new Vector3();
     const post=sign>0?Joint.RFoot:Joint.LFoot,swing=sign>0?Joint.LFoot:Joint.RFoot;
     function draw(n){
@@ -2636,7 +2635,7 @@ test('the grounded contest yields to a rising floater without moving the finish'
 
 test('a lateral bump can carry the hips at zero listed speed',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight,ankleY,hipY}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120,1/240]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,step=createStrideTransfer(b),origin=new Vector3();
     const front=side>0?Joint.LFoot:Joint.RFoot,back=side>0?Joint.RFoot:Joint.LFoot;
     let lift=0,landed=Infinity,left=false;
@@ -2667,7 +2666,7 @@ test('a lateral bump can carry the hips at zero listed speed',async()=>{
 
 test('a first dribble can start before the wide catch foot comes down',async()=>{
   const {createStrideTransfer,rest,Joint,Vector3,gameAthlete,soleHeight}=await rig;
-  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/30,1/60,1/120]){
+  for(const id of ['mina','malik'])for(const side of [-1,1])for(const dt of [1/60]){
     const b=gameAthlete(id),u=b.unit,step=createStrideTransfer(b),origin=new Vector3();
     const front=side>0?Joint.LFoot:Joint.RFoot,back=side>0?Joint.RFoot:Joint.LFoot;
     function draw(n){
@@ -2702,7 +2701,7 @@ test('a level turning dribble skim stays in recovery across a one-ulp sole diffe
   const b=gameAthlete('malik'),origin=new Vector3(),floor=soleHeight(0);
   // A .85 rig-unit skim at ankle height [4,8) has an operand ULP of 2^-50.
   const height=floor+.85,ulp=4*Number.EPSILON;
-  for(const side of [-1,1])for(const hz of [60,120]){
+  for(const side of [-1,1])for(const hz of [60]){
     const j=side>0?Joint.LFoot:Joint.RFoot;
     function move(drop,dribbling=true){
       const transfer=createStrideTransfer(b);

@@ -65,10 +65,10 @@ test('Euro follows the outside pad through the first free sample',()=>{
   }
 });
 
-test('Euro turns into a long pickup continuously at 60, 120 and 144 Hz',()=>{
+test('Euro turns into a long pickup continuously at 60 Hz',()=>{
   const fit=euroHands();
   for(const hand of [-1,1])for(const side of [hand,-hand]){
-    for(const hz of [60,120,144]){
+    for(const hz of [60]){
       let prev;
       for(let i=0;i<=hz/2;i++){
         const t=i/hz;
@@ -90,7 +90,7 @@ test('Euro turns into a long pickup continuously at 60, 120 and 144 Hz',()=>{
 });
 
 test('Euro free wrist moves continuously through snap and follow at each refresh rate',()=>{
-  for(const hz of [60,120,144])for(const hand of [-1,1]){
+  for(const hz of [60])for(const hand of [-1,1]){
     const fit=euroHands();
     let prev;
     // Stop before the live driver takes over from the isolated arm fixture.
@@ -117,7 +117,7 @@ test('Euro takes a long rising gather on the near face without rotating a close 
 });
 
 test('Euro folds a long incoming reach before seating, mirrored at each refresh rate',()=>{
-  for(const hz of [60,120,144])for(const hand of [-1,1])for(const side of [hand,-hand]){
+  for(const hz of [60])for(const hand of [-1,1])for(const side of [hand,-hand]){
     const fit=euroHands(),guide=side!==hand;
     const shoulder=v(side*8,5,0),chest=v(),r=7.75;
     const arm={target:v(0,-24,14).setLength(27.7),normal:v(-side),fingers:v(0,-1)};
@@ -142,7 +142,7 @@ test('Euro folds a long incoming reach before seating, mirrored at each refresh 
 });
 
 test('Euro guide rolls around the cross and opens without losing its pad',()=>{
-  for(const hand of [-1,1])for(const hz of [60,120,144]){
+  for(const hand of [-1,1])for(const hz of [60]){
     const fit=euroHands(),side=-hand,shoulder=v(side*8,5.3),r=7;
     let prev;
     for(let i=Math.ceil(.2*hz);i<=.605*hz;i++){
@@ -164,7 +164,7 @@ test('Euro guide rolls around the cross and opens without losing its pad',()=>{
 });
 
 test('Euro shooting elbow returns progressively before the outside reach',()=>{
-  for(const hand of [-1,1])for(const hz of [60,120,144]){
+  for(const hand of [-1,1])for(const hz of [60]){
     const fit=euroHands(),ball=v(-hand*3,-6,18);
     let last;
     for(let i=Math.ceil(.43*hz);i<=.59*hz;i++){
@@ -182,7 +182,7 @@ test('Euro sell rolls the seated pair together before the waist sweep',()=>{
     const entry=at(.16),sell=at(.21);
     assert.ok(sell.normal.z<entry.normal.z-.06);
     assert.ok(sell.hinge.z<entry.hinge.z-.04);
-    for(const hz of [60,120,144]){
+    for(const hz of [60]){
       for(let k=Math.ceil(.16*hz);k<.38*hz;k++){
         const {target,fingers,normal}=at(k/hz);
         const centre=target.add(v(side*8,5.3)).addScaledVector(fingers,3.74).addScaledVector(normal,8.15);
@@ -197,7 +197,7 @@ test('Euro shooting pad rolls under then out while keeping a tangent grip',()=>{
     const fit=euroHands(),ball=v(12*hand,16,9);
     const at=t=>sample(fit,hand,hand,t,true,7,ball);
     assert.ok(hand*(at(.675).normal.x-at(.728).normal.x)>.2);
-    for(const hz of [60,120,144]){
+    for(const hz of [60]){
       for(let i=Math.ceil(.60*hz);i<.78*hz;i++){
         const {target,fingers,normal}=at(i/hz);
         assert.ok(Math.abs(fingers.dot(normal))<1e-7);

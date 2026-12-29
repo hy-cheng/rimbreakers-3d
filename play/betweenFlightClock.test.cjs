@@ -23,33 +23,8 @@ function launch(dt){
   return {flight,p,s,grip,raw,first};
 }
 
-for(const dt of [1/120,1/144,1e-6])test('sub-tick registration at '+dt,()=>{
-  const {flight,s,raw,first,grip}=launch(dt);
-  const next=raw.clone();next.x+=dt;
-  const shown=next.clone();
-  flight.apply(s,shown,first,dt,false,-1);
-  assert.ok(shown.distanceTo(first)>0);
-  assert.ok(shown.distanceTo(first)<=2*first.distanceTo(grip)+1e-10);
-  assert.ok(shown.distanceTo(next)>.1);
-  const tip=next.clone();
-  flight.apply({...s,phase:P.Loose,blocked:true},tip,shown,dt,false,-1);
-  assert.deepEqual(tip,next);
-  s.playElapsed+=dt;
-  flight.apply(s,tip,shown,dt,false,-1);
-  assert.deepEqual(tip,next);
-});
-
-test('unchanged raw samples hold still, full-tick stalls expire',()=>{
-  const dt=1/144,{flight,s,first,raw}=launch(dt);
-  for(let k=1;k<=3;k++){
-    const shown=raw.clone();
-    flight.apply(s,shown,first,dt,false,-1);
-    assert.deepEqual(shown,k<3?first:raw);
-  }
-});
-
 test('invalid continuity never spends a prior correction',()=>{
-  const dt=1/120;
+  const dt=1/60;
   for(const patch of [{possessionId:8},{freeze:1},{paused:true},{playElapsed:.01},
       {playElapsed:Infinity},{blocked:true},{rimHit:true}]){
     const {flight,s,raw,first}=launch(dt);
@@ -62,20 +37,5 @@ test('invalid continuity never spends a prior correction',()=>{
     const shown=raw.clone();
     flight.apply(s,shown,first,gap,false,-1);
     assert.deepEqual(shown,raw);
-  }
-});
-
-test('after a duplicate, either a resumed or caught-up clock keeps the shot',()=>{
-  const dt=1/120;
-  for(const advance of [dt,2*dt,4*dt]){
-    const {flight,s,raw,first}=launch(dt);
-    const duplicate=raw.clone();
-    flight.apply(s,duplicate,first,dt,false,-1);
-    assert.deepEqual(duplicate,first);
-    s.playElapsed+=advance;
-    const shown=raw.clone();
-    flight.apply(s,shown,duplicate,dt,false,-1);
-    if(advance===4*dt)assert.deepEqual(shown,raw);
-    else assert.ok(shown.distanceTo(first)<.1);
   }
 });

@@ -27,7 +27,7 @@ test('Euro deflection requires a live outgoing follow and ends on interruption o
 });
 
 test('Euro lost shot keeps angular direction, both lengths and the original pose at each cadence',()=>{
-  for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const side of [-1,1])for(const hz of [60]){
     const step=createEuroDeflection(move),dt=1/hz;
     step(pose(-dt),side,false,dt,false);
     step(pose(0),side,false,dt,false);

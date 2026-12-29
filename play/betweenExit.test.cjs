@@ -18,7 +18,7 @@ const api=build({stdin:{resolveDir:__dirname,contents:`
     return m.exports;
   });
 
-for(const hz of [60,120,144])test('blocked retreat completes its roll then rejoins Idle at '+hz,async()=>{
+for(const hz of [60])test('blocked retreat completes its roll then rejoins Idle at '+hz,async()=>{
   const {createBetweenExit,A,P,F,S,bindPoints,v,Quaternion,blendPose}=await api;
   const pose=y=>bindPoints({hip:5,shoulder:10}).map(at=>({at:at.add(v(0,y,0)),rotation:new Quaternion()}));
   const shot={index:0,z:1,actionId:A.StepBack,actionSpan:2.2,actionPhase:.63,

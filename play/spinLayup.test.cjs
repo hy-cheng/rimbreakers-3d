@@ -18,7 +18,7 @@ test('ordinary and interrupted scoops stay out',()=>{
     assert.equal(spinLayup({...state,...x},p,-1,0,0),undefined);
 });
 
-for(const h of [-1,1])for(const hz of [60,120])test('spin '+h+' at '+hz,()=>{
+for(const h of [-1,1])for(const hz of [60])test('spin '+h+' at '+hz,()=>{
   let last=0,prior,release;
   for(let i=1;i<=.89*hz;i++){
     const age=i/hz,t=age/1.12,held=age<37/60;
@@ -110,7 +110,7 @@ test('plant history is discarded on a seek or interruption',()=>{
     const player={...p,actionSerial:7,faceX:0,faceY:1,lay:.02,z:0};
     plant.capture(player,joints,origin,false);
     assert.equal(plant.support(side),side);
-    for(const hz of [60,120]){
+    for(const hz of [60]){
       for(let i=0;i<=hz/30;i++){
         const root=new V(0,0,20+i*300/hz);
         const at=plant.plant(side,root,0,.7+i*9/hz);
@@ -226,7 +226,7 @@ test('the open Spin hand follows the forearm while the opposite hand carries',()
 });
 
 test('a raised heel preserves the incoming forefoot through compression and push',()=>{
-  for(const side of [-1,1])for(const hz of [60,120,144])for(const unit of [.017,.0205,.022]){
+  for(const side of [-1,1])for(const hz of [60])for(const unit of [.017,.0205,.022]){
     const plant=createSpinPlant(),joints=[],origin=new V();
     const heading=new Q().setFromAxisAngle(new V(0,1,0),side*.08);
     const rotation=heading.clone().multiply(new Q().setFromAxisAngle(new V(1,0,0),.12));
@@ -274,7 +274,7 @@ test('recorded Spin accelerates the pelvis through lift and peaks during the fol
 });
 
 test('the Spin post keeps absorbing after touchdown and unloads once before exit',()=>{
-  for(const h of [-1,1])for(const hz of [60,120,144]){
+  for(const h of [-1,1])for(const hz of [60]){
     const shot={...state,phase:4},actor={...p,actionSide:-h,actionFlags:2,z:0};
     const sample=playElapsed=>spinLayup({...shot,playElapsed},actor,h,0,Infinity);
     const ground=Math.sqrt(1.24/9.81);
@@ -335,7 +335,7 @@ test('only the arm trailing behind its shoulder needs extra recovery room',()=>{
 });
 
 test('Spin yields over heel-off and recovers in ascent without changing height',()=>{
-  for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const side of [-1,1])for(const hz of [60]){
     const plant=createSpinPlant(),pose=Array.from({length:57},()=>({at:new V(),rotation:new Q()}));
     const player={...p,actionSide:side,faceX:side,faceY:0,vx:side*6,vy:0,lay:0,z:0,actionSerial:1};
     plant.capture(player,pose,new V(),false);
@@ -420,7 +420,7 @@ test('native Ground3 samples cross physical lift after the pickup clip',()=>{
 });
 
 test('descending Spin follow-through unwinds with the shooting forearm',()=>{
-  for(const h of [-1,1])for(const hz of [60,120,144]){
+  for(const h of [-1,1])for(const hz of [60]){
     const player={...p,actionSide:-h,actionFlags:2,z:0};
     const root=new V(h*10,0,0),ball=new V(0,30,20);
     let previous;

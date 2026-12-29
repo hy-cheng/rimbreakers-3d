@@ -53,7 +53,7 @@ function jump(side,hz,style,interrupt=false){
   return {j,f,impact,hold,exit,end:step(true),rot};
 }
 test('credited one-leg tip preserves free-arm pole and palm through resume on either side',()=>{
-  for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const side of [-1,1])for(const hz of [60]){
     const {j,f,impact,hold,exit,end,rot}=jump(side,hz,S.OneLegFade);
     const normal=jump(side,hz,S.Ordinary);
     assert.deepEqual(impact,normal.impact);

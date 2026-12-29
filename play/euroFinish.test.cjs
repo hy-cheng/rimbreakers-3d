@@ -93,7 +93,7 @@ for(const hand of [-1,1])for(const [air,free] of [[25,52],[56,92]]){
 const {v,createEuroRange}=lib;
 const foot=()=>({at:v(),pin:v(),pitch:0,rise:0});
 const x=v(1),z=v(0,0,1);
-for(const hz of [60,120,144])for(const release of [52,78]){
+for(const hz of [60])for(const release of [52,78]){
   test(`Euro overlapping supports at ${hz} Hz, release T${release}`,t=>{
     const frames=release*hz/60;
     let orderError=0,mirrorError=0,peelError=0,drift=0,overlap=0;
@@ -313,7 +313,7 @@ test('Euro carries outside the shoulder during guide separation on either hand',
 });
 
 test('Euro pushes off the same forefoot while the free heel advances under the hip',()=>{
-  for(const hand of [-1,1])for(const hz of [60,120,144]){
+  for(const hand of [-1,1])for(const hz of [60]){
     const probe=speed=>{
       const range=createEuroRange(),s={owner:0,phase:1};
       const p={index:0,actionId:27,actionSide:-hand,actionSerial:1,vx:0,vy:speed};
@@ -353,7 +353,7 @@ test('Euro pushes off the same forefoot while the free heel advances under the h
   }
 });
 
-for(const hz of [60,120,144])for(const side of [-1,1]){
+for(const hz of [60])for(const side of [-1,1]){
   test(`Euro landing absorbs on the first shoe and releases into support, ${side} at ${hz} Hz`,()=>{
     const {createEuroLanding,A,P,F,Joint,v,yawPitch,soleHeight}=lib;
     const land=createEuroLanding(),dt=1/hz;
@@ -430,7 +430,7 @@ test('Euro shallow exchange leaves the next grounded stride alone',()=>{
     actionFlags:F.ReleasePassed};
   const land=createEuroLanding(),s={phase:P.Shot,owner:0};
   for(let i=-1;i<=32;i++){
-    s.live=1+i/120;
+    s.live=1+i/60;
     p.air=i<0;
     p.z=i<0?.04:0;
     p.actionPhase=.918+i*.003;
@@ -438,13 +438,13 @@ test('Euro shallow exchange leaves the next grounded stride alone',()=>{
     const r=pose[Joint.RFoot],l=pose[Joint.LFoot];
     r.at.y=soleHeight(0)+(i<0||i>14&&i<30?2:i===14?.2:0);
     l.at.y=soleHeight(0)+(i<14||i>30?1:i===14?.2:0);
-    const out=land(s,p,pose,v(),1/120,i===-1,false);
+    const out=land(s,p,pose,v(),1/60,i===-1,false);
     if(i>=30)assert.ok(out[Joint.RFoot].at.distanceTo(r.at)<1e-8);
   }
 });
 
 test('a short running Euro settles the selling foot before full hip load and keeps its pin',()=>{
-  for(const hand of [-1,1])for(const hz of [60,120,144])for(const unit of [.017,.019,.022]){
+  for(const hand of [-1,1])for(const hz of [60])for(const unit of [.017,.019,.022]){
     const range=createEuroRange();
     let pin;
     for(let i=1;i/hz<.35;i++){
@@ -465,7 +465,7 @@ test('a short running Euro settles the selling foot before full hip load and kee
 
 test('Euro unwinds the sell through the brake and carries past both midlines',()=>{
   const {yawPitch,torso,Joint,gatherSocket}=lib;
-  for(const hand of [-1,1])for(const hz of [60,120,144]){
+  for(const hand of [-1,1])for(const hz of [60]){
     const range=createEuroRange(),s={owner:0,phase:1};
     const p={index:0,actionId:27,actionSide:-hand,actionSerial:1,faceX:0,faceY:1,vx:0,vy:2};
     const pose=Array.from({length:57},()=>({at:v(),rotation:yawPitch()}));

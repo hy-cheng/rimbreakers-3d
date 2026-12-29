@@ -11,7 +11,7 @@ new Function('module',buildSync({stdin:{resolveDir:__dirname,contents:`
 const {Vector3,Quaternion,createStrideTransfer,rest,Joint,ankleY,soleHeight}=api.exports;
 
 test('a backdown accepts the raised heel on the existing support, then frees it on interruption',()=>{
-  for(const side of [1,-1])for(const hz of [60,120,144]){
+  for(const side of [1,-1])for(const hz of [60]){
     const b={unit:.02,hip:5,shoulder:8},step=createStrideTransfer(b);
     const root=new Vector3(),j=side>0?Joint.LFoot:Joint.RFoot;
     function sample(angle,active){

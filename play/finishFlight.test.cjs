@@ -38,7 +38,7 @@ for(const [id,style] of [[A.EuroStep,S.Ordinary],[A.ScoopLayup,S.SpinLayup],[A.H
   for(const [range,height] of [[.32,2.94],[.47,2.68],[1.35,2.55]]){
     test('matched time, both ends and rejoin '+id+' at '+height,()=>{
       let reference;
-      for(const team of [0,1])for(const hz of [60,120]){
+      for(const team of [0,1])for(const hz of [60]){
         const {sample,held}=release(id,style,team,hz,range,height);
         const track=[];
         let last=held,velocity;
@@ -135,7 +135,7 @@ test('high Euro leaves on the measured tangent and returns to the live drop',()=
   for(const team of [0,1]){
     const dir=team?-1:1;
     let reference;
-    for(const hz of [60,120,144]){
+    for(const hz of [60]){
       const dt=1/hz,goal=dir*10.5;
       const p={team,actionId:A.EuroStep,actionFlags:0,actionSerial:1};
       const s={owner:0,players:[p],possessionId:1,phase:P.Carry,

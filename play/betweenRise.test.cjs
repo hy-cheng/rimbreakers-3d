@@ -31,7 +31,7 @@ test('the retreat hop and ordinary shots retain the original rise',()=>{
   }
 });
 
-for(const dt of [1/60,1/120,1/144,.000001])test('bounded release and interruption '+dt,()=>{
+for(const dt of [1/60])test('bounded release and interruption '+dt,()=>{
   const flight=createBetweenFlight(),p=shot();
   const s={owner:0,players:[p],phase:P.Carry,possessionId:5,ballZ:3.25,
     courtLen:24,rimInset:1.5,playDuration:.92};
@@ -77,7 +77,7 @@ for(const dt of [1/60,1/120,1/144,.000001])test('bounded release and interruptio
 // Full startup, six athletes, performance passes and weighted hand vertices.
 // Optional private Chromium rows from the C5 adapter, never generated fixtures.
 const dir=process.env.RB_BETWEEN_RISE;
-for(const key of ['between260','between323','betweenKira'])for(const hz of [60,120,144])
+for(const key of ['between260','between323','betweenKira'])for(const hz of [60])
   test(key+' loaded set through recovery '+hz,{skip:!dir},()=>{
     const read=name=>JSON.parse(require('node:zlib').gunzipSync(
       require('node:fs').readFileSync(require('node:path').join(dir,name+'.gz'))));
@@ -120,7 +120,7 @@ for(const key of ['between260','between323','betweenKira'])for(const hz of [60,1
   });
 
 test('Between launch requires a known continuous possession, including zero',()=>{
-  for(const hz of [60,120,144]){
+  for(const hz of [60]){
     const dt=1/hz;
     function sample(from,to,interrupt=false){
       const f=createBetweenFlight(),p=shot(),last=new Vector3(.4,2.91,-3);

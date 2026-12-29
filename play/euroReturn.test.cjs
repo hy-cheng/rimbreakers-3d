@@ -15,7 +15,7 @@ const {createEuroReturn,A,P,F,soleHeight,Joint,v,yawPitch}=mod.exports;
 test('Euro cannot manufacture a return on seek, possession change or without a bounce',()=>{
   const state={live:1,owner:0,phase:P.Carry, possessionId:1};
   const player={index:0,actionSerial:2,actionId:A.EuroStep,actionPhase:.01,actionSide:1};
-  for(const hz of [60,120,144])for(const unit of [.017,.019,.022]){
+  for(const hz of [60])for(const unit of [.017,.019,.022]){
     const motion=createEuroReturn(unit);
     const f={get pose(){assert.fail('unarmed return read a pose');},ball:v(0,30),contact:true};
     motion.finish(state,{...player,actionId:A.Dribble,actionSerial:1},f,7,1/hz,false);

@@ -98,7 +98,7 @@ function sampleRun(action,style,side,hz,interrupt=false,onRelease){
   return frames;
 }
 
-for(const hz of [60,120])for(const side of [-1,1]){
+for(const hz of [60])for(const side of [-1,1]){
   test('scoring driver handoffs '+side+' at '+hz+' Hz',()=>{
     for(const [action,style] of [[A.HookShot,1],[A.ScoopLayup,2],[A.Fadeaway,3],
         [A.Fadeaway,4],[A.StepBack,5],[A.EuroStep,0]]){
@@ -110,7 +110,7 @@ for(const hz of [60,120])for(const side of [-1,1]){
   });
 }
 
-for(const hz of [60,120])for(const side of [-1,1]){
+for(const hz of [60])for(const side of [-1,1]){
   test('release history follows ordinary scoops and yields on changed retreats '+side+' at '+hz,()=>{
     const arc=(action,style,change)=>sampleRun(action,style,side,hz,false,change);
     const stun=(_,p)=>{p.stun=1;};

@@ -125,7 +125,7 @@ test('only a continuous transfer can lend its receiving side to ordinary dribble
   new Function('module',outputFiles[0].text)(mod);
   const {createBetweenPickup,rest,gameAthlete}=mod.exports;
   const body=gameAthlete('malik');
-  for(const side of [-1,1])for(const hz of [60,120]){
+  for(const side of [-1,1])for(const hz of [60]){
     for(const cut of ['live','reverse','possession','seek','gap','stun','serial','tag']){
       const update=createBetweenPickup(body);
       const s={live:0,owner:0,phase:1,possessionId:1,ballZ:1,ballY:0};

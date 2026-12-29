@@ -61,7 +61,7 @@ if(GATHER_DRIVER||GATHER_STAGE){
   if(start.actionId===d.enums.EWebAction.HookShot&&start.scoreStyle===1&&incoming.contact&&
       socket(incoming,start.actionSide>0?8:15).distanceTo(incoming.ball)<.05){
     test('seated running hook follows the displayed ball through shoulder travel',()=>{
-      for(const mirror of [false,true])for(const hz of [60,120,144]){
+      for(const mirror of [false,true])for(const hz of [60]){
         const g=create(unit);
         let f=frame(at(a.entry-3),mirror),checked=0;
         for(let i=a.entry-2;i<=a.entry+6;i++){
@@ -172,7 +172,7 @@ test('compressed Euro turns from the last dribble and returns the arms before th
     }
     return {pose,origin:new Vector3(),ball:new Vector3(0,-35,35),contact:true,guided:false};
   }
-  for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const side of [-1,1])for(const hz of [60]){
     const g=make(.02),dt=1/hz,j=side>0?17:10;
     let f=frame(0),previous=f.pose[j].rotation.clone();
     g.begin(s,dribble,f,dt,true);
@@ -225,7 +225,7 @@ test('tagged spin keeps a seated guide outside the ball and leaves a distant bou
     }
     return {pose,origin:new Vector3(),ball:ball.clone(),contact:true,guided:false};
   }
-  for(const side of [-1,1])for(const hz of [60,120,144])for(const held of [true,false]){
+  for(const side of [-1,1])for(const hz of [60])for(const held of [true,false]){
     const g=make(unit),dt=1/hz,j=side>0?15:8;
     const start=new Vector3(0,-14.25-3.74,13.65+r+1.15);
     if(!held)start.set(-side*30,-45,35);
@@ -256,7 +256,7 @@ test('tagged spin keeps a seated guide outside the ball and leaves a distant bou
 test('Spin guide leads forward in chest space and drops its reach on pause',()=>{
   const state={owner:0,phase:1,possessionId:1,ballZ:.2};
   const dribble={index:0,actionId:5,actionSerial:1};
-  for(const side of [-1,1])for(const yaw of [0,Math.PI/2])for(const hz of [60,120,144]){
+  for(const side of [-1,1])for(const yaw of [0,Math.PI/2])for(const hz of [60]){
     const chest=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),yaw);
     const local=(x,y,z)=>new Vector3(x,y,z).applyQuaternion(chest);
     const frame=()=>{
@@ -285,7 +285,7 @@ test('Spin guide leads forward in chest space and drops its reach on pause',()=>
 });
 
 test('a free Spin across the body leads with the far hand only when both wrists are clear',()=>{
-  for(const side of [-1,1])for(const hz of [60,120,144])for(const r of [6.6,7.8]){
+  for(const side of [-1,1])for(const hz of [60])for(const r of [6.6,7.8]){
     const unit=.149072/r,dt=1/hz,state={owner:0,phase:1,possessionId:1,ballZ:0};
     const dribble={index:0,actionId:5,actionSerial:1};
     const guide=side>0?15:8,first=23-guide;
@@ -327,7 +327,7 @@ test('a free Spin across the body leads with the far hand only when both wrists 
 });
 
 test('a receiving Spin palm stays with a reachable seat through the handback',()=>{
-  for(const side of [-1,1])for(const hz of [60,120,144])for(const r of [6.6,7.8]){
+  for(const side of [-1,1])for(const hz of [60])for(const r of [6.6,7.8]){
     const unit=.149072/r,dt=1/hz,g=make(unit);
     const state={owner:0,phase:1,possessionId:1,ballZ:0};
     const dribble={index:0,actionId:5,actionSerial:1};

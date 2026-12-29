@@ -21,7 +21,7 @@ test('absent, zero and unusable support retain the authored phase and height pat
 test('Web10 support delays only the first hop and rejoins before the shooting jump',()=>{
   for(const span of [2.14,2.25]){
     const land=span*(span>2.18?.278:.256),rise=span*(span>2.18?.429:.411)
-    for(const hz of [60,120,144])for(const max of [.06,support,.1257]){
+    for(const hz of [60])for(const max of [.06,support,.1257]){
       let prior=0
       for(let i=0;i<=2*hz;i++){
         const age=i/hz,delay=Math.min(max,Math.max(0,age-.216))

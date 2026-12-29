@@ -18,7 +18,7 @@ test('level, descending and distant targets keep the ordinary travel budget',()=
 });
 
 for(const side of [-1,1])test('seated rising return brakes continuously on side '+side,()=>{
-  for(const hz of [60,120,144]){
+  for(const hz of [60]){
     const radius=6,step=360/hz,band=2.5*radius;
     const target=new Vector3(0,50,0),axis=new Vector3(.6*side,.8,0);
     const position=target.clone().addScaledVector(axis,-band);

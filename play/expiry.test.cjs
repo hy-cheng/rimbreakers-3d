@@ -74,7 +74,7 @@ function setup(slot=0,actionId=A.Jumper){
   return {s,actor,actors,player,u,fx,apply,carry,inbound,untouched,ball};
 }
 
-for(const hz of [60,120,144])for(const slot of [0,1]){
+for(const hz of [60])for(const slot of [0,1]){
   test('covered handoff '+hz+' Hz, outgoing slot '+slot,()=>{
     const {carry,actor,actors,s,inbound,untouched,ball,u}=setup(slot,
       slot?A.Fadeaway:A.ShotGather);

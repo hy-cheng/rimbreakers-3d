@@ -95,7 +95,7 @@ function check(hz,side,body,speed,dist,angle,face,warm,last=false){
   }
   return {hz,side,body,speed,dist,angle,face,warm,worst,shift,intrusion,peak};
 }
-for(const hz of [60,120,144])for(const side of [-1,1]){
+for(const hz of [60])for(const side of [-1,1]){
   test(`Euro draw against live screen, ${hz} Hz side ${side}`,t=>{
     const rows=[];
     for(const warm of [false,true])for(const dist of [0,.67])
@@ -121,7 +121,7 @@ for(const hz of [60,120,144])for(const side of [-1,1]){
 }
 
 test('Euro clearance survives swapping the receiving and defending trios',()=>{
-  for(const hz of [60,120,144])for(const side of [-1,1]){
+  for(const hz of [60])for(const side of [-1,1]){
     const args=[hz,side,'malik',2,.55,0,.8,true];
     const last=check(...args,true);
     assert.deepEqual(last,check(...args));

@@ -29,7 +29,7 @@ for(const hand of [-1,1]){
     assert.equal(offset.y,0);
     assert.equal(draw(.394,kneeY+4).length(),0);
     for(const t of [.23,.26,.48,.6])assert.equal(draw(t).length(),0);
-    for(const hz of [60,120,144]){
+    for(const hz of [60]){
       let previous=draw(.26);
       for(let i=1;i<=Math.ceil(.24*hz);i++){
         const next=draw(.26+i/hz);

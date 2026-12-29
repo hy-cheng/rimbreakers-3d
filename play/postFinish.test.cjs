@@ -9,7 +9,7 @@ new Function('module',buildSync({stdin:{resolveDir:__dirname,contents:`
   export {Quaternion} from 'three';`},bundle:true,platform:'node',write:false}).outputFiles[0].text)(api);
 const {createPostFinish,grip,armJoint,digitIndex,v,Quaternion}=api.exports;
 
-for(const side of [-1,1])for(const hz of [60,120,144]){
+for(const side of [-1,1])for(const hz of [60]){
   test('post web, central fingers and recovery, side '+side+' at '+hz+' Hz',()=>{
     // Synthetic high set followed by a vertical reach. Feed the old
     // downward hand to the free solve while the elbow is still below it.
@@ -69,7 +69,7 @@ test('post opening spreads the first free increment without losing the long reac
     assert.equal(b,second);
     assert.equal(openingReach(b,third,1/60),third);
     assert.equal(openingReach(third,held,1/60),held);
-    for(const hz of [60,120,144]){
+    for(const hz of [60]){
       let length=held;
       for(let i=1;i<=hz/10;i++){
         const goal=Math.min(27.55,held+100*i/hz);

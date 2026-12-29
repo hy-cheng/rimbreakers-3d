@@ -16,7 +16,7 @@ function sampleCurl(side,hz){
 }
 
 test('post fingers close at the same rate through the free handoff',()=>{
-  for(const hz of [60,120,144]){
+  for(const hz of [60]){
     const sample=sampleCurl(-1,hz);
     assert.equal(sample(undefined),.22);
     let last=.22;

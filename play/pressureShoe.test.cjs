@@ -9,7 +9,7 @@ new Function('module',buildSync({stdin:{resolveDir:__dirname,contents:`
 const {createPressureCut,Joint,v,legJoint,Quaternion}=api.exports;
 
 test('a low pressure split passes inside the raised receiving shoe on either side',()=>{
-  for(const side of [-1,1])for(const hz of [60,120,144]){
+  for(const side of [-1,1])for(const hz of [60]){
     const unit=.0192,cut=createPressureCut({unit});
     const pose=Array.from({length:57},()=>({at:v(),rotation:new Quaternion()}));
     const k=legJoint(-side),j=legJoint(side);

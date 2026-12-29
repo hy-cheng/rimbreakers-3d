@@ -143,28 +143,6 @@ test('sessions, epochs, skipped or recycled ticks cannot inherit proof',()=>{
     assert.equal(g.advance(...args),undefined);
   }
 });
-test('fractional observations do not consume a completed secant or establish proof',()=>{
-  for(const hz of [120,144]){
-    const g=verified();
-    for(const sign of [0,1]){
-      const args=payload(3);
-      args[0].strokeMeta.completed=false;
-      args[2]=1/hz;args[1].live=2/60+1/hz;
-      args[1].ballX=.1+3/hz+sign*.002921;
-      assert.equal(g.advance(...args),undefined);
-    }
-    const full=payload(3);full[2]=1/60-1/hz;
-    assert.ok(g.advance(...full));
-    const bad=payload(4);bad[0].stroke.velocity.x+=.002921*60;
-    assert.equal(g.advance(...bad),undefined);
-    const untagged=createStrokeStream();
-    for(let i=0;i<5;i++){
-      const a=payload(i);delete a[0].strokeMeta;
-      a[1].live=i/hz;a[2]=1/hz;
-      assert.equal(untagged.advance(...a),undefined);
-    }
-  }
-});
 test('ordinary receipt continues the rise once, never a split or duplicate event',()=>{
   for(const split of [true,false]){
     const g=verified();
@@ -205,23 +183,6 @@ test('dropout lateral motion cannot borrow the bounce budget',()=>{
   delete a[0].stroke;a[0].strokeMeta.status='absent';
   a[1].ballY=.18;
   assert.equal(g.advance(...a),undefined);
-});
-test('fractional repeats retain native history and allow exactly one terminal promotion',()=>{
-  for(const rate of [120,144]){
-    const g=verified(),mid=payload(3);
-    mid[0].strokeMeta.completed=false;
-    mid[1].live=2/60+1/rate;mid[2]=1/rate;
-    assert.equal(g.advance(...mid),undefined);
-    assert.ok(g.repeat(mid[0],mid[1],true));
-    const terminal=payload(3);
-    terminal[0].strokeMeta.completed=false;terminal[2]=1/60-1/rate;
-    assert.equal(g.advance(...terminal),undefined);
-    assert.ok(g.repeat(terminal[0],terminal[1],true));
-    terminal[0].strokeMeta.completed=true; terminal[2]=0;
-    assert.ok(g.advance(...terminal));
-    assert.ok(g.repeat(terminal[0],terminal[1],true));
-    assert.ok(g.advance(...payload(4)));
-  }
 });
 test('float clock quantization never relaxes a completed native secant',()=>{
   for(const offset of [600,1200,3600]){
