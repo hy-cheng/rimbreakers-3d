@@ -256,6 +256,37 @@ test('a lateral dribble or retreat keeps an open guard through the bounce on eit
   }
 });
 
+test('turning into a lateral sprint or backcourt run does not pump the empty fist',async()=>{
+  const {createProtectDribble,gameAthlete,rest,Vector3,armJoint,Joint,A,P}=await rig;
+  for(const id of ['mina_takahashi','malik'])for(const team of [0,1])for(const hand of [-1,1]){
+    const b=gameAthlete(id),j=armJoint(-hand),attack=team?-1:1;
+    for(const [x,y] of [[0,1],[0,-1],[-attack,0],[attack,0]]){
+      const forward=new Vector3(x,0,y),guard=createProtectDribble(b);
+      const p={team,index:0,x:0,y:0,z:0,faceX:x,faceY:y,vx:6*x,vy:6*y,
+        pose:'None',actionId:A.Dribble,actionFlags:0};
+      const s={owner:0,phase:P.Carry,players:[p],ballX:.36*hand*y,ballY:-.36*hand*x};
+      for(let i=0;i<60;i++){
+        s.live=i/60;s.ballZ=.58+.43*Math.cos(12*s.live);
+        const pose=rest(b),wrist=pose[j+2];
+        const up=new Vector3(0,1,0),yaw=Math.atan2(x,y);
+        for(const joint of pose){
+          joint.at.applyAxisAngle(up,yaw);
+          joint.rotation.setFromAxisAngle(up,yaw);
+        }
+        wrist.at.y+=7*Math.sin(12*s.live);
+        const before=wrist.at.clone();
+        guard(s,p,pose,hand,forward,1/60,!i,6,0,true,1);
+        if(i<12)continue;
+        if(x===attack)assert.deepEqual(wrist.at,before);
+        else{
+          assert.ok(wrist.at.clone().sub(pose[Joint.Hip].at).dot(forward)>12);
+          assert.ok(wrist.rotation.angleTo(pose[j+3].rotation)<.06);
+        }
+      }
+    }
+  }
+});
+
 test('the shield yields to a drive, a receiving hand and linked dribble moves',async()=>{
   const {createProtectDribble,gameAthlete,rest,Vector3,armJoint,A,P,F}=await rig;
   const b=gameAthlete('mina_takahashi'),forward=new Vector3(0,0,1);

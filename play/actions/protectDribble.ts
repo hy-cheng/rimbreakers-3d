@@ -123,7 +123,11 @@ export function createProtectDribble(b:Body){
       cover=0;
       lastMove=s.live;
     }else if(s.live-lastMove>.10){
-      const lateral=smooth((.67-Math.cos(travelAngle))/.37)*smooth((speed-.9)/.96);
+      // Turbo turns the chest into the run even when moving across court
+      // or back toward our own basket. Only release into a forward drive.
+      const pace=Math.hypot(p.vx,p.vy);
+      const advance=pace>.9?(p.team?-p.vx:p.vx)/pace:1;
+      const lateral=smooth((.67-Math.min(Math.cos(travelAngle),advance))/.37)*smooth((speed-.9)/.96);
       cover+=clamp(lateral-cover,-dt*8,dt*7);
     }
     const shelter=smooth(cover);
