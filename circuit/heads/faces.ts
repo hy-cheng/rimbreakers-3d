@@ -21,6 +21,7 @@ const women={
   streamer:{size:.975,brow:'#9C244B',iris:'#A90E52',light:'#FF61AC',lash:'#311A29',lip:'#AC4546',mood:'call'},
   blackout:{size:1.025,brow:'#24181C',iris:'#02BBD9',light:'#67FFFF',lash:'#311A29',lip:'#9E333F'},
 } satisfies Partial<Record<OpponentId,WomanFit>>;
+export const blackoutEyeScale=women.blackout.size;
 export const isWoman=(id:OpponentId):id is keyof typeof women=>Object.hasOwn(women,id);
 export type LocalFaceId=Exclude<OpponentId,keyof typeof women>;
 
