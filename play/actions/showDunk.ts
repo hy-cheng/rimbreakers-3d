@@ -83,7 +83,7 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
   }
   const tuck=step(.01,.29,u)*(1-step(.55,.87,u));
   if(!tuck)return;
-  fold(actor,axis,(hurdle?.12:pike?.52:.39)*tuck);
+  fold(actor,axis,(hurdle?.12:pike?.72:.39)*tuck);
   // Retain Core's travel through the crossover. The stock rim reach
   // can swap sides of the post when passing another player in the air.
   const hip=world(f.pose[0].at,f,b);
@@ -105,7 +105,7 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
     // Keep Mina's ankle within 45 degrees of vertical from the pelvis.
     const target=compact?at(side*29,-33,side*12):hurdle?at(side*39,-12,side*19):
       shortStep?(lift?at(8,-20,17):at(-7,-44,-17)):
-      lift?at(side*(pike?8:11),pike?4:-6,pike?46:33):at(-9,-37,-28);
+      pike?at(side*7,-24,37):lift?at(side*11,-6,33):at(-9,-37,-28);
     foot.at.lerp(target,tuck);
     foot.yaw+=wrap(Math.atan2(axis.x,axis.z)+side*(compact?.42:hurdle?.77:.08)-foot.yaw)*tuck;
     foot.pitch+=((hurdle?.54:lift?-.32:1.02)-foot.pitch)*tuck;
@@ -117,7 +117,8 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
   const weight=step(0,.22,u)*(1-step(.62,.89,u));
   const target=hurdle?at(-17,43,-6):
     shortStep?at(-7+33*sweep,-12+30*up,8+16*up):
-    at((pike?-29:-7)+(pike?58:36)*sweep,-10+28*up,19+6*up);
+    pike?at(-26+52*sweep,-14+32*up,12+13*up):
+    at(-7+36*sweep,-10+28*up,19+6*up);
   ball.lerp(target,weight);
   const center=local(ball,f,b),radius=gameBallRadius/b.unit;
   for(const side of sides){
