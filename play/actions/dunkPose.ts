@@ -29,11 +29,11 @@ export function shoes(b:Body,f:Frame){
 
 // Keep the loaded leg over its actual shoe. A stretched free leg bends in
 // the direction of travel, even when the attacking end changes.
-export function legs(b:Body,f:Frame,feet:Shoe[]){
+export function legs(b:Body,f:Frame,feet:Shoe[],kneeLift=0){
   for(const [i,side] of sides.entries()){
     const j=legJoint(side),foot=feet[i],pose=f.pose;
     const lat=v(Math.cos(foot.yaw),0,-Math.sin(foot.yaw));
-    const pole=v(-lat.z,0,lat.x);
+    const pole=v(-lat.z,kneeLift,lat.x);
     const target=local(foot.at,f,b);
     const end=reach(pose,j,pose[j].at,target,pole,hipY-kneeY,kneeY-ankleY,lat);
     pose[j+2].at.copy(end);

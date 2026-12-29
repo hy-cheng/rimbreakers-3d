@@ -43,7 +43,13 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
   const tuck=step(.01,.29,u)*(1-step(.55,.87,u));
   if(!tuck)return;
   fold(actor,axis,(hurdle?.12:pike?.52:.39)*tuck,0);
+  // Retain Core's travel through the crossover. The stock rim reach
+  // can swap sides of the post when passing another player in the air.
   const hip=world(f.pose[0].at,f,b);
+  const carry=v(p.x-hip.x,0,p.y-hip.z).multiplyScalar(step(.06,.28,u)*(1-step(.46,.78,u)));
+  hip.add(carry);
+  ball.add(carry);
+  for(const joint of f.pose)joint.at.addScaledVector(carry,1/b.unit);
   const at=(x:number,y:number,z:number)=>hip.clone().addScaledVector(lat,x*b.unit)
     .addScaledVector(axis,z*b.unit).setY(hip.y+y*b.unit);
   const feet=shoes(b,f);
@@ -55,7 +61,7 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
     foot.yaw+=wrap(Math.atan2(axis.x,axis.z)+side*(hurdle?.77:.08)-foot.yaw)*tuck;
     foot.pitch+=((hurdle?.54:lift?-.32:1.02)-foot.pitch)*tuck;
   }
-  legs(b,f,feet);
+  legs(b,f,feet,pike?tuck:0);
   // The one-knee pass starts inside the lifted thigh. The pike pass
   // travels beneath both shins. Finish on the original rim socket.
   const sweep=step(.19,.57,u),up=step(.54,.79,u);
@@ -67,7 +73,8 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
   for(const side of sides){
     const arm=armJoint(side),base=f.pose[arm].at,hand=f.pose[arm+2];
     const hold=hurdle?(side===-1?1:0):side===-1?1-step(.44,.64,u):step(.20,.41,u);
-    const w=hold*weight;
+    // Follow the moving ball before the leg transfer is fully weighted.
+    const w=hold*step(0,.085,u)*(1-step(.77,.93,u));
     if(!w)continue;
     const normal=lat.clone().multiplyScalar(-side).setY(.52).normalize();
     const fingers=axis.clone().addScaledVector(normal,.48).normalize();
