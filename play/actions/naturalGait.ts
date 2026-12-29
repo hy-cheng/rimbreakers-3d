@@ -1481,7 +1481,12 @@ export function createRunLean(){
     const blend=mix(drive,Math.min(1,drive*5),smooth(-surge/.32));
     const upright=.115*sprint*(1-smooth(surge/.42));
     const free=drive?reach*clamp(.42-upright+.58*surge-pitch,-.45,.77)*blend:effort*reach*clamp(.565-pitch,0,.297);
-    const goal=free>0?free*(1-traffic):free;
+    // Keep the chest moving over the support while the stride drive
+    // blends in. At low speed the sustained run can still be upright.
+    const push=open&&turbo?smooth((change-5)/7)*smooth((speed-.24)/1.55)*
+      (1-smooth((speed-3.4)/1.4))*smooth((x*face.x+z*face.z-.68)/.24):0;
+    const lean=mix(free,Math.max(free,.49-pitch),push);
+    const goal=lean>0?lean*(1-traffic):lean;
     angle=mix(angle,goal,1-Math.exp(-(drive?42:goal>angle?25:15)*dt));
     if(Math.abs(angle)<.001){angle=0;return;}
     axis.set(z,0,-x);
@@ -1545,6 +1550,8 @@ export function createStrideTransfer(b:Body){
   let passing=false,receivingRun=0,settle=0,post=-1,bearing=0;
   const sends=sides.map(()=>({active:false,stop:false,second:false,delay:0,age:0,span:0,release:0,low:0,pitch:0,yaw:0,from:v(),mark:v(),travel:v()}));
   const headingIn=v(),lastRoot=v();
+  const brakeLine=v(),steps=sides.map(()=>({reach:0,posted:false}));
+  let stopTime=0;
   function track(f:typeof feet[number],foot:Pose[number],origin:Vector3,dt:number,yaw:number,pitch:number,floor:number){
     if(f.ready)f.velocity.copy(foot.at).add(origin).sub(f.point).multiplyScalar(1/dt);
     else f.velocity.setScalar(0);
@@ -1553,6 +1560,13 @@ export function createStrideTransfer(b:Body){
   }
   return (pose:Pose,origin:Vector3,dt:number,valid:boolean,motion:StrideMotion)=>{
     const {running,heading,driving,braking=false,speed=0,receiving,stepping=false}=motion;
+    if(!valid||dt<=0||dt>.05||!motion.dribbling){
+      stopTime=0;
+      for(const step of steps){step.reach=0;step.posted=false;}
+    }else if(!stopTime&&pace>4.8&&speed>4&&pace-speed>dt*9){
+      brakeLine.set(Math.sin(heading),0,Math.cos(heading));
+      stopTime=.55;
+    }else stopTime=Math.max(0,stopTime-dt);
     // A bump can move the body even as the dribbler slows to a stop.
     // Get the free foot down before that movement pulls the post away.
     const shifted=valid&&dt>0&&dt<=.05&&motion.settling&&speed<.85&&feet.every(f=>f.ready)&&
@@ -2392,9 +2406,28 @@ export function createStrideTransfer(b:Body){
       f.pushing=pushing;
       if(f.pivot.lengthSq()<.0001)f.pivot.setScalar(0);
       track(f,foot,origin,dt,yaw,pitch,floor);
-      if(f.pivot.lengthSq()){
+      // Carry a descending shoe ahead of the belt before impact.
+      // Preserve that offset in court space until the shoe unloads.
+      // The second swing can reach farther as the root slows down.
+      const step=steps[side>0?1:0];
+      const gap=f.low*b.unit;
+      if(stopTime&&slowing&&!step.posted&&f.fall>.12&&contact>.012){
+        const ahead=(foot.at.dot(brakeLine)-pose[Joint.Hip].at.dot(brakeLine))*b.unit;
+        const receiving=steps[side>0?0:1].posted;
+        const distance=receiving?Math.min(.21,speed*speed*dt/(2*(entrySpeed-speed))):0;
+        const target=clamp(.18+distance-ahead,0,receiving?.61:.145);
+        const rate=Math.min(receiving?4.4:2.25,Math.max(0,swingSpeed-f.velocity.dot(brakeLine)*b.unit));
+        step.reach+=clamp(target-step.reach,0,dt*rate);
+        if(gap<.012)step.posted=true;
+      }else if(step.reach){
+        if(gap<.012)step.posted=true;
+        if(!stopTime||gap>.012&&(step.posted||!slowing||f.fall<0))
+          step.reach=Math.max(0,step.reach-dt*2.4);
+        if(!step.reach)step.posted=false;
+      }
+      if(f.pivot.lengthSq()||step.reach){
         const hip=pose[j].at;
-        goal.copy(foot.at).add(f.pivot);
+        goal.copy(foot.at).add(f.pivot).addScaledVector(brakeLine,step.reach/b.unit);
         delta.subVectors(foot.at,hip).normalize();
         pole.subVectors(pose[j+1].at,hip);
         pole.addScaledVector(delta,-pole.dot(delta));
@@ -2465,6 +2498,7 @@ export function createStartLoad(b:Body){
   }
   return (source:Pose,dt:number,grounded:boolean,eligible:boolean,speed:number,face:number,route:boolean)=>{
     const hip=source[Joint.Hip].at;
+    const burst=smooth(((speed-lastSpeed)/Math.max(dt,.001)-10)/5);
     const accelerating=speed>lastSpeed+dt*2;
     const entry=route&&!wasRoute&&speed>.65&&speed<3.6;
     wasRoute=route;
@@ -2496,7 +2530,9 @@ export function createStartLoad(b:Body){
     const press=smooth(age/.073)*(1-smooth((age-.085)/.095));
     const depth=Math.max(0,Math.min(2.55*press,hip.y-height+2.55));
     rise=Math.min(hip.y-depth,rise+dt*60);
-    const drop=Math.min(3,hip.y-rise)*(1-smooth((age-.18)/.06));
+    // Let a hard first step unload before the rear toe lifts.
+    const drop=Math.min(3,hip.y-rise)*(1-smooth((age-.18)/.06))*
+      (1-burst*smooth((age-.042)/.063));
     if(drop<=0){age=1;return source;}
     // When both feet share weight, start centrally. Follow the shoe that
     // stays down as the other lifts, independent of handedness.

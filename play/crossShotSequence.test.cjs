@@ -49,7 +49,10 @@ async function replay(first,shot,side=1){
     const angle=j=>pose[j+1].at.clone().sub(pose[j].at)
       .angleTo(pose[j+2].at.clone().sub(pose[j+1].at))*180/Math.PI;
     const chest=pose[Joint.Chest].at.clone().add(origin).multiplyScalar(unit);
+    const wrist=pose[Joint.RFore].rotation.clone().invert().multiply(pose[Joint.RPalm].rotation);
+    const pad=Math.min(...pose.slice(19,38).map(j=>j.at.clone().add(origin).multiplyScalar(unit).distanceTo(ball)));
     rows[t]={action:p.actionId,hip:(pose[Joint.Hip].at.y+origin.y)*unit,
+      wrist,pad,held:cast.actors[0].frame.contact,
       side:(chest.x-p.x)*p.faceY-(chest.z-p.y)*p.faceX,
       right:foot(Joint.RFoot),left:foot(Joint.LFoot),
       knee:angle(Joint.RThigh),elbow:angle(Joint.RArm)};
@@ -80,6 +83,15 @@ test('pull-up extends the support leg before the shooting elbow and the release'
     assert.ok(r[183].right<.02&&r[184].right>.04);
     assert.ok(r[184].knee<25&&r[184].elbow>85);
     assert.ok(r[194].elbow<25&&r[194].action===A.ShotGather);
+    // Measure rotation relative to the forearm. The old roll crossed
+    // 65 degrees in one tick despite a continuous elbow and ball path.
+    for(let t=186;t<=213;t++){
+      assert.ok(r[t-1].wrist.angleTo(r[t].wrist)<21*Math.PI/180,`#${first} wrist snap T${t}`);
+      assert.equal(r[t].held,t<195);
+      if(t<=194)assert.ok(r[t].pad>.145&&r[t].pad<.165,`#${first} grip T${t}`);
+    }
+    assert.ok(r[194].wrist.angleTo(r[204].wrist)>70*Math.PI/180);
+    assert.ok(r[196].pad>r[194].pad+.15);
     assert.equal(r[195].action,A.Jumper);
   }
 });

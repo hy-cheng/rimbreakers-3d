@@ -1,4 +1,6 @@
 import { CatmullRomCurve3, type Vector3 } from 'three';
+import type { Bone, BufferGeometry } from 'three';
+import type { Pose } from './rig';
 import { pattern } from './fabric';
 import { equipment } from './wardrobe';
 import { starter, tint, type Body, type Colors, type Side } from './roster';
@@ -25,9 +27,46 @@ export function soleHeight(pitch:number):number {
   return height;
 }
 
-// Skin the cuff and fitted sock with one blend. The support patch, heel
-// and metatarsal stay entirely in the foot frame during a deep crouch.
+// Skin the cuff and fitted sock with one blend.
 export function shoeShinWeight(y:number) { return smooth((y-4.6)/6.7); }
+
+// The fitted skeleton has a hallux joint already parented to each foot.
+// Use it across the whole toe box, including the tread and its trim.
+export function fitForefoot(g:BufferGeometry,side:Side,b:Body,bones:Bone[],bind:Vector3[]){
+  const slot=legJoint(side)+2;
+  const index=bones.findIndex(j=>j.name===(side===1?'toe1-1.L':'toe1-1.R'));
+  const toe=bones[index],rest=toe.position.clone();
+  const lever=bind[index].clone().sub(v(side*b.hip,ankleY,0));
+  const {position:p,skinIndex:ids,skinWeight:w}=g.attributes;
+  for(let i=0;i<p.count;i++){
+    const share=smooth((p.getZ(i)-5.3)/2.06);
+    if(!share)continue;
+    ids.setZ(i,index);
+    w.setXYZ(i,w.getX(i)*(1-share),w.getY(i)*(1-share),share);
+  }
+  const forward=v(),offset=v();
+  return (pose:Pose,originY:number)=>{
+    const foot=pose[slot];
+    const pitch=Math.asin(clamp(-forward.set(0,0,1).applyQuaternion(foot.rotation).y,-1,1));
+    // base.apply restores the toe before each sample. Unload as the sole
+    // clears the floor, leaving the airborne toe point intact.
+    if(pitch<=0)return;
+    const floor=soleHeight(pitch);
+    const load=1-smooth((originY+(foot.at.y-floor)*b.unit-.005)/.055);
+    if(!load)return;
+    const bend=Math.min(.38,.58*pitch)*load;
+    const angle=pitch-bend;
+    const c=Math.cos(pitch),s=Math.sin(pitch);
+    // Keep the ball of the foot fixed along the court. Re-evaluate the
+    // rounded outsole at its flatter angle to keep the same clearance.
+    const y=soleHeight(angle)-floor;
+    const z=7.36*(c-Math.cos(angle))-ankleY*(s-Math.sin(angle));
+    toe.quaternion.setFromAxisAngle(forward.set(1,0,0),-bend);
+    toe.position.copy(rest).sub(lever).add(offset.copy(lever).applyQuaternion(toe.quaternion));
+    toe.position.y+=c*y+s*z;
+    toe.position.z+=c*z-s*y;
+  };
+}
 
 const sample=<T>(n:number,at:(u:number)=>T)=>Array.from({length:n+1},(_,i)=>at(i/n));
 const last=sculpt([
