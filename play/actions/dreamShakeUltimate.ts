@@ -8,12 +8,22 @@ import {gameBallRadius} from '../size';
 // Capture tt-7604537181977316626 F39-96 and F103-130. The release is
 // obscured in the capture, so the underhand finish is authored here.
 export const shakeTiming={plant:82,lift:96,release:111,land:130,end:154} as const;
+// Median of three attacker samples at F99,101,...,127 in motion-attacker.npz.
+// Projected pelvis-to-chest angle, signed ankle spacing and wrist height
+// relative to pelvis in torso lengths. Only map spacing during the step.
+const lean=[3,8,17,25,34,42,47,52,55,47,36,28,22,17,14];
+const spacing=[110,117,119,121,105,67,24,-29,-85,-125,-143,-145,-142,-135,-112];
+const wrist=[.51,.18,-.05,-.11,-.14,-.09,-.21,-.33,-.38,-.46,-.28,0,.14,.15,.09];
+function sample(track:number[],tick:number){
+  const i=Math.max(0,Math.min(track.length-1,(tick-62)/2)),a=Math.floor(i);
+  return track[a]+(track[Math.min(a+1,track.length-1)]-track[a])*(i-a);
+}
 export function dreamShakeUltimate(b:Body,t:number,hand:Side=-1){
   const pose=rest(b),m=-hand,r=gameBallRadius/b.unit;
   const ease=(a:number,z:number)=>smooth((t-a)/(z-a));
   const fake=ease(2,15)-ease(17,28),back=ease(17,36),turn=ease(36,60);
   const show=ease(46,59)-ease(62,75),load=ease(23,34)-ease(37,54);
-  const step=ease(65,82),duck=ease(62,77)-ease(83,96);
+  const step=(121-sample(spacing,Math.max(68,Math.min(t,82))))/264,duck=ease(65,79)-ease(83,96);
   const drive=ease(81,97),land=ease(124,136),settle=ease(136,154);
   const air=Math.max(0,1-((t-113)/17)**2);
   const x=-3-5*back+11*turn-8*step-3*drive+2*land;
@@ -21,7 +31,8 @@ export function dreamShakeUltimate(b:Body,t:number,hand:Side=-1){
   const y=40+6*(fake+show)-7*load-7*duck+15*drive+19*air-19*land+10*settle;
   const hip=v(m*x,y,z);
   const yaw=1.12+1.54*back-2.52*turn-.95*step+.55*drive+.26*land;
-  const pitch=.26-.24*(fake+show)+.21*load+.42*duck-.32*drive+.43*land-.28*settle;
+  const fold=ease(61,67)-ease(86,95);
+  const pitch=fold*sample(lean,t)*Math.PI/180+(1-fold)*(.26-.24*(fake+show)+.21*load+.42*duck-.32*drive+.43*land-.28*settle);
   const pelvis=yawPitch(m*yaw,pitch*.42);
   const ribs=yawPitch(m*(1.12+1.64*ease(15,33)-2.72*ease(34,58)-1.04*step+.72*drive+.28*land),
     pitch,m*(.14*load-.24*duck-.12*drive+.12*land));
@@ -52,13 +63,17 @@ export function dreamShakeUltimate(b:Body,t:number,hand:Side=-1){
   }
   // Carry below the contest, peel the guide hand away, then lift with
   // the palm underneath. The ball belongs to flight after release.
-  const sweep=ease(62,80),scoop=ease(80,98),extend=ease(88,120)/smooth(23/32);
+  // Olajuwon vs Robinson F37-49 (dreamshake-olajuwon.gif): protect
+  // the ball as the defender jumps, then extend beyond his hip.
+  const sweep=ease(66,82),scoop=ease(85,99),extend=ease(88,120)/smooth(23/32);
   const recover=ease(115,143),high=fake+show;
   const ball=along(pose[J.Chest],m*(4-4*high-12*sweep-6*extend),
-    -11+35*high-3*load+12*scoop+25*extend,18+6*scoop+2*extend);
+    -11+35*high-3*load+12*scoop+25*extend,18-4*(ease(67,80)-ease(84,98))+6*scoop+2*extend);
+  const carry=ease(63,72)-ease(82,92);
+  ball.y+=carry*(hip.y+17*sample(wrist,t)+r*.6-ball.y);
   for(const side of sides){
     const j=armJoint(side),root=along(pose[J.Chest],side*b.shoulder,5.3);
-    const guide=side!==hand,free=guide?ease(73,92):recover;
+    const guide=side!==hand,free=guide?ease(84,99):recover;
     const normal=v(-side,.18*high,.42).normalize();
     if(!guide)normal.lerp(v(0,1,0),scoop).normalize();
     normal.applyQuaternion(ribs);

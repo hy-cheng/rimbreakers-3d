@@ -31,6 +31,11 @@ for(const id of ['mina_takahashi','malik'])for(const hand of [-1,1]){
       f.push({pose,ball});
     }
     assert.ok(f[59].ball.y>f[59].pose[Joint.Head].at.y);
+    for(let i=74;i<=84;i++){
+      const guide=f[i].pose[armJoint(-hand)+2].at;
+      assert.ok(guide.distanceTo(f[i].ball)*b.unit-gameBallRadius<.135);
+    }
+    assert.ok(f[80].ball.y<f[80].pose[Joint.Hip].at.y);
     assert.ok(f[77].ball.y<f[77].pose[Joint.Hip].at.y+5);
     assert.ok(f[111].ball.y-f[110].ball.y>1);
     assert.ok(f[111].ball.z>f[59].ball.z+20);
