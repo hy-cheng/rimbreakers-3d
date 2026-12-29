@@ -189,6 +189,10 @@ function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:nu
   const landing=b?elapsed-b.land:-Infinity;
   const contact=c&&b?b.weight*smooth((elapsed-c.start)/.145)*
     (1-smooth((landing-.07)/.26))*(1-smooth((elapsed-c.release-.49)/.34)):0;
+  // Relative reach matters more than bulk when shooting over a defender.
+  // Full mismatch at a 29% height gap relative to the pair's mean height.
+  const mismatch=clamp((other.b.height-a.b.height)/(.145*(other.b.height+a.b.height)),-1,1);
+  const evade=attacking?1+.58*mismatch:1;
   const push=contact*clamp(.72+.46*hit.strength)*clamp(mass,.84,1.15);
   const extend=c?Math.max(smooth((elapsed-c.start-.17)/.25),smooth(p.z/.36)):0;
   const air=smooth(p.z/.74);
@@ -202,7 +206,7 @@ function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:nu
   // Yield on the first step, push back from the planted leg, then
   // counterbalance the tilted chest with the pelvis during flight.
   const post=push*((1-extend)*.05+.035*catchLoad);
-  const counter=air*push*(attacking?.052:.03);
+  const counter=air*push*(attacking?.052*evade:.03);
   const slide=away.clone().multiplyScalar((.033*seat*ground+carry+post-counter)/u);
   const sink=seat*ground*(attacking?2.45:3.1)+push*((1-extend)*3.2+catchLoad*1.45);
   slide.y=-sink;
@@ -223,9 +227,10 @@ function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:nu
   out[J.Hip].at.add(slide);
   const axis=v(away.z,0,-away.x);
   const bank=(attacking?.098:.166)*body+.054*fly+
-    push*((1-extend)*.16+air*(attacking?.29:.165)+.19*catchLoad);
+    push*((1-extend)*.16*Math.min(1,evade)+air*(attacking?.28*evade:.165)+
+      .19*catchLoad*(attacking?1+.36*mismatch:1));
   const twist=hit.twist*(attacking?-1:1)*(.24*body+
-    push*(.39-.18*extend+.1*air));
+    push*(.39-.18*extend+.1*air)*Math.min(1,evade));
   const lean=new Quaternion().setFromAxisAngle(axis,bank);
   const turn=lean.clone().multiply(new Quaternion().setFromAxisAngle(up,twist));
   const belt=new Quaternion().setFromAxisAngle(up,twist*.24);
@@ -239,6 +244,22 @@ function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:nu
   follow(J.Chest,turn);out[J.Chest].rotation.premultiply(turn);
   follow(J.Neck,turn);out[J.Neck].rotation.premultiply(neck);
   follow(J.Head,neck);out[J.Head].rotation.premultiply(new Quaternion().slerp(turn,.26));
+  if(c&&attacking&&push){
+    // Limit the actual hip-to-head line, not the angle at a single
+    // vertebra. Preserve any deeper crouch already in the base pose.
+    const trunk=out[J.Head].at.clone().sub(out[J.Hip].at);
+    const base=src[J.Head].at.clone().sub(src[J.Hip].at);
+    const excess=trunk.angleTo(up)-Math.max(20*Math.PI/180,base.angleTo(up));
+    if(excess>0){
+      const correction=new Quaternion().setFromAxisAngle(trunk.cross(up).normalize(),excess);
+      const hip=out[J.Hip].at;
+      for(const j of [J.Spine,J.Chest,J.Neck,J.Head]){
+        out[j].at.sub(hip).applyQuaternion(correction).add(hip);
+        out[j].rotation.premultiply(correction);
+      }
+      turn.premultiply(correction);
+    }
+  }
   arms(a,f,out,other,ball,away,turn,clamp(load*blend(.04,.25)*2.55),p,hit,dt,elapsed);
   a.frame={...f,pose:out,expression:{...f.expression,effort:Math.max(f.expression.effort,clamp(.78*body+.8*push))}};
 }

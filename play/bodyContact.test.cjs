@@ -169,9 +169,9 @@ test('a stationary defender, distant closeout, screen, teammate or scripted coll
   assert.deepEqual(still(2,.62),[false,false]);
 });
 
-for(const [name,roster,start,gather,dx,dy] of [
-  ['Mina',[8,10,7,11,50,24],120,246,.995,.10],
-  ['Malik',[50,10,7,11,24,8],80,245,1,0]
+for(const [name,roster,start,gather,dx,dy,minLean,maxLean] of [
+  ['Mina',[8,10,7,11,50,24],120,246,.995,.10,17,20],
+  ['Malik',[50,10,7,11,24,8],80,245,1,0,3,7]
 ]){
   test(name+' braces through the gather, releases on balance and absorbs the return',async()=>{
     const sim=new WasmSimClient();
@@ -179,7 +179,7 @@ for(const [name,roster,start,gather,dx,dy] of [
     assert.ok(sim.mod._sim_init());
     sim.startMatch(1,false,300,3,false,roster);
     sim.setFirstStep(true);
-    let last=0,release=0,land=0,peak=0,recovered=false;
+    let last=0,release=0,land=0,impactHeight=0,peak=0,recovered=false;
     run(1,355,i=>{
       const held=i<=start||i>=gather+22?0:i<gather?16:1;
       const pressed=held&~last,released=last&~held;
@@ -194,11 +194,17 @@ for(const [name,roster,start,gather,dx,dy] of [
       if(i<gather+19)peak=Math.max(peak,lean);
       if(!release&&p.actionId===A.Jumper){
         release=i;
-        assert.ok(lean>8&&lean<19,'tilt at release '+lean);
+        assert.ok(lean>=minLean&&lean<=maxLean+.001,'tilt at release '+lean);
         assert.ok(at(0,J.RPalm).distanceTo(ball)<.315,'ball left early');
       }
-      if(release&&!land&&p.z<=.01)land=i;
-      if(land&&i===land+6)assert.ok(lean>6,'upright touchdown');
+      if(release&&!land&&p.z<=.01){
+        land=i;
+        impactHeight=at(0,J.Hip).y;
+      }
+      if(land&&i===land+6){
+        assert.ok(lean>5&&lean<13,'landing lean '+lean);
+        assert.ok(impactHeight-at(0,J.Hip).y>.1,'stiff landing');
+      }
       if(land&&i===land+20){
         assert.ok(lean<6,'did not recover');
         recovered=true;
