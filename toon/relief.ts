@@ -1,6 +1,7 @@
 import type { BufferGeometry } from 'three';
 import type { athleteKit } from './kit';
-import { armJoint, digitIndex, elbowY, kneeY, smooth, wristY } from './mesh';
+import { armJoint, digitIndex, elbowY, kneeY, legJoint, shoulderY, smooth, wristY } from './mesh';
+import { isPro } from './roster';
 
 type Kit = ReturnType<typeof athleteKit>;
 const bell=(u:number)=>Math.exp(-u*u);
@@ -46,6 +47,7 @@ function relief(g:BufferGeometry,body:boolean){
 function anatomy({skin,profile,drive}:Kit){
   const {position:p,normal:n,tailoring:f,color:c,skinIndex:bones}=skin.geometry.attributes;
   const strength=profile.power?1.23:profile.mens?1.04:.81;
+  const pro=isPro(profile.id);
   for(let i=0;i<p.count;i++){
     if(f.getX(i)<.95)continue;
     const x=p.getX(i),y=p.getY(i),s=x<0?-1:1;
@@ -66,12 +68,37 @@ function anatomy({skin,profile,drive}:Kit){
       shade=bell((ridge+.49)*3.2)*bell((t+2.89)/2.81)*Math.max(0,front);
       shade+=.86*bell((t-.93*outer)/.77)*Math.max(0,front);
       flush=bell(t/2.42)*Math.max(0,-front);
+      if(pro){
+        // The deltoid narrows toward its insertion. The biceps peaks
+        // higher than the lateral triceps, leaving a shallow diagonal.
+        const cap=y-shoulderY+4.6+1.7*outer;
+        const split=front-.37+.065*(t-5);
+        high+=1.42*bell((cap-3)/2.35)*Math.max(0,outer+.32*front)
+          +1.5*bell((t-5.5)/3.1)*Math.max(0,front)
+          +.95*bell((t-4.1)/2.55)*Math.max(0,-front);
+        shade+=2.05*bell(cap/1.32)*smooth(outer+.48)
+          +2.3*bell(split*3.3)*bell((t-5.2)/3.55)*Math.max(0,outer);
+        high*=1.28;
+        shade*=1.28;
+      }
     }else if(y>14&&y<40){
       const t=y-kneeY;
       const split=outer+.14-.086*(t+6);
       high=bell(split*3.1)*bell((t+8)/5.1)*Math.max(0,front);
       shade=bell((split+.42)*3.65)*bell((t+6.8)/4.27)*Math.max(0,front);
       flush=bell(t/2.12)*Math.max(0,front);
+      if(pro&&(bone===legJoint(s)||bone===legJoint(s)+1)){
+        // Inner quad descends toward the knee. Pick up the outside
+        // of the calf with a softer, longer transition to the shin.
+        const quad=outer+.38-.092*(t-3);
+        const facing=Math.max(0,front);
+        high+=1.4*bell((t-4.5)/2.85)*facing*bell((quad-.48)*2.1)
+          +.95*bell((t+9)/4.6)*Math.max(0,outer);
+        shade+=1.85*bell((t-3.7)/2.47)*facing*bell(quad*3.5)
+          +1.2*bell((t+9)/4.2)*Math.max(0,outer)*bell((front-.46)*3.6);
+        high*=1.45;
+        shade*=1.45;
+      }
     }else continue;
     const light=1+strength*(.097*high-.085*shade);
     c.setXYZ(i,c.getX(i)*(light+.035*flush),c.getY(i)*(light-.071*flush),c.getZ(i)*(light-.057*flush));
