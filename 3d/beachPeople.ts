@@ -3,12 +3,10 @@ import {
 } from 'three';
 import type { Artwork } from './arenaFans';
 
-// Walkers, gym members, seated locals and players from the adjacent pickup
-// games. These are not spectators and don't cheer on the active possession.
+// Walkers, gym members and seated locals use the first two rows of the sheet.
 const locals=[
   [73,7,294,329], [489,2,673,331], [858,4,1035,331], [1219,1,1454,332],
   [94,341,312,676], [482,346,666,675], [836,346,1064,676], [1247,345,1460,675],
-  [52,691,336,1021], [416,702,774,1014], [811,684,1077,1020], [1196,684,1489,1020],
 ];
 const lifters=[
   [184,3,614,507], [832,103,1390,483], [252,509,529,1017], [860,530,1337,1018],

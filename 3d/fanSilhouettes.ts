@@ -261,6 +261,8 @@ function crowdMaterial(state: Vector4, map: CanvasTexture) {
         else if (drive < .48) pose = 11.;
         else pose = 12. + mod(floor((crowd.x+variety.x)*.5),2.);
       }
+      // Negative reaction seeds reserve the neutral pose for distant bystanders.
+      if (variety.w < 0.) pose = facing.w;
       // The seat's forward vector stays in arena space. Project that axis
       // onto screen right to choose which profile the eye can actually see.
       vec3 eye = (cameraPosition - modelMatrix[3].xyz) * mat3(modelMatrix);
@@ -356,7 +358,7 @@ export function createSilhouettes(id: string, homeColor?: number, singleTier = f
       const period = 76 + Math.floor(random()*71);
       feet.setXYZW(i,f.x,f.y,f.z,stature / 112 * (f.flip ? -1 : 1));
       facing.setXYZW(i,Math.sin(f.yaw),Math.cos(f.yaw),Math.floor(random()*faces),seated ? 0 : 5);
-      variety.setXYZW(i,Math.floor(period*random()),period,local ? random()*.92 : .11+random(),random());
+      variety.setXYZW(i,Math.floor(period*random()),period,local ? random()*.92 : .11+random(),f.bystander ? -1 : random());
       tint.setHex(f.tint ?? 0xffffff).lerp(light,.72);
       if (local) tint.lerp(home,.76+random()*.22);
       if (singleTier) {
@@ -367,8 +369,8 @@ export function createSilhouettes(id: string, homeColor?: number, singleTier = f
         tint.multiplyScalar((lit<.21 ? .68 : lit<.75 ? 1.38 : lit<.94 ? 2.42 : 3.48)*(.89+.27*wash));
       }
       tint.multiplyScalar((.3+.9*f.shade)*(.6+.57*random()));
-      // Keep tunnel guests in shadow even under bright home-kit lighting.
-      if (f.tunnel) tint.setHex(0x9aabc1).lerp(light,.18).multiplyScalar(f.shade);
+      // Keep background figures in shadow even under bright home-kit lighting.
+      if (f.tunnel || f.bystander) tint.setHex(0x9aabc1).lerp(light,.18).multiplyScalar(f.shade);
       colors.setXYZ(i,tint.r,tint.g,tint.b);
     }
     geometry.setAttribute('feet',feet);

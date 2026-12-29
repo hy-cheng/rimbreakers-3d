@@ -74,8 +74,27 @@ function verifyIronTide(root,meshes,update) {
   const gym=bounds('Squat racks, iron and rings');
   assert.ok(gym.min.x < -12 && gym.max.x > 12 && gym.max.z < -9 && gym.max.y>2.5);
   assert.ok(bounds('Ocean Walk shop windows').max.z<gym.min.z-4);
-  const courts=meshes.filter(o=>o.name==='Pickup court').map(o=>new Box3().setFromObject(o));
-  assert.ok(courts.some(box=>box.max.x < -20) && courts.some(box=>box.min.x > 20));
+  const courts=meshes.filter(o=>o.name==='Pickup court');
+  const boxes=courts.map(o=>new Box3().setFromObject(o));
+  assert.equal(courts.length,3);
+  assert.ok(boxes.some(box=>box.max.x < -20) && boxes.some(box=>box.min.x > 20));
+  for(const {parent} of courts){
+    const people=parent.children.filter(o=>o.name==='Promenade locals'||o.name.startsWith('Spectators '));
+    assert.deepEqual(people.map(o=>o.name),['Spectators silhouettes']);
+    const {feet,facing,variety}=people[0].geometry.attributes;
+    let onCourt=0;
+    for(let i=0;i<feet.count;i++){
+      assert.equal(facing.getW(i),5,'Standing pose');
+      assert.ok(variety.getW(i)<0,'Bystanders stay still during cheers');
+      const spot=new Vector3().fromBufferAttribute(feet,i);
+      if(Math.abs(spot.x)<12 && Math.abs(spot.z)<6.7)onCourt++;
+      const {x,z}=parent.localToWorld(spot);
+      // Project the feet onto the backboard plane from the Action camera.
+      const offset=Math.abs(z)*(14.96+12)/(14.96+Math.abs(x));
+      assert.ok(offset>1.15,'Keep silhouettes clear of the glass and clock');
+    }
+    assert.ok(onCourt>0,'Standing group on each adjacent court');
+  }
   const athletes=meshes.filter(o=>o.name==='Weightlifting sprites');
   assert.ok(athletes.length>=2 && athletes.every(o=>o.geometry.attributes.across));
   const lens=new PerspectiveCamera(43.5,16/9,5,240);

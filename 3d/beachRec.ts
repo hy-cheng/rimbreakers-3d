@@ -1,10 +1,9 @@
 import { Group, type CanvasTexture, type Object3D } from 'three';
-import { addFan, addSilhouette } from './arenaFans';
+import { addBystander } from './arenaFans';
 import { beachRandom, Contact, fence, occlusion, surface } from './beachDetail';
 import { Paint, type Point } from './platformMesh';
 import { scenicMap } from './scenicMap';
 import { Concrete } from './coastConcrete';
-import type { BeachPeople } from './beachPeople';
 import { Ground } from './beachSun';
 
 const frame=0x324251,paint=0xe8dfca;
@@ -75,7 +74,7 @@ function goal(p:Paint,x:number,z:number,s:number) {
   }
 }
 
-function pickup(root:Object3D,deck:CanvasTexture,x:number,z:number,across:boolean,people:BeachPeople) {
+function pickup(root:Object3D,deck:CanvasTexture,x:number,z:number,across:boolean) {
   const group=new Group(),p=new Paint(),ground=new Ground(),shade=new Contact();
   group.position.set(x,0,z);
   if(across)group.rotation.y=Math.PI/2;
@@ -88,15 +87,31 @@ function pickup(root:Object3D,deck:CanvasTexture,x:number,z:number,across:boolea
   }
   p.mount(group,'Pickup goals');
   const r=beachRandom(Math.abs(Math.round(x*376)));
-  for(let i=0;i<19;i++){
-    const a=(r()-.5)*23,b=(i%2?1:-1)*(7.73+r()*.6);
-    const face=i%3===1?addSilhouette:addFan;
-    face(group,'block-crowd',i%10,a,-.035,b,0,1.64+r()*.28,.75,i%3===0);
-    shade.spot(a+.19,b,.85,.38,-.015);
+  // Small conversations at the edges leave the lanes and centre circle clear.
+  function cluster(a:number,b:number,count:number) {
+    const start=.65+r()*.5;
+    for(let i=0;i<count;i++){
+      const angle=start+i*2*Math.PI/count, radius=.54+r()*.16;
+      const u=a+Math.sin(angle)*radius,v=b+Math.cos(angle)*radius;
+      addBystander(group,u,Math.abs(v)<7.6?-.023:-.035,v,angle+Math.PI+r()*.6-.3,
+        1.62+r()*.28,.68+r()*.28,r()<.5);
+      shade.spot(u+.19,v,.85,.38,-.015);
+    }
   }
-  for(const [i,[a,b,height]] of [[-5.2,-2.76,1.48],[-7.11,-3.45,1.45],[-8.54,2.26,1.72],[-3.13,3.48,1.91]].entries()){
-    people.add(group,8+i,a,b,height,x<0,-.017,.81);
-    shade.spot(a+.28,b,.94,.43,-.014);
+  // Keep the space seen through the main backboards clear in both Action views.
+  if(across){
+    for(const side of [-1,1]){
+      cluster(-10+r(),side*8.4,2);
+      cluster(7.8+1.8*r(),side*8.4,3);
+      cluster(side*(5.9+r()*1.9),side*(4+r()),side<0?3:2);
+    }
+  }else{
+    cluster(-1.68,-8.92,2);
+    cluster(-9.7,8.44,2);
+    cluster(.28,8.27,3);
+    cluster(8.6,8.45,2);
+    cluster(-4.3,-2.15,3);
+    cluster(6.6,4.8,2);
   }
   shade.finish(group);
 }
@@ -153,13 +168,13 @@ function recCenter(root:Object3D,finish:CanvasTexture) {
   walls.mount(root,'Westhaven recreation centre');
 }
 
-export function recreation(root:Object3D,finish:CanvasTexture,links:CanvasTexture,people:BeachPeople) {
+export function recreation(root:Object3D,finish:CanvasTexture,links:CanvasTexture) {
   const deck=asphalt();
   // Leave a clear channel behind the actual shot clock. Both goals on the
   // parallel court are offset toward the sand, even on the baseline close-up.
-  pickup(root,deck,35.49,5.88,false,people);
-  pickup(root,deck,58.33,-1.42,true,people);
-  pickup(root,deck,-29.25,.99,true,people);
+  pickup(root,deck,35.49,5.88,false);
+  pickup(root,deck,58.33,-1.42,true);
+  pickup(root,deck,-29.25,.99,true);
   recCenter(root,finish);
   racquet(root,links);
 }
