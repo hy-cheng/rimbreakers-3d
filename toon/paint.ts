@@ -126,16 +126,8 @@ const vertexShader = /* glsl */`
       float ink = clamp(1.06 - .46 * n.y + .12 * n.x, .54, 1.4);
       ink *= mix(1.04,.76,smoothstep(-.18,.86,n.y));
       float strength = vMaterial.w * (1. - .76*vHead.x);
-      strength *= mix(1.52,1.08,smoothstep(-.46,.73,n.y-.25*n.x));
       #ifdef PRINT
         strength *= 1.12 + .17 * vMaterial.x;
-        strength*=1.+.42*vMaterial.x*smoothstep(.12,.77,n.y);
-      #else
-        // Pale, paint-protected locks need an ink floor where the
-        // normal turns upward. Exclude linework, eyes and jewellery.
-        float pearl=step(.005,vHead.z)*(1.-step(.42,vHead.z))
-          *smoothstep(.43,.78,vPaint.g)*smoothstep(.28,.76,vHead.x);
-        strength=max(strength,pearl*1.14/max(.48,ink));
       #endif
       gl_Position.xy += axis * pixel * ink * strength * gl_Position.w;
       gl_Position.z += (isOrthographic ? .000094 : .000009) * gl_Position.w;
@@ -224,10 +216,7 @@ const fragmentShader = /* glsl */`
     #endif
     float protectedInk = vHead.x;
     #ifdef CONTOUR
-      // Thinner and warmer on the key side, deep plum on the shadow side.
-      float upper=smoothstep(-.63,.8,n.y-.22*n.x);
-      vec3 ink=mix(vec3(.009,.005,.022),vec3(.069,.013,.024),skin)
-        +paper*mix(.016,.068,upper);
+      vec3 ink = mix(vec3(.028,.019,.065),vec3(.143,.036,.045),skin)+paper*.051;
       gl_FragColor = vec4(ink, 1.);
     #else
       if(!gl_FrontFacing) n = -n;
