@@ -1489,6 +1489,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let lastSend=-Infinity,sendSide:Side=1,room=0;
   const gate=createStrokeStream();
   let redraw:typeof frame|undefined;
+  let euroDisplay:typeof frame|undefined,euroSerial=-1;
   let revoked=false,ordinaryOwner=-1,observed=false;
   let endpoint:Quaternion|undefined,seat=false,endpointRadius=0;
   // The opposite hip loads over the incoming tread before the brake takes weight.
@@ -1505,6 +1506,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const upright=ordinaryOwnerNow&&!s.freeze&&!s.blocked&&!s.stop&&!s.oop&&!s.ultimate&&
       !player.spinPickup&&!p.chain&&!p.stun&&!p.down&&!p.crossAge&&!p.air&&p.z===0&&p.pose==='None';
     if(!init && dt===0){
+      // The Euro fit can return a separate pose and ball. Reuse both on
+      // a repeated tick without advancing the support or grip solvers.
+      if(euroDisplay&&p.actionId===A.EuroStep&&p.actionSerial===euroSerial&&s.owner===p.index)
+        return euroDisplay;
       // A terminal fraction can be delivered before the identical completed
       // endpoint. Consume only its observation, never a second gait solve.
       if(endpoint&&upright&&!s.paused&&radius===endpointRadius&&gate.terminal(player,state)){
@@ -1524,6 +1529,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // that this uninterrupted owner supplied rows, never a prior grip.
     const hasRow=player.stroke!==undefined||player.strokeMeta!==undefined;
     ordinaryOwner=ordinaryOwnerNow&&(hasRow||(!init&&ordinaryOwner===p.index))?p.index:-1;
+    euroDisplay=undefined;
     observed=upright&&hasRow;
     revoked=false;
     redraw=undefined;endpoint=undefined;
@@ -4601,8 +4607,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const kicked=postKick.fit(exitPose,s,p,dt,turnaround?.launch,!!turnaround||deflectedPost);
     const fitted=turnaround&&!deflectedPost?turnaround.recover(kicked):kicked;
     if(fitted!==frame.pose){sourcePose??=frame.pose;frame.pose=fitted;}
-    const wrapped=euroWrap(s,p,frame,r,init||dt<=0||dt>.025,dribbleRoom);
-    return approachSupport(wrapped,euro&&!init?p.actionSerial:-1,p.actionPhase,approachFoot,approachBeat,p.vx,p.vy);
+    const wrapped=euroWrap(s,p,frame,r,init||dt<=0||dt>.025,dribbleRoom,gripPressure);
+    const display=approachSupport(wrapped,euro&&!init?p.actionSerial:-1,p.actionPhase,approachFoot,approachBeat,p.vx,p.vy);
+    if(euro&&display!==frame){euroDisplay=display;euroSerial=p.actionSerial;}
+    return display;
   }
   function presentStroke(s:MatchState,p:PlayerState,radius:number,chest:Quaternion,
       beat:NonNullable<ReturnType<typeof gate.advance>>){

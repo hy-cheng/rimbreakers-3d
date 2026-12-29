@@ -325,7 +325,9 @@ test('Euro pushes off the same forefoot while the free heel advances under the h
         split.sole(hand,free);
         return {load,support,free};
       }
-      const arrival=sample(.398);
+      // The free heel starts responding to speed at .393. At the second
+      // plant only the receiving shoe and load should still match.
+      const beforeSwing=sample(.393),arrival=sample(.398);
       for(let i=1;i<.072*hz;i++)sample(.398+i/hz);
       const low=sample(.47);
       let prev=low;
@@ -338,10 +340,13 @@ test('Euro pushes off the same forefoot while the free heel advances under the h
       assert.ok(push.support.planted&&push.support.pitch>0);
       assert.ok(push.free.at.z>low.free.at.z&&push.free.rise>low.free.rise);
       assert.ok(Math.abs(push.free.at.x)<Math.abs(low.free.at.x));
-      return {arrival,low,push};
+      return {beforeSwing,arrival,low,push};
     };
     const short=probe(.7),run=probe(1.8);
-    assert.deepEqual(short.arrival,run.arrival);
+    assert.deepEqual(short.beforeSwing,run.beforeSwing);
+    assert.deepEqual(short.arrival.support,run.arrival.support);
+    assert.equal(short.arrival.load,run.arrival.load);
+    assert.ok(run.arrival.free.rise>short.arrival.free.rise);
     assert.deepEqual(short.push.support,run.push.support);
     assert.ok(run.push.load-run.low.load>short.push.load-short.low.load);
     assert.ok(run.push.free.at.z>short.push.free.at.z);
@@ -386,7 +391,10 @@ for(const hz of [60,120,144])for(const side of [-1,1]){
       assert.equal(pose[0].at.y,height);
       if(t>.46)assert.equal(out,pose);
     }
-    assert.ok(bottom>.048&&bottom<.085&&start-low>2.3&&peak<45);
+    // The 86 ms compression minimum lies between samples. The asymmetric
+    // recovery curve can put the lowest sampled pose on either side.
+    assert.ok(Math.abs(bottom-.086)<dt);
+    assert.ok(Math.abs(start-low-4.35)<.05&&peak<45);
   });
 }
 

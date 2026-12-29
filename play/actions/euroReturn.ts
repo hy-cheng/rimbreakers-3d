@@ -408,6 +408,9 @@ export function createEuroReturn(unit:number){
 // The first two-hand seat determines the incoming pocket. Measure on
 // the horizontal rib axis, so banking the chest cannot fake a transfer.
 export function createEuroWrap(){
+  // The pressure solve already fitted the grip against the other bodies.
+  // Fade out only the later pocket and trunk offsets as that fit takes over.
+  let space=1;
   let serial=-1,seat=0,from=0,receive=0;
   function wrap<T extends Frame>(s:MatchState,p:PlayerState,f:T,r:number,
       reset:boolean,padGap:(pose:Pose,side:-1|1,c:Vector3,r:number)=>number):T{
@@ -441,7 +444,7 @@ export function createEuroWrap(){
     // Maintain the receiving pocket until the push, then let the
     // high finish take over before the guide fingers withdraw.
     const push=early ? .50 : .53;
-    const weight=smooth((s.live-seat)/.12)*(1-smooth((t-push)/(.615-push)));
+    const weight=space*smooth((s.live-seat)/.12)*(1-smooth((t-push)/(.615-push)));
     if(!weight||!from)return f;
     const transfer=smooth((t-(early ? .149 : .26))/(early ? .20 : .16));
     const pocket=from*r*((early ? 1.32 : 1.04)*(1-transfer)-transfer);
@@ -554,7 +557,7 @@ export function createEuroWrap(){
         forward.set(0,0,1).applyQuaternion(head.rotation).setY(0).normalize();
       }
     }
-    const weight=load*smooth((t-.46)/.13)*(1-smooth((t-.63)/.11));
+    const weight=space*load*smooth((t-.46)/.13)*(1-smooth((t-.63)/.11));
     if(!weight)return frame;
     // Open the ribs on the push. Keep the eyes up with a modest chin
     // tuck and lengthen the guard without breaking either fitted grip.
@@ -570,7 +573,8 @@ export function createEuroWrap(){
 
   let approach=0;
   return function stride<T extends Frame>(s:MatchState,p:PlayerState,f:T,r:number,
-      reset:boolean,padGap:(pose:Pose,side:-1|1,c:Vector3,r:number)=>number):T{
+      reset:boolean,padGap:(pose:Pose,side:-1|1,c:Vector3,r:number)=>number,pressure=0):T{
+    space=1-pressure;
     const frame=guard(s,p,f,r,reset,padGap);
     const t=p.actionPhase;
     const attack=p.team?-1:1;
@@ -581,21 +585,21 @@ export function createEuroWrap(){
     if(reset||p.actionId!==A.EuroStep||!p.actionSide||s.owner!==p.index||s.phase!==P.Carry||
        !frame.contact||frame.guided||s.stop||s.blocked||s.freeze||s.paused||s.oop||
        s.ultimate||p.down||p.stun||t<=.128||t>=.735||p.actionFlags&(F.ReleasePassed|F.Ultimate))return frame;
-    return supportRise(loadStride(frame,t,p.actionSide,attack,approach),t,p.actionSide,attack);
+    return supportRise(loadStride(frame,t,p.actionSide,attack,approach,space),t,p.actionSide,attack,space);
   };
 }
 
 // On a Euro the attack-side foot brakes first. Load that hip before
 // the upper body finishes the sell, then yield over the opposite shoe.
-function loadStride<T extends Frame>(frame:T,t:number,side:number,attack:number,approach:number):T{
+function loadStride<T extends Frame>(frame:T,t:number,side:number,attack:number,approach:number,space:number):T{
   const pose=frame.pose;
   const pulse=(a:number,b:number,c:number)=>smooth((t-a)/(b-a))*(1-smooth((t-b)/(c-b)));
   const outside=side*attack;
   const brake=pulse(.141,.264,.456);
   const receive=pulse(.376,.485,.66);
   const travel=approach*(6.65*brake-2.35*pulse(.128,.19,.27))-3.1*receive;
-  const shift=v(0,-.72*brake-.75*pulse(.385,.455,.55),outside*travel);
-  const bank=approach*(.109*pulse(.244,.301,.46)-.095*pulse(.14,.225,.292));
+  const shift=v(0,-.72*brake-.75*pulse(.385,.455,.55),outside*travel).multiplyScalar(space);
+  const bank=space*approach*(.109*pulse(.244,.301,.46)-.095*pulse(.14,.225,.292));
   const swing=side>0?Joint.RThigh:Joint.LThigh;
   const drive=pulse(.425,.60,.735);
   const legs=[Joint.RThigh,Joint.LThigh];
@@ -653,14 +657,14 @@ function loadStride<T extends Frame>(frame:T,t:number,side:number,attack:number,
 // Yield into the first plant, then rise over it before receiving weight.
 // A tall transfer needs little assistance. Keep the chest, shield and
 // ball together and reserve enough reach for both native shoe anchors.
-export function supportRise<T extends Frame>(frame:T,t:number,side:number,attack:number):T{
+export function supportRise<T extends Frame>(frame:T,t:number,side:number,attack:number,space=1):T{
   if(t<=.17||t>=.56)return frame;
   const pose=frame.pose,legs=[Joint.RThigh,Joint.LThigh];
   const upper=hipY-kneeY,lower=kneeY-ankleY,length=upper+lower;
   const arc=smooth((t-.17)/.19)*smooth((.465-t)/.105);
   const catchRise=smooth((t-.37)/.09)*smooth((.56-t)/.10);
   const depth=Math.max(0,.87*length-pose[Joint.Hip].at.y);
-  const rise=depth*(.73*arc+.24*catchRise);
+  const rise=space*depth*(.73*arc+.24*catchRise);
   if(!rise)return frame;
   const out=pose.map(b=>({at:b.at.clone(),rotation:b.rotation.clone()}));
   const free=(side>0?Joint.RThigh:Joint.LThigh)+2;

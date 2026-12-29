@@ -62,7 +62,7 @@ test('Loaded ribs start clearing the lane without unwinding past the hips',()=>{
   }
 });
 
-test('Free Euro strides share the load across touchdown without moving the screened stance',()=>{
+test('Free Euro strides share the load while screened strides keep the full bank',()=>{
   function sample(hand,t,screen){
     const p={index:0,x:0,y:0,vx:0,vy:6,actionId:A.EuroStep,actionSerial:1,
       actionSide:-hand,actionPhase:t};
@@ -76,7 +76,12 @@ test('Free Euro strides share the load across touchdown without moving the scree
   for(const hand of [-1,1]){
     const [side,drop]=sample(hand,.195,false);
     assert.ok(side>drop && side<10 && drop>7);
-    assert.deepEqual(sample(hand,.195,true),[10,10]);
+    // The belt starts banking just before touchdown. The screen keeps the
+    // full vertical load while the belt travels to the .24 key.
+    const [bank,screenDrop]=sample(hand,.195,true);
+    assert.equal(screenDrop,10);
+    assert.ok(bank>10 && bank<10.65);
+    assert.equal(sample(hand,.24,true)[0],10.65);
     assert.ok(sample(hand,.23,false)[1]>drop);
     for(const t of [.11,.31,.40,.55])
       assert.deepEqual(sample(hand,t,false),sample(hand,t,true));
