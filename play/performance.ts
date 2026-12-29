@@ -1,6 +1,5 @@
 import {createLanding,createPushOff} from './pushOff';
 import {createBodyContact} from './bodyContact';
-import {createDreamShake} from './actions/dreamShake';
 import {createFinishLoad} from './finishLoad';
 import {createExpiry} from './expiry';
 import {createSplitPress} from './actions/splitPress';
@@ -329,7 +328,6 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const impact=createStopImpact();
   const bodyContact=createBodyContact();
-  const dreamShake=createDreamShake();
   const pushOff=createPushOff(),landing=createLanding();
   const finishLoad=createFinishLoad();
   const expiry=createExpiry();
@@ -449,14 +447,12 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     landing.apply(s,actors);
     pushOff.apply(s,actors);
     bodyContact.apply(s,actors,leatherWorld);
-    dreamShake.apply(s,actors,leatherWorld,radius);
     expiry.apply(state,actors,leatherWorld);
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
   }
   function reset(){
     impact.reset();
     bodyContact.reset();
-    dreamShake.reset();
     finishLoad.reset();landing.reset();pushOff.reset();
     press.reset();
     expiry.reset();
