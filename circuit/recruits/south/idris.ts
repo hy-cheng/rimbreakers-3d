@@ -5,7 +5,7 @@ import { fade } from './fade';
 
 const ivory='#F5EBE3',cream='#FFF9F2',warm='#D8C7BE',shade='#9E8D8A';
 
-export const idris:Style=({head,form})=>{
+export const idris:Style=({head,form,loose})=>{
   fade(head,form,false);
   // The bleached crop has a crisp transition to the natural dark stubble.
   // A continuous, dimpled bed keeps the smallest coils joined at the root.
@@ -21,6 +21,7 @@ export const idris:Style=({head,form})=>{
     const c=dye(shade,warm,.411+.159*t+1.74*pock);
     return {p:crown(a,t,.147+.631*pock-.191*smooth(.061,0,t)),c,art:[.276,0,.111]};
   },true);
+  const tips=loose('crop');
   for(const [j,count] of [29,27,24,21,16,11,6,1].entries()){
     for(let i=0;i<count;i++){
       const phase=2.479*i+3.851*j,d=Math.sin(phase),w=Math.cos(.814*phase-.118);
@@ -28,7 +29,7 @@ export const idris:Style=({head,form})=>{
       const p=crown(a,t,.076);
       const n=unit([p[0],.779*p[1],.853*(p[2]+.44)]);
       const radial:Point=[Math.cos(a),0,-Math.sin(a)];
-      turn(head,p,n,radial,.561+.064*d+.127*(1-t)+.062*w,phase);
+      turn(tips,p,n,radial,.561+.064*d+.127*(1-t)+.062*w,phase);
     }
   }
 };

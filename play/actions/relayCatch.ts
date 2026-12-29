@@ -4,15 +4,49 @@ import {Joint,armJoint,armLength,clamp,foreLength,smooth,v} from '../../../../sr
 import {grip,reach,type Pose} from '../../../../src/render/toon/rig';
 import type {Side} from '../../../../src/render/toon/roster';
 
+function turningFeed(s:MatchState,p:PlayerState){
+  return p.actionId===A.Dunk_AlleyOop&&!s.ultimate&&(s.dunkClip==='Dunk_B'||s.dunkClip==='Dunk_F');
+}
+
+function turnClock(s:MatchState,p:PlayerState){
+  if(!turningFeed(s,p)||!s.dunkCatch||
+     s.stop||s.blocked||s.rimHit||p.actionFlags&(F.ReleasePassed|F.TwoHanded))return;
+  return (s.playElapsed??p.actionAge)-s.dunkCatch;
+}
+
+// On a cross-body feed, start turning toward the rim in the air.
+// The driver's usual yaw limit keeps the hips and shoulders together.
+// Following the ball all the way puts the elbow inside the chest.
+export function relayAim(s:MatchState,p:PlayerState,aim:number){
+  const t=turnClock(s,p);
+  // The overhead catch needs the shoulder clear before the wrist
+  // reaches eye level. Allow the extra turn while the ball is high.
+  const lead=s.dunkClip==='Dunk_F'?.59:.49;
+  if(t===undefined||t<=-lead||t>=.48||p.z<=0)return aim;
+  const rim=(p.team?-1:1)*(s.courtLen*.5-s.rimInset);
+  const angle=Math.atan2(rim-p.x,-p.y)-aim;
+  const turn=Math.atan2(Math.sin(angle),Math.cos(angle));
+  if(turn*p.actionSide<=0)return aim;
+  return aim+turn*smooth((t+lead)/.29)*(1-smooth((t-.30)/.18));
+}
+
+// Open the receiving shoulder before fitting the palm around the ball.
+export function relayTurn(s:MatchState,p:PlayerState,hand:Side){
+  if(s.dunkClip!=='Dunk_B')return 0;
+  const t=turnClock(s,p);
+  if(t===undefined)return 0;
+  return -.32*hand*smooth((t+.36)/.31)*(1-smooth((t-.01)/.28));
+}
+
 // A return above the head and a lob falling in front of the chest use
 // different approaches. Measure the horizontal lead before the jump
 // peaks. Fold the elbow beside the head on the shorter offers.
 export function createRelayCatch(){
   let approaching=-1,lastTurn=-Infinity,compact=false;
-  const lastGrip=new Quaternion(),lastOffer=v();
-  let lastBeat=Infinity,turnAt=Infinity;
+  const lastGrip=new Quaternion(),lastOffer=v(),lastPole=v();
+  let lastBeat=Infinity,turnAt=Infinity,poleAt=-Infinity;
   return function receive(s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,hand:Side,r:number,contact:boolean,init:boolean){
-    if(init||approaching!==p.actionSerial){approaching=-1;lastTurn=-Infinity;}
+    if(init||approaching!==p.actionSerial){approaching=-1;lastTurn=poleAt=-Infinity;}
     const high=p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_E';
     // When a defender intercepts the lob, the dunk clip freezes.
     // Ease out only the existing open reach, on the defensive stop clock.
@@ -24,7 +58,8 @@ export function createRelayCatch(){
       return;
     }
     const running=p.actionId===A.Dunk_AlleyOop&&s.dunkClip==='Dunk_A';
-    const lob=p.actionId===A.Dunk_AlleyOop&&(running||s.dunkClip==='Dunk_C'||s.dunkClip==='Dunk_F'||high)&&!s.ultimate;
+    const turning=turningFeed(s,p);
+    const lob=p.actionId===A.Dunk_AlleyOop&&(running||turning||s.dunkClip==='Dunk_C'||high)&&!s.ultimate;
     // Both the approach and the suspended hold follow the clip clock.
     const t=60*((s.playElapsed??p.actionAge)-s.dunkCatch);
     if(lob){
@@ -91,7 +126,11 @@ export function createRelayCatch(){
     // remaining horizontal and vertical travel as it falls.
     const pocket=ball.clone(),turn=v();
     if(lob&&!contact){
-      if(compact&&lastBeat<t&&lastBeat>t-5){
+      if(turning&&lastBeat<t&&lastBeat>t-5){
+        // Keep the palm up and lead the observed sweep into the turn.
+        const sweep=ball.clone().sub(lastOffer).setY(0);
+        pocket.addScaledVector(sweep,.8*Math.min(5,-t/(t-lastBeat)));
+      }else if(compact&&lastBeat<t&&lastBeat>t-5){
         // Aim ahead of the descending pass during the turn. The sweep
         // is estimated only from the observed ball relative to the chest.
         const sweep=ball.clone().sub(lastOffer).setY(0);
@@ -107,7 +146,7 @@ export function createRelayCatch(){
         pocket.addScaledVector(flat,.20*r*t);
       }
       lastOffer.copy(ball);lastBeat=t;
-      pocket.y+=.24*r*t;
+      if(!turning)pocket.y+=.24*r*t;
     }
     const goal=wrist.at.clone();
     if(!lob){
@@ -128,6 +167,18 @@ export function createRelayCatch(){
     const bend=lob&&compact?out.multiplyScalar(.51).addScaledVector(forward,1.12).setY(-.44):
       lob?out.multiplyScalar(.72).addScaledVector(forward,.25).setY(-.94):out.addScaledVector(forward,-.56);
     const pole=upper.lerp(bend,open*(1-fold));
+    if(turning){
+      // As the wrist passes over the shoulder, the elbow can flip to
+      // the other side of the reach. Limit its roll about the arm axis.
+      const axis=goal.clone().sub(root).normalize(),dt=s.live-poleAt;
+      pole.addScaledVector(axis,-axis.dot(pole)).normalize();
+      if(dt>0&&dt<.055){
+        lastPole.addScaledVector(axis,-axis.dot(lastPole)).normalize();
+        const angle=Math.atan2(axis.dot(lastPole.clone().cross(pole)),lastPole.dot(pole));
+        if(Math.abs(angle)>dt*22)pole.copy(lastPole).applyAxisAngle(axis,Math.sign(angle)*dt*22);
+      }
+      lastPole.copy(pole);poleAt=s.live;
+    }
     const tip=reach(pose,j,root,goal,pole,armLength,foreLength,across);
     // Follow the incoming high lob around the ball with a relaxed wrist.
     // Project the forearm onto the tangent plane and roll about the original

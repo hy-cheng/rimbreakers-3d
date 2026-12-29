@@ -6,12 +6,15 @@ const {outputFiles}=buildSync({stdin:{resolveDir:__dirname,contents:`
   export {createHead} from '../heads';
   export {cast} from '../heads/cast';
   export {athlete,isMens} from '../roster';
+  export {createCircuitHead} from '../../circuit/heads';
+  export {recruitHead} from '../../circuit/recruits/portrait';
+  export {profiles} from '../../circuit/recruits/profiles';
   export {valSurface} from './valSurface';
 `},bundle:true,write:false,platform:'node',format:'cjs'});
 const mod={};
 new Function('module',outputFiles[0].text)(mod);
-const {ShaderMaterial,MeshBasicMaterial,createHead,
-  cast,isMens,valSurface}=mod.exports;
+const {ShaderMaterial,MeshBasicMaterial,createHead,createCircuitHead,
+  recruitHead,cast,isMens,profiles,valSurface}=mod.exports;
 
 function blink(head,material,id){
   const face=head.root.children.find(m=>m.name.endsWith(' face'));
@@ -141,7 +144,33 @@ test('Live women keep the captain sculpture and animated eyelids',()=>{
   for(const id of ids)check(createHead,id,cast[id].base);
 });
 
+test('recruit women keep the same sculpture and lid animation',()=>{
+  const ids=Object.keys(profiles).filter(id=>!profiles[id].mens);
+  assert.ok(ids.includes('ren')&&ids.length>=38);
+  assert.ok(profiles.trip.mens&&profiles.relay.mens);
+  for(const id of ids){
+    if(id==='flip')continue; // Sealed hood coverage lives in opponents.test.cjs.
+    const scale=check(recruitHead,id,profiles[id].skin);
+    if(id==='ren')assert.equal(scale,.99);
+  }
+});
+
+test('original opponent women keep the same sculpture and lid animation',()=>{
+  for(const id of ['ren','rin','streamer','blackout']){
+    const scale=check(createCircuitHead,id,'#C78463');
+    if(id==='ren')assert.equal(scale,.99);
+  }
+});
+
 test('unlit Live portraits use the same surface with a moving iris mesh',()=>{
   check(createHead,'ish',cast.ish.base,false);
   check(createHead,'tala',cast.tala.base,false);
+});
+
+test('unlit recruit portrait retains the same surface',()=>{
+  check(recruitHead,'hana',profiles.hana.skin,false);
+});
+
+test('unlit opponent portrait retains the same surface',()=>{
+  check(createCircuitHead,'rin','#FDD4B7',false);
 });

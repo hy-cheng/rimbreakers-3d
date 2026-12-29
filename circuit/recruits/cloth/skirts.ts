@@ -11,11 +11,11 @@ const steps=<T>(n:number,fn:(t:number)=>T)=>Array.from({length:n+1},(_,i)=>fn(i/
 
 function pleat(m:Tailor,id:string,b:Body,p:Pattern){
   const hana=id==='hana',bree=id==='bree',lux=id==='lux';
-  const field=p.team?.primary??(hana?raspberry:bree?forest:lux?gold:cream);
+  const field=p.team?.primary??(id==='indy'?'#2F2734':hana?raspberry:bree?forest:lux?gold:cream);
   const shade=tint(field,ink,.39),flare=tint(field,white,.21),edge=tint(field,ink,.69);
-  const insert=p.team?.secondary??(hana?'#202547':bree?cream:lux?ink:'#BEA98D');
+  const insert=p.team?.secondary??(id==='indy'?'#915296':hana?'#202547':bree?cream:lux?ink:'#BEA98D');
   const bottom=bree?44.8:hana?45.6:lux?46.43:47.71;
-  const count=hana?14:bree?12:16;
+  const count=id==='indy'?11:hana?14:bree?12:16;
   const rows=[0,.18,.57,1.18,1.66,2.2,2.62,3.03,3.45,4.1,4.86,5.51,6.4,7,7.78,8.47,9.32,10,10.88,11.54,12.04,12.53,13.1,13.74,14.32,15.06,15.84,16.21];
   const band=rows.filter(h=>h<61.15-bottom).concat(61.15-bottom);
   const columns=[0,.035,.11,.38,.72,.94,1,.929,.832,.832,.915,1];
@@ -27,7 +27,7 @@ function pleat(m:Tailor,id:string,b:Body,p:Pattern){
       const a=(i+overlap-.48)*tau/count;
       const depth=recess[x]*mix(3.4,.51,t);
       const flare=(1-t)**1.05+.078*Math.sin(t*Math.PI);
-      const w=(7.98+flare*5.19)*(b.hip/4.84)+depth;
+      const w=(7.98+flare*(id==='indy'?4.1:5.19))*(b.hip/4.84)+depth;
       const d=5.75+flare*2.86+depth;
       const lift=hang*(.47*Math.sin(3*a+.59)+.29*Math.cos(5*a)+.51*Math.sin(a)**4);
       return v(w*Math.sin(a),bottom+h+lift,d*Math.cos(a)-.27*(1-hang));
@@ -35,6 +35,7 @@ function pleat(m:Tailor,id:string,b:Body,p:Pattern){
 
     m.grid(band.map(h=>columns.map((_,j)=>at(j,h))),(a,j)=>{
       const col=Math.floor(a*columns.length/tau);
+      if(id==='indy')return i===count-1&&col===2?insert:col>5?edge:col===4?shade:field;
       if(col>5)return col===6?edge:col===10?shade:insert;
       if(!j)return edge;
       if(hana&&j<=2)return white;
@@ -104,12 +105,37 @@ function tails(m:Tailor,id:string,b:Body,p:Pattern){
   }
 }
 
+// Zia's loose tank falls over both hips. Keep the undulating bound
+// edge on its own rings so it can follow the lead thigh independently.
+function jerseyTail(m:Tailor,b:Body,p:Pattern){
+  const rows=[0,.18,.39,.64,.91,1.39,1.94,2.49,3.01,3.62,4.4,5.08,5.85,6.51,7.18,7.93,8.63,9.31,9.87];
+  const skirt=rows.map(h=>steps(64,u=>{
+    const a=u*tau,r=Math.sin(a),z=Math.cos(a),t=h/9.87;
+    const rear=smooth((-z+.26)/.78),hang=1-smooth(t);
+    const toss=hang*(.77*Math.sin(2*a+.44)+.53*Math.cos(3*a-.46)+
+      (b.mens?1.46:2.55)*smooth(-r))*(1-.87*rear);
+    const ripple=.31*Math.cos(5*a+1.16*t)+.26*Math.sin(3*a-3*t);
+    const waist=bell(h-6.81,1.39);
+    const width=mix(b.mens?10.89:10.72,b.mens?8.55:7.41,smooth(t))+ripple+.48*waist;
+    const depth=mix(7.1,b.mens?5.96:5.34,smooth(t))+ripple-.76*rear*hang+.2*waist;
+    return v(r*width*b.hip/4.84,54.21+h+toss+(b.mens?2.22*(1-t):0),z*depth-.18);
+  }));
+  const deep=p.team?.shadow??(b.mens?'#0B1632':'#435B91'),flare=p.team?.shine??'#BFD3F7';
+  m.grid(skirt,(_,j)=>j===0?deep:j<=2?p.edge:j===3?deep:j===4?flare:p.shirt,false);
+  // Fold the underside back into the shorts instead of leaving a
+  // bright double-sided lip when the leading hip pivots to camera.
+  const lining=skirt[0].map(q=>v(.85*q.x,q.y+.18,.83*q.z));
+  m.grid([lining,skirt[0]],deep,false);
+  m.cord(skirt[0],.079,deep,6);
+}
+
 export function overskirt(id:string,b:Body,k:Kit,paint:Paint,cut:Pattern){
   const pleated=is.pleats(id);
-  if(!pleated&&!is.gi(id)&&!is.suit(id))return;
+  const longTank=id==='zia'||id==='rui';
+  if(!pleated&&!is.gi(id)&&!is.suit(id)&&!longTank)return;
   const shape=new Tailor();
   shape.finishMask=[0,.034,.069,.55];
-  if(pleated)pleat(shape,id,b,cut);else tails(shape,id,b,cut);
+  if(pleated)pleat(shape,id,b,cut);else if(longTank)jerseyTail(shape,b,cut);else tails(shape,id,b,cut);
   const material=paint.cloth('Folded cloth');
   function mount(part:Tailor,name:string){
     const g=part.finish();
@@ -140,7 +166,7 @@ export function overskirt(id:string,b:Body,k:Kit,paint:Paint,cut:Pattern){
       mount(cuff,(s>0?'Left':'Right')+' sleeve return');
     }
   }
-  const g=mount(shape,pleated?'Pleated skirt':'Jacket tails'),{position:p,skinIndex:bone,skinWeight:w}=g.attributes;
+  const g=mount(shape,pleated?'Pleated skirt':longTank?'Bound tank hem':'Jacket tails'),{position:p,skinIndex:bone,skinWeight:w}=g.attributes;
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
     const reach=smooth((59.43-y)/(pleated?14.19:9.8));

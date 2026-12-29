@@ -153,7 +153,16 @@ export function complexion(head:Sculpt,skin:string,fit:Portrait){
     const warm=dye(turn,blush,flush*cheek*front);
     const depth=.281*socket+.413*relief*hollow+.466*nostril;
     const hit=.302*bell((y+3.137)/.273)*bell((ax-2.846)/.68)+.238*bell((y-floor-.8)/.392)*bell(ax/1.361);
-    const colour=dye(dye(warm,shadow,depth*front),bright,hit*front);
+    let colour=dye(dye(warm,shadow,depth*front),bright,hit*front);
+    if(fit.expressionBias!==undefined){
+      // Temple and cheek planes turn toward the ear. The moving fringe
+      // mask handles hairline shadows separately.
+      const plane=smooth(3.08,3.54,ax-.31*(y+3.29))*smooth(-6.4,-4.85,y);
+      const orbit=socket*smooth(-2.06,-1.24,y);
+      const planeLight=bell((ax-2.71)/.49)*bell((y+3.31-.22*(ax-2.71))/.114);
+      colour=dye(colour,deep?'#431C2B':'#9D4948',front*(.23*plane+.22*orbit));
+      colour=dye(colour,bright,front*(.134*planeLight+.12*bell((ax-3.36)/.34)*bell((y+4.7)/.42)));
+    }
     const lower=smooth(-4.74,-6.89,y)*front;
     const p:Point=j===116||!j?[0,y,(b+f)*.5]:[x,y,z];
     if(fit.beard&&y< -1.25)return growth(fit,p,colour,i,j);

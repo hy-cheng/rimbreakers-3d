@@ -1,4 +1,5 @@
 import { proKits } from './pro/kits';
+import { bodySize } from '../play/height';
 import { Color } from 'three';
 import clubs from '../../leagueTeams.json';
 import { profiles } from '../../playerProfiles';
@@ -64,9 +65,7 @@ function body(id:AthleteId) {
   const gear:Gear = isPro(id) ? proKits[id] : looks[id];
   const {width, mens, power}=gear;
   const inches=pro?.inches ?? profiles[id][0];
-  // Keep the existing Live size breaks for its original cast.
-  const size=pro ? (inches<=72?'small':inches>=80?'large':'medium')
-    : (inches<72?'small':inches>=78?'large':'medium');
+  const size=bodySize(inches);
   // Keep a continuous difference within each of the three size ranges.
   const height=inches*.0254;
   const build=(size==='small' ? .965 : size==='large' ? 1.04 : 1) * width;

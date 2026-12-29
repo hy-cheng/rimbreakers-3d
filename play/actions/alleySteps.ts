@@ -9,9 +9,15 @@ import { type Actor, type Shoe, step, horizontal, wrap, world, fresh, shoes, leg
 type RunIn={at:number;centre:Vector3;hip:Vector3;feet:Shoe[];motion:Vector3};
 
 function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live:number){
-  const axis=v(player.x,0,player.y).sub(old.centre),span=axis.length();
-  if(elapsed<=0||span<.045||elapsed>.074||live-old.at>.068)return;
-  const length=span*take/elapsed;
+  const axis=v(player.x,0,player.y).sub(old.centre),dt=live-old.at;
+  if(elapsed<=0||elapsed>.074||dt<=0||dt>.068||axis.length()<.045)return;
+  // Release includes the cutter's last live stride, then the first sample
+  // of the timed run to the plant. Extrapolate only the latter. Projecting
+  // both sent the hips past the rim and snapped them back on liftoff.
+  const strideIn=v(player.vx,0,player.vy).multiplyScalar(dt);
+  axis.sub(strideIn).multiplyScalar(take/elapsed).add(strideIn);
+  const length=axis.length();
+  if(length<.045)return;
   const roll=length<.9;
   axis.normalize();
   const facing=old.feet[0].yaw+wrap(old.feet[1].yaw-old.feet[0].yaw)*.5;
@@ -21,7 +27,7 @@ function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live
   if(Math.abs(wrap(heading-facing))>1.95)heading+=Math.PI;
   const yaw=facing+clamp(wrap(heading-facing),-.88,.88);
   const lateral=v(Math.cos(yaw),0,-Math.sin(yaw));
-  const delta=clamp(span-old.motion.dot(axis),0,span);
+  const delta=clamp(length*elapsed/take-old.motion.dot(axis),-.04,.04);
   const count=clamp(Math.round(length/1.57),length>1.34?2:1,4);
   // On a direction change the front patch of tread can be only a
   // finger-width higher. Land it under the moving chest instead of
@@ -31,7 +37,8 @@ function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live
   const stride=length/count;
   const point=(n:number)=>n*stride-.097;
   const width=Math.min(.39,.32*stride);
-  const start=(n:number)=>point(n)-width;
+  // Allow the trailing shoe to complete its first swing on a short cut.
+  const start=(n:number)=>point(n)-(n===1?Math.min(width,.25*stride):width);
   const end=(n:number)=>point(n)+width;
   return {old,slot:player.index,axis,lateral,yaw,roll,delta,anchor,count,length,stride,start,end,point};
 }

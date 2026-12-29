@@ -42,7 +42,8 @@ function whiskers(head:Sculpt,handlebar:boolean){
   }
 }
 
-export const brace:Cut=({head})=>{
+export const brace:Cut=({head:fixed,loose})=>{
+  const head=loose('tufts');
   // The horseshoe hairline wraps the nape only. Keep the top bare, even
   // from the high rear angle and through a downward nod.
   for(let i=-5;i<=5;i++){
@@ -105,8 +106,8 @@ export const brace:Cut=({head})=>{
       [6.038*x+s*.474,h-3.354,7.226*z-1.092,.007]],i%3===0?steel:frost,
       {axis:[x,.053,z],twist:j*.477,thin:true});
   }
-  whiskers(head,true);
-  spectacles(head,false);
+  whiskers(fixed,true);
+  spectacles(fixed,false);
 };
 
 // A connected cloud of curls. Build the scalloped outline at three
@@ -144,8 +145,8 @@ function halo(head:Sculpt){
   },true);
 }
 
-export const afro:Cut=({head})=>{
-  halo(head);
+export const afro:Cut=({head,loose})=>{
+  halo(loose('halo'));
   const under={...steel,base:'#766673',light:'#938795',return:'#4F424D'};
   roots(head,under,c=>-1.749+(c>0?4.224:3.41)*c,.371);
   // Cream elastic with a single rust-red centre stripe. Bias the front up
@@ -276,7 +277,7 @@ export const towel:Cut=({head,loose})=>{
   }
 };
 
-export const landlord:Cut=({head,form})=>{
+export const landlord:Cut=({head,form,loose})=>{
   // Fit the dark crop directly to the compressed crown. The silver area
   // is colour inside this short cut and curves behind the ear.
   const edge=(c:number)=>-4.137+2.674*smooth(-1,.039,c)+4.261*smooth(.382,.681,c)
@@ -303,6 +304,7 @@ export const landlord:Cut=({head,form})=>{
   },true);
   // A widow's peak sweeps up and back in a shallow wave. Finish the
   // long ridges at the crown, clear of the close-cropped silver sides.
+  const ridges=loose('crop');
   for(let i=-5;i<=5;i++){
     const t=i/5,x=3.438*t,j=.18*Math.sin(4.216*i),k=t*t;
     const a=t*.84,base=cap(a,.014);
@@ -316,7 +318,7 @@ export const landlord:Cut=({head,form})=>{
       [x-.116,5.011-1.351*k,-3.411+1.086*k,.629,.286],
       [x*.951,3.427-.931*k,-5.138+1.526*k,.131,.093],
     ];
-    lock(head,layer,coal,{axis:[t*.621,.114,.929],light:[.323+.26*j,.103,-.041],
+    lock(ridges,layer,coal,{axis:[t*.621,.114,.929],light:[.323+.26*j,.103,-.041],
       gleam:[.42],twist:j*.346,thin:i%2!==0});
   }
   for(const s of [-1,1]){

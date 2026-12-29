@@ -1,11 +1,21 @@
+import {lockstitch,weave} from '../../needlework';
 import {wears,type Body,type Side} from '../../../toon/roster';
-import {is,type Pattern,white,cream,plum,aqua,raspberry} from './design';
+import {numberless,is,type Pattern,white,cream,plum,aqua,raspberry} from './design';
 import {bar,band,both,dot,fill,gold,line,twill,type Ctx} from './ink';
 import {cargo} from './work';
 import {armPlanes,legPlanes} from './anatomy';
 import {grease,sleeveArt,trouserDetails} from './stitching';
 
 function sock(c:Ctx,id:string,s:Side){
+  if(id==='buzzer'){
+    band(c,'#242027',17.62,11.75);
+    band(c,'#666066',28.72,.19);band(c,'#100E18',28.12,.4);
+    band(c,'#FBF4EC',14,3.78);return;
+  }
+  if(id==='cue'){
+    band(c,cream,14,7.1);band(c,'#262331',18.39,.83);band(c,'#262331',19.71,.83);
+    band(c,'#67497644',21.05,.23);return;
+  }
   if(id==='kat'){
     for(const h of [18.5,20.79,23.08])band(c,'#C13632',h,1.19);
   }else if(id==='paloma'||id==='ren'){
@@ -23,12 +33,47 @@ function sock(c:Ctx,id:string,s:Side){
   band(c,'#2515344F',24.16,.19);
 }
 
+// The arm atlas uses a radial chart with positive x towards the
+// outside on either side. Separate the front cap from the triceps
+// crescent and stop the contour at the edge of any compression knit.
+function deltoid(c:Ctx,id:string,s:Side,back:boolean,base:number){
+  const power=id==='andre'||id==='facet'||id==='fader'||id==='relay';
+  const cut=id==='taz'||id==='jace'||id==='trip'||id==='skip'||id==='drew';
+  const shadow=power?'#68212B6A':cut?'#69203451':'#88253135';
+  const reflected=power?'#F3B88167':cut?'#F7C89454':'#FFE2B13B';
+  c.save();c.beginPath();c.rect(-5,base,10,82-base);c.clip();
+  if(back){
+    fill(c,shadow,'M-2.4 77.9Q-1.56 74.6 1.9 74.3Q.22 73.6-.69 71.6Q-.36 73.65-2 74.94Z');
+    fill(c,reflected,'M.43 78.84Q1.77 78.5 2.41 75.9Q1.38 77.82.43 78.84Z');
+  }else{
+    fill(c,shadow,'M-2.71 77.26C-2.8 74.27-1.59 73.66 .47 73.27C-.89 74.08-2.2 74.61-2.71 77.26Z');
+    fill(c,reflected,'M-1.15 78.53C-.28 79.73 1.39 78.88 1.95 77.49Q.7 78.67-1.15 78.53Z');
+    if(power||cut){
+      fill(c,shadow,'M2.61 76.97Q2.61 74.21 1.32 72.9Q2.33 69.78.61 67.33Q1.66 69.47.57 72.87Q2.12 74.13 2.61 76.97Z');
+      fill(c,reflected,'M-.79 71.94Q.17 70.39-.21 68.21Q.95 70.74-.79 71.94Z');
+    }
+    if(power){
+      line(c,'#51152552',.13,'M-1.57 74.61Q.39 73.25 1.65 74.22M.1 67.3Q1.56 66.46 2.1 65.04');
+      fill(c,shadow,'M-2.39 70.17C-2.1 67.66-1 66.52-.4 66L-1.37 66.43L-.52 64.25Q-2.03 65.64-2.39 70.17Z');
+    }
+  }
+  if(id==='drew'){
+    for(let j=0;j<23;j++){
+      const seed=j*17.73+s*1.18+(back?2.6:0);
+      const x=1.14+Math.cos(seed)*1.87,y=75.35+Math.sin(seed*5.71)*3.48;
+      dot(c,j%3?'#89483496':'#87473866',x,y,.072+.074*Math.sin(seed*1.43)**2);
+    }
+  }
+  c.restore();
+}
+
 function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
   const covered=p.shirtSleeve;
   const sleeve=wears(p.sleeve?.[0],s)?p.sleeve:undefined;
   if(covered||sleeve){
     const [dye,base]=covered??[sleeve![1],sleeve![3]??(p.cuff?54.29:50.82)];
-    const top=covered?84:sleeve?.[2]??69;
+    const dropped=(id==='leni'&&s>0)||(id==='indy'&&s>0)||(id==='bly'&&s<0);
+    const top=covered?dropped?74.42:84:sleeve?.[2]??69;
     c.save();c.beginPath();c.rect(-6.8,base,13.6,top-base);c.clip();
     band(c,dye,base,top-base);
     const light=[white,'#FFFAFF','#FFF6F9','#B6C5F8','#FBF4FF'].includes(dye);
@@ -45,6 +90,7 @@ function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
       band(c,shadow,base+depth,.21);
       band(c,hi,base+depth-.23,.19);
       band(c,'#100A275E',base,.17);
+      if(id!=='kitt'&&id!=='leni')lockstitch(c,`M-6 ${base+.31}H6`,0,.102);
       if(is.gi(id)){
         for(let j=0;j<4;j++)band(c,'#7D648F77',base+.38+j*.29,.06);
       }
@@ -69,14 +115,39 @@ function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
       band(c,white,base,1.08);
       for(let i=0;i<3;i++)dot(c,'#60555C',1.14,base+1.87+i*.91,.31);
     }
+    if(id==='imani'){
+      line(c,white,.49,'M0 51L1.3 63Q2.3 73-.7 81');
+      band(c,cream,base,.67);
+    }
+    if(id==='kitt'){
+      const sleeveSeam=back?'M3.5 78Q1 71 1.66 66T2.25 54.2':'M-3.67 76Q-1.68 70-2.78 64T-2 54.2';
+      weave(c,sleeveSeam+(back?'H6V78Z':'H-6V76Z'),'shell');
+      lockstitch(c,sleeveSeam,back ? .117 : -.117,0);
+      // Scuff the crown of each pushed sleeve with a narrow reflected
+      // edge. The lower roll is broader where the wrist bunches it.
+      c.save();c.scale(s,1);if(back)c.transform(1,-.21,0,1,0,-1.16);
+      fill(c,'#0D091D77','M-4 66.38Q.1 63.51 3.94 65.38L1.29 63.96L3.74 63.98Q.51 62.3-4 66.38ZM-4 57.8Q-.2 60.66 4 60.92L1.16 59.48L3.97 59.83L-2.11 58.09Z');
+      fill(c,'#FFE5CA3A','M-3.41 69.3Q1.8 65.24 4.61 66.73Q2.85 66.52 .17 67.95L.57 67.25ZM-2.8 62.76Q.73 60.53 4 62.9Q1.88 62.11 .67 61.37ZM-3.61 56.33Q.48 58.75 3.64 56.83Q2.44 57.29-1.2 56.43Z');
+      line(c,'#E9D0BA61',.102,'M-2.45 70.11Q-.17 68.21 2.78 68.38M-1.74 54.35Q-1.6 55-.91 55.26');
+      c.restore();
+    }
+    if(id==='kitt'||id==='leni'){
+      band(c,'#100B205A',base,2.42);
+      for(let i=-17;i<18;i++)bar(c,'#FFFFFF32',i*.34,base,.068,2.31);
+      band(c,'#160C26A8',base+2.39,.19);
+    }
+    if(id==='andre')for(let j=0;j<4;j++)band(c,'#A6998155',58.6+j*1.45,.19);
+    if(id==='taz')for(let j=0;j<4;j++)line(c,'#9D899444',.19,'M-5 '+(57+j*2)+'l11 -2.9');
+    if(id==='bly'||id==='indy')twill(c,'#30204730',.22);
     sleeveArt(c,id,s,back,base);
     c.restore();
-  }else if(back){
+  }else if(!numberless(id)&&back){
     fill(c,'#81213240','M-2.39 76.2L1.41 74.86L-.24 74.9L1.11 73.81ZM-1.69 70.54L.74 65.72L-.93 67.47L-1.83 68.25Z');
-  }else{
+  }else if(!numberless(id)){
     fill(c,'#93352B42','M-3.22 76L-.45 74.1L-1.23 74.23L-.91 72.75L-2.9 74.52ZM2.54 71.83Q3.1 68 1.18 66.54L1 68.29L1.8 67.86ZM-2.72 61.03L-.2 62L-1.85 59.85L-.52 55.3Z');
     fill(c,'#FFF2DB45','M-2.61 77.05Q-.46 80.28 1.97 77.81L.65 77.97L.42 76.65Z');
   }
+  if(numberless(id)&&!covered)deltoid(c,id,s,back,sleeve?.[2]??53);
   if(id==='sol'&&s>0){
     band(c,'#17CACC',65.14,3.37);band(c,cream,66.29,.98);
   }
@@ -135,13 +206,51 @@ export function legs(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
       const gi=is.gi(id);
       const shadow=gi?p.team?.shadow??'#3B245445':'#0D081E9A';
       const light=gi?p.team?.shine??'#FFFFFFDB':'#CDB1C42B';
-      fill(c,shadow,back?
-        'M1 46L6 42L8 45L4 40ZM10 36Q5.65 32 1 32L8.01 31L3.2 29L4.69 26L7.17 30L9.32 28ZM1.13 27L4.6 26L1.53 14ZM8.72 24L6.23 15L8 16L4.37 11L9.58 13.52Z':
-        'M0 48L5 44L2.97 43.59L5.91 36.77L1.68 42.83ZM10 45.06L7.5 35.66L4.91 32.28L7.55 33.35L5.43 31.04L8.99 29.31L4.67 23.87L7.77 25.99L6.94 21.74L10.75 26ZM1.6 35.73L4.48 32.1L2.44 31.9L6.17 27.41L2.86 28.44L1.15 22.41ZM1 21.29L7.23 15.88L3.22 17.78L5.04 12.58L.54 14.03Z');
-      fill(c,light,'M4.66 47L8.31 42.79L6.02 35.42L6.06 41.73L4.03 43.32L6 43.88ZM2.03 39L5.09 34.31L2.45 35.56ZM2.03 31.33L4.72 30.6L5.82 26.59ZM8.97 28L6.33 22.89L5.55 18.28L5.82 23.8ZM1.73 17.57L6.46 13.33L3.71 13.03Z');
+      c.save();
+      c.globalAlpha*=id==='kitt'?.26:gi?.53:.46;
+      // Form the fabric under the kneecap, then let it fall into the cuff.
+      if(is.suit(id)||is.office(id)){
+        line(c,shadow,.17,'M5.1 50Q5.47 39 4.98 31L5.56 12');
+        line(c,light,.28,'M5.34 50Q5.71 39 5.22 31L5.8 12');
+      }else{
+        fill(c,shadow,back?'M1 36Q5 31 9 34Q6 29 1 36ZM8 31Q5 30 2 27Q4 30.5 8 31Z':
+          'M1.6 37Q3.8 32 6.4 31Q3.1 31.3 1.6 37ZM9.6 35Q8.8 29 4.26 25Q8.04 29.66 9.6 35Z');
+        fill(c,light,'M4.3 47Q7.8 41 6.4 35Q6.1 41 4.3 47ZM3.2 30Q5 28 7.3 28.6Q4.8 27.25 3.2 30Z');
+      }
+      fill(c,shadow,gi?'M1 21Q4.2 16 9.32 16Q4 15 1 21ZM8.8 19Q7 15 3 14.31Q8 14.31 8.8 19Z':
+        'M1 20.41Q4 16 7.9 15Q3.42 15.26 1 20.41ZM8 22Q7 18 3.4 17Q7 17.24 8 22Z');
+      c.restore();
       if(is.gi(id)){
         line(c,'#7B688B99',.12,'M9.43 49Q8.12 34 8.68 17L8.1 10.6');
         line(c,shadow,.18,'M1.4 12.27H9.7M2.31 10.72H8.77');
+      }
+      if(id==='kitt'){
+        const piping='M8.5 50Q7.5 45 8 42C9.6 38 6.55 33 8.82 29.32Q9.69 27.11 7.69 24L8.31 22.4Q7.54 18.16 6.84 12.41';
+        fill(c,'#0F0B1E80','M1 30.8L8.9 36.2Q8.56 33.2 4.85 31.1L6 31.57L1.9 28.3ZM1 18.31L9.62 26.12L5.87 20.26L9.61 22.79Q5.21 18.91 2 18.22Z');
+        fill(c,'#FADBC83F','M2.33 32L7.88 35.66L5.88 35.47L8.83 38.52ZM2.66 23.79L8.26 27.12L5.67 24.61L6.79 24.86ZM2.01 16.96L6.75 18Q4.5 17.16 3.31 15.36Z');
+        weave(c,piping+'H12V50Z','shell');
+        line(c,'#191324',.57,piping);line(c,cream,.228,piping);
+        if(!back){
+          const fork='M8.1 42.12Q5.41 40.53 1.6 37.45';
+          line(c,'#18101FCE',.43,fork);line(c,cream,.194,fork);
+        }
+        lockstitch(c,'M1.04 15.68Q5 15.54 8.81 14.2',0,.109);
+        weave(c,'M1 9H10V12.4H1Z','knit');
+        bar(c,'#251A325E',0,8,12,4.5);
+      }
+      if(id==='nae'||id==='bly'){
+        cargo(c,p.pants,6.32,39,8.03,back);
+        line(c,'#FFF4D993',.15,'M9 47L8.6 34L8.5 14');
+        if(id==='nae'){
+          twill(c,'#29193438',.19);
+          bar(c,'#D7D2C6',0,8,12,7.52);line(c,'#37202C',.25,'M1 15.52H10');
+          for(let i=0;i<4;i++){
+            const y=20+i*6.2;
+            line(c,'#ECE5D66C',.34,'M1 '+y+'l9 6M1 '+(y+5)+'l9 -6');
+          }
+        }else{
+          line(c,'#C3799D',.25,'M8.1 35L7.6 30L8.2 26L8.9 30L8.1 35');
+        }
       }
       if(is.rescue(id)||is.pit(id)){
         if(id!=='zola')cargo(c,p.pants,6.31,38.6,8.56,back);
@@ -156,7 +265,14 @@ export function legs(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
       }
       if(!back)guard(c,5,'#403B46','#62596A',true);
     }
+    else if(id==='jace')line(c,cream,.22,'M6.83 49Q6.42 39 6.76 32Q7.93 23 6.12 12');
+    else if(id==='imani')line(c,white,.35,'M7.51 49Q6.62 35 7.77 26L6.3 11');
     else if(p.pad){
+      if(!back&&id==='super')guard(c,5,'#403C43','#635862');
+      if(!back&&id==='andre'){
+        guard(c,5,'#EDE3CC','#C6B499');
+        for(let i=0;i<4;i++)line(c,'#91837866',.15,'M3 '+(29+i*1.31)+'q2 -.64 4 0');
+      }
       line(c,'#FFFFFF8F',.17,'M2 25.11H8M1.46 35.23H9');
       line(c,'#33234548',.22,'M2 25.37H8M1.46 34.95H9');
     }

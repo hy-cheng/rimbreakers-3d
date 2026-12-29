@@ -7,7 +7,7 @@ const seam='#571123',crease='#84172A';
 
 // Mack's watch cap sits above the brows but cups the back of the skull.
 // The rolled cuff has its own inner return and knitted vertical ribs.
-export const mack:Style=({head,form})=>{
+export const mack:Style=({head,form,loose})=>{
   const height=form.cuts[form.cuts.length-1][0]+.303;
   const rim=(a:number)=>{
     const c=Math.cos(a);
@@ -18,7 +18,8 @@ export const mack:Style=({head,form})=>{
     const r=Math.max(.00001,1-t*t)**.45;
     return [(5.37*r+d)*s-.12*t*t,y,-.5+(6.48*r+d)*c-.184*t*t];
   };
-  head.grid(144,31,(u,v)=>{
+  // The knit stretches at the crown. The doubled brim stays on the brow.
+  loose('crop').grid(144,31,(u,v)=>{
     const a=u*tau,y=height*Math.sin(mix(Math.asin(rim(a)/height),1.5705,v));
     const gather=smooth(.29,.85,v),dart=6*a+.91*v-.41;
     const creaseWidth=Math.pow(.5+.5*Math.cos(dart),15);

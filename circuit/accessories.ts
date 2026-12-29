@@ -48,6 +48,7 @@ function keyRing(m:Tailor,rows:Row[]){
   m.cord(clip,.29,'#161915');
   m.cord(clip.map(p=>p.clone().add(v(.08,0,.19))),.187,gold,7);
   const ringAt=base.clone().add(v(0,-2.26,1.22));
+  m.panel('keys');
   const ringPath=samples(32,t=>ringAt.clone().add(v(1.43*Math.cos(t*tau),1.65*Math.sin(t*tau),-.91*Math.cos(t*tau))));
   m.cord(ringPath,.305,'#6C411C',8);
   m.cord(ringPath.map(p=>p.clone().add(v(.088,.03,.14))),.221,gold,9);
@@ -62,6 +63,7 @@ function keyRing(m:Tailor,rows:Row[]){
     m.cord([off(0,-2.68,.131),off(0,-5.86,.15)],.215,tint,6);
     for(const y of [-5.71,-5.03])m.cord([off(0,y,.12),off(s*.54,y,.12)],.224,tint,6);
   }
+  m.panel('fixed');
 }
 
 // A separate jacket skirt covers the trouser seat. Its cloth is rooted at
@@ -173,6 +175,7 @@ function towel(m:Tailor){
   const cloth='#FFF0D3',crease='#CEAC8A';
   const collar=samples(20,t=>v(5.41*Math.sin(Math.PI*(t-.5)),81.72+.9*Math.sin(Math.PI*t),-3.55*Math.sin(Math.PI*t)));
   m.cord(collar,2.09,cloth,16);
+  m.panel('towel');
   for(const s of sides){
     const bottom=s===1?65.02:66.86;
     const clothPoint=(t:number,u:number)=>{
@@ -202,6 +205,7 @@ function towel(m:Tailor){
     }));
     m.grid(shoulder,cloth,false);
   }
+  m.panel('fixed');
 }
 
 function brace(m:Tailor,b:Body){
@@ -280,6 +284,7 @@ function runners(m:Tailor,b:Body,id:'streamer'|'blackout'|'ren'|'rin'){
       return v(x,y,c+h*Math.sqrt(1-(x/w)**2)+lift);
     };
     const knot=tie(0,61.23,.09);
+    m.panel('bow');
     for(const s of sides){
       m.cord([tie(.28*s,61.27,-.12),tie(1.41*s,60.76,.33),
         tie(1.62*s,59.02,.65),tie(.89*s,59.58,.69),knot],.173,f.accent);
@@ -287,6 +292,7 @@ function runners(m:Tailor,b:Body,id:'streamer'|'blackout'|'ren'|'rin'){
       m.cord([knot,tie(.36*s,59.83,.66),tie(.61*s,58.32,1.08),end],.158,f.accent);
       m.cord([end,end.clone().add(v(.021*s,-.44,.05))],.148,'#CAF6FF');
     }
+    m.panel('fixed');
     ellipsoid(m,knot.x,knot.y,knot.z,.49,.46,.43,f.accent);
   }
   if(id==='streamer'||id==='blackout'){

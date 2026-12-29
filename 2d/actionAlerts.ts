@@ -416,7 +416,7 @@ function drawExhaustion(c: Ctx, w: number, h: number, s: MatchState, notices: nu
   }
 }
 
-export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, notices: number, charges: readonly Charge[] = []) {
+export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, notices: number, charges: readonly Charge[] = [], showCallouts: boolean | 'highlights' = true) {
   const cam = camera;
   if (!cam) return;
   const occupied: { x: number; y: number; half: number; height: number }[] = [];
@@ -556,29 +556,38 @@ export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, not
     c.stroke();
     c.restore();
   }
-  // Use the same spend as the burning card. A lob receiver or target can
-  // share the Ultimate flag without spending a meter.
-  const steal = alerts.steal;
-  let namedSteal = false;
-  for (const player of s.players) {
-    const age = s.live - (charges[player.index]?.started ?? -Infinity);
-    if (age < 0 || age >= lifetime || !player.ultName || s.phase === PlayPhase.Final) continue;
-    if (steal?.defender === player.index) namedSteal = true;
-    if (charges[player.index].illustratedAt === charges[player.index].started) continue;
-    const name = player.ultName.toUpperCase();
-    const split = name.length > 14 ? name.lastIndexOf(' ', Math.ceil(name.length / 2) + 2) : -1;
-    if (split > 0) over(player.index, name.slice(0, split), age, gold, name.slice(split + 1));
-    else over(player.index, name, age, gold);
+  // Keep boundary and fatigue indicators independent of comic lettering.
+  if (!showCallouts) {
+    if (alerts.winded.size) drawExhaustion(c, w, h, s, notices);
+    return;
   }
-  const tough = alerts.toughShot;
-  if (tough) over(tough.shooter, 'TOUGH SHOT!', tough.age, lime);
-  const stop = alerts.smothered;
-  if (stop) over(stop.defender, 'SMOTHERED!', stop.age, red);
-  if (steal && !namedSteal) over(steal.defender, 'PICKPOCKET!', steal.age, lime);
+  const all = showCallouts === true;
+  if (all) {
+    // Use the same spend as the burning card. A lob receiver or target can
+    // share the Ultimate flag without spending a meter.
+    const steal = alerts.steal;
+    let namedSteal = false;
+    for (const player of s.players) {
+      const age = s.live - (charges[player.index]?.started ?? -Infinity);
+      if (age < 0 || age >= lifetime || !player.ultName || s.phase === PlayPhase.Final) continue;
+      if (steal?.defender === player.index) namedSteal = true;
+      if (charges[player.index].illustratedAt === charges[player.index].started) continue;
+      const name = player.ultName.toUpperCase();
+      const split = name.length > 14 ? name.lastIndexOf(' ', Math.ceil(name.length / 2) + 2) : -1;
+      if (split > 0) over(player.index, name.slice(0, split), age, gold, name.slice(split + 1));
+      else over(player.index, name, age, gold);
+    }
+    const tough = alerts.toughShot;
+    if (tough) over(tough.shooter, 'TOUGH SHOT!', tough.age, lime);
+    const stop = alerts.smothered;
+    if (stop) over(stop.defender, 'SMOTHERED!', stop.age, red);
+    if (steal && !namedSteal) over(steal.defender, 'PICKPOCKET!', steal.age, lime);
+  }
   const r = alerts.reaction;
-  if (r) over(r.defender, r.label, r.age, red);
+  if (r && (all || r.label === 'LAID OUT!')) over(r.defender, r.label, r.age, red);
   const call = alerts.active;
-  if (call) {
+  if (call && (all || call.title === 'ANKLE BREAKER!' || call.title === 'SLAM  +2' ||
+      call.title === 'ALLEY-OOP!' || call.title === 'POSTERIZED!')) {
     // Ankle breakers go over the beaten defender, blocks over the blocker.
     const color = call.title === 'ANKLE BREAKER!' ? red : lime;
     if (call.player !== undefined) over(call.player, call.label, call.age, color);
@@ -596,12 +605,12 @@ export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, not
     }
   }
   const zip = alerts.zip;
-  if (zip && s.human < 0) over(zip.passer, 'ZIP!', zip.age, lime);
+  if (all && zip && s.human < 0) over(zip.passer, 'ZIP!', zip.age, lime);
   const bubble = alerts.speech;
-  if (bubble && !s.players[bubble.player]?.down)
+  if (bubble && (all || bubble.label === 'SCREEN!') && !s.players[bubble.player]?.down)
     over(bubble.player, bubble.label, bubble.age * lifetime / speechDuration(bubble.label), '#FFFFFF');
   if (alerts.winded.size) drawExhaustion(c, w, h, s, notices);
-  if (s.human < 0 || s.paused || s.phase === PlayPhase.Final) return;
+  if (!all || s.human < 0 || s.paused || s.phase === PlayPhase.Final) return;
   const cue = alerts.cue;
   if (cue && cue.player !== call?.player && cue.player !== r?.defender)
     over(cue.player, cue.label, cue.age, cue.color);

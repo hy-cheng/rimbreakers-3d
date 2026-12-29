@@ -108,5 +108,9 @@ export function formal(g:Detail,id:string){
   shirtCollar(g,c?.shadow??'#A493A1',c?.primary??'#FFF5F6',c?.shine??linen,
     id==='slim'?.82:id==='brick'?1.06:.99,guard?.93:0);
   // Toshi's striped tie is already knotted around his head.
-  if(id!=='toshi')tie(g,id,guard);
+  if(id!=='toshi'){
+    if(!guard)g.panel('tie');
+    tie(g,id,guard);
+    if(!guard)g.panel('fixed');
+  }
 }

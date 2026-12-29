@@ -38,7 +38,7 @@ function scallop(x:number,y:number,z:number,b:Body){
 // Bram's cup wraps over the patella while a much shorter band passes
 // behind the joint. Retain one continuous surface at full flexion by
 // moving and reweighting the matching edges of both skin bridges too.
-function kneeCup(k:Kit,b:Body){
+function kneeCup(k:Kit,b:Body,strap=false){
   for(const [name,m] of k.garments){
     const pad=name.endsWith(' / tights');
     if(!pad&&!name.endsWith('knee join')&&!name.endsWith('shin join'))continue;
@@ -51,11 +51,11 @@ function kneeCup(k:Kit,b:Body){
       if(y<24.345||y>35.981)continue;
       const dx=s*x-b.hip,a=Math.atan2(dx*1.1,z+.14);
       const face=smooth((Math.cos(a)-.22)/.53),u=3.12*a;
-      const h=31.48+(y-30.163)*(1.95+2.36*face)/5.817;
+      const h=strap?28.39+(y-30.163)*.19:31.48+(y-30.163)*(1.95+2.36*face)/5.817;
       const lower=smooth((29.61-y)/4.99),upper=smooth((y-32.1)/3.77);
       const taper=1-.137*lower-.094*upper;
       const r=(Math.abs(u/2.81)**2.55+Math.abs((h-31.45)/3.62)**2.55)**(1/2.55);
-      const cup=smooth((1.14-r)/.19)*face;
+      const cup=strap?0:smooth((1.14-r)/.19)*face;
       const cushion=4.13+.94*(1-r*r)-.11*bell(r-.84,.083);
       const depth=mix(z*taper+.43*lower,cushion,cup);
       p.setXYZ(i,s*(b.hip+dx*taper),h,depth);
@@ -131,13 +131,39 @@ function legCut(g:BufferGeometry,id:string,b:Body,sock:boolean){
       }else if(id==='ember'&&h<19.43){
         f.setXYZW(i,1,.025,.041,.77);
       }else{
-        const gathered=is.gi(id)||id==='paz'||is.pit(id);
+        const parachute=id==='kitt'||id==='nae'||id==='bly';
+        const gathered=is.gi(id)||id==='paz'||is.pit(id)||parachute;
         let cuffShadow=0;
         const taper=id==='pip'?.16:gathered?.98:.62;
         const width=mix(4.06,3.53,smooth((h-14)/12))+(b.mens?0:.17)+.42*lift;
         slack=drape*(taper*Math.max(.12,width-Math.hypot(dx,z+.18))+.13*Math.cos(4*a+.21*h)+.26*turn+
           .19*bell(h-34.72+dx*.62,.72)-.14*bell(h-30.12-.76*dx,.58));
         if(id==='ember')slack*=smooth((h-19.4)/1.12);
+        if(parachute){
+          const q=h-10.4,angle=q+dx*.67;
+          const crease=.37*bell(angle-5.1,1.03)-.3*bell(angle-7.18,.81)+.24*bell(q-dx*.8-9.63,.91);
+          const outer=1-.81*smooth((-dx-1.16)/2);
+          const volume=(id==='nae'?1.97:id==='bly'?2.34:1.37)+.2*Math.cos(5*a-.32*q);
+          slack+=(volume+crease)*outer*smooth(q/3.73)*smooth((48.26-h)/6.1);
+          slack+=.31*bell(q-1.19,.61)-.27*bell(q-2.23,.45);
+          if(id==='kitt'){
+            // Broad nylon breaks stack diagonally on the gathered ankle.
+            // Ease out towards the inside so the two legs can pass.
+            const outside=smooth((dx+2.5)/3.48);
+            const suspend=smooth((h-12.2)/4.21)*smooth((47.7-h)/5.48);
+            const stretch=h+dx*.77+s*.44;
+            const knee=h-dx*.74;
+            const crease=.93*bell(stretch-23.61,1.63)-.58*bell(stretch-26.14,1.09)
+              +.79*bell(knee-31.2,1.84)-.57*bell(knee-34.38,1.38)+.6*bell(h-39.73+.53*dx,2.23);
+            slack+=suspend*outside*(1.06+crease+.24*Math.sin(3*a-.35*h));
+            slack+=outside*(.49*bell(h-15.35-.31*dx,.97)-.38*bell(h-12.92,.71));
+          }
+          if(id==='nae'){
+            const roll=4.76+.31*bell(h-14.79,.46)-Math.hypot(dx,z+.13);
+            slack=mix(slack,roll,smooth((h-10.18)/1.31)*smooth((16.3-h)/1.21));
+          }
+          cuffShadow=.27*bell(q-2.23,.55)+.073*bell(angle-7.18,.91);
+        }
         if(is.gi(id)){
           const fold=.27*bell(h-20.5-dx*.61,.68)-.19*bell(h-22.13+dx*.51,.7);
           const inside=smooth((-dx-1.4)/2.1);
@@ -201,10 +227,12 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
   const lining=new Color(tint(trunk,'#140E24',.34)),edge=new Color(f.edge),linen=new Color('#FFF3F4');
   const bridge=f.tights?new Color(f.tights[1]):pants;
   const neck=new Color(is.plaid(id)?cream:id==='caspian'||id==='shin'?f.accent:
-    is.gi(id)||is.rescue(id)||is.ninja(id)||is.office(id)||id==='ren'||id==='zola'?f.shirt:f.edge);
-  const openShirt=b.mens&&(is.cop(id)||id==='toshi');
+    is.gi(id)||is.rescue(id)||is.ninja(id)||is.office(id)||id==='ren'||id==='zola'||id==='nae'?f.shirt:f.edge);
+  const openShirt=b.mens&&(is.cop(id)||id==='toshi'||id==='rui');
+  const lowered=id==='indy'||id==='bly'||id==='leni';
+  const pullover=id==='buzzer'||id==='super'||id==='nae';
   fitLimbs(id,b,k,f);
-  if(id==='bram')kneeCup(k,b);
+  if(id==='bram'||id==='taz')kneeCup(k,b,id==='taz');
   const short=!b.mens&&!f.hem&&!f.pants?runningSeam(k):undefined;
   const split=id==='kat'||id==='luz';
   for(const [name,m] of k.garments){
@@ -260,6 +288,9 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
         if(openShirt&&z>.4&&y>75.88&&ax<1.27*(y-75.7)){
           dye=skin;finish.setX(i,1);finish.setW(i,.16);
         }
+        if(pullover&&y<82.28){
+          dye=shirt;finish.setX(i,0);
+        }
         if(id==='chuck'&&z<-.22&&y>79.36&&y<82.61){
           dye=under;finish.setX(i,0);
         }
@@ -270,8 +301,10 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
         if(id==='lux'&&z<-.4&&y<=82.45){
           dye=edge;finish.setX(i,0);
         }
-        if((b.shortSleeve&&(!b.mens||is.ninja(id)))||id==='ren'){
-          const crew=is.ninja(id)||id==='ren'||id==='zola';
+        if((lowered&&y>72)||(id==='kitt'&&z>.4&&y>73.4&&ax<5.1)){
+          dye=skin;finish.setX(i,1);finish.setW(i,.09);
+        }else if(!pullover&&((b.shortSleeve&&(!b.mens||is.ninja(id)))||id==='ren')){
+          const crew=id==='imani'||is.ninja(id)||id==='ren'||id==='zola';
           const throat=crew?84.43:
             id==='hana'?82.64-5.56*smooth(z/2)*smooth((2.62-ax)/1.83):
               81.76-8.15*smooth(z/2)*smooth((5.21-ax)/2.76);
@@ -295,8 +328,8 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
           const top=f.crop+(id==='vivi'?1.44*bell(x,4.43)*smooth(z/4):0);
           const skinSide=top>y;
           if(skinSide){
-            dye=skin;
-            finish.setXYZW(i,1,.047+.123*bell(top-y,.75),.024,.58);
+            dye=id==='imani'?under:skin;
+            finish.setXYZW(i,id==='imani'?0:1,.047+.123*bell(top-y,.75),.024,.58);
           }
           const curve=bell(y-65.37,3.26);
           const t=smooth((69.64-y)/2.92);
@@ -305,11 +338,33 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
           const radius=clamp(1/Math.hypot(x/w,(z-.03)/d),.73,1.32)+.038*bell(y-top-.29,.37);
           dx=x*(radius-1)*t;dz=z*(radius-1)*t;
         }
-        if(is.plaid(id)||id==='remy'||id==='hana'||id==='lux'){
+        if(id==='kitt'&&rim&&z>0){
+          dye=skin;finish.setXYZW(i,1,.02,.015,0);
+          dz-=.19*smooth((4.61-ax)/1.18);
+        }
+        if(lowered){
+          if(rim)dye=skin;
+          const drop=id==='leni'?smooth((x+5)/6):id==='bly'?smooth((-x+2)/5):smooth((x+2)/5);
+          const loose=smooth((y-f.crop!+.2)/1.14)*smooth((78.1-y)/6.35);
+          const drape=loose*(.091+.033*Math.cos(.43*x+.89*y));
+          dx+=drape*x;dz+=drape*z;
+          dy-=smooth((y-74.51)/5.1)*drop*1.76;
+        }
+        if(is.plaid(id)||id==='remy'||id==='hana'||id==='lux'||id==='kitt'){
           const a=ax/b.build;
-          const edge=is.plaid(id)?3.75:3.15;
+          // Kitt's open placket sweeps out around the underlayer.
+          // Keep the raised cloth rim and its shading behind the zipper.
+          const v=clamp((82-y)/22);
+          const edge=id==='kitt'?4.86+5*v-7.5*v*v:is.plaid(id)?3.75:3.15;
           const raise=smooth((a-edge+.3)/.44)+(1-smooth((z+.7)/1.4));
           const lip=bell(a-edge,.28)*smooth(z/2);
+          if(id==='kitt'){
+            const pull=smooth((a-edge+.31)/1.98)*smooth((79.4-y)/4.93);
+            const lower=smooth((y-61.54)/2.68);
+            const puff=.108+lower*(.147+.097*bell(y-64.3-.49*x,.86)-.068*bell(y-65.78-.52*x,.7));
+            dy-=.82*pull*bell(y-64.4,2.13);
+            dx+=pull*x*puff;dz+=pull*z*puff;
+          }
           const quilt=id==='lux'?(1.08+.37*Math.cos((y-69.7)*1.66))*smooth((y-67.53)/.71)*smooth((81.7-y)/2.58):
             id==='hana'?(.63+.42*bell(y-70.22,1.61))*smooth((y-67.18)/.55)*smooth((80.7-y)/2.52):0;
           const layer=clamp(raise)*(.29+.2*bell(y-65,3.35)+quilt)+.22*lip;
@@ -335,8 +390,24 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
           const open=recess*smooth((5.4-ax)/2.76)*smooth(z/2);
           dz-=.94*open;finish.setW(i,finish.getW(i)*(1-open));
         }
+        if(id==='rui'||id==='andre'||id==='zia'||id==='mako'||id==='ro'||id==='drew'||id==='fader'||id==='trip'){
+          const h=f.crop??61.72;
+          const full=smooth((y-h+.42)/1.48)*smooth((75-y)/6);
+          const hoodie=id==='drew'||id==='fader'||id==='ro';
+          const drape=full*((hoodie?.168:.117)+.047*Math.sin(x*.81+y*.46)+
+            (hoodie?.04*bell(y-64.1+x*.29,.74):0));
+          dx+=x*drape;dz+=z*drape;
+          if(id==='ro'){
+            // The cut fleece has a live edge, without an elastic pull-in.
+            const reach=smooth((y-h+.65)/.94)*smooth((76.13-y)/7.65);
+            const folds=.126+.058*bell(y-67.1+x*.36,.76)-.046*bell(y-68.4+x*.31,.59);
+            dx+=x*reach*folds;dz+=z*reach*(folds+.071);
+            dy+=reach*bell(y-h,3.54)*(-.89+.47*Math.cos(x*.63));
+          }
+          dy+=full*bell(y-h,3.6)*.74*Math.sin(x*.44-.5);
+        }
       }else if(panel==='belt'){
-        dye=waist;
+        dye=id==='rui'||id==='zia'?shirt:waist;
         if(is.ninja(id)||id==='ren'){finish.setW(i,.12);finish.setY(i,.02);}
         if(is.suit(id)){
           dx=-.16*x;dz=-.16*z;dye=shirt;finish.setW(i,.04);
@@ -359,13 +430,17 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
         }else if(!rim){
           const out=(ax-b.hip)/b.hip;
           const down=smooth((55.5-y)/8.7);
-          const loose=is.plaid(id)||id==='remy'||id==='rhea';
-          const slim=is.ninja(id)||id==='vivi'||is.pleats(id);
+          const loose=id==='jace'||id==='andre'||id==='rui'||is.plaid(id)||id==='ro'||id==='leni'||id==='mako'||id==='trip'||id==='relay'||id==='drew'||id==='bly'||id==='kitt'||id==='nae'||id==='remy'||id==='rhea';
+          const slim=id==='zia'||is.ninja(id)||id==='vivi'||is.pleats(id);
 
-          const amount=id==='bram'?.024:loose?.098:slim?(f.pants?-.068:-.012):id==='paz'||id==='della'?.064:f.pants?-.03:.046;
+          const amount=id==='ro'?.155:id==='kitt'?.173:id==='zia'?.009:id==='bram'?.024:loose?.098:slim?(f.pants?-.068:-.012):id==='paz'||id==='della'?.064:f.pants?-.03:.046;
           dx+=s*ax*amount*down*smooth((out+.76)/1.69);
           dz+=amount*z*down;
-          if(split){
+          if(id==='jace'||id==='andre'||id==='rui'){
+            const offset=id==='jace'?4.95:id==='andre'?3.97:3.72;
+            const triangle=Math.max(0,1-Math.abs(z-1.96)/1.76);
+            dy+=offset*triangle*smooth((out-.46)/.39)*smooth((y-f.hem!)/-5.7+1);
+          }else if(split){
             dy+=scallop(x,y,z,b);
           }else if(s<0&&(id==='caspian'||id==='shin')){
             // The slanted white panel ends at a deep forward vent on
@@ -380,7 +455,12 @@ export function tailor(id:string,b:Body,k:Kit,paint:Paint,f=pattern(id)){
             dy+=down*(.34*Math.sin(.77*z+.14*x)+.19*Math.cos(x*1.17))*(id==='bram'?.43:1);
             dz+=.26*Math.sin(x*1.64+.33*y)*smooth(Math.abs(z)/5.25)*down;
           }
-          if(is.plaid(id)){
+          if(id==='ro'){
+            const press=bell(y-51.8+ax*.57,1.23)-.77*bell(y-53.31+ax*.62,.99);
+            dz+=.51*press*smooth((z-.6)/3.25);
+            dy+=.45*down*Math.sin(1.08*x-.39*z);
+          }
+          if(is.plaid(id)||id==='ro'){
             const h=y-f.hem!-1.91;
             const pocket=smooth(out/.44)*smooth(h/.45)*smooth((8.58-h)/.44);
             const extra=pocket*(.43+.17*bell(h-6.08,.37));

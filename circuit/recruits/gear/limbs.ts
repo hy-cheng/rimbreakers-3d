@@ -2,12 +2,24 @@ import { gold } from '../../../2d/ink';
 import { mix, tau } from '../../../toon/mesh';
 import { sides, type Side } from '../../../toon/roster';
 import { Detail, frame, iron, leather, linen, metal, round, steel, steps } from './detail';
-import { Surface } from './surface';
+import { Surface, shift } from './surface';
 
 function band(g:Detail,surface:Surface,h:number,w:number,lift:number,colors:string[]){
   g.grid(steps(colors.length,t=>round(36,a=>
     surface.wrap(a,h+w*(t-.5),.042+lift*Math.sin(t*Math.PI)**.55)
   )),(_,j)=>colors[j],leather,true);
+}
+
+export function toggles(g:Detail){
+  for(const s of sides){
+    const part=g.kit.garments.get((s>0?'Left':'Right')+' leg gear / tights')!;
+    const band=new Surface([part.geometry],s*g.b.hip);
+    const anchor=band.wrap(s*1.23,11.97,.15);
+    const loop=steps(27,t=>shift(anchor,s*(2.21*Math.sin(t*Math.PI)+.71*Math.sin(t*tau)),-3.58*Math.sin(t*Math.PI),.71*t));
+    g.line(loop,.177,iron,leather);
+    g.line(loop.map(p=>shift(p,0,0,.1)),.126,'#C3E538');
+    g.oval(frame(anchor),.46,.39,.4,'#58494B',leather);
+  }
 }
 
 // The aperture, its return and both stays live on the right leg's own

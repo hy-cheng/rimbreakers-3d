@@ -96,7 +96,9 @@ export function gi(g:Detail,id:string){
     a=>-.23*Math.cos(a)+.09*Math.sin(2*a));
   const length=id==='jun'?18.1:id==='mei'?16.71:16.07;
   const span=id==='jun'?4.76:4.29;
+  g.panel('belt');
   for(const s of sides)beltEnd(g,colors,s,span,length+.29*s);
+  g.panel('fixed');
   knot(g,.07,61.39,colors,1.14);
 }
 
@@ -130,9 +132,11 @@ export function ninja(g:Detail,id:string){
   const x=side*g.b.hip*(sami?.942:nico?.62:.86);
   band(g,61.25,3.05,[dark,fold,dye,dye,light,fold,dye,dye,light,dark],.47,
     (a,t)=>side*Math.sin(a)*((sami?1.49:.9)-.52*t)-.14*Math.cos(2*a));
+  g.panel('ribbon');
   tail(g,x,.62*x,6.94,1.11,0,side*.38,1.52);
   tail(g,x,side*(sami?3.59:4.77),14.65,1.39,0,side*1.29,1.07);
   tail(g,x,side*(sami?5.87:5.43),sami?10.96:9.82,1.13,side*(sami?.76:.624),side*.81,.47);
   if(sami)tail(g,x,5.23,17.62,1.16,.441,.91,.668);
+  g.panel('fixed');
   knot(g,x,sami?61.97:61.52,plum,1.03);
 }

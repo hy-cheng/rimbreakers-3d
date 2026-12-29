@@ -22,7 +22,10 @@ export function fade(head:Sculpt,form:Form,flared:boolean) {
         const taper=(.142*smooth(.417,.024,t)-.046*smooth(.51,.73,t))*(1-u);
         const grain=.526+.193*Math.sin(418*a+29*y)+.217*Math.sin(232*a+13*y);
         const c0=dye(shadow,depth,.116+.921*smooth(-.039,.827,t)+.182*(grain-.5));
-        const d=.053+.112*t+.016*grain;
+        // Zola's lower fade crosses the turn from the eye socket to the
+        // temple. Clear the cheekbone below the two cut lines.
+        const temple=flared?smooth(.26,.031,u)*smooth(.65,-.55,y):0;
+        const d=.053+.112*t+.016*grain+.23*temple;
         return {p:scalp(form,s*(a+taper),y,d),c:c0,art:[.342,0,.053]};
       },false,s<0);
     }

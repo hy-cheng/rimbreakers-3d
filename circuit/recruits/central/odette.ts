@@ -55,7 +55,7 @@ function braid(fall:Sculpt){
 export const odette:Style=({head,loose})=>{
   roots(head,russet,c=>-1.39+(c>0?3.98:3.79)*c,.66);
   silverHoops(head);
-  braid(loose('fall'));
+  braid(loose('backBraid'));
   for(let i=-6;i<=6;i++){
     const a=.261*i,x=Math.sin(a),z=-Math.cos(a),j=Math.sin(i*3.77);
     const axis:Point=[x,.52,z];

@@ -1,8 +1,13 @@
+import {createBetweenFlight} from './betweenRise';
+import {createFinishFlight} from './finishFlight';
+import {createTurnFlight} from './turnFlight';
 import {shotComboNames} from './actions/shotCombos';
-import {createPostReturn} from './actions/postBounce';
+import {splitShotName} from './actions/splitShot';
+import {createGuidedPostExit,createPostReturn} from './actions/postBounce';
 import {openingGrip} from './actions/openingGrip';
 import {createRollingTake} from './actions/rollingTake';
 import {createInboundPickup} from './actions/inboundPickup';
+import {createLobArc} from './actions/lobArc';
 import {createBounceLane} from './cutBounce';
 import {createSlamBall} from './slamBall';
 import {blindCatch} from './actions/rimHands';
@@ -18,9 +23,13 @@ import {grip,reach,type Pose} from '../../../src/render/toon/rig';
 // gameplay proxy. Shed the difference at the start of the flight. No delay
 // on blocks or rebounds, no re-timing the catch or the collision at the rim.
 export function outgoingBall(){
-  const postReturn=createPostReturn(),skipPress=createSkipPress(),runHandoff=createRunHandoff();
+  const betweenFlight=createBetweenFlight();
+  const turnFlight=createTurnFlight();
+  const finishFlight=createFinishFlight(gameBallRadius);
+  const guidedExit=createGuidedPostExit(),postReturn=createPostReturn(),skipPress=createSkipPress(),runHandoff=createRunHandoff();
   const pickup=createInboundPickup(),rolling=createRollingTake();
   const bounceLane=createBounceLane(),slam=createSlamBall();
+  const lob=createLobArc();
   const lane=createLaneGuard(),hands=createPeerGuard();
   const previous=new Vector3(),velocity=new Vector3(),offset=new Vector3(),step=new Vector3();
   const rim=3.05;
@@ -75,6 +84,11 @@ export function outgoingBall(){
     ball.addScaledVector(forward,clamp(lead-advance,0,limit)*inside*weight);
   }
   function reset(){
+    guidedExit.reset();
+    betweenFlight.reset();
+    turnFlight.reset();
+    finishFlight.reset();
+    lob.reset();
     pickup.reset();rolling.reset();skipPress.reset();
     lastPush=false;returnAt=-Infinity;
     quickAt=-Infinity;quickOrder=-1;
@@ -90,7 +104,7 @@ export function outgoingBall(){
     runHandoff.reset();bounceLane.reset();lane.release();hands.clear();rounding=false;
     held=guarded=false;swat=-1;intercept=false;postTarget=postDribbler=lastGrip=-1;last=-Infinity;span=0;velocity.setScalar(0);
   }
-  function apply(state:MatchState,ball:Vector3,contact:boolean,actors?:Parameters<typeof lane.steer>[0]){
+  function apply(state:MatchState,ball:Vector3,contact:boolean,actors?:Parameters<typeof lane.steer>[0],shown?:Vector3){
     const dt=state.live-last;
     const valid=dt>0&&dt<.07;
     if(!dt)return ball.copy(previous);
@@ -117,7 +131,12 @@ export function outgoingBall(){
       const jump=step.subVectors(ball,previous);
       intercept=jump.lengthSq()>.33*.33 && jump.dot(drift)<-.018*drift.length();
     }else if(!short)intercept=false;
-    if(!valid || (contact&&!intercept) || (!shot&&!earlyLob&&state.phase!==PlayPhase.Pass) ||
+    const finishing=finishFlight.apply(state,ball,previous,velocity,dt,contact,held?lastGrip:-1);
+    if(betweenFlight.apply(state,ball,previous,dt,contact,held?lastGrip:-1)){
+      turnFlight.reset();
+      span=0;
+    }else if(turnFlight.apply(state,ball,previous,dt,contact,held?lastGrip:-1)||finishing)span=0;
+    else if(!valid || (contact&&!intercept) || (!shot&&!earlyLob&&state.phase!==PlayPhase.Pass) ||
         state.rimHit || state.blocked || state.stop || (state.oop&&!earlyLob) || state.ultimate ||
         state.freeze>0)span=0;
     else if(outlet||highHook||held && !contact && previous.distanceToSquared(ball)<2.56){
@@ -560,6 +579,8 @@ export function outgoingBall(){
         ball.copy(launch).lerp(step,time*ratio);
       }
     }else swat=-1;
+    lob.apply(state,ball,shown??previous,valid&&swat<0?dt:0,contact,
+      held&&lastPhase===PlayPhase.Carry?lastGrip:-1,actors);
     const passing=state.phase===PlayPhase.Pass||state.phase===PlayPhase.Inbound;
     // Contact can begin on anticipation. Approach the glove from the
     // incoming direction on the first reach before closing the hand.
@@ -677,7 +698,8 @@ export function outgoingBall(){
     const lowShot=shot && (state.playElapsed??1)<.116 && ball.y<2.52;
     // The paired escape owns the floor crossings and hand sockets. A ball-only
     // lane correction here can snap it sideways on the first catch.
-    const escape=sender?.actionId===Action.UltimateExec&&shotComboNames.some(name=>name===sender.ultName);
+    const escape=sender?.actionId===Action.UltimateExec&&
+      (sender.ultName===splitShotName||shotComboNames.some(name=>name===sender.ultName));
     const open=!escape&&(passing||earlyLob||lowShot||state.phase===PlayPhase.Carry||state.phase===PlayPhase.Tell);
     // Keep a secured drop step inside its hand pose. The bracing defender
     // moves out of the pocket after this pass, while a late ball-only
@@ -848,7 +870,10 @@ export function outgoingBall(){
       }
       if(across&&arm?.frame&&ball.y<unadjusted-.01)arm.frame.redirectY=ball.y;
     }else redirect=-1;
-    const postRise=postReturn(state,ball,previous,velocity,gameBallRadius,valid?dt:0,valid&&held&&lastGrip===state.owner);
+    const postActor=actors?.[state.owner];
+    const exit=guidedExit.sample(state,shown,dt,contact,postActor?.frame);
+    const postRise=postReturn(state,ball,exit?shown!:previous,exit??velocity,gameBallRadius,
+      valid?dt:0,valid&&(held&&lastGrip===state.owner||!!exit),postActor);
     if(postRise){
       const actor=actors?.[state.owner];
       if(actor?.frame){

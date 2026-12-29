@@ -8,7 +8,7 @@ import { soleHeight } from '../../toon/shoes';
 import { gameBallRadius } from '../size';
 import type { Frame } from '../performance';
 import { type Actor, type Shoe, step, horizontal, wrap, world, local, fresh, shoes, legs, reachPocket, offerGuide } from './dunkPose';
-import { type Stride, approach, plant, type Gather, gatherShoe, runningFinish } from './runningPlant';
+import { type Stride, approach, plant, type Gather, gatherShoe, runningFinish, isProtectedDrive } from './runningPlant';
 import { createCutStep } from './cutStep';
 import { createSetGather } from './setGather';
 import { createRunningSupport } from './runningSupport';
@@ -65,6 +65,13 @@ function gather(plan:Gather,b:Body,f:Frame,ball:Vector3,elapsed:number,air:numbe
   const low=mix(start.hip.y,b.height*.49,set)-size*(.068*pre+.112*dip);
   hip.y=mix(low,b.height*.523,step(.77,1.055,t));
   hip.addScaledVector(axis,size*(.017*pre-.031*dip));
+  if(plan.protectedDrive){
+    // Spend the running offset by launch without passing the live carrier.
+    const lag=1-step(0,1,t);
+    hip.x=plan.previous.x+(start.hip.x-start.centre.x)*lag;
+    hip.z=plan.previous.z+(start.hip.z-start.centre.z)*lag;
+    hip.y=mix(low,b.height*.49,step(.77,1,t));
+  }
   if(plan.launch) {
     // Stay over the last support, then open the leg with an accelerating
     // drive. A flat ease-out here leaves a standing pose before launch.
@@ -101,7 +108,7 @@ function gather(plan:Gather,b:Body,f:Frame,ball:Vector3,elapsed:number,air:numbe
   if(f.contact||f.guided||air===0)ball.sub(base).applyQuaternion(turn).add(hip);
   if(f.contact)reachPocket(b,f,ball);
   legs(b,f,feet);
-  if(plan.launch&&f.contact)
+  if((plan.launch||plan.protectedDrive)&&f.contact)
     liftPocket(b,f,ball,line,t,air,blend,plan.launch==='lob',Math.abs(protect));
   else if(plan.launch==='lob'&&protect&&air===0){
     const path=hip.clone().addScaledVector(line,.203*b.height).setY(ball.y);
@@ -280,7 +287,12 @@ export function createRunningGather(){
     }
     run=undefined;
     const finish=s.phase===P.Dunk&&s.ultimate&&!s.oop;
-    if(tell&&f.contact&&!plan)raisedPocket(b,f,ball);
+    if(!plan&&f.contact){
+      if((tell||finish)&&isProtectedDrive(p)){
+        const axis=v(p.faceX,0,p.faceY).normalize();
+        liftPocket(b,f,ball,axis,tell?clamp(elapsed/Math.max(.01,s.playDuration??p.actionSpan)):1,tell?0:elapsed,1,false,0);
+      }else if(tell)raisedPocket(b,f,ball);
+    }
     if(!plan||plan.start.slot!==p.index||(!tell&&!finish)){
       plan=exit=undefined;
       return;

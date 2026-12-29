@@ -3,6 +3,7 @@ import type { Colors } from '../../../toon/roster';
 import { gold } from '../../../2d/ink';
 import { Tailor, tau, v, type Dye, type Finish } from '../../../toon/mesh';
 import type { Paint } from '../../../toon/rig';
+import type { GearPanel } from '../../../toon/atelier/gear';
 import type { Body } from '../../../toon/roster';
 import { clothing, shift, type Kit, type Pin } from './surface';
 
@@ -36,6 +37,8 @@ export class Detail {
       return 0;
     };
   }
+
+  panel(name:GearPanel){this.shape.panel(name);}
 
   grid(rows:Pin[][],dye:Dye,finish=fabric,closed=false){
     this.shape.finishMask=finish;

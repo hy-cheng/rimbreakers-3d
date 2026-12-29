@@ -107,6 +107,10 @@ export function approach(s:MatchState,p:PlayerState,b:Body,f:Frame,ball:Vector3,
   return {guide,slot:p.index,hip:world(f.pose[0].at,f,b),shoes:shoes(b,f),speed,axis,centre,escape,check};
 }
 
+export function isProtectedDrive(p:PlayerState){
+  return p.ultName==='Between the Legs Dunk'||p.ultName==='Under Both Legs'||p.ultName==='Dunk of Death';
+}
+
 export function plant(start:Stride,s:MatchState,p:PlayerState,b:Body){
   const {axis,hip,shoes:feet}=start;
   const lateral=v(axis.z,0,-axis.x),yaw=Math.atan2(axis.x,axis.z);
@@ -119,7 +123,13 @@ export function plant(start:Stride,s:MatchState,p:PlayerState,b:Body){
   // The tell precedes the named clip. Reserve a running plant for the
   // direct finish and self-toss, leaving the authored pivot and relay alone.
   const launch=duration>=.14&&duration<.81?runningFinish(p):undefined;
-  const mark=v(p.x,0,p.y).addScaledVector(axis,Math.min(Math.max(0,duration-(s.playElapsed??0)),.38)*.5*rolling);
+  const protectedDrive=isProtectedDrive(p);
+  const remaining=Math.min(Math.max(0,duration-(s.playElapsed??0)),.38);
+  // Estimate the shoe plant from Core's cubic blend into launch speed.
+  const rim=(p.team?-1:1)*(s.courtLen/2-s.rimInset);
+  const launchSpeed=.55*Math.hypot(rim-p.x,p.y)/(1+.55*remaining);
+  const mark=v(p.x,0,p.y).addScaledVector(axis,remaining*(protectedDrive?
+    (rolling+3*launchSpeed)/4:.5*rolling));
   if(launch&&launch!=='lob')mark.addScaledVector(axis,.30*step(.35,1.68,start.speed)*(1-step(0,3,rolling)));
   // When contact stops the ball carrier in the lane, step around the
   // nearest body. Teammates can be running into this lane too. Decide
@@ -195,7 +205,7 @@ export function plant(start:Stride,s:MatchState,p:PlayerState,b:Body){
   const stepIn=launch?clamp(receive+.41,.69,.78):clamp(receive+.31,.62,.84);
   const ticks=Math.ceil(duration*60-.0001);
   const fraction=(age:number)=>age>=duration-.0001?1:clamp((age*60+1)/(ticks+1));
-  return {start,duration,quick,special,rollThrough,mark,post,launch,cover,previous:v(p.x,0,p.y),axis,lateral,yaw,size,lead,other,land,first,second,last,collect,advance,receive,liftOff,stepIn,fraction};
+  return {start,duration,quick,special,rollThrough,mark,post,launch,cover,protectedDrive,previous:v(p.x,0,p.y),axis,lateral,yaw,size,lead,other,land,first,second,last,collect,advance,receive,liftOff,stepIn,fraction};
 }
 export type Gather=ReturnType<typeof plant>;
 

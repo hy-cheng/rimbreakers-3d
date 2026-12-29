@@ -10,6 +10,7 @@ import {trackAlertBall,trackAlertHead} from '../../../src/render/2d/actionAlerts
 import {drawHoop,type CourtCamera} from '../../../src/render/court';
 import {PlayPhase,type MatchState,type PlayerState} from '../../../src/sim/types';
 import {createPaint} from '../../../src/render/toon/paint';
+import {courtDetail} from '../../../src/render/toon/courtDetail';
 import {makeModel} from '../../../src/render/toon/rig';
 import {uniform,sides,type Body} from '../../../src/render/toon/roster';
 import {armJoint,Joint,legJoint,v,tau as TAU} from '../../../src/render/toon/mesh';
@@ -113,7 +114,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     const model=appearance?.dress(b,p,paint)??makeModel(b,uniform(p.team),paint,b.id==='val'?fit.val:fit.dani);
     model.group.scale.setScalar(b.unit);
     scene.add(model.group);
-    return {model};
+    return {model,detail:courtDetail(model.group)};
   },appearance?.fit);
   const {actors}=motion;
   let last:MatchState|undefined;
@@ -155,7 +156,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
       renderer.setSize(w,h,false);
       paint.resize(w,h);
     }
-    for(const {b,model,frame,floor} of actors){
+    for(const {b,model,frame,floor,detail} of actors){
       if(!frame)continue;
       model.group.position.copy(frame.origin).multiplyScalar(b.unit);
       model.apply(frame.pose,s.live,frame.speed,frame.turn,frame.lift,frame.expression,frame.inertia);
@@ -163,6 +164,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
       // and jumps. The court position alone cannot locate a face in 3D.
       const h=frame.pose[Joint.Head].at,o=frame.origin;
       const head=cam.project((o.x+h.x)*b.unit,(o.z+h.z)*b.unit,(o.y+h.y)*b.unit);
+      detail(42*head.scale*b.height*c.canvas.height/cam.height);
       trackAlertHead(floor.index,head.x,head.y,head.scale);
     }
     trackAlertBall(cam.project(ball.position.x,ball.position.z,ball.position.y));

@@ -5,9 +5,9 @@ import type {Body} from '../../../../src/render/toon/roster';
 import type {Pose} from '../../../../src/render/toon/rig';
 import {gameBallRadius} from '../size';
 
-type Actor={b:Body;frame?:{pose:Pose;origin:Vector3;contact:boolean;guided:boolean}};
+export type PassActor={b:Body;frame?:{pose:Pose;origin:Vector3;contact:boolean;guided:boolean}};
 
-function handRoom(actor:Actor,ball:Vector3,dribble=false){
+export function handRoom(actor:PassActor,ball:Vector3,dribble=false){
   const {b:{unit},frame}=actor;
   if(!frame)return Infinity;
   const p=ball.clone().multiplyScalar(1/unit).sub(frame.origin),pose=frame.pose;
@@ -34,7 +34,7 @@ export function createPassArrival(){
     phase=-1;
     drawn=false;
   }
-  function apply(s:MatchState,actors:readonly Actor[],ball:Vector3){
+  function apply(s:MatchState,actors:readonly PassActor[],ball:Vector3){
     const dt=s.live-last,elapsed=s.playElapsed??0,total=s.playDuration??0;
     const passer=s.players[s.owner];
     if(dt===0){

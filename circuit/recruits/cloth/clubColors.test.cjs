@@ -6,7 +6,8 @@ function loadKit(){
   const {outputFiles}=buildSync({stdin:{resolveDir:__dirname,contents:`
     export {circuitPattern,patterns} from '../../fitting';
     export {profiles} from '../profiles';
-    export {uniform} from './design';
+    export {uniform,jerseyNumber} from './design';
+    export {visualInches} from '../profiles';
     export {sportTop,sportBottom} from './street';
   `},bundle:true,write:false,platform:'node',format:'cjs'});
   const mod={};
@@ -14,7 +15,7 @@ function loadKit(){
   return mod.exports;
 }
 
-const {uniform,sportTop,sportBottom,circuitPattern,patterns,profiles}=loadKit();
+const {uniform,jerseyNumber,visualInches,sportTop,sportBottom,circuitPattern,patterns,profiles}=loadKit();
 const club={primary:'#18246B',secondary:'#FFBC26'};
 
 test('signed players share the club palette without changing rival or studio colors',()=>{
@@ -59,4 +60,25 @@ test('Lark wears both club colors and keeps her red arm gear',()=>{
     }
   }
   assert.deepEqual(uniform('lark'),original);
+});
+
+test('cross-sport and support kits have blank faces on either team and keep their sided gear',()=>{
+  assert.equal(Object.keys(visualInches).length,24);
+  for(const id of Object.keys(visualInches)){
+    const home=structuredClone(uniform(id));
+    for(const back of [false,true])assert.equal(jerseyNumber(id,'88',back),'',id);
+    for(const colors of [club,{primary:'#E9FDFF',secondary:'#8A2F74'}]){
+      const signed=uniform(id,colors);
+      assert.equal(signed.shirt,colors.primary,id);
+      assert.deepEqual(signed.wear,home.wear,id);
+      assert.deepEqual(signed.cut.sleeve,home.cut.sleeve,id);
+      assert.deepEqual(signed.cut.pad,home.cut.pad,id);
+    }
+    assert.deepEqual(uniform(id),home,id);
+  }
+  for(const id of ['mako','andre','taz','flip','facet'])assert.equal(uniform(id).wear.sleeve,'right',id);
+  for(const id of ['reef','fader','relay'])assert.equal(uniform(id).wear.pad,'left',id);
+  assert.equal(uniform('super').wear.pad,'right');
+  assert.equal(uniform('andre').wear.pad,'both');
+  assert.equal(uniform('jace').wear.tight,'left');
 });

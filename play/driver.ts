@@ -1,14 +1,31 @@
+import { createHeldEntry } from './actions/heldEntry';
+import { createHeldFade } from './actions/heldFade';
+import {betweenSeat} from './actions/betweenSeat';
+import type {Stroke as SplitStroke} from './actions/splitStroke';
+import {createStrokeStream,type Stroke as PassiveStroke,type StrokeMeta} from './passiveStroke';
+import { blendPose } from '../toon/bridge';
+import { createBetweenRise, betweenFollow, createBetweenExit } from './betweenRise';
+import {fadePickup,outsideThigh,returnSocket} from './actions/fadePickup';
+import {createSplitEntry} from './actions/splitEntry';
+import {ScoreStyle, scoringStyle} from './actions/scoringStyle';
+import { createFadeRise, movingFade } from './fadeRise';
+import { createBetweenPickup } from './actions/betweenPickup';
+import { createGatherEntry } from './actions/gatherEntry';
+import { createLandingTransfer } from './actions/landingTransfer';
+import { spinLayup, createSpinPlant, fitSpinPickup } from './actions/spinLayup';
+import { createOneLegFade, oneLegApproach } from './actions/oneLegFade';
 import { createCrossedFall } from './actions/crossedFall';
 import { createShotCombos } from './actions/shotCombos';
 import { createOrbital } from './actions/orbital';
 import { createPostPower } from './actions/postPower';
-import { createDragEntry, dragShot } from './actions/dragShot';
+import { createDragEntry, createDragSupport, dragShot } from './actions/dragShot';
 import { createCatchSwing } from './actions/catchSwing';
 import { createRetreatPlant } from './actions/retreatPlant';
 import { createPressureStep } from './actions/pressureStep';
 import { createIdleHandle, createSlowCut } from './actions/slowCut';
 import { createShieldLoad } from './actions/pressureCut';
-import { createSidePush, softPush, createStrideTransfer, createForwardDrive, drivePressure, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
+import { createFinishStep } from './actions/finishStep';
+import { createStartLoad, createSidePush, softPush, createStrideTransfer, createForwardDrive, drivePressure, createRunLean, createNaturalGait, createSendSupport, createSupportExit, createDrivePost, createBrakeStep } from './actions/naturalGait';
 import { createProtectDribble } from './actions/protectDribble';
 import { createContainDrive } from './actions/containDrive';
 import { createAttackStep } from './actions/attackStep';
@@ -18,11 +35,23 @@ import { createPullStep } from './actions/pullStep';
 import { createEarlyJumper } from './actions/earlyJumper';
 import { shammgod } from './actions/shammgod';
 import { createPostExit, postBounce, postPickup } from './actions/postBounce';
+import {createPostKick} from './actions/postShot';
+import { createPostTurn } from './actions/postTurn';
+import { hookStride, hookReturn, hookLandingYaw } from './actions/hookStride';
+import { runningHook } from './actions/runningHook';
 import { postHook } from './actions/postHook';
 import {postGuardCue} from './actions/post';
 import {onballCues} from './actions/onball';
 import {createStepMotion} from './actions/stepback';
-import {createEuroRange} from './actions/euroRange';
+import {splitShot} from './actions/splitShot';
+import {euroCatchTravel} from './actions/euroCatch';
+import {createEuroApproach} from './actions/euroApproach';
+import {createEuroEntry} from './actions/euroEntry';
+import {createEuroDeflection} from './actions/euroDeflection';
+import {euroHands} from './actions/euroHands';
+import {createPostDeflection} from './actions/postDeflection';
+import {createEuroReturn,createEuroWrap} from './actions/euroReturn';
+import {createEuroRange,createEuroLanding} from './actions/euroRange';
 import {deliveryPivot} from './actions/delivery';
 import { createHesitation } from './actions/handles';
 import { createTriple150, createThreatStride } from './actions/triple150';
@@ -40,12 +69,13 @@ import { gatherClock, riseTrack, createShotRoll } from './rise';
 import { gameBallRadius } from './size';
 import { createStrideClock, strideMode, pushKey, strideKey } from './stride';
 import { boundedTurn, handleTurn, pressureTurn } from './turn';
-import { createSocketGuard } from './contact';
+import { createSocketGuard,type CastPose } from './contact';
 import { createBoardTouch } from './board';
 import { createPivot } from './pivot';
 import { createSpinTransfer } from './actions/spin';
 import { createCatchRelease, createDriveLane, createCrossover, createCrossStep, createCrossStride, createQuickExit, createQuickFollow, createQuickTake, createQuickCatch, quickPocket } from './actions/handles';
 import { createCrossPost } from './actions/handles';
+import { dribbleHeight } from './dribbleHeight';
 import { createCarryPush, createCrossFlight } from './actions/handles';
 import { createReaction } from './actions/react';
 import { createEnsemble, cheering } from './actions/ensemble';
@@ -53,7 +83,7 @@ import { createOpenFlow, offerFold, rollFromCut } from './actions/offball';
 import { createHighPocket, openStroke, freeSweep, type Stroke } from './actions/drive';
 import { chain } from '../../../src/render/toon/rig';
 import { createPowerImpact } from './actions/powerImpact';
-import { createRelayCatch } from './actions/relayCatch';
+import { createRelayCatch, relayAim, relayTurn } from './actions/relayCatch';
 import { dunkArc, dunkPalm, dunkSwat } from './dunkArc';
 import { deflecting } from './swat';
 import { gatherSocket, createFadeLift, createGatherRelease, inboundRead, shortRestart } from './gather';
@@ -66,7 +96,7 @@ import { outletRead, outletRoom, followPass } from './pass';
 import { reverseFinish, reverseRead, cradleReverse, crownClearance, reverseRecoil, peelReverse } from './finish';
 import { clearThigh, clearWrist, elbowControl, seatPalm } from './elbow';
 
-import { Quaternion } from 'three';
+import { Euler, Quaternion } from 'three';
 import { digitIndex, fingerPath } from '../../../src/render/toon/mesh';
 import { fingerPads } from '../../../src/render/toon/grip';
 import type { Pose } from '../../../src/render/toon/rig';
@@ -82,6 +112,16 @@ function releaseRoll(clearance:number,elevation:number,mps:number,weight=1){
   return (elevation+downward*Math.PI/180)*air*clamp(weight);
 }
 
+// As the pads clear the leather, let the palm follow the elbow earlier
+// when the fitted forearm still folds back against the finger direction.
+// The existing withdrawal carries the return through the exchange.
+function splitRoll(recoil:number,room:number,alignment:number){
+  // About one palm length from the contact band in rig units.
+  const released=smooth((room-.42)/4.3);
+  const bend=smooth((.42-alignment)/.90);
+  return .32*recoil+.16*released*bend*recoil*(2-recoil);
+}
+
 // Transport fingers and thumb together. Each joint stays at its original
 // distance from the wrist. Keep the socket, palm solver and ball untouched.
 function carryPalm(pose:Pose,side:Side,to:Vector3,delta:Quaternion){
@@ -93,6 +133,69 @@ function carryPalm(pose:Pose,side:Side,to:Vector3,delta:Quaternion){
   move(m);move(m+1);
   const end=digitIndex(side,4)+3;
   for(let i=digitIndex(side,0);i<end;i++)move(i);
+}
+
+// A high dribble can fold back under the near shoulder. Give the ball
+// horizontal room while the pads are driving it, then open the elbow
+// around the shoulder-to-wrist axis. All distances are in rig units.
+function openPocket(pose:Pose,side:Side,ball:Vector3,origin:Vector3,r:number){
+  const j=armJoint(side),root=pose[j].at,elbow=pose[j+1].at,wrist=pose[j+2].at;
+  const center=ball.clone().sub(origin);
+  const seat=center.distanceTo(wrist)-r;
+  if(seat<=.5||seat>=3||center.distanceToSquared(root)>(r+12)**2)return;
+  const upper=elbow.clone().sub(root),lower=wrist.clone().sub(elbow);
+  const radial=center.clone().sub(root),near=radial.clone();
+  const along=clamp(near.dot(upper)/upper.lengthSq());
+  near.addScaledVector(upper,-along);
+  const room=near.length()-r;
+  // Taper the deltoid envelope toward the elbow. Avoid chasing a ball
+  // already out along the forearm, or an unseated hand.
+  const cap=smooth((.46-along)/.13);
+  const high=smooth((4.95-room)/4.15)*cap;
+  if(room>=6.4||along>=.82)return;
+  const pad=smooth((seat-.5)/.9)*smooth((3-seat)/.7)*
+    (1-smooth(dribbleRoom(pose,side,center,r)/.1));
+  if(!pad)return;
+  const out=root.clone().sub(pose[armJoint(side===1?-1:1)].at).setY(0).normalize();
+  radial.setY(0);
+  const flank=pad*smooth(radial.dot(out)/(r*.6));
+  if(!flank)return;
+  const fore=center.clone().sub(elbow);
+  fore.addScaledVector(lower,-clamp(fore.dot(lower)/lower.lengthSq()));
+  // Leave room for the flexed forearm even as the ball exits the pocket.
+  const turn=side*.205*flank*smooth((2.1-fore.length()+r)/1.28)*
+    smooth((6.4-room)/2.6)*smooth((.82-along)/.22);
+  if(!high&&!turn)return;
+  const offset=radial.normalize().multiplyScalar(.48*r*high*flank);
+  const target=wrist.clone().add(offset),axis=target.clone().sub(root),d=axis.length();
+  if(d<=Math.abs(armLength-foreLength)+.02||d>=armLength+foreLength-.02)return;
+  axis.normalize();
+  const pole=upper.clone().addScaledVector(axis,-upper.dot(axis));
+  if(pole.lengthSq()<1e-6)return;
+  const run=(armLength*armLength-foreLength*foreLength+d*d)/(2*d);
+  const bend=pole.normalize().applyAxisAngle(axis,turn)
+    .multiplyScalar(Math.sqrt(Math.max(0,armLength*armLength-run*run))).addScaledVector(axis,run);
+  pose[j].rotation.premultiply(new Quaternion().setFromUnitVectors(upper.normalize(),bend.clone().normalize()));
+  elbow.copy(root).add(bend);
+  pose[j+1].rotation.premultiply(new Quaternion().setFromUnitVectors(lower.normalize(),target.clone().sub(elbow).normalize()));
+  carryPalm(pose,side,target,new Quaternion());
+  ball.add(offset);
+}
+
+// The transfer still controls the ball and feet during the load. Blend
+// its last grip toward the shooting palm over the full lift, reseating
+// the fingers on the actual ball instead of snapping between sockets.
+function seatBetween(pose:Pose,hand:Side,loaded:Quaternion,weight:number,
+  ball:Vector3,origin:Vector3,r:number){
+  const j=armJoint(hand),old=pose[j+2];
+  if(old.rotation.angleTo(loaded)<1e-6)return;
+  const q=old.rotation.clone().slerp(loaded,weight);
+  const fingers=v(0,-1).applyQuaternion(q),normal=v(0,0,1).applyQuaternion(q);
+  const center=ball.clone().sub(origin),root=pose[j].at;
+  const target=center.clone().addScaledVector(normal,-r-1.1).addScaledVector(fingers,-3.74);
+  const pole=pose[j+1].at.clone().sub(root);
+  const wrist=reach(pose,j,root,target,pole,armLength,foreLength,v(hand,0,0));
+  grip(pose,j,wrist,fingers,normal,.22,.76,{center,radius:r});
 }
 
 // Test the fitted palm, finger segments and distal tips against the
@@ -1246,7 +1349,20 @@ function createCarrySwing(b:Body){
 export function createDriver(b:Body,lineup?:readonly Body[]) {
   const pose=rest(b),feet=[foot(),foot()],arms=[arm(),arm()],unit=b.unit;
   const stepMotion=createStepMotion(b);
-  const euroRange=createEuroRange();
+  const splitEntry=createSplitEntry(unit);
+  let gatherEntry:ReturnType<typeof createGatherEntry>|undefined;
+  const betweenPickup=createBetweenPickup(b);
+  let catchSerial=-1,catchOrder:MatchState['possessionId'];
+  const approachSupport=createEuroApproach();
+  const euroEntry=createEuroEntry(unit);
+  const euroWrap=createEuroWrap(),euroReturn=createEuroReturn(unit),deflection=createEuroDeflection(carryPalm);
+  const euroLanding=createEuroLanding(),euroRange=createEuroRange(),euroArm=euroHands();
+  const betweenRise=createBetweenRise();
+  const betweenExit=createBetweenExit(blendPose,carryPalm);
+  const fadeRise=createFadeRise();
+  const postKick=createPostKick();
+  const postDeflection=createPostDeflection(unit,blendPose,carryPalm);
+  let joinedInFlight=false;
   let shotBoost=0;
   const origin=v(),ball=v();
   const naturalGait=createNaturalGait(b);
@@ -1256,10 +1372,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const supportExit=createSupportExit(b);
   const drivePost=createDrivePost(b),runLine=createRunLine(b);
   const runLean=createRunLean();
-  const sidePush=createSidePush(b);
+  const startLoad=createStartLoad(b),sidePush=createSidePush(b);
   let beforePush:Pose|undefined;
+  const finishStep=createFinishStep(b);
   const strideTransfer=createStrideTransfer(b);
   const forwardDrive=createForwardDrive();
+  let euroExit=false;
   let driveHeading=0,carriedTilt=0,releaseTilt=0,priorMove=-1,nod=0,passSerial=-1;
   const lastSpine=v();
   let stickDrive=0;
@@ -1268,11 +1386,21 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let screenTravelTime=0;
   const expression={focus:0,effort:0,blink:0,gazeX:0,gazeY:0};
   const frame={pose,origin,ball,redirectY:Infinity,openStep:false,clearance:v(),contact:false,guided:false,speed:0,turn:0,lift:0,expression,inertia:undefined as Inertia|undefined};
+  // Never feed displayed rotations back into capture, spine or support history.
+  const shown=pose.slice(),upAxis=v(0,1),turnHead=new Quaternion();
+  const headView={at:v(),rotation:new Quaternion()},neckView={at:v(),rotation:new Quaternion()};
+  let sourcePose:Pose|undefined;
+  let spinScan:'shot'|'follow'|undefined;
+  let scanDelta=0;
   const strideClock=createStrideClock(b.height);
   let prev=-Infinity,id='',yaw=0,height=0,lean=0,twist=0,look=0,roll=0,base=0;
+  let scanActive=false,scanYaw=0,scanPitch=0;
   let hand:Side=-1,receive=-Infinity;
+  let strideEntry:ReturnType<typeof hookStride>|undefined;
+  const hookWrist=new Quaternion();
   let hookSide:Side=1,hookSerial=-1;
   let inboundSide:Side=1;
+  let lastInboundHold=-Infinity,inboundLean=0;
   const walkBall=createWalkBall(b);
   const protectDribble=createProtectDribble(b);
   let relaxed=0,lastQuiet:Side=1,wasLoose=false;
@@ -1290,6 +1418,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const pressureStep=createPressureStep(b);
   const previousSocket=v();
   const postExit=createPostExit();
+  let resumeStride:((player:PlayerState,legs:Pose,delta:number)=>boolean)|undefined;
+  const lastLegs:Pose=[];
+  let passingSupport:Side|undefined;
+  const passingOrigin=v(),passingAxis=v();
+  let postTurn=createPostTurn();
   let boardExit=false,partialPost=false;
   let postStroke:ReturnType<typeof postBounce>;
   const crossFit=createCrossover(b),crossStep=createCrossStep(b);
@@ -1299,6 +1432,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const quickFollow=createQuickFollow(b);
   const quickTake=createQuickTake(b);
   const crossPost=createCrossPost(b);
+  let hookLoad=0;
   let previousDribble=false;
   const crossFlight=createCrossFlight(b),carryPush=createCarryPush(b);
   const fitBall=createSocketGuard(b,frame.clearance,lineup);
@@ -1311,9 +1445,14 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const reactionCue=createReaction(),accent=createEnsemble(),releasePose=createGatherRelease();
   const readOpen=createOpenFlow();
   let scoringHand:Side=-1;
+  const oneLegFade=createOneLegFade(b.unit);
   const rise=riseTrack(b),orbital=createOrbital(b),combo=createShotCombos(b),fallOver=createCrossedFall(b);
   const rockShot=createShotRoll(b);
   let openRelease=0;
+  const spinLanding=createLandingTransfer();
+  const spinPlant=createSpinPlant();
+  let landingSerial=-1,previousSole=Infinity,previousHip=Infinity,landingAge=-1,touchHeight=0,descent=0;
+  let lastSpinHold=-Infinity,spinSerial=-1;
   const transport=boundedTurn();
   const recover=createRecovery(b),stabilize=createPlant(b),turnSpin=createPivot(b);
   const hesitation28=createHesitation();
@@ -1321,11 +1460,14 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const slowCut=createSlowCut(b),leanOut=v();
   const shieldLoad=createShieldLoad(b);
   const turnOut=v();
+  let flightStep=false,postLoad=0,postAge=Infinity;
   let returnAge=1,shieldAge=1;
   const containDrive=createContainDrive(b);
   const triple150=createTriple150();
   const retreatPlant=createRetreatPlant(b);
-  const dragEntry=createDragEntry();
+  const heldFade=createHeldFade();
+  const heldEntry=createHeldEntry(unit);
+  const dragEntry=createDragEntry(),dragSupport=createDragSupport(unit);
   const catchSwing=createCatchSwing();
   let strideHold=0,catchLoad=0,catchAge=Infinity,settleHeight=Infinity;
   const postPower=createPostPower();
@@ -1346,19 +1488,121 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let looseAt=-Infinity,looseSide:Side=1;
   let exchanging=false,wing=false,shooting=false,lastBounce=0,bounceSpeed=0;
   let passOffset=0,passBlend=0,cradled=false;
+  let splitRecoil=0,splitTouch=false,peelSide:Side=1;
   let lastSend=-Infinity,sendSide:Side=1,room=0;
-  function reset() { prev=-Infinity; }
-  function sample(s:MatchState,p:PlayerState,m?:Motion,sphere?:Vector3,radius=gameBallRadius) {
+  const gate=createStrokeStream();
+  let redraw:typeof frame|undefined;
+  let euroDisplay:typeof frame|undefined,euroSerial=-1;
+  const splitRelease=v();
+  let splitOrder=-1;
+  const blockTravel=v();
+  let blockSettle=Infinity;
+  let revoked=false,ordinaryOwner=-1,observed=false;
+  let endpoint:Quaternion|undefined,seat=false,endpointRadius=0;
+  // The opposite hip loads over the incoming tread before the brake takes weight.
+  const loadAxis=v(),shorten=v(),tread=v(),anchor=v();
+  let loadAge=0,onToe=false;
+  let loadLeg=0, loadOwner=-1;
+  function reset() { loadLeg=0;gate.reset();redraw=undefined;endpoint=undefined;ordinaryOwner=-1;observed=revoked=false;prev=-Infinity; }
+  function sample(s:MatchState,p:PlayerState,m?:Motion,sphere?:Vector3,radius=gameBallRadius,screens?:readonly CastPose[]) {
+    const comboShot=splitShot(s,p);
+    if(comboShot){
+      s=comboShot.state;p=comboShot.actor;m=undefined;
+    }else if(p.actionId===A.StepBack&&p.actionSpan>1&&!p.crossAge&&(p.hold>0||p.pose==='Jumper')&&
+      scoringStyle(p)===ScoreStyle.Ordinary&&
+      !(p.actionFlags&(F.Signature|F.Ultimate))&&!s.ultimate){
+      // Reuse only the shot, with the ordinary live release and contest rules.
+      p={...p,scoreStyle:ScoreStyle.BetweenRetreat};
+    }
     const dt=s.live-prev;
     const init=p.id!==id || dt<0 || dt>.32;
-    if(!init && dt===0) return frame;
+    const player=p as PlayerState & {stroke?:PassiveStroke;strokeMeta?:StrokeMeta;spinPickup?:unknown};
+    const state=s as MatchState & {possessionId?:number};
+    const ordinaryOwnerNow=s.owner===p.index&&s.phase===P.Carry&&p.actionId===A.Dribble;
+    const upright=ordinaryOwnerNow&&!s.freeze&&!s.blocked&&!s.stop&&!s.oop&&!s.ultimate&&
+      !player.spinPickup&&!p.chain&&!p.stun&&!p.down&&!p.crossAge&&!p.air&&p.z===0&&p.pose==='None';
+    if(!init && dt===0){
+      // The Euro fit can return a separate pose and ball. Reuse both on
+      // a repeated tick without advancing the support or grip solvers.
+      if(euroDisplay&&p.actionId===A.EuroStep&&p.actionSerial===euroSerial&&s.owner===p.index)
+        return euroDisplay;
+      // A terminal fraction can be delivered before the identical completed
+      // endpoint. Consume only its observation, never a second gait solve.
+      if(endpoint&&upright&&!s.paused&&radius===endpointRadius&&gate.terminal(player,state)){
+        const chest=endpoint;
+        endpoint=undefined;
+        const beat=gate.advance(player,state,0,true,seat,-hand);
+        return beat?presentStroke(s,p,radius,chest,beat):frame;
+      }
+      if(gate.repeat(player,state,upright))return redraw??frame;
+      // A protected seat also publishes the underlying socket. Revoke it
+      // on contradiction, without suppressing unrelated baseline frames.
+      revoked=revoked||observed||(ordinaryOwner>=0&&s.owner!==ordinaryOwner);
+      redraw=undefined;endpoint=undefined;
+      return revoked?{...frame,contact:false,guided:false}:frame;
+    }
+    // A legacy caller has no observer socket to revoke. Remember only
+    // that this uninterrupted owner supplied rows, never a prior grip.
+    const hasRow=player.stroke!==undefined||player.strokeMeta!==undefined;
+    ordinaryOwner=ordinaryOwnerNow&&(hasRow||(!init&&ordinaryOwner===p.index))?p.index:-1;
+    euroDisplay=undefined;
+    observed=upright&&hasRow;
+    revoked=false;
+    redraw=undefined;endpoint=undefined;
+    // Check the last displayed pads before restoring temporary entry poses.
+    // A separately animated return already owns its own deceleration.
+    const collecting=!init&&dt>0&&dt<=.025&&p.actionId===A.EuroStep&&p.actionPhase<.12&&
+      s.owner===p.index&&s.phase===P.Carry&&!s.stop&&!s.freeze&&!s.paused&&!s.blocked&&
+      !s.ultimate&&!s.oop&&!p.down&&!p.stun&&!p.air&&!(p.actionFlags&F.ReleasePassed);
+    let seatedEuro=false;
+    if(collecting&&frame.ball===ball&&catchSerial===p.actionSerial&&catchOrder===s.possessionId&&frame.contact&&!frame.guided){
+      const held=frame.ball.clone().sub(frame.origin);
+      seatedEuro=dribbleRoom(frame.pose,-1,held,radius/unit)===0&&dribbleRoom(frame.pose,1,held,radius/unit)===0;
+    }
+    catchSerial=collecting?p.actionSerial:-1;
+    catchOrder=s.possessionId;
+    const deflectedPost=postDeflection.begin(s,p,postKick.previous(frame.pose),init||dt>.05);
+    euroReturn.restore(frame);
+    if(sourcePose){frame.pose=sourcePose;sourcePose=undefined;}
+    if(strideEntry&&(init||p.actionId!==A.HookShot||strideEntry.serial!==p.actionSerial))strideEntry=undefined;
+    if(!init&&dt<=.035&&priorMove===A.Dribble&&p.actionId===A.HookShot&&p.actionAge<.035){
+      const entry=runningHook(s,p,unit);
+      if(entry&&s.phase===P.Carry)strideEntry=hookStride(frame.pose,frame.origin,entry.side,p.actionSerial,dt/p.actionSpan,entry.absorb);
+    }
+    if(!gatherEntry&&s.owner===p.index&&p.actionId===A.Dribble)gatherEntry=createGatherEntry(unit);
+    gatherEntry?.begin(s,p,frame,dt,init);
+    // Possession includes the free bounce. Only follow a downstroke from a
+    // palm that was actually seated before the current stride sample.
+    const runningHandle=!init&&dt<=.035&&previousDribble&&p.actionId===A.Dribble&&
+      s.phase===P.Carry&&s.owner===p.index&&frame.contact&&!frame.guided&&
+      !(p.actionFlags&~F.Loop)&&!s.freeze&&!s.paused;
+    const lastHand=hand;
+    let seatError=Infinity;
+    if(runningHandle){
+      const prior=frame.ball.clone().sub(frame.origin),palm=frame.pose[armJoint(hand)+2];
+      const miss=v(0,-3.74,radius/unit+1.15).applyQuaternion(palm.rotation).add(palm.at).distanceTo(prior);
+      if(miss<1&&dribbleRoom(frame.pose,hand,prior,radius/unit)===0)seatError=miss;
+    }
     const redirectY=frame.redirectY;
     frame.redirectY=Infinity;
     id=p.id; prev=s.live;
     const crossEntry=!init&&s.owner===p.index&&s.phase===P.Carry&&!p.actionFlags&&p.actionPhase<.037&&
       (p.actionId===A.Crossover_L||p.actionId===A.Crossover_R)?
       [frame.pose[Joint.RPalm].at.clone(),frame.pose[Joint.LPalm].at.clone()]:undefined;
+    const pickup=fadePickup(s,p);
+    oneLegFade.capture(frame.pose,p,hand,init,origin,pickup?.waiting);
+    if(resumeStride||passingSupport||p.actionId===A.Fadeaway){
+      for(const side of sides){
+        const j=legJoint(side);
+        for(let k=j;k<=j+2;k++){
+          const item=lastLegs[k]??={at:v(),rotation:new Quaternion()};
+          item.at.copy(frame.pose[k].at);
+          item.rotation.copy(frame.pose[k].rotation);
+        }
+      }
+    }
     const priorPose=beforePush??frame.pose;
+    spinPlant.capture(p,frame.pose,origin,init,frame.contact?frame.ball:undefined,gatherEntry?.heldArrival(radius/unit));
     frame.pose=pose;
     frame.ball=ball;
     const ease=(rate:number)=>init?1:1-Math.exp(-rate*dt);
@@ -1367,7 +1611,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // The owner has changed but the airborne scorer is still finishing.
     // The receiving side's block request cannot own the outgoing arms.
     const a=p.actionId, action=rimAge<.53?undefined:m?.action, take=authored(p,s,b,m);
-    const cue=inMotion(s,p.index);
+    const cue=oneLegApproach(p,inMotion(s,p.index));
     if(init)spinHands.reset();
     const incomingHeight=ball.y;
     const finishCue=a===A.UltimateExec&&!cue?.interruptedTell?doubleSpinCue(s,p):undefined;
@@ -1393,9 +1637,20 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const euro=a===A.EuroStep,spin=a===A.Spin_CW||a===A.Spin_CCW;
     const shoot=stepShot||euro||(a>=A.ShotGather && a<=A.Dunk_AlleyOop) ||
       (a!==A.StepBack && (action==='release'||action==='dunk'));
+    // The pickup clock stops while the receiver cuts. Only the release
+    // flag can free the ball. The phase also includes the flight length.
+    const serving=s.phase===P.Inbound && s.owner===p.index && a===A.InboundPass;
+    const inbound=serving && !(p.actionFlags&F.ReleasePassed);
+    const waiting=inbound && s.playDuration!==undefined &&
+      p.actionAge+.0001>=p.actionSpan-s.playDuration;
+    if(init||!serving||inbound)lastInboundHold=waiting?s.live:-Infinity;
+    const pushAge=s.live-lastInboundHold;
+    const outletTarget=Number.isFinite(pushAge)?s.players[p.actionPartner]:undefined;
+    const outletRange=outletTarget?Math.hypot(outletTarget.x-p.x,outletTarget.y-p.y):Infinity;
+    const closeOutlet=outletTarget?smooth((1.45-outletRange)/.75):0;
+    const offer=waiting?undefined:shortRestart(s,p,unit,cue);
     // A resting pocket can briefly recover the end of CatchBall on its
     // step to the shot. Wait for an actual push, not the stale phase.
-    const offer=shortRestart(s,p,unit,cue);
     const pumping=a===A.PumpFake || a===A.TT_Pump || (a===A.ShotGather&&cue?.fake);
     const transfer=intake && s.owner===p.index && p.actionPhase>.69 &&
       (cue?.next===A.Dribble || (s.ballZ-p.z<.45*b.height && s.ballZ-p.z<lastBounce-.008));
@@ -1408,17 +1663,32 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const reverseGrip=dunk&&s.ultimate&&s.dunkClip==='UpAndUnder';
     const holding=!s.stop && s.owner===p.index && (s.phase===P.Carry || s.phase===P.Tell ||
       (dunk && !beforeLob && !(p.actionFlags & F.ReleasePassed)));
-    const hookPose=postHook(p,holding&&s.phase===P.Carry&&!s.ultimate&&!s.oop);
-    let jump=Math.max(0,hookPose.lift+response.jump+fall.extra+fadeLift(s,p,cue?.fadeRelease,dt,init))/unit;
+    const sky=!down&&!fall.active&&runningHook(s,p,unit);
+    if(strideEntry&&(!sky||sky.side!==strideEntry.side||p.actionPhase>=.52))strideEntry=undefined;
+    if(sky&&!init)hookWrist.copy(priorPose[armJoint(sky.side)+2].rotation);
+    const hookPose=sky||postHook(p,holding&&s.phase===P.Carry&&!s.ultimate&&!s.oop);
+    if(init)postTurn=createPostTurn();
+    const turnaround=postTurn(s,p,priorPose,init||down||fall.active?0:dt,cue?.fadeRelease,origin,ball,unit);
+    // A broadcast release cue may guide the arms, but its legacy
+    // anticipation curve would replace an already rising live jump.
+    const styledFade=movingFade(p)&&!s.ultimate&&!s.oop;
+    const bridge=fadeLift(s,p,styledFade?undefined:cue?.fadeRelease,dt,init);
+    // On a seek into flight there was no lower held socket to bridge.
+    if(!styledFade||!(p.actionFlags&F.ReleasePassed))joinedInFlight=false;
+    else if(init)joinedInFlight=true;
+    let jump=Math.max(0,hookPose.lift+response.jump+fall.extra+(joinedInFlight?0:bridge))/unit;
     jump=impact.lift(s,p,jump,unit,init);
     // Use the fitted rise, including the release bridge. Keep the same
     // airborne arc through a change of action until the shooter lands.
-    if(init||jump===0||down||s.ultimate||s.oop||dunk)shotBoost=0;
-    if(jump>0&&!down&&!s.ultimate&&!s.oop&&!dunk&&!pumping&&s.owner===p.index&&
+    const excluded=!!(s.ultimate||s.oop||dunk||pumping);
+    const extension=betweenRise(p,jump*unit,init,excluded||!!s.stop);
+    const riseOffset=fadeRise(p,jump*unit,init,excluded,deflectedPost)??extension?.offset;
+    if(init||jump===0||down||s.ultimate||s.oop||dunk||riseOffset!==undefined)shotBoost=0;
+    if(riseOffset===undefined&&jump>0&&!down&&!s.ultimate&&!s.oop&&!dunk&&!pumping&&s.owner===p.index&&
        (s.phase===P.Carry||s.phase===P.Shot)){
       if(stepShot&&p.actionPhase>.4)shotBoost=.20;
       else if(euro&&p.actionPhase>.45)shotBoost=.16;
-      else if(a===A.Fadeaway)shotBoost=.20;
+      else if(a===A.Fadeaway)shotBoost=turnaround?0:.20;
       else if(a===A.ShotGather||a===A.Jumper)shotBoost=.16;
     }
     // A blocked jumper can become Idle while still above the court.
@@ -1426,8 +1696,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // illustrated follow-through can end earlier or be absent altogether.
     const afterSwat=s.phase===P.Loose && s.blocked && s.owner===p.index;
     const stillUp=!down && !p.stun && (!!p.air || p.z>.09 || jump*unit>.22);
+    const releasedFade=oneLegFade.recover(s,p,dt,init);
     const block=a===A.Block || a===A.Contest || action==='contest' ||
-      (afterSwat ? stillUp : action==='block');
+      (afterSwat ? stillUp&&!releasedFade&&!deflectedPost : action==='block');
     if(reverseGrip&&holding&&p.z>.18)lastReverse=s.live;
     const reverseLift=finish(!!reverseGrip&&holding,dunkTime,p.z,s.dunkApex??0,s.playDuration??0,dt,init)/unit;
     const speed=Math.hypot(response.vx,response.vy),run=smooth((speed-.14)/2.3);
@@ -1459,7 +1730,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const aim=inStride && speed>.45?travel+clamp(wrap(face-travel),-.23,.23)*(1-catchTurn):(shadeDrive?.aim??face);
     const outlet=outletRead(s,p,face,init?face:yaw,cue,holding);
     const receiver=inboundRead(s,p,face,Math.hypot(local.x,local.z)*unit);
-    const turn=wrap((outlet?.bearing??receiver?.aim??aim)-yaw);
+    const turn=wrap((outlet?.bearing??receiver?.aim??(dunk?relayAim(s,p,aim):aim))-yaw);
     const openTurn=!holding&&!p.air&&!jump&&!p.stun&&!down&&!s.stop&&!s.ultimate&&s.owner!==p.index&&
       (a<=A.Sprint||a===A.DenyStance||a===A.ScreenUnder||a===A.ScreenOver);
     const spinUp=openTurn?smooth((Math.abs(turn)-.42)/.64)*smooth((speed-.18)/1.12):0;
@@ -1479,8 +1750,6 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const receivePass=approaching;
     const until=intake?clamp(Math.round((.412-p.actionPhase)*24.3),1,11):0;
     const meet=receiver?.high?1:receivePass ? (intoPlay&&!inStride?smooth((1.42-distance)/.91):smooth((11-until)/5)) : 0;
-    const inbound=intoPlay && s.owner===p.index && a===A.InboundPass &&
-      !(p.actionFlags&F.ReleasePassed) && p.actionPhase<=.30;
     const feeding=holding && (a===A.PassChest || a===A.PassBounce || a===A.PassLob);
     const next=cue?.different;
     const quickLob=intake&&p.actionPhase>.69&&next?.action===A.PassLob;
@@ -1555,9 +1824,18 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(holding&&!dunk&&Math.abs(lane)>4 && ((!wing&&!inStride)||catchWeight<.7))hand=lane>0?1:-1;
     if((hookPose.active||euro||a===A.ScoopLayup||a===A.Dunk_AlleyOop)&&p.actionSide&&
        !(p.actionFlags&F.Ultimate))hand=p.actionSide<0?1:-1;
+    // The interpolated launch socket can cross the midline while the
+    // previous sample still owns the ball. Keep the recorded shot side.
+    if(extension&&stepShot&&p.actionSide)hand=p.actionSide<0?1:-1;
     if(ordinary)hand=ordinary.hand;
     if(drag)hand=drag.hand;
-    if(hookPose.active){
+    const fadeSide=init?(support==='left'?1:support==='right'?-1:p.actionSide===-1?1:-1):hand;
+    const fade=oneLegFade(s,p,fadeSide,dir,jump*unit,dt,init,cue?.fadeRelease,!!(fall.active||down||tipping||stripped),pickup);
+    if(fade)hand=fade.hand;
+    if(sky){
+      hand=sky.side;
+      hookSerial=-1;
+    }else if(hookPose.active){
       // The live shoulders turn later than the simulation facing.
       // Latch during the pivot, while both hands are still gathering.
       if(init)hookSerial=-1;
@@ -1580,6 +1858,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       }
       if(hookSerial===p.actionSerial)hand=hookSide;
     }else hookSerial=-1;
+    if(turnaround)hand=turnaround.hand(hand);
     if(init||shoot||holding)scoringHand=hand;
     if(cheering(a))hand=scoringHand;
     if(init)lastSend=-Infinity;
@@ -1603,12 +1882,13 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const lifting=scoop||a===A.Floater||a===A.HookShot||a===A.Layup_L||a===A.Layup_R;
     const receiveLow=holding&&lifting&&p.actionAge<(a===A.HookShot?.375:.199);
     const dunkLoad=gathering && p.shotCue===0 && !p.lay;
-    const peel=a===A.Putback?smooth((p.actionPhase-.265)/.095):euro?smooth((p.actionPhase-.64)/.08):hookPose.active?smooth((p.actionAge-.295)/.075):stepShot?smooth((p.actionPhase-.481)/.085):
+    const peel=sky?smooth((p.actionPhase-.10)/.15):
+      a===A.Putback?smooth((p.actionPhase-.265)/.095):euro?smooth((p.actionPhase-.64)/.08):hookPose.active?smooth((p.actionAge-.295)/.075):stepShot?smooth((p.actionPhase-.481)/.085):
       gathering&&!dunkLoad?smooth((p.actionPhase-.69)/.23):0;
     const postGather=a===A.PostDropStep&&p.actionPhase<.90;
     const sharing=board||postGather||feeding||prePass>.42||pumping||twoUp?true:dunk?!!(p.actionFlags&F.TwoHanded)||
       dunkTime<(s.dunkClip==='Dunk_A'&&a===A.Dunk_OneHand&&!(p.actionFlags&(F.Ultimate|F.Signature))&&!s.ultimate?.45:.092):
-      (!transfer && (intake || catchWeight>.18)) || (inbound && p.actionPhase>.10) ||
+      (!transfer && (intake || catchWeight>.18)) || (inbound && (waiting || p.actionPhase>.10)) ||
       (!dribble && peel<1 && (!!(p.actionFlags&F.TwoHanded) ||
       support==='both' || gathering || hookPose.active || euro || stepShot || a===A.Putback || (!shoot && Math.abs(lane)<6)));
     const faceSwing=catchSwing(p,wing?reachSide:hand,s.live,init,!!(holding&&s.phase===P.Carry&&!down&&!jump&&
@@ -1793,9 +2073,16 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const swivel=(keyTurn*1.22+.11*load)*pump;
     const defence=guard||block?pressureTurn(lateralStep,pressure,
       Math.tanh(local.dot(across)/41),keyTurn*run*2.3,Math.abs(load))*(1-.9*chase):0;
+    let approachFoot=-1,approachBeat=0;
     const plant=inStride||cheering(a)||response.moving?undefined:take?.front;
-    const landing=shoot && !holding?1-smooth(Math.abs(p.actionAge-.51)/.17):0;
-    const targetHeight=(down?fall.level:shadeDrive?mix(50.6,43.2,guardLoad):guard?45.2:plant?clamp(-plant.hip+9,35,52):dribble?46.8:50.6)-landing*7;
+    const landing=shoot && !holding?(1-smooth(Math.abs(p.actionAge-.51)/.17))*(sky?sky.landingWeight:1):0;
+    // A quiet stance can yield after the shot unlocks. Drop that bias
+    // immediately on a new move and let the usual height filter take over.
+    if(sky)hookLoad=sky.recovery;
+    else if(init||dt>.05||jump||p.air||down||p.stun||holding||s.stop||s.ultimate||s.blocked||
+            (a!==A.Idle&&a!==A.BoxPinned))hookLoad=0;
+    const targetHeight=(down?fall.level:shadeDrive?mix(50.6,43.2,guardLoad):guard?45.2:plant?clamp(-plant.hip+9,35,52):dribble?46.8:50.6)-landing*7-hookLoad*(sky?sky.transfer:1);
+    if(!sky&&hookLoad)hookLoad=hookLoad<.001?0:hookLoad*Math.exp(-dt*13);
     const brace=action==='guard'&&!guard&&a===A.Jog&&!holding&&!down&&!jump&&!p.air&&!p.stun?
       smooth((2.65-approach)/1.03)*.81:0;
     height=mix(height,mix(mix(targetHeight,45.2,brace)+run*(1.6*Math.cos(2*phase)-1),
@@ -1838,8 +2125,18 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       .39*pivot*(guard||block?1:0);
     const hipRate=8+5.91*spinUp;
     base=init?hipYaw:base+clamp(wrap(hipYaw-base)*ease(28),-dt*hipRate,dt*hipRate);
+    // Keep the clock through the end of recovery even after the pose fades out.
+    if(init||spinSerial!==p.actionSerial||a!==A.ScoopLayup||s.owner!==p.index||
+       s.stop||s.blocked||p.down||p.stun||s.ultimate||s.oop)lastSpinHold=-Infinity;
+    if(a===A.ScoopLayup&&s.phase===P.Shot&&!Number.isFinite(lastSpinHold))lastSpinHold=s.live;
+    spinSerial=p.actionSerial;
+    const wrap39=!down&&!fall.active&&!tipping&&!earlyGrip&&!meet&&
+      spinLayup(s,p,hand,jump,s.live-lastSpinHold);
+    if(!wrap39)spinPlant.clear();
+    if(wrap39&&holding)lastSpinHold=s.live;
     const hipTurn=base-(.32+.13*sprintShape)*swivel-.14*(coil+defence);
     const pelvis=yawPitch(hipTurn,lean*.3,-roll*.27);
+    if(wrap39)pelvis.slerp(yawPitch(base+wrap39.belt,.06),wrap39.weight);
     const lateralAxis=v(Math.cos(base),0,-Math.sin(base));
     const chestOffset=clamp(.48*wrap(yaw-base),-.28,.28);
     room=mix(room,outletRoom(s,p),ease(21));
@@ -1851,9 +2148,18 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // Keep the keyed shoulder lean independent of the support and gaze.
     const ribYaw=base+hand*hookPose.twist+(retreat?.twist??0)+chestOffset+clamp(twist+gesture.twist,-.69,.69),ribPitch=hookPose.pitch+(retreat?.pitch??0)+mix(lean,-.065,room)+gesture.pitch+helpLoad*Math.max(0,.40-lean-gesture.pitch),ribRoll=hand*hookPose.roll+(retreat?.roll??0)+clamp(roll+gesture.roll,-.39,.39);
     const power=postPower(s,p,dt,init);
-    const chest=yawPitch(ribYaw+power.turn,ribPitch+power.pitch,ribRoll+power.roll);
+    // After a point-blank lob, give the receiver room to bring it down
+    // past the inbounder's face without stepping off the planted feet.
+    const give=outletRange<1.1 ? .32*smooth((1.1-outletRange)/.35)*smooth((pushAge-.12)/.18) : 0;
+    inboundLean=init?0:mix(inboundLean,give,ease(give?22:12));
+    const chest=yawPitch(ribYaw+power.turn+(dunk?relayTurn(s,p,hand):0),ribPitch+power.pitch-inboundLean,ribRoll+power.roll);
     const followPlay=marked?markBearing:holding?0:wrap(Math.atan2(local.x,local.z)-yaw);
-    const glance=clamp(mix(followPlay,receiveBearing,catchTurn),-1.49,1.49);
+    // A runner loses sight of a dribbler directly behind them. Ease back
+    // to the travel line instead of snapping from one shoulder to the other.
+    const offBall=s.phase===P.Carry&&!holding&&s.owner!==p.index&&a<=A.Closeout&&
+      !s.stop&&!s.oop&&!s.ultimate&&!p.down&&!p.stun&&p.pose==='None';
+    const visible=offBall&&!marked?1-smooth((Math.abs(followPlay)-1.65)/1.3):1;
+    const glance=clamp(mix(followPlay*visible,receiveBearing,catchTurn),-1.49,1.49);
     const scan=outlet?mix(glance,outlet.eyes,outlet.pull):glance;
     look=mix(look,around?.eyes??scan,ease(15));
     const glanceY=clamp(Math.atan2(local.y-jump-height-34,Math.hypot(local.x,local.z)),-.28,.34);
@@ -1862,15 +2168,105 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const gaze=yawPitch(eyes+glanceLead+(ordinary?.eyes??0),mix(holding?(shoot?-.19:.035):-glanceY*.78,-.98,fall.eyes),.24*roll);
     const hip=dir(1.1*run*stride,0,mix(-lean*4.2,-5,fall.seat));
     let hipTop=height+jump-hookPose.sink;
+    // X03 closeout and X07 cutoff: reach ahead on descent, then yield
+    // over the tread. The action can change to Idle on the contact tick.
+    if(init||dt>.05||down||p.stun||holding||s.ultimate||s.oop||s.stop||
+       (a!==A.Block&&(p.z>0||p.air))||(p.actionFlags&(F.Poster|F.Ultimate))){
+      blockTravel.set(0,0,0);
+      blockSettle=Infinity;
+    }
+    if(a===A.Block&&p.z>0&&p.actionPhase>.5&&!s.ultimate&&!s.oop&&!s.stop&&
+       !(p.actionFlags&(F.Poster|F.Ultimate))&&!down&&!p.stun&&!holding){
+      blockTravel.set(p.vx,0,p.vy).clampLength(0,1);
+      blockSettle=0;
+    }else if(!p.z)blockSettle+=dt;
+    const brakeWeight=blockSettle<.18 ? (p.z>0?smooth((p.actionPhase-.57)/.37):
+      1-smooth((blockSettle-.07)/.11)):0;
+    const brakeSpeed=blockTravel.length();
+    if(brakeWeight&&blockSettle>0)
+      hipTop-=4*brakeSpeed*brakeWeight*smooth(blockSettle/.065);
+    if(strideEntry)hipTop-=strideEntry.load(hipTop,p.actionPhase);
     hip.addScaledVector(forward,power.depth).addScaledVector(across,power.lateral);
+    if(fade){
+      hip.addScaledVector(across,fade.shift);
+      hipTop-=fade.drop;
+      chest.multiply(yawPitch(0,fade.pitch));
+    }else if(pickup?.waiting){
+      chest.multiply(yawPitch(0,.08*pickup.load));
+    }
     hipTop-=power.drop;
+    if(turnaround){
+      const {plant,load,drop,twist,look,lean}=turnaround;
+      hipTop=turnaround.seat(hipTop-drop);
+      hip.addScaledVector(turnaround.support,.39*load).addScaledVector(forward,-2*load-3*lean);
+      chest.multiply(yawPitch(twist,.13*load-.08*lean,-plant*.07*load));
+      gaze.multiply(yawPitch(look,-.06*load));
+    }
     if(retreat)hipTop+=retreat.hip(hip);
-    const split=euroRange(s,p,hand,across,forward,origin,jump,init);
-    if(split)hipTop+=split.load(hip);
+    if(extension)hipTop+=5.15*extension.push+1.8*extension.heel-5*extension.absorb;
+    if(wrap39){
+      hip.addScaledVector(lateralAxis,spinPlant.support(hand)*2.6*wrap39.load);
+      hipTop-=4.1*wrap39.load+wrap39.absorb;
+    }
+    const split=euroRange(s,p,hand,across,forward,origin,jump,init,init?0:euroEntry.braking(s,p));
+    if(split){
+      hipTop+=split.load(hip);
+      pelvis.slerp(yawPitch(yaw,lean*.3,-roll*.27),split.square);
+    }
     if(ordinary)hipTop-=ordinary.drop;
     if(hesitationLoad28)hipTop=mix(hipTop,hesitationLoad28.hip,hesitationLoad28.weight);
     const slow=slowCut(s,p,hand,speed,init,dt,!!bounce&&!prePass&&!down&&!jump&&!earlyGrip&&!intake&&!tipping&&!meet&&!catchWeight&&!stripped,across,forward,feet);
     const walkSplit=slow&&'exitSide' in slow&&slow.automatic?slow.exitSide:0;
+    // A pressure split adds compression and lean after the regular gait
+    // filter. Keep that load until the stepping leg can accept the turn.
+    const enteringStride=a===A.PostBackDown&&priorMove===A.Dribble&&sides.every(side=>{
+      const foot=priorPose[legJoint(side)+2];
+      const pitch=-Math.asin(clamp(v(0,0,1).applyQuaternion(foot.rotation).y,-1,1));
+      return foot.at.y>soleHeight(pitch)+1;
+    });
+    let receivingLoad=0;
+    const receivePost=!init&&dt>=0&&dt<=.05&&holding&&a===A.PostBackDown&&s.phase===P.Carry&&
+      !down&&!jump&&!p.air&&!p.z&&!p.stun&&!s.stop&&!s.freeze&&!s.paused&&!s.oop&&!s.ultimate&&!s.blocked;
+    let postMark:Vector3|undefined;
+    if(receivePost&&(enteringStride||flightStep&&postAge<.13)){
+      for(const other of s.players){
+        if(other.team===p.team||other.down)continue;
+        const gap=v(other.x-p.x,0,other.y-p.y);
+        if(gap.length()<(postMark?.length()??.95))postMark=gap;
+      }
+    }
+    // Only a contested stop interrupts the running stride. Do not
+    // redirect a free approach when a defender closes later.
+    flightStep=receivePost&&(enteringStride?!!postMark:flightStep);
+    // The finished dribble may have changed the reach after arm IK.
+    // Start each new shoulder-relative target at the displayed wrist.
+    if(receivePost&&priorMove===A.Dribble){
+      for(const side of sides){
+        const i=side>0?1:0,j=armJoint(side);
+        arms[i].target.subVectors(priorPose[j+2].at,priorPose[j].at);
+      }
+    }
+    if(slow&&a===A.Dribble&&holding&&!init&&s.phase===P.Carry&&!s.stop&&!s.paused&&!s.freeze)postAge=0;
+    else if(!receivePost)postAge=Infinity;
+    else if(enteringStride&&flightStep&&postAge!==0){
+      postAge=0;
+      leanOut.setScalar(0);
+      const turn=new Euler().setFromQuaternion(priorPose[Joint.Chest].rotation,'YXZ');
+      turnOut.set(wrap(turn.y-ribYaw-power.turn),turn.x-ribPitch-power.pitch,wrap(turn.z-ribRoll-power.roll));
+    }
+    // Backdown reaches peak load at phase .32 of a .60 second beat.
+    // The low redirect already has support and can unwind sooner.
+    if(receivePost&&postAge<.192){
+      if(!postAge)postLoad=priorPose[Joint.Hip].at.y;
+      postAge+=dt;
+      const unload=flightStep?.192:.10;
+      const load=1-smooth(postAge/unload);
+      const unwind=flightStep?1-smooth(postAge/.11):load;
+      receivingLoad=(hipTop-postLoad)*load;
+      hipTop-=receivingLoad;
+      hip.addScaledVector(leanOut,1-smooth(postAge/.087));
+      chest.copy(yawPitch(ribYaw+power.turn+turnOut.x*unwind,ribPitch+power.pitch+turnOut.y*unwind,ribRoll+power.roll+turnOut.z*unwind));
+    }
     if(slow){
       leanOut.copy(hip);
       hipTop+=slow.load(hip);
@@ -1965,6 +2361,13 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       hip.addScaledVector(across,drag.shift);
       chest.copy(yawPitch(ribYaw+drag.turn,ribPitch+drag.pitch,ribRoll+drag.roll));
     }
+    // Accept the returning stroke over the opposite hip without turning
+    // the pelvis away from the live dribble heading.
+    if(pickup?.waiting&&pickup.reachS>0){
+      const accept=smooth(pickup.reachS/.1);
+      hip.lerp(dir(-hand*4.7,0,0),accept);
+      hipTop=Math.min(hipTop,hipY-9.5*accept);
+    }
     const stoppedCross=!drag&&!retreat&&(a===A.Crossover_L||a===A.Crossover_R)&&bounce&&speed<.12&&
       !prePass&&!down&&!jump&&!earlyGrip&&!intake&&!tipping&&!meet&&!catchWeight&&!stripped&&
       s.phase===P.Carry&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked&&!p.actionFlags&&hand*lane*unit>.06?
@@ -1977,7 +2380,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     for(const side of sides) {
       const fi=side===1?1:0,f=feet[fi];
       const u=(phase/tau+(side>0?0:.5)+1)%1;
-      const flight=clamp((u-duty)/(1-duty));
+      // Complete the recovery stride before the support leg exhausts its reach.
+      const recoverStep=extension&&stepShot&&!jump&&p.actionPhase>.75;
+      const flight=clamp((u-duty)/(1-duty)*(recoverStep?1+.54*smooth((speed-1.15)/.63):1));
       const stroke=u<duty?1-2*u/duty:2*smooth(flight)-1;
       const key=side===1?plant?.right:plant?.left;
       const spread=fall.active?10.8:key?clamp(Math.abs(key[2])*.84,6,19):shadeDrive?mix(9,17.5,guardLoad):guard?16:9;
@@ -1989,6 +2394,13 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       const depth=mix(side*mix(4+5*catchWeight,0,yieldStep)+offset*Math.cos(travelAngle),34,fall.soles[fi].ahead);
       const swing=Math.sin(Math.PI*flight);
       let footLift=down?0:Math.max(swing*swing*yieldStep*(6+pace*13),key?clamp(-key[3]-5,0,26)*(1-fromScreen):0);
+      if(euro&&key&&holding&&s.owner===p.index&&!init&&dt>0&&dt<=.025&&
+         !jump&&!p.air&&!p.z&&!down&&!s.stop&&!s.blocked&&!s.freeze&&!s.paused&&
+         !p.stun&&!s.ultimate&&!s.oop&&p.actionPhase<.15&&speed>2&&u<duty&&
+         footLift>0&&swing===0){
+        approachFoot=fi;
+        approachBeat=u/duty;
+      }
       if(!key && !down)footLift=mix(footLift,gait[fi].heel*smooth(flight/.19)*(.65+.42*pace),drive);
       // Let the folded heel fall as it passes beneath the hip on a
       // moving catch. The pre-catch cycle was still lifting the toe
@@ -2003,7 +2415,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(a===A.Fadeaway&&p.index===s.owner&&!s.ultimate&&!down&&jump>0){
         const collect=smooth(jump*unit/.34);
         goal.lerp(dir(side*11.6,0,side*2+2),collect);
-        footLift=mix(footLift,1.8,collect);
+        footLift=mix(footLift,turnaround?0:1.8,collect);
       }
       if(idle){
         const step=smooth((idle.age-(side>0?.13:0))/.13);
@@ -2013,11 +2425,24 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(threatStep&&!faceSwing)footLift=threatStep(side,goal,footLift,f.at);
       if(faceSwing)footLift=faceSwing.step(side,goal,footLift,dir,wrap(face-yaw));
       if(stoppedCross)footLift=stoppedCross(side,goal,footLift);
+      if(fade)footLift=fade.step(side,goal,footLift);
       if(slow)footLift=slow.step(side,goal,footLift);
       if(iversonStep)footLift=iversonStep(side,goal);
       if(drag)footLift=drag.step(side,goal,footLift,dir);
       if(power.stance)goal.lerp(dir(side*power.width,0,side*power.split),power.stance);
+      if(turnaround)footLift=turnaround.step(side,goal,footLift,across,forward);
+      if(sky){
+        footLift=sky.step(side,goal,footLift,dir);
+        strideEntry?.collect(side,goal,forward,p.actionPhase);
+        if(strideEntry?.transfer(side))footLift*=smooth((p.actionPhase-.20)/.10);
+        if(side===sky.side)hookReturn(goal,side,yaw,p.actionPhase);
+      }
       if(down)footLift=fall.place(fi,origin,goal);
+      if(brakeWeight&&brakeSpeed){
+        const lead=blockTravel.dot(lateralAxis)>=0?1:-1;
+        goal.addScaledVector(blockTravel,brakeWeight*(side===lead?.17:.055)/unit);
+        footLift*=1-brakeWeight*brakeSpeed;
+      }
       const pitch=mix(footLift*.023+.22*air+.085*side*air,-.86,heel);
       const angle=base+side*(.13-.06*run+(wideBase?.18:0));
       if(init)f.planted=false;
@@ -2049,9 +2474,13 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         f.angle+=clamp(swivel,-5*dt,5*dt);
       const steady=loading&&horizontal<29&&acrossPin>3.6&&Math.abs(wrap(angle-f.angle))<.48;
       // Rotate on the loaded foot while the opposite knee opens.
-      const pivot=wideBase&&horizontal<39&&acrossPin>5.35;
+      const pivot=wideBase&&horizontal<39&&acrossPin>5.35||
+        recoverStep&&feet[1-fi].rise>.25&&horizontal<26&&acrossPin>2;
       if(pivot&&lock&&f.planted)f.angle+=clamp(swivel,-6*dt,6*dt);
-      const hold=lock && f.planted && (steady || pivot ||
+      const post=wrap39&&side===spinPlant.support(hand)&&wrap39.load>.12&&horizontal<25&&acrossPin>2;
+      const transferPost=strideEntry?.transfer(side)&&p.actionPhase>=.075&&p.actionPhase<.26;
+      const loaded=sky&&(sky.support(side)||transferPost)&&horizontal<29;
+      const hold=lock && f.planted && (loaded || post || steady || pivot ||
         horizontal<26 && (acrossPin>5.35 || f.blockPush) && Math.abs(swivel)<.27);
       // Allow the trailing knee to unlock over the forefoot before the
       // planted shoe reaches the limit of the airborne stride.
@@ -2071,10 +2500,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       } else if(!init){
         const distance=pin.distanceTo(goal);
         const relocation=lock && !steady && distance>3.3;
-        if(relocation)footLift=Math.max(footLift,mix(Math.min(3.5,distance*.24),0,toeOff));
+        if(relocation)footLift=Math.max(footLift,mix(Math.min(recoverStep?1.65:3.5,distance*.24),0,toeOff));
         if(loading&&!steady&&horizontal>26)footLift=Math.max(footLift,5*smooth((horizontal-26)/8));
         if(toeOff>0)footLift=Math.max(footLift,toeOff*Math.min(1.12,.54+.56*f.rise));
-        const radius=dt*(f.blockPush?mix(90,290,smooth(jump/20)):relocation?310:mix(104,450,peel));
+        const radius=dt*(f.blockPush?mix(90,290,smooth(jump/20)):relocation?(recoverStep?196:310):mix(104,450,peel));
         goal.sub(f.at.setY(0)).clampLength(0,radius).add(f.at);
         if(toeOff>0)goal.sub(pin).setY(0).clampLength(0,dt*mix(540,205,toeOff)).add(pin);
       }
@@ -2089,16 +2518,38 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         }
         f.angle=init?angle:f.angle+wrap(angle-f.angle)*ease(25);
         f.angle=base+side*clamp(side*wrap(f.angle-base),.025,.32);
+        if(sky&&!init&&!f.planted&&p.actionPhase>.66){
+          // Let the returning shoe approach the outer stance angle
+          // before pinning. The first post still follows the facing.
+          const aim=side===sky.side?yaw+side*.32:yaw;
+          f.angle=hookLandingYaw(f.angle,aim,p.actionPhase,dt);
+        }
         f.pin.copy(goal).add(origin);
       }
       f.pitch=mix(f.pitch,toeOff>0?Math.max(pitch,toeOff*.60):pitch,ease(32));
+      if(turnaround?.plant===side&&!jump){
+        f.pitch+=.14*turnaround.sweep*ease(32);
+        footLift*=1-turnaround.load;
+      }
       f.rise=init?footLift:f.rise+clamp(footLift-f.rise,-dt*245,dt*245);
       f.planted=lock && f.rise<.25;
       f.at.copy(goal);
+      if(sky)f.pitch=sky.heel(side,f.pitch);
+      if(fade)fade.sole(side,f,origin);
+      else if(pickup?.waiting&&pickup.reachS>0&&f.rise>0&&!f.planted){
+        // Close the swinging stride while the live ball rises. The loaded
+        // shoe keeps its floor pin and the existing cadence owns touchdown.
+        const incoming=smooth(pickup.reachS/.105)*smooth(f.rise/1.2);
+        f.at.lerp(dir(side*9,0,side===hand?3:-12),incoming);
+      }
       f.at.y=soleHeight(f.pitch)+jump+f.rise;
+      if(fade)hipTop=fade.propel(side,f,origin,anchor,hipTop,jump);
       retreat?.soles(side,f,origin,jump);
+      const toe=f.pitch+.27*(extension?.heel??0);
+      if(extension?.heel)f.at.y+=soleHeight(toe)-soleHeight(f.pitch);
       split?.sole(side,f);
-      naturalGait.roll(fi,f.at,anchor,f.pitch,f.angle,hipTop,speed,dt,!init&&!holding&&!p.air&&!p.z&&!jump&&!down&&!p.stun&&
+      turnaround?.sole(side,f,origin,jump,base);
+      naturalGait.roll(fi,f.at,anchor,extension?.heel?toe:f.pitch,f.angle,hipTop,speed,dt,!init&&!holding&&!p.air&&!p.z&&!jump&&!down&&!p.stun&&
         (a===A.DenyStance||a>=A.Walk&&a<=A.Sprint)&&Math.abs(travelAngle)<.78);
       if(movingBall&&slow?.redirect&&!slow.automatic&&speed<1.92&&f.rise>.15&&!f.planted){
         const up=hipTop+anchor.y-f.at.y;
@@ -2110,12 +2561,40 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           f.at.x+=ease*(anchor.x-f.at.x);f.at.z+=ease*(anchor.z-f.at.z);
         }
       }
+      if(wrap39)wrap39.step(side,f.at,anchor,base,jump,spinPlant,origin);
       const dx=anchor.x-f.at.x,dz=anchor.z-f.at.z;
       const actual=naturalGait.post(side,origin,!!(movingBall&&!init),!init&&!guard&&!down&&!jump&&a>=A.Walk&&a<=A.Sprint&&!p.air&&!p.stun&&!holding);
       if(actual){
         const x=anchor.x-actual.x,z=anchor.z-actual.z;
         hipTop=Math.min(hipTop,actual.y-anchor.y+Math.sqrt(Math.max(0,(hipY-ankleY-.14)**2-x*x-z*z)));
       }else hipTop=Math.min(hipTop,f.at.y-anchor.y+Math.sqrt(Math.max(0,(hipY-ankleY-.14)**2-dx*dx-dz*dz)));
+    }
+    // Yield only after a descending, released Spin reaches the rolled outsole.
+    if(!wrap39||s.phase!==P.Shot||init||landingSerial!==p.actionSerial){
+      landingSerial=p.actionSerial;
+      previousSole=previousHip=Infinity;
+      landingAge=-1;
+    }
+    if(wrap39&&s.phase===P.Shot&&landingAge>=0){
+      landingAge+=dt;
+      const height=hipTop+origin.y;
+      const clearance=feet.map((f,i)=>f.at.y+origin.y-soleHeight(naturalGait.toe[i]+wrap39.toe(i?1:-1)));
+      const duration=.078;
+      const x=clamp(landingAge/duration);
+      const yieldHeight=touchHeight-descent*duration*x*(1-.5*x);
+      hipTop-=Math.max(0,height-yieldHeight)*wrap39.weight;
+      // Maintain flexion over each loaded ankle. Fade the reserve as
+      // the shoe rolls clear without sliding the horizontal contact.
+      const thigh=hipY-kneeY,shin=kneeY-ankleY;
+      for(const side of sides){
+        const i=side===1?1:0,foot=feet[i].at;
+        const anchor=v(side*b.hip,0).applyQuaternion(pelvis).add(hip);
+        const flex=.44*(1-smooth(clearance[i]/2))*smooth(landingAge/.05);
+        if(!flex)continue;
+        const length2=thigh*thigh+shin*shin+2*thigh*shin*Math.cos(flex);
+        const span2=(anchor.x-foot.x)**2+(anchor.z-foot.z)**2;
+        hipTop=Math.min(hipTop,foot.y-anchor.y+Math.sqrt(Math.max(0,length2-span2)));
+      }
     }
     const check=pressureStep.stand(s,p,dt,!init&&!p.stun&&!down&&!jump&&!p.air&&!p.z&&!inStride&&
       !fall.active&&!s.stop&&!s.paused&&!s.freeze&&!s.ultimate&&!s.oop&&s.phase===P.Carry&&
@@ -2131,7 +2610,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(settleLow&&!init&&dt>0&&dt<=.05&&speed<1.35)
       hipTop=Math.min(hipTop,settleHeight+(a===A.GuardStance?1.24:.84)*dt/unit);
     settleHeight=settleLow?hipTop:Infinity;
+    if(pickup?.waiting)hipTop=Math.min(hipTop,hipY-7.8*pickup.load);
     hip.y=hipTop;
+    if(sky)sky.orient(pelvis,chest,gaze);
     const triple=triple150(p,next,both,holding && s.phase===P.Carry && !down && !jump && !p.air && !s.ultimate && !s.oop,init);
     if(triple)hip.y-=triple.drop;
     if(freeMove?.stride)hip.y=Math.min(hip.y,height+jump-freeMove.stride*offerFold(feet,travel));
@@ -2148,13 +2629,29 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       chestY28=pose[Joint.Chest].at.y;
       chest.copy(yawPitch(ribYaw,mix(ribPitch,hesitationLoad28.pitch,hesitationLoad28.weight),ribRoll));
     }
+    if(wrap39){
+      const w=wrap39.weight;
+      chest.slerp(yawPitch(base+wrap39.ribs,.22*wrap39.load-.09*wrap39.open,hand*.09*wrap39.tuck),w);
+      if(s.phase===P.Carry&&!(p.actionFlags&F.ReleasePassed))spinPlant.recoil(hip,chest,wrap39.ground,p.z);
+      gaze.slerp(yawPitch(base+wrap39.spot,-.12-.23*wrap39.open),w);
+    }
+    const displayLift=reverseLift+(riseOffset??shotBoost*smooth((jump*unit-.04)/.76))/unit;
+    split?.draw(chest);
+    split?.bank(pelvis,chest);
     torso(pose,hip,pelvis,chest,gaze);
+    if(sky)sky.transferWeight(pose[Joint.Hip].rotation);
+    // Twist about the belt's local up axis below the fitted spine.
+    // Both hip sockets lead the takeoff without moving the carry.
+    if(wrap39&&wrap39.preload)pose[Joint.Hip].rotation.multiply(yawPitch(wrap39.preload));
     for(const side of sides){
       const i=side===1?1:0,f=feet[i],leg=legJoint(side);
-      const axis=yawPitch(f.angle);
+      const heading=f.angle+(wrap39?wrap39.feet:0);
+      const axis=yawPitch(heading);
       const ankle=reach(pose,leg,along(pose[Joint.Hip],side*b.hip,0),f.at,
         v(0,fall.soles[i].depth,1).applyQuaternion(axis),hipY-kneeY,kneeY-ankleY,v(1).applyQuaternion(axis));
-      place(pose,leg+2,ankle,yawPitch(f.angle,naturalGait.toe[side===1?1:0]));
+      const shoe=yawPitch(heading,sky||fade?f.pitch:naturalGait.toe[i]+(wrap39?wrap39.toe(side):0));
+      if(wrap39)spinPlant.roll(side,shoe,wrap39.ground,wrap39.peel);
+      place(pose,leg+2,ankle,shoe);
     }
     if(anticipate||boardAge===0&&!earlyGrip){
       const at=pose[Joint.Chest].at;
@@ -2179,13 +2676,19 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // The game clock can switch ownership at the actor origin or raise a
     // gathered socket while the knees are still bent. Keep the simulation's
     // release and flight intact and solve this attached arc in arm range.
+    let gripPressure=0,compactDraw=0;
     let screenedCatch=false;
     const ageIn=s.live-receive;
     const heldDrive=holding&&previousContact&&a===A.Dribble&&s.phase===P.Carry&&ageIn<.34&&
       !prePass&&!s.ultimate&&!s.oop&&!s.blocked&&!p.crossAge&&!jump&&!down;
     if(!heldDrive)cradled=false;
     if(frame.contact){
-      if(inbound){
+      if(waiting){
+        // Bring the return down to the ribs. Keep both palms on the same
+        // target as the body turns, even if the receiver runs right past.
+        local.copy(dir(hand*7*closeOutlet,pose[Joint.Chest].at.y-4.5,19-3*closeOutlet));
+        if(previousContact)local.sub(previousSocket).clampLength(0,dt*295).add(previousSocket);
+      }else if(inbound){
         // The inbound proxy returns from behind the baseline. Receive it
         // outside the near shoulder, then send it overhead in front.
         const t=p.actionPhase;
@@ -2279,8 +2782,14 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         local.lerp(pocket.applyQuaternion(chest).add(centre),low*(1-fading));
       }
       if(!board&&!earlyGrip&&!prePass&&!pumping)gatherSocket(s,p,pose,local,hand,holding,cue,r,cue?.fadeRelease,frame.openStep);
+      if(extension&&holding&&s.phase===P.Carry&&!board&&!earlyGrip&&!prePass&&!pumping){
+        // Bring the ball up over the shooting shoulder, outside the contest.
+        local.addScaledVector(across,hand*10.6*extension.pocket).addScaledVector(forward,-extension.tuck);
+        local.y+=3.32*extension.extend;
+      }
       hookPose.socket(pose,local,hand,r,holding);
-      if(holding)split?.tuck(local);
+      turnaround?.pocket(local,pose[Joint.Chest].at,chest,hand);
+      if(holding)split?.tuck(local,seatedEuro);
       if(bounce&&!both&&!prePass&&!intake&&!earlyGrip&&!catchWeight&&!stripped&&!s.stop&&!s.ultimate&&!s.oop&&!s.blocked)
         quickPocket(p,local,across,hand,unit);
       triple?.pocket(local,pose[Joint.Chest].at,chest,hand,prePass,previousSocket);
@@ -2289,6 +2798,71 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(reboundHold)local.addScaledVector(forward,4.75*reboundHold);
       if(bounce&&holding&&!both&&!prePass&&!earlyGrip&&!intake&&!catchWeight&&!stripped&&!down&&!jump&&
          s.phase===P.Carry&&!s.ultimate&&!s.stop&&!s.blocked&&!s.oop)carryPush(s,p,local,dt,init);
+      const draw=split&&holding&&!stripped&&!earlyGrip&&!prePass&&!intake&&!anticipate&&!meet&&!fall.active
+        ?smooth((p.actionPhase-.12)/.09)*(1-smooth((p.actionPhase-.75)/.04))*fitBall.pressure(s,p):0;
+      const lifted=draw&&screens?origin.clone().setY(displayLift):origin;
+      if(draw){
+        // Resolve the side of the screen before limiting travel from
+        // the last grip. Otherwise the limit can feed a far-side
+        // correction back into the next frame throughout the cross.
+        gripPressure=draw;
+        // At the belt, a direct crossing needs room for a full diameter.
+        // If the two bodies leave less, carry across the yielding ribs.
+        if(screens){
+          let squeeze=0;
+          for(const other of screens){
+            if(!other.frame||other===screens[p.index]||other.frame.contact)continue;
+            const dx=other.frame.origin.x*other.b.unit-origin.x*unit;
+            const dz=other.frame.origin.z*other.b.unit-origin.z*unit;
+            const span=Math.hypot(dx,dz);
+            const front=smooth((dx*forward.x+dz*forward.z)/Math.max(2*radius,.001));
+            const room=span-unit*8.3*b.build-other.b.unit*7.75-2*radius;
+            squeeze=Math.max(squeeze,front*smooth((radius*.65-room)/radius));
+          }
+          compactDraw=squeeze*draw*smooth((p.actionPhase-.16)/.18);
+          local.y+=compactDraw*Math.max(0,pose[Joint.Chest].at.y+6-local.y);
+        }
+        // Without a fitted cast reserve the forward half-depth of a leaning chest
+        // both for placement and for the spine response to the screen.
+        const reserve=screens?0:4;
+        if(reserve)fitBall.pocket(s,p,local,draw,reserve);
+        const raw=local.clone();
+        fitBall(pose,local,hand,true,s,p,draw,.0005*draw/unit);
+        // If the ribs have pushed the grip back into the screen,
+        // make space by rolling the linked spine away from the contact.
+        const room=local.clone();
+        fitBall.pocket(s,p,room,draw,reserve);
+        if(screens)fitBall.screen(screens,p.index,lifted,room,draw);
+        room.sub(local);
+        const need=room.length();
+        if(need>0){
+          const axis=v(room.z,0,-room.x).normalize();
+          const lean=.36*Math.tanh(need/(.36*(8.55+.49*8.35)));
+          chest.premultiply(new Quaternion().setFromAxisAngle(axis,lean*draw));
+          torso(pose,hip,pelvis,chest,gaze);
+          local.copy(raw);
+          fitBall(pose,local,hand,true,s,p,draw,.0005*draw/unit);
+        }
+        // Project the pocket into both seated wrist ranges using the
+        // same moving shoulders and bend allowance as the final solve.
+        const roots=[armStart(-1).shoulder,armStart(1).shoulder];
+        for(let pass=0;pass<4;pass++){
+          let adjusted=false;
+          for(const side of sides){
+            const i=side===1?1:0;
+            const {requested}=euroArm(side,hand,p.actionPhase,true,roots[i],pose[Joint.Chest].at,
+              local,across,forward,r,arms[i],arms[i].pole,draw,compactDraw);
+            const grip=side===hand?1:1-smooth((p.actionPhase-.605)/.093);
+            const distance=requested.length(),excess=grip*(distance-(armLength+foreLength-2-.0005/unit));
+            if(excess<=0)continue;
+            local.addScaledVector(requested,-draw*excess/distance);
+            adjusted=true;
+          }
+          if(!adjusted)break;
+          fitBall(pose,local,hand,true,s,p,draw,.0005*draw/unit);
+        }
+        local.lerp(raw,1-draw);
+      }
       if(previousContact && holding && !board){
         if(postStroke&&!init&&dt<=.05)postPickup(s,p,postStroke,previousSocket,arms,local);
         // A command can arrive during the free return of a pressure
@@ -2309,14 +2883,17 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           local.x+=(previousSocket.x-local.x)*out;
           local.z+=(previousSocket.z-local.z)*out;
         }
+        if(turnaround)previousSocket.y+=turnaround.lift;
         const cap=quick?762:liftPass?580:feeding?360:dunk&&dunkSwat(s,p)?490:365;
-        local.sub(previousSocket).clampLength(0,dt*cap).add(previousSocket);
+        const pickupSpeed=fade?.pickup(local,previousSocket,hip,previousDribble,cap)??cap;
+        const travel=seatedEuro&&split
+          ?euroCatchTravel(local,previousSocket,r,dt*pickupSpeed):dt*pickupSpeed;
+        local.sub(previousSocket).clampLength(0,travel).add(previousSocket);
         // Keep lifting the low ball into the rising two-hand throw.
         if(liftPass)frame.redirectY=local.y*unit;
       }
       if(holding && carryDribble && !board && !intake && !catchWeight){
-        const elevation=local.y*unit;
-        local.y=Math.max(radius,elevation-.065*smooth((.44-elevation)/.24))/unit;
+        local.y=dribbleHeight(local.y*unit,radius,dt,previousContact)/unit;
       }
       if(reverseGrip&&twoUp)crownClearance(pose,local,r,dunkTime,takeoff);
       slow?.pocket?.(local,pose);
@@ -2389,25 +2966,67 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           local.sub(previousSocket).setY(0).clampLength(0,cap).add(previousSocket).setY(bounceY);
         }
       }
-      screenedCatch=fitBall(pose,local,hand,meet===0||intoPlay,s,p);
+      if(wrap39&&holding)wrap39.socket(local,along(pose[Joint.Chest],hand*b.shoulder,shoulderY-72),chest,r);
+      if(wrap39&&holding)gatherEntry?.protect(p,r,local,wrap39.ground,wrap39.carryRise);
+      // Let the palm reach up to the return as the knees stay bent.
+      if(receivingLoad>0)local.y+=.25*receivingLoad;
+      screenedCatch=fitBall(pose,local,hand,meet===0||intoPlay,s,p,draw,.0005*draw/unit);
+      if(draw&&screens){
+        // The temporal travel limit can put the centre back inside a
+        // leaning opponent. Project before storing the next socket.
+        const screen=local.clone();
+        // Both the held point and the arm chain turn about the hip
+        // after IK. Test in that display frame and solve in rig space.
+        const project=(seed=local)=>{
+          const {top,bottom}=transport.preview(pose,dt,init,spinUp);
+          const angle=Math.abs(top)+Math.abs(bottom)<1e-6?0:top;
+          const turn=yawPitch(angle);
+          screen.copy(seed).sub(hip).applyQuaternion(turn).add(hip);
+          const before=screen.clone();
+          fitBall.screen(screens,p.index,lifted,screen,draw);
+          screen.sub(before).applyQuaternion(turn.invert()).add(seed);
+        };
+        project();
+        // Refit the ribs as the centre crosses from the hip to the
+        // chest. Use a diminishing rotation budget for residual overlap.
+        const ribs=screen.clone();
+        for(let pass=0;pass<5;pass++){
+          fitBall(pose,ribs.copy(screen),hand,true,undefined,undefined,0,.0005*draw/unit);
+          ribs.sub(screen);
+          const overlap=Math.min(ribs.length(),local.distanceTo(screen));
+          if(overlap<=0)break;
+          const axis=v(screen.z-local.z,0,local.x-screen.x).normalize();
+          const budget=.40/(1+pass*2);
+          const angle=budget*Math.tanh(overlap/(budget*8.55));
+          chest.premultiply(new Quaternion().setFromAxisAngle(axis,angle*draw));
+          torso(pose,hip,pelvis,chest,gaze);
+          project();
+        }
+        // Alternate short corrections along the two actual surface normals.
+        for(let i=0;i<8;i++){
+          fitBall(pose,ribs.copy(screen),hand,true,undefined,undefined,0,.0005*draw/unit);
+          if(ribs.distanceTo(screen)*unit<.0001)break;
+          project(ribs);
+        }
+        local.copy(screen);
+      }
       // Keep the low shield within reach as the back turns across the lane.
       if(a===A.PostBackDown&&holding){
         const root=along(pose[Joint.Chest],hand*b.shoulder,shoulderY-72);
         local.sub(root).clampLength(0,armLength+foreLength+6.3).add(root);
       }
       drag?.pocket(local,previousSocket,dir,r);
+      if(pickup&&(fade||pickup.waiting&&bounce)){
+        returnSocket(pickup,s,p,local,unit,r);
+        if((fade||pickup.reachS>0)&&!(loadLeg&&fade))outsideThigh(pose,hand,local,r);
+      }
       previousSocket.copy(local);
       retreatPlant.pocket(local,hand,r);
       ball.copy(local).add(origin);
     }
-    for(const side of sides){
-      const i=side===1?1:0,leg=legJoint(side);
-      const arm=armJoint(side),armState=arms[i];
+    function armStart(side:Side){
+      const i=side===1?1:0;
       const shoulder=along(pose[Joint.Chest],side*b.shoulder,shoulderY-72);
-      const key=side===1?plant?.rear:plant?.front;
-      const profile=side===1?take?.side.front:take?.side.rear;
-      const follow=shoot&&!holding && !!(p.actionFlags&F.ReleasePassed);
-      const high=block&&!response.groundedRead || (!follow&&shoot) || a===A.ReboundGrab;
       const beat=runArmBeat(phase,side,armDrive);
       const lead=.5+.5*side*Math.tanh(lane/26);
       const breathe=Math.sin(s.live*3.9+p.index*1.03+side*.43);
@@ -2426,6 +3045,16 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         step.lift*pump+(guard?.49*stagger*run:0);
       shoulder.add(v(.14*side*Math.abs(collar),shrug,collar).applyQuaternion(chest));
       if(press>.001)shoulder.add(v(0,1.56*press,2.38*press).applyQuaternion(chest));
+      return {shoulder,beat,lead,breathe,stagger,step,active};
+    }
+    for(const side of sides){
+      const i=side===1?1:0,leg=legJoint(side);
+      const arm=armJoint(side),armState=arms[i];
+      const key=side===1?plant?.rear:plant?.front;
+      const profile=side===1?take?.side.front:take?.side.rear;
+      const follow=shoot&&!holding && !!(p.actionFlags&F.ReleasePassed);
+      const high=block&&!response.groundedRead || (!follow&&shoot) || a===A.ReboundGrab;
+      const {shoulder,beat,lead,breathe,stagger,step,active}=armStart(side);
       // Upper arm reverses with the opposite foot. Elbow flexion and palm
       // roll crest later so the forearm can trail, fold and open on its own.
       const swing=Math.cos(beat-.12);
@@ -2505,8 +3134,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       const contact=stripped||earlyGrip||(frame.contact || meet>0) && (side===hand || both);
       if((!contact||ordinary?.free)&&a!==A.ScreenSet&&a!==A.ScreenRoll)
       {
-        if(retreat)accent.steer(side,chest,shoulder,goal,pole,fingers,normal,retreat.reach(side===hand,follow),follow);
-        else gesture.steer(side,chest,shoulder,goal,pole,fingers,normal,1,follow);
+        // A compact retreat can put the empty guide on the phrase's lead
+        // arm. Only the actual shooting hand keeps its own finger follow.
+        const keepFollow=follow&&(side===hand||!stepShot||scoringStyle(p)!==ScoreStyle.BetweenRetreat);
+        if(retreat)accent.steer(side,chest,shoulder,goal,pole,fingers,normal,retreat.reach(side===hand,follow),keepFollow);
+        else gesture.steer(side,chest,shoulder,goal,pole,fingers,normal,1,keepFollow);
       }
       // AngleShow and Shuffle: check with the near palm, keep the
       // counter arm available. A receiving player hasn't started a shot.
@@ -2699,6 +3331,17 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           fingers.copy(out).multiplyScalar(.8).addScaledVector(top,.6);
         }
         if(dunk&&!guide)dunkPalm(s,p,pose,local,hand,r,shoulder,normal,fingers);
+        if(extension?.pocket&&guide&&holding&&!earlyGrip&&!stripped&&s.phase===P.Carry){
+          // Keep the guide fingers upright as the ball clears the brow.
+          fingers.lerp(dir(side*.1,1,.12).normalize(),extension.pocket);
+        }
+        if(extension?.pocket&&!guide&&!earlyGrip&&!stripped&&holding&&s.phase===P.Carry){
+          // Cock the hand behind the rising ball. The fingers point up
+          // past the back seam, then roll toward the basket on release.
+          const roll=.50-.32*extension.extend;
+          normal.lerp(dir(-side*.18,roll,1).normalize(),extension.pocket).normalize();
+          fingers.lerp(dir(side*.09,1,-roll).normalize(),extension.pocket).normalize();
+        }
         if(retreat&&!guide)retreat.grip(normal,fingers,armState);
         fingers.addScaledVector(normal,-fingers.dot(normal)).normalize();
         if(acrossCatch&&side===-reachSide){
@@ -2719,7 +3362,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           fingers.lerp(dir(-side*.17,.19,1).normalize(),roll).normalize();
           fingers.addScaledVector(normal,-fingers.dot(normal)).normalize();
         }
-        const socket=receiver||screenedCatch?local:inStride&&meet>0?pocket:meet>0?dir(hand*6,hip.y+21,24):inbound&&p.actionPhase<.12?
+        if(split&&holding&&!guide&&!stripped&&!earlyGrip&&!prePass&&!intake)
+          split.palm(normal,fingers);
+        const socket=receiver||screenedCatch||waiting?local:inStride&&meet>0?pocket:meet>0?dir(hand*6,hip.y+21,24):inbound&&p.actionPhase<.12?
           dir(hand*3,77,18):local;
         goal=socket.clone().addScaledVector(normal,-r-1.15).addScaledVector(fingers,-3.74);
         if(screenedCatch&&!holding)goal.lerp(shoulder,.124*(1-smooth((p.actionAge-.067)/.078)));
@@ -2745,6 +3390,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           pole.lerp(v(side*1.08,-.49,.74).applyQuaternion(chest),clear);
         }
       }
+      if(split&&holding&&contact&&side!==hand&&peel&&!stripped&&!earlyGrip&&!prePass&&!intake)
+        gesture.steer(side,chest,shoulder,goal,pole,fingers,normal,peel);
       if(rimAge<.51&&!contact&&!down)
         peelReverse(rimAge,side,chest,shoulder,armState.sent,goal,fingers,normal,pole);
       const tip=tipping&&side===looseSide;
@@ -2758,6 +3405,17 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         pole=v(side*.5,-.92,-.34).applyQuaternion(chest);
       }
       offer?.reach(pose,side,shoulder,local,r,goal,fingers,normal,pole);
+      if(pushAge>0 && pushAge<.17){
+        // Follow the actual grip out of the pocket. A nearby teammate
+        // needs a higher, shorter push to clear the space between heads.
+        const reach=1-(1-clamp(pushAge/.072))**2;
+        const follow=1-smooth((pushAge-.06)/.11);
+        goal.lerp(dir(side*(r+1+reach),-1.6+reach*(10+7*closeOutlet),
+          -6.2+reach*(15-10*closeOutlet)).add(previousSocket),follow);
+        fingers.lerp(dir(side*.15,.27+closeOutlet*.4,1).normalize(),follow).normalize();
+        normal.lerp(dir(-side*.75,-.25,.5).normalize(),follow).normalize();
+        pole.lerp(dir(side*.6,-.8,-.43),follow);
+      }
       if(ordinary?.guide&&!contact){
         normal.lerp(dir(-side*.12,-1,.12+.28*push.reach).normalize(),ordinary.guide).normalize();
         fingers.lerp(dir(-side*.17,.19,1).normalize(),ordinary.guide).normalize();
@@ -2803,6 +3461,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(releaseWide)armState.target.setLength(mix(armState.target.length(),radius,releaseWide));
       armState.pole.lerp(pole,ease(mix(28,12,brakeIn)));
       const preparing=meet>0&&!frame.contact;
+      if(receivePost&&postAge<.095&&receivingLoad>0){
+        const turn=1-smooth(postAge/.095);
+        fingers.lerp(armState.fingers,.21*turn);
+        normal.lerp(armState.normal,.21*turn);
+      }
       armState.fingers.lerp(fingers,ease(preparing?23+27*meet:contact?50:23));
       armState.normal.lerp(normal,ease(contact?50:23));
       retreat?.fold(armState.target,pose[arm].at,pose[arm+2].at,shoulder,side===hand,dt);
@@ -2847,15 +3510,51 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           }
         }
       }
+      turnaround?.wrist(side,hand,armState,shoulder,chest,local,r);
       if(frame.contact||stripped||tip)seatPalm(armState.target,shoulder,armState.fingers,armState.normal,tip?looseGrip:local,r);
       const brace=fall.brace(armState.target,shoulder,armState.fingers,armState.normal,armState.pole);
-      const hinge=armState.bend(armState.target,armState.pole,shoulder,pose[Joint.Chest].at,chest,side,init,dt);
+      const hinge=armState.bend(armState.target,armState.pole,shoulder,pose[Joint.Chest].at,chest,side,init||!!turnaround?.entry,dt);
+      const fitted=split&&!stripped&&!earlyGrip&&!prePass&&!intake&&!anticipate&&!meet&&!fall.active&&(holding||follow)
+        ?euroArm(side,hand,p.actionPhase,holding,shoulder,pose[Joint.Chest].at,local,across,forward,r,armState,hinge,gripPressure,compactDraw)
+        :undefined;
+      const cuff=fitted??armState;
+      if(wrap39)wrap39.arm(side,shoulder,chest,local,r,armState,hinge);
       if(feeding)armState.sent.copy(armState.target);
       else if(reverseGrip&&holding)armState.sent.copy(armState.target).applyQuaternion(chest.clone().invert());
-      const wrist=reach(pose,arm,shoulder,shoulder.clone().add(armState.target),hinge,
+      const palmSeat=shoulder.clone().add(cuff.target);
+      let digit=cuff.fingers,seatNormal=cuff.normal;
+      if(stepShot&&side===hand&&holding&&contact&&scoringStyle(p)===ScoreStyle.BetweenRetreat){
+        const active=(p as PlayerState & {stroke?:SplitStroke}).stroke;
+        if(!active?.splitActive||active.stage===7&&active.owner===p.index&&active.hand===-hand){
+          const roll=betweenSeat(local,shoulder,side,forward,across,digit,seatNormal);
+          if(roll){
+            digit=digit.clone().applyQuaternion(roll);
+            seatNormal=seatNormal.clone().applyQuaternion(roll);
+            palmSeat.sub(local).applyQuaternion(roll).add(local);
+          }
+        }
+      }
+      const wrist=reach(pose,arm,shoulder,palmSeat,fitted?.hinge??hinge,
         armLength,foreLength,v(1,0,.16*side).applyQuaternion(chest));
-      grip(pose,arm,wrist,armState.fingers,armState.normal,brace?.47-.4*brace:contact?.22:guard||high||a===A.CallForBall&&side===gesture.side&&gesture.weight>.22?.15:key?.[4]==='fist'?.89:.47,
-        contact||guard||tip?.76:.36,contact||tip?{center:tip?looseGrip:local,radius:r}:undefined);
+      const seat=wrap39?holding&&(side===hand||wrap39.guide>.5):contact||tip;
+      const curl39=wrap39&&side===hand?wrap39.curl:undefined;
+      const postPalm=turnaround&&side===hand?turnaround.finish(hand,pose[arm+1].at,wrist,local):undefined;
+      const relaxedCurl=postPalm&&follow&&!seat?postPalm.curl:.47;
+      // The loaded Euro finger pads compress by a tenth of a millimetre.
+      // The lifted shooter bows from the solved forearm. A court-down
+      // finger target would point straight back at a rising elbow.
+      let aim=postPalm?.fingers??digit,pad=postPalm?.normal??seatNormal;
+      if(follow&&side===hand&&stepShot&&scoringStyle(p)===ScoreStyle.BetweenRetreat){
+        const lower=wrist.clone().sub(pose[arm+1].at).normalize();
+        const bow=smooth((lower.y+.25)/1.15);
+        const drop=smooth((p.actionPhase-.73)/.20);
+        const hinge=across.clone().addScaledVector(lower,-across.dot(lower)).normalize();
+        aim=lower.applyAxisAngle(hinge,1.10*bow*(1-drop));
+        pad=hinge.cross(aim).normalize().lerp(pad,drop);
+        aim.lerp(postPalm?.fingers??digit,smooth((p.actionPhase-.86)/.14));
+      }
+      grip(pose,arm,wrist,aim,pad,curl39??(brace?.47-.4*brace:contact?.22:guard||high||a===A.CallForBall&&side===gesture.side&&gesture.weight>.22?.15:key?.[4]==='fist'?.89:relaxedCurl),
+        contact||guard||tip?.76:.36,seat?{center:tip?looseGrip:local,radius:fitted&&holding?r-.0001/unit:r}:undefined);
     }
     // A live dribble has already left the catch. Let a pull-up
     // collect that bounce instead of resuming the high receiving grip.
@@ -2904,17 +3603,27 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // Keep the court-space socket independent of the final posed turn.
     // Feeding that rotation back into the next sample spirals the ball inward.
     if(frame.contact&&folded&&speed<2.2)previousSocket.copy(local);
-    transport(pose,local,dt,init,frame.contact,inbound?0:meet?1-smooth((until-1)/6):1,spinUp);
+    transport(pose,local,dt,init||!!wrap39,frame.contact,inbound?0:meet?1-smooth((until-1)/6):1,spinUp);
     releasePose(s,p,pose,hand,frame.contact,dt,init,local,r);
+    if(extension&&stepShot&&!frame.contact&&s.owner===p.index&&s.phase===P.Shot&&
+       !s.blocked&&!p.down&&!p.stun&&(p.actionFlags&F.ReleasePassed)){
+      const arm=armJoint(hand),wrist=pose[arm+2].at;
+      const roll=betweenFollow(p,pose[arm+1].at,wrist,pose[arm+3].at,across);
+      if(roll)carryPalm(pose,hand,wrist.clone(),roll);
+    }
     if(!ordinary)turnSpin(s,p,pose,local,hand,frame.contact,dt,init);
-    stabilize(pose,origin,jump,down,dt,init||!!retreat&&a===A.StepBack&&!stepShot&&p.crossAge<.001,a===A.PostDropStep?p.actionPhase:-1,
-      (a===A.Fadeaway||a===A.HookShot)&&holding&&!s.ultimate&&!s.oop,a===A.Idle||a===A.Walk);
+    stabilize(pose,origin,jump,down,dt,init||!!split?.stepping||!!turnaround?.stance||!!wrap39&&holding||!!retreat&&a===A.StepBack&&!stepShot&&p.crossAge<.001,a===A.PostDropStep?p.actionPhase:-1,
+      (a===A.Fadeaway||a===A.HookShot)&&holding&&!s.ultimate&&!s.oop,a===A.Idle||a===A.Walk,
+      fade?.receiving);
     rockShot(pose,origin,freeSet?p.actionPhase:0,init);
     if(freeMove?.heel)rollFromCut(pose,origin,s.live,freeMove.side,freeMove.heel,freeMove.trail);
+    if(!fade)oneLegFade.exit(pose,dt,frame.contact||frame.guided);
+    fade?.support(pose,origin);
+    fade?.arms(pose,local,r,frame.contact);
     ordinary?.solve(pose,origin,local,r);
     // Translate the fitted body and held socket together. The free ball
     // continues under flight.ts from the last point of contact.
-    origin.y=reverseLift+shotBoost*smooth((jump*unit-.04)/.76)/unit;
+    origin.y=displayLift;
     recoil(pose,p.z+reverseLift*unit,dunkTime,takeoff,s.dunkApex??0,s.playDuration??0,
       Math.sign(p.faceX),!!reverseGrip,s.live,init,origin);
     boardTouch(s,p,pose,local,hand,frame.contact,init,r,cue);
@@ -2934,6 +3643,13 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       if(finishCue&&local.y+origin.y>incomingHeight){frame.contact=false;frame.guided=true;}
     }
     if(pocketTurn&&frame.contact&&!frame.guided)turnPocket(pose,hand,local,r,pocketTurn);
+    // Solve on the working rig before gait layers can substitute a cached pose.
+    if(sky&&!stripped){
+      if(frame.contact)ball.copy(local).add(origin);
+      postExit(s,p,frame,postStroke,init?0:dt,r,unit);
+      sky.finish(pose,hookWrist,dt,init,frame.contact,ball,origin,r);
+      if(frame.contact)local.subVectors(ball,origin);
+    }
     if(frame.contact||frame.guided)ball.copy(local).add(origin);
     if(frame.contact&&meet&&chasingPass){
       lastTouch.copy(ball);
@@ -3177,7 +3893,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     expression.blink=smooth(1-Math.abs((s.live+p.index*.647)%3.7-3.49)/.077);
     // Finish the hook above the outside shoulder. Keep the elbow open
     // across the release boundary, even when the generic layup pose recovers.
-    if(hookPose.active&&!down&&!stripped){
+    if(!sky&&hookPose.active&&!down&&!stripped){
       const t=p.actionAge,w=smooth((t-.315)/.124)*(1-smooth((t-.603)/.135));
       if(w>0){
         const side=hookSide,j=armJoint(side),chain=frame.pose;
@@ -3201,7 +3917,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     frame.pose=earlyJumper(s,p,frame.pose,frame.contact,dt,init,origin.y,!!pullUp);
     liftStep(s,p,frame.pose,dt,init);
     shammgod(s,p,frame,r,unit);
-    postExit(s,p,frame,postStroke,init?0:dt,r,unit);
+    if(!sky||stripped)postExit(s,p,frame,postStroke,init?0:dt,r,unit);
     // The two-hand catch flag can come back on the first rising frame
     // even though the newly released dribble is still at ankle height.
     const firstRise=a===A.CatchBall&&p.actionPhase>.61&&holding&&s.phase===P.Carry&&
@@ -3247,6 +3963,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const checkRise=jabPush||gatherRise||grounded&&priorMove!==a&&priorMove>=A.Walk&&priorMove<=A.Dribble&&
       (a>=A.Walk&&a<=A.Contest||a>=A.Crossover_L&&a<=A.Hesitation||a>=A.PassChest&&a<=A.PassLob);
     const runningFinish=priorMove===A.Dribble&&a>=A.Layup_L&&a<=A.ScoopLayup;
+    euroExit=!init&&a===A.CelebrateScore&&(priorMove===A.EuroStep||euroExit);
     priorMove=grounded?a:-1;
     const inherit=releaseTilt>0;
     releaseTilt=Math.max(0,releaseTilt-dt);
@@ -3322,6 +4039,43 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         }
         const cuff=reach(chain,j,shoulder,goal,pole,armLength,foreLength,across);
         if(cuff.distanceToSquared(wrist)>1e-8)carryPalm(chain,side,cuff,yawPitch(0));
+        if(!runningHandle||side!==hand||lastHand!==hand||!sprintCarry||!freeCarry||
+           !frame.contact||frame.guided||ordinary||prePass||both)continue;
+
+        // Work in the loaded shoulder frame. The earlier upright solve
+        // cannot spend the elbow room created by the lean into the run.
+        const palm=chain[j+2].rotation,centre=frame.ball.clone().sub(origin);
+        const along=cuff.clone().sub(chain[j+1].at).normalize();
+        if(bounceSpeed<0&&seatError<1){
+          const seat=v(0,3.74,-r-1.15).applyQuaternion(palm).add(centre);
+          const drop=cuff.y-seat.y;
+          const shear=Math.hypot(seat.x-cuff.x,seat.z-cuff.z);
+          // Let a separating outlet go. Follow only a short downward
+          // stroke under the palm, leaving flexion for the next beat.
+          const spare=armLength+foreLength-seat.distanceTo(shoulder);
+          const follow=smooth((1-seatError)/.6)*smooth(-along.y/.48)*smooth(spare-.5)
+            *smooth((4-drop)/1.5)*smooth((.7-shear)/.45);
+          if(follow<=0||drop<=0)continue;
+          const room=dribbleRoom(chain,side,centre,r);
+          const travel=follow*Math.min(room,drop,1.65);
+          if(travel<=0)continue;
+          const target=cuff.clone().addScaledVector(along,travel);
+          const tip=reach(chain,j,shoulder,target,pole,armLength,foreLength,across);
+          const q=palm.clone().multiply(yawPitch(side*travel*.1,-travel*.15));
+          grip(chain,j,tip,v(0,-1,0).applyQuaternion(q),v(0,0,1).applyQuaternion(q),
+            .22,.76,{center:centre,radius:r});
+        }else if(bounceSpeed>0){
+          // Unfold the detached wrist into the return. Budget rotation
+          // against the sweep of the longest finger and stop at contact.
+          const fingers=v(0,-1,0).applyQuaternion(palm);
+          const bend=along.angleTo(fingers);
+          if(bend<=1.16)continue;
+          const room=dribbleRoom(chain,side,centre,r);
+          const turn=Math.min(.4*(bend-1.16),room/9)*smooth((2*r-room)/r);
+          const axis=fingers.cross(along);
+          if(turn>0&&axis.lengthSq()>1e-8)
+            carryPalm(chain,side,cuff,yawPitch(0).setFromAxisAngle(axis.normalize(),turn));
+        }
       }
     }
     for(const side of sides){
@@ -3348,6 +4102,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       // before the dribble clock resumes. Follow that press through the join.
       const aim=mix(mix(pitch,.208,pressing),.045+.205*smooth((surge+.31)/.84)*(1-lanePressure),thrust);
       const lookDown=mix(aim,Math.max(aim,.172),smooth(stickDrive));
+      if(offBall&&!nod)nod=pitch;
       nod+=clamp(lookDown-nod,-dt*3.4,dt*3.4);
       head.premultiply(yawPitch(0).setFromAxisAngle(axis,nod-pitch));
     }else nod=0;
@@ -3360,7 +4115,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     naturalGait.driveStep(frame.pose,origin,legDrive,recoverLean||sprintFree||sprintCarry||runCatch,dt,ripExit,scramble,sprintShape);
     const checkingBrake=brakeStep.checking();
     if(legDrive>.62&&sprintCarry&&checkingBrake)runningStep?.align(naturalGait.carryBeat());
-    brakeStep.plant(frame.pose,origin,face);
+    brakeStep.plant(frame.pose,origin,face,pickup?.waiting);
+    const receivingLeg=brakeStep.receivingLeg();
     retreatPlant.finish(frame.pose,origin);
     dragEntry(frame.pose,origin,drag?p.actionPhase:-1,dt,init);
     const cutDrive=(a===A.Crossover_L||a===A.Crossover_R)&&gaining&&speed>.85;
@@ -3374,9 +4130,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const strideActive=walkOut||passOut||pullGather||kneeDrive||thrust>0||travelling&&speed>2.6||(pursuitRun||changeHand)&&speed>.65||
       a===A.CatchBall||recovering||a===A.Dribble&&movingBall&&speed<.2&&!walkSplit&&!idle;
     const offBallStop=a===A.Idle&&!holding&&!frame.contact&&!frame.guided&&s.owner!==p.index;
-    strideTransfer(frame.pose,origin,dt,grounded||bracing&&a===A.Walk,{
-      running:strideActive,freeRun:sprintFree&&!pursuitRun,heading:travel,driving:kneeDrive,speed,
-      braking:checkingBrake||brakeLoad>.05,
+    strideTransfer(frame.pose,origin,dt,grounded&&!fade&&!wrap39&&!split?.stepping||bracing&&a===A.Walk,{
+      backdown:flightStep||receivePost&&sidePush.postSupport(),postMark,postLanding:flightStep?1-smooth((postAge-dt)/.095):0,
+      walkOut:walkOut&&euroExit,running:strideActive,freeRun:sprintFree&&!pursuitRun,heading:travel,driving:kneeDrive,speed,
+      braking:checkingBrake||brakeLoad>.05,receivingLeg,
       settling:offBallStop||a>=A.Walk&&a<=A.Sprint||a===A.Dribble&&!walkSplit&&!idle&&!drag&&!retreat||
         !!faceSwing||a>=A.GuardStance&&a<=A.Contest||a===A.DenyStance,
       shuffling:a>=A.GuardStance&&a<=A.Closeout,
@@ -3389,6 +4146,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       stepping:!holding&&!frame.contact&&!frame.guided&&(sprintFree||recoverLean||pursuitRun)||
         sprintCarry&&!walkSplit&&Math.abs(Math.sin(travelAngle))>.72
     });
+    dragSupport(p,frame.pose,origin,dt,init,!!drag,holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun,
+      !init&&s.owner===p.index&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun&&!s.freeze&&!s.paused&&
+      (s.phase===P.Carry&&holding||s.phase===P.Shot&&a===A.Jumper)?s.possessionId:undefined);
     const finishApproach=a===A.ShotGather||a>=A.Layup_L&&a<=A.ScoopLayup;
     if(grounded&&speed>.62&&(a>=A.Walk&&a<=A.Contest||a===A.CatchBall||finishApproach||
       sprintCarry||sprintFree||changeHand||recoverLean||ripExit||pursuitRun))
@@ -3406,6 +4166,182 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         reach(frame.pose,j,socket,shoe,pole,hipY-kneeY,kneeY-ankleY,across);
       }
     }
+    // A trailing shoe needs a shorter first step than a passing shoe.
+    // Keep this transfer independent of the shared stride clock.
+    const recoveryMove=!!turnaround||a===A.CelebrateScore||a===A.Idle||
+      a===A.Walk||a===A.Jog||a===A.Run||a===A.Sprint;
+    if(!grounded||s.blocked||!recoveryMove)resumeStride=undefined;
+    // When braking interrupts the passing step, hand its planted foot
+    // to the same recovery that already owns trailing-leg exits.
+    const interrupted=grounded&&!s.blocked&&!turnaround&&recoveryMove&&
+      (a===A.Idle||a===A.CelebrateScore||a===A.Walk)?passingSupport:undefined;
+    passingSupport=turnaround?.passing;
+    if(passingSupport){
+      passingOrigin.copy(origin);
+      passingAxis.set(p.vx,0,p.vy).normalize();
+    }
+    if(grounded&&!s.blocked&&!resumeStride&&(interrupted||turnaround?.trailing&&speed>.6)){
+      const axis=interrupted?passingAxis.clone():v(p.vx,0,p.vy).normalize(),lat=v(axis.z,0,-axis.x);
+      for(const side of sides){
+        const stance=legJoint(side)+2,free=legJoint(-side as Side)+2;
+        const pin=frame.pose[stance],swing=frame.pose[free];
+        const basis=v(0,0,1).applyQuaternion(pin.rotation);
+        const pitch=-Math.asin(basis.y);
+        const trail=-pin.at.dot(axis);
+        if(interrupted?side!==interrupted:trail<9||trail>14||basis.dot(axis)<.85||Math.abs(pin.at.y-soleHeight(pitch))>.05||
+          swing.at.y<soleHeight(-Math.asin(v(0,0,1).applyQuaternion(swing.rotation).y))+.5||swing.at.dot(axis)>-5)continue;
+        const yaw=Math.atan2(basis.x,basis.z);
+        const start=origin.clone(),mark=pin.at.clone().add(origin);
+        const target=start.clone().addScaledVector(axis,23).addScaledVector(lat,-side*7);
+        const end=start.clone().addScaledVector(axis,36).addScaledVector(lat,side*7);
+        turnaround?.commitTravel();const previous=lastLegs[free];
+        const from=previous.at.clone().add(origin).addScaledVector(axis,-dist),orient=previous.rotation.clone();
+        const heading=Math.atan2(axis.x,axis.z);
+        const roll=(a:number,b:number)=> (b-a)*(soleHeight(a)+4*soleHeight((a+b)/2)+soleHeight(b))/6;
+        let released:number|undefined;
+        let settling:{leg:Side,second:boolean,time:number,length:number,feet?:{at:Vector3,rot:Quaternion,pole:Vector3}[]}|undefined;
+        const previousOrigin=(interrupted?passingOrigin:origin).clone();
+        let catching=!!interrupted&&lastLegs[free].at.dot(axis)>0;
+        if(interrupted)settling={leg:-interrupted as Side,second:false,time:0,length:0};
+        resumeStride=(p,lastLegs,dt)=>{
+          const priorRoot=previousOrigin.clone();previousOrigin.copy(origin);
+          const d=origin.clone().sub(start).dot(axis);
+          const forwardSpeed=p.vx*axis.x+p.vy*axis.z;
+          if(!settling&&(forwardSpeed<1.3||released!==undefined&&p.actionId!==A.Jog&&p.actionId!==A.Run&&p.actionId!==A.Sprint)){
+            const gap=(k:Side)=>{
+              const f=lastLegs[legJoint(k)+2];
+              return f.at.y-soleHeight(-Math.asin(v(0,0,1).applyQuaternion(f.rotation).y));
+            };
+            const lifted=released!==undefined?side:gap(side)>gap(-side as Side)?side:-side;
+            settling={leg:lifted as Side,second:false,time:0,length:0};
+          }
+          // On braking, let one shoe follow the current authored step.
+          // Do not unload its support until the receiving sole is down.
+          if(settling){
+            const m=settling;
+            if(!m.feet){
+              m.feet=sides.map(k=>{
+                const j=legJoint(k),foot=lastLegs[j+2];
+                return {at:foot.at.clone().add(priorRoot),rot:foot.rotation.clone(),pole:lastLegs[j+1].at.clone().sub(lastLegs[j].at).normalize()};
+              });
+              const j=legJoint(m.leg);
+              const distance=m.feet[sides.indexOf(m.leg)].at.distanceTo(frame.pose[j+2].at.clone().add(origin));
+              m.length=catching?.035:Math.max(.09,Math.sqrt(distance)*(interrupted?.05:.039));
+              if(interrupted&&!catching&&!m.second)m.length=Math.max(m.length,Math.sqrt(Math.max(0,forwardSpeed))*.165);
+              m.time=0;
+            }
+            m.time+=dt;
+            let done=false;
+            for(const k of sides){
+              if(k!==m.leg&&m.second)continue;
+              const j=legJoint(k),shoe=frame.pose[j+2],socket=frame.pose[j].at;
+              const f=m.feet[sides.indexOf(k)],isSwing=m.leg===k;
+              const progress=isSwing?smooth(m.time/m.length):0;
+              const floor=(q:Quaternion)=>soleHeight(-Math.asin(v(0,0,1).applyQuaternion(q).y));
+              const goal=f.at.clone().sub(origin).lerp(shoe.at,progress);
+              const rot=f.rot.clone().slerp(shoe.rotation,progress);
+              const height=Math.max(0,f.at.y-floor(f.rot));
+              const lift=Math.max(0,shoe.at.y-floor(shoe.rotation));
+              const arc=Math.min(2.7,.17*f.at.distanceTo(shoe.at.clone().add(origin)));
+              goal.y=floor(rot)+mix(height,lift,progress)+4*arc*progress*(1-progress);
+              // Finish the existing descent over its court position before
+              // releasing the old support into the authored stride.
+              if(catching&&isSwing){
+                goal.copy(f.at).sub(origin);
+                rot.copy(f.rot);
+                goal.y=floor(rot)+height*(1-progress);
+                done=progress===1;
+              }
+              if(!isSwing){
+                const dir=v(0,0,1).applyQuaternion(f.rot);
+                const heading=Math.atan2(dir.x,dir.z);
+                const pitch=-Math.asin(dir.y);
+                const behind=-goal.dot(axis);
+                const liftHeel=smooth((behind-9)/15)*smooth(m.time*5);
+                const bend=mix(pitch,.78,liftHeel);
+                rot.copy(yawPitch(heading,bend));
+                goal.addScaledVector(v(Math.sin(heading),0,Math.cos(heading)),roll(pitch,bend));
+                goal.y=floor(rot);
+              }
+              // Keep the current tread loaded as the hip rises. Roll over
+              // the heel in front of the body and the forefoot behind it.
+              if(interrupted&&(!isSwing||catching)&&goal.distanceTo(socket)>hipY-ankleY-.65){
+                const dir=v(0,0,1).applyQuaternion(rot);
+                const heading=Math.atan2(dir.x,dir.z),pitch=-Math.asin(dir.y);
+                const base=goal.clone(),delta=base.y-floor(rot);
+                const adjust=(angle:number)=>{
+                  rot.copy(yawPitch(heading,angle));
+                  goal.copy(base).addScaledVector(v(Math.sin(heading),0,Math.cos(heading)),roll(pitch,angle));
+                  goal.y=floor(rot)+delta;
+                };
+                let low=pitch,high=goal.dot(axis)>0?Math.min(-.65,pitch):Math.max(.94,pitch);
+                for(let n=0;n<9;n++){
+                  const mid=(low+high)/2;
+                  adjust(mid);
+                  if(goal.distanceTo(socket)>hipY-ankleY-.65)low=mid;else high=mid;
+                }
+                adjust(high);
+              }
+              // Keep some knee bend mid-swing without moving either endpoint.
+              if(interrupted&&isSwing&&!catching){
+                const reachLimit=hipY-ankleY-3*progress*(1-progress);
+                const dx=goal.x-socket.x,dz=goal.z-socket.z;
+                const rise=socket.y-Math.sqrt(Math.max(0,reachLimit*reachLimit-dx*dx-dz*dz));
+                goal.y=Math.max(goal.y,rise);
+              }
+              if(progress===1&&!catching){
+                done=m.second||lift<.05&&(!interrupted||forwardSpeed<.65||goal.dot(axis)<-18);
+                continue;
+              }
+              const pole=f.pole.clone().lerp(frame.pose[j+1].at.clone().sub(socket).normalize(),progress);
+              shoe.at.copy(reach(frame.pose,j,socket,goal,pole,hipY-kneeY,kneeY-ankleY,lat));
+              shoe.rotation.copy(rot);
+            }
+            if(done){
+              if(m.second)return false;
+              if(catching){catching=false;settling={leg:-m.leg as Side,second:false,time:0,length:0};return true;}
+              settling={leg:-m.leg as Side,second:true,time:0,length:0};
+            }
+            return true;
+          }
+
+          const bend=mix(pitch,.63,smooth(d/11));
+          const pushed=mark.clone().addScaledVector(v(Math.sin(yaw),0,Math.cos(yaw)),roll(pitch,bend));
+          const t=clamp(d/11),u=clamp((d-11)/18);
+          const w=clamp((d-29)/22);
+          const landPitch=.37*smooth((d-18)/11)*(1-smooth(w));
+          // Use the same bounded peak speed on both recovery steps.
+          const easeWalk = (t:number)=>t<.21?t*t/(.42*.79):t>.79?1-(1-t)*(1-t)/(.42*.79):(t-.105)/.79;
+          const receive=from.clone().lerp(target,easeWalk(t)).addScaledVector(axis,roll(0,d<29?landPitch:.37));
+          const next=frame.pose[free].at.clone().add(origin);
+          receive.lerp(next,easeWalk(w));
+          const sole=frame.pose[free];
+          if(w===1&&released===undefined&&sole.at.y<=soleHeight(-Math.asin(v(0,0,1).applyQuaternion(sole.rotation).y))+.05)released=d;
+          // Running already owns the receiving foot. Roll off over one ankle height.
+          const leave=released===undefined?0:smooth((d-released)/ankleY);
+          const toe=.58*smooth((d-39)/12);
+          const back=pushed.lerp(end,easeWalk(u)).addScaledVector(axis,roll(0,toe));
+          for(const k of sides){
+            const j=legJoint(k),shoe=frame.pose[j+2],socket=frame.pose[j].at;
+            const old=k===side;
+            const goal=(old?back:receive).sub(origin);
+            const rot=old?yawPitch(yaw,bend).slerp(yawPitch(heading,toe),smooth(u)):orient.clone().slerp(yawPitch(heading,landPitch),smooth(t));
+            if(!old)rot.slerp(shoe.rotation,smooth(w));
+            const tilt=-Math.asin(v(0,0,1).applyQuaternion(rot).y);
+            goal.y=soleHeight(tilt)+(old?4*16*u*u*(1-u)*(1-u):(from.y-soleHeight(-Math.asin(v(0,0,1).applyQuaternion(orient).y)))*(1-smooth(t))+3*16*t*t*(1-t)*(1-t)+3*16*w*w*(1-w)*(1-w));
+            const fade=old?leave:smooth(w);
+            if(old){goal.lerp(shoe.at,leave);rot.slerp(shoe.rotation,leave)}
+            if(fade===1)continue;
+            const pole=frame.pose[j+1].at.clone().sub(socket).normalize().lerp(axis,smooth(d/6)*.82*(1-fade));
+            shoe.at.copy(reach(frame.pose,j,socket,goal,pole,hipY-kneeY,kneeY-ankleY,lat));
+            shoe.rotation.copy(rot);
+          }
+          return leave<1;
+        };
+        break;
+      }
+    }
+    if(resumeStride&&!resumeStride(p,lastLegs,dt))resumeStride=undefined;
     // Carry the free ball with the moving player. A rotating pelvis
     // can pull the bounce backwards during a long opening step.
     // The stationary exchange below keeps its fixed stagger instead.
@@ -3445,10 +4381,424 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     orbital(s,p,frame,face,r,init);
     combo(s,p,frame,face,r,init);
     beforePush=frame.pose;
-    frame.pose=sidePush(frame.pose,origin,dt,grounded,!!(movingBall&&freeCarry&&frame.contact&&!frame.guided&&
-      p.pose==='None'&&!inStride&&!ordinary&&!walkSplit&&!split&&!retreat&&!crossing?.pitch),carrySpeed,travel,face);
+    const openDribble=!!(movingBall&&freeCarry&&frame.contact&&!frame.guided&&
+      p.pose==='None'&&!inStride&&!ordinary&&!walkSplit&&!split&&!retreat&&!crossing?.pitch);
+    // A replay half tick can move the root before velocity supplies a heading.
+    // Do not plant a lateral foot from the idle facing on that sample.
+    // The checking step owns the other foot. Shorten this swing before it lands.
+    if(init||!pickup||loadOwner!==s.possessionId)loadLeg=0;
+    if(pickup?.waiting&&receivingLeg&&!loadLeg){
+      loadLeg=receivingLeg===Joint.RThigh?Joint.LThigh:Joint.RThigh;
+      loadOwner=s.possessionId!;
+      loadAge=0;onToe=false;
+      shorten.subVectors(frame.pose[loadLeg].at,frame.pose[loadLeg+2].at).setY(0).multiplyScalar(.5).clampLength(0,4.6);
+      loadAxis.subVectors(frame.pose[loadLeg+1].at,frame.pose[loadLeg].at).setY(0).normalize();
+    }
+    frame.pose=sidePush(frame.pose,origin,dt,grounded,!loadLeg&&openDribble&&speed>.01,carrySpeed,travel,face,receivingLeg,receivePost&&!flightStep);
+    if(loadLeg&&pickup){
+      const j=loadLeg,hip=frame.pose[j].at,shoe=frame.pose[j+2];
+      const load=pickup.waiting?1:1-smooth((pickup.heldS-.032)/.12);
+      const step=smooth(loadAge/.049)*(pickup.waiting?1:1-smooth((pickup.heldS-.042)/.076));
+      loadAge+=dt;
+      if(pickup.waiting){
+        shoe.at.addScaledVector(shorten,step);
+        tread.copy(shoe.at).add(origin);
+      }else{
+        const planted=tread.clone().sub(origin);
+        planted.y=shoe.at.y;
+        shoe.at.lerp(planted,step);
+      }
+      // Keep the planted toe under the knee. Only unwind the heading
+      // as support passes to the new foot, preserving the authored pitch.
+      const direction=v(0,0,1).applyQuaternion(shoe.rotation);
+      const plantedYaw=Math.atan2(loadAxis.x,loadAxis.z)+(j===Joint.LThigh?1:-1)*.16;
+      const steer=wrap(plantedYaw-Math.atan2(direction.x,direction.z));
+      shoe.rotation.premultiply(new Quaternion().setFromAxisAngle(v(0,1),steer*load*smooth(loadAge/.066)));
+      // Roll about the loaded forefoot until the other shoe takes weight.
+      const toe=v(0,-ankleY,7.36).applyQuaternion(shoe.rotation);
+      const pitch=-Math.asin(clamp(v(0,0,1).applyQuaternion(shoe.rotation).y,-1,1));
+      if(pickup.waiting&&!onToe&&shoe.at.y-soleHeight(pitch)<.015){
+        onToe=true;
+        anchor.copy(shoe.at).add(origin).add(toe);
+      }
+      if(onToe){
+        const loadShare=step;
+        const at=anchor.clone().sub(origin).sub(toe);
+        at.y=shoe.at.y;
+        shoe.at.lerp(at,loadShare);
+      }
+      const pole=frame.pose[j+1].at.clone().sub(hip);
+      // Preserve the initial loading plane through receipt and unwind on the rising heel.
+      const yaw=(j===Joint.LThigh?1:-1)*.28*smooth((loadAge-.032)/.085);
+      const flex=pole.clone().setY(0).length();
+      pole.lerp(loadAxis.clone().applyAxisAngle(v(0,1),yaw).multiplyScalar(flex).setY(pole.y),load);
+      const lateral=v(1,0,0).applyQuaternion(shoe.rotation);
+      shoe.at.copy(reach(frame.pose,j,hip,shoe.at.clone(),pole,hipY-kneeY,kneeY-ankleY,lateral));
+      if(!load)loadLeg=0;
+    }
+    const freeStep=!holding&&!frame.contact&&!frame.guided&&!s.blocked&&!s.oop&&
+      (a>=A.Idle&&a<=A.Sprint||a>=A.GuardStance&&a<=A.Closeout||a===A.DenyStance||pursuitRun);
+    const loadedHand=extension?.pocket&&p.actionPhase>.397&&frame.contact&&holding&&s.phase===P.Carry&&
+      !stripped&&!down&&p.actionPhase<.51?frame.pose[armJoint(hand)+2].rotation.clone():undefined;
+    const enteringSplit=!!(holding&&!init&&!prePass&&!intake&&!stripped&&!fall.active);
+    betweenPickup(s,p,frame,dt,init,r,!splitEntry.advancing(s,p,frame,enteringSplit,dt)&&!prePass&&!earlyGrip&&!intake&&!stripped&&
+      !anticipate&&!meet&&!catchWeight&&!tipping&&!fall.active&&!down&&!drag);
+    if(loadedHand)seatBetween(frame.pose,hand,loadedHand,
+      smooth((p.actionPhase-.397)/.084),frame.ball,origin,r);
+    splitEntry(s,p,frame,dt,radius,enteringSplit,hand);
+    const startable=frame.pose===beforePush&&!freeMove?.load&&!brakeLoad&&
+      (freeStep||openDribble&&Math.abs(Math.sin(travelAngle))<.81);
+    frame.pose=startLoad(frame.pose,dt,grounded,startable,speed,face,routeRun||scramble);
+    // Follow the solved forearm on the free part of the bounce. Rotate
+    // in the palm plane so the normal keeps tracking the next press.
+    if(openDribble&&grounded&&!init&&carrySpeed>.01){
+      const j=armJoint(hand),palm=frame.pose[j+2];
+      openPocket(frame.pose,hand,frame.ball,origin,r);
+      const gap=palm.at.clone().add(origin).distanceTo(frame.ball)-r;
+      // Yield before a change of hands as the bounce crosses the body.
+      const flank=hand*((s.ballX-p.x)*p.faceY-(s.ballY-p.y)*p.faceX);
+      const room=smooth((gap-8)/13.8)*smooth(carrySpeed/2)*smooth(flank/(2*radius));
+      // Once the pads release, relax an acute sideways fold without
+      // changing the palm normal, the wrist position or the bounce.
+      const free=gap>2.3&&gap<22?smooth((gap-2.3)/2.25)*smooth((dribbleRoom(frame.pose,hand,
+        frame.ball.clone().sub(origin),r)-.08)/2.05)*smooth((22-gap)/5):0;
+      if(room||free){
+        const q=palm.rotation;
+        const axis=palm.at.clone().sub(frame.pose[j+1].at).normalize().applyQuaternion(q.clone().invert());
+        const turn=Math.atan2(axis.x,-axis.y);
+        const excess=Math.max(0,Math.abs(turn)-.75);
+        // Leave oblique reaches alone until sideways travel dominates the finger line.
+        const lateral=smooth((Math.abs(axis.x)+2*axis.y)/.65);
+        const early=free*smooth((Math.abs(turn)-1.19)/.52)*smooth((.6-Math.abs(axis.z))/.35)*
+          smooth(flank/(2*radius))*smooth(carrySpeed/2);
+        const angle=Math.sign(turn)*.62*Math.tanh(2.3*excess)*Math.max(room,early)*lateral*smooth((.65-axis.y)/.6);
+        if(angle)carryPalm(frame.pose,hand,palm.at.clone(),
+          new Quaternion().setFromAxisAngle(v(0,0,1).applyQuaternion(q),angle));
+      }
+    }
+    // The outgoing split can take the elbow past a still-aimed palm.
+    // Arm the recoil only at the ball. Let the same arm finish withdrawing
+    // through a change of dribble side or entry to a back-down.
+    const splitCarry=movingBall&&p.pose==='Carry_Split'&&frame.contact&&!frame.guided;
+    if(init||!grounded||!holding||down||stripped||feeding||s.stop||s.ultimate||
+        (a!==A.Dribble&&a!==A.PostBackDown)){
+      splitRecoil=0;
+      splitTouch=false;
+    }else if(splitCarry||splitRecoil>0){
+      if(!splitRecoil&&peelSide!==hand){peelSide=hand;splitTouch=false;}
+      const side=peelSide,j=armJoint(side),arm=frame.pose[j],elbow=frame.pose[j+1],palm=frame.pose[j+2];
+      const fore=palm.at.clone().sub(elbow.at),line=fore.clone().normalize();
+      const fingers=v(0,-1,0).applyQuaternion(palm.rotation);
+      const room=dribbleRoom(frame.pose,side,frame.ball.clone().sub(origin),r);
+      if(!splitCarry||side!==hand)splitTouch=false;
+      else if(room<.42)splitTouch=true;
+      const load=splitTouch?smooth((.24-line.dot(fingers))/.88):0;
+      // A stationary exchange needs less backswing. Limit the target,
+      // not the return rate, so the wrist still unwinds on a hand change.
+      const withdraw=Math.min(load,.8+.2*smooth(speed));
+      splitRecoil=clamp(withdraw,splitRecoil-dt*14,splitRecoil+dt*21)*smooth((room-.42)/1.65);
+      if(splitRecoil){
+        // Swing each segment from its fitted axis without recomputing the
+        // pole at full reach. Carry the digits rigidly with the wrist.
+        const chest=frame.pose[Joint.Chest].rotation;
+        const upper=elbow.at.clone().sub(arm.at);
+        const swing=(from:Vector3,to:Vector3,t:number)=>new Quaternion().slerp(
+          new Quaternion().setFromUnitVectors(from.clone().normalize(),to.normalize()),t);
+        // Sweep wide on the way out and back to clear the moving thigh.
+        const arc=.86*(1-splitRecoil);
+        const back=swing(upper,v((.64+arc)*side,-1,-.34).applyQuaternion(chest),.52*splitRecoil);
+        const lift=swing(line,v((.57+arc)*side,-.12,1).applyQuaternion(chest),.84*splitRecoil);
+        arm.rotation.premultiply(back);
+        elbow.at.copy(arm.at).add(upper.applyQuaternion(back));
+        elbow.rotation.premultiply(lift);
+        fore.applyQuaternion(lift);
+        const roll=splitRoll(splitRecoil,room,fingers.dot(fore.clone().normalize()));
+        carryPalm(frame.pose,side,elbow.at.clone().add(fore),swing(fingers,fore,roll));
+      }
+    }else splitTouch=false;
+    // When the low crossover runs ahead of a swinging shoe, fold
+    // the leg slightly higher and inside the ball. Keep the floor pin,
+    // horizontal stride and both segment lengths from the gait solver.
+    if(splitCarry&&grounded&&speed<1.25){
+      const ball=frame.ball.clone().sub(origin);
+      for(const side of sides){
+        const j=legJoint(side),hip=frame.pose[j].at,knee=frame.pose[j+1].at,foot=frame.pose[j+2];
+        const toe=v(0,0,1).applyQuaternion(foot.rotation);
+        const gap=(foot.at.y-soleHeight(-Math.asin(clamp(toe.y,-1,1))))*unit;
+        const rel=ball.clone().sub(foot.at).multiplyScalar(unit);
+        const near=smooth((.60-rel.length())/.14)*smooth((rel.dot(toe)-.04)/.31);
+        const tuck=smooth((.6-ball.y*unit)/.14)*.062*smooth((gap-.003)/.016)*near*(1-smooth((speed-.65)/.60));
+        if(tuck<=0)continue;
+        const target=foot.at.clone().add(v(0,tuck/unit,0));
+        const lateral=v(1).applyQuaternion(foot.rotation);
+        const pole=knee.clone().sub(hip).addScaledVector(lateral,-side*.92*tuck/unit);
+        foot.at.copy(reach(frame.pose,j,hip,target,pole,hip.distanceTo(knee),knee.distanceTo(foot.at),lateral));
+      }
+    }
+    heldFade(p,frame.pose,dt,!!(!init&&dt>0&&dt<=.05&&holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun),
+      !init&&dt>0&&dt<=.05&&s.owner===p.index&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun&&
+      !s.freeze&&!s.paused&&!fall.active&&!p.lay&&!('scoreStyle' in p&&p.scoreStyle)&&
+      (s.phase===P.Carry&&holding||s.phase===P.Shot&&released)?s.possessionId:undefined);
+    heldEntry(p,frame.pose,origin,dt,!!(!init&&dt>0&&dt<=.05&&holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun));
     fallOver(s,p,frame,face,init);
-    return frame;
+    finishStep.apply(p,frame.pose,origin,dt,grounded,!init&&holding&&!s.ultimate&&!s.stop&&!s.paused&&!s.freeze&&!s.oop&&!p.down&&!p.stun&&!fall.active);
+    strideEntry?.finish(frame.pose,origin,p.actionPhase);
+    if(gatherEntry?.active)gatherEntry.finish(frame,r);
+    // Follow the outgoing shooter through the rebound or inbound. Possession
+    // may change while the same player's head is still following the ball.
+    const spinReleased=s.phase===P.Shot&&s.owner===p.index&&scoop&&
+      scoringStyle(p)===ScoreStyle.SpinLayup&&!!(p.actionFlags&F.ReleasePassed);
+    if(init){spinScan=undefined;scanDelta=0;}
+    if(spinReleased)spinScan='shot';
+    else if(spinScan){
+      const recovery=(a===A.BoxPinned||a===A.CelebrateScore||a===A.Idle)&&
+        (s.phase===P.Shot||s.phase===P.Loose||s.phase===P.Inbound);
+      if(!recovery){
+        if(spinScan==='shot'&&s.playDuration&&(s.playElapsed??0)>=s.playDuration)scanDelta=0;
+        spinScan=undefined;
+      }else if(a!==A.Idle||s.phase===P.Inbound)spinScan='follow';
+    }
+    const scanning=!s.stop&&!s.ultimate&&!s.oop&&!p.stun&&!marked&&!holding&&
+      !inStride&&!outlet&&!around&&!freeMove&&!down&&!fall.active;
+    const rear=smooth(1+Math.cos(followPlay))-1;
+    const remaining=(s.playDuration??0)-(s.playElapsed??0);
+    const handback=s.playDuration&&Number.isFinite(remaining)?smooth(remaining*15/3):1;
+    // Keep the authored shot handback. Once the shooter is following a
+    // rebound or inbound, filter the difference of scan targets at the look
+    // rate, so the signed seam cancels and the offset decays on reacquisition.
+    const ordinaryScan=a===A.Idle&&(s.phase===P.Loose||s.phase===P.Shot&&s.owner===p.index);
+    if(spinScan==='shot'){
+      scanDelta=scanning?look*rear*handback*(wrap39?1-wrap39.weight:1):0;
+    }else if(spinScan||scanDelta){
+      scanDelta=mix(scanDelta,spinScan&&scanning?scan*rear:0,ease(15));
+      if(Math.abs(scanDelta)<1e-7)scanDelta=0;
+    }
+    const correction=.72*(spinScan||scanDelta?scanDelta:
+      ordinaryScan&&scanning?look*rear*handback:0);
+    if(correction){
+      sourcePose=frame.pose;
+      for(let j=0;j<shown.length;j++)shown[j]=sourcePose[j];
+      headView.at=sourcePose[Joint.Head].at;
+      neckView.at=sourcePose[Joint.Neck].at;
+      headView.rotation.copy(sourcePose[Joint.Head].rotation).premultiply(turnHead.setFromAxisAngle(upAxis,correction));
+      neckView.rotation.copy(sourcePose[Joint.Neck].rotation).premultiply(turnHead.setFromAxisAngle(upAxis,.42*correction));
+      shown[Joint.Head]=headView;
+      shown[Joint.Neck]=neckView;
+      frame.pose=shown;
+    }
+    euroReturn.finish(s,p,frame,r,dt,init);
+    const recovered=deflection(frame.pose,euro&&s.phase===P.Shot&&s.owner===p.index&&!frame.contact?hand:0,
+      afterSwat&&(a===A.Walk||a===A.Idle)&&!frame.contact&&!frame.guided&&!down&&!p.stun&&!s.stop,dt,init);
+    const landed=euroLanding(s,p,recovered,origin,dt,init,!!(holding||frame.contact||frame.guided||fall.active));
+    const arrival=euroEntry(s,p,landed,origin,frame.ball,r,dt,init);
+    if(arrival!==frame.pose){
+      sourcePose??=frame.pose;
+      frame.pose=arrival;
+    }
+    frame.pose=betweenExit(s,p,frame.pose,dt,init,frame.contact||frame.guided,jump,hand,across);
+    if(pickup?.waiting&&bounce){
+      // Free returns still use the ordinary dribble lane. Check the final
+      // fitted leg once that lane and the pressure step have been applied.
+      if(!pickup.reachS){
+        const free=frame.ball.clone().sub(origin);
+        outsideThigh(frame.pose,hand,free,r);
+        frame.ball.copy(free).add(origin);
+      }
+      oneLegFade.prepare(frame.pose,dt);
+    }
+    if(loadLeg&&pickup&&(pickup.waiting?pickup.reachS>0:pickup.heldS<.068)){
+      // Bow into the returning ball about the hip without extending either limb.
+      const weight=pickup.waiting?smooth(pickup.reachS/.133):1-smooth(pickup.heldS/.068);
+      const aim=shorten.clone().negate().normalize();
+      const bow=new Quaternion().setFromAxisAngle(v(aim.z,0,-aim.x),weight*.185);
+      const root=frame.pose[Joint.Hip].at;
+      for(const k of [Joint.Spine,Joint.Chest,Joint.Neck,Joint.Head,Joint.RArm,Joint.LArm]){
+        const part=frame.pose[k];
+        part.at.sub(root).applyQuaternion(bow).add(root);
+        if(k===Joint.Spine||k===Joint.Chest)part.rotation.premultiply(bow);
+      }
+      for(const k of [Joint.RArm,Joint.LArm]){
+        const pose=frame.pose,start=pose[k].at,tip=pose[k+2].at;
+        const pole=pose[k+1].at.clone().sub(start);
+        const end=reach(pose,k,start,tip,pole,armLength,foreLength,v(1,0,0).applyQuaternion(chest));
+        const delta=end.sub(tip);
+        const first=k===Joint.RArm?19:38;
+        for(const j of [k+2,k+3])pose[j].at.add(delta);
+        for(let j=first;j<first+19;j++)pose[j].at.add(delta);
+      }
+    }
+    if(loadLeg&&pickup&&!pickup.waiting&&pickup.heldS<.05&&frame.contact){
+      const pose=frame.pose,k=armJoint(hand),center=frame.ball.clone().sub(origin);
+      const blend=smooth((pickup.heldS+.012)/.058);
+      const q=pose[k+2].rotation;
+      const normal=v(0,-1,0).lerp(v(0,0,1).applyQuaternion(q),blend).normalize();
+      const fingers=v(p.faceX,0,p.faceY).lerp(v(0,-1,0).applyQuaternion(q),blend).projectOnPlane(normal).normalize();
+      const mark=center.clone().addScaledVector(normal,-r-1.2).addScaledVector(fingers,-3.74);
+      const elbow=pose[k+1].at.clone().sub(pose[k].at).normalize();
+      elbow.lerp(v(-p.faceX,-.32,-.38*p.faceY).normalize(),1-blend);
+      const tip=reach(pose,k,pose[k].at,mark,elbow,armLength,foreLength,v(1,0,.16*hand).applyQuaternion(chest));
+      grip(pose,k,tip,fingers,normal,.18,.55,{center,radius:r});
+    }
+    brakeStep.remember(frame.pose,origin,dt,!init&&!!pickup?.waiting);
+    const strokeEligible=!!(!init&&upright&&!s.paused&&holding&&movingBall&&freeCarry&&!split);
+    seat=!!(strokeEligible&&frame.contact&&!frame.guided&&frame.pose[armJoint(hand)+2].at.clone()
+      .add(frame.origin).distanceTo(frame.ball)*unit<radius+.08);
+    if(strokeEligible&&player.strokeMeta?.completed===false){endpoint=chest;endpointRadius=radius;}
+    const beat=gate.advance(player,state,dt,strokeEligible,seat,-hand);
+    if(init||down||p.stun||s.stop||s.blocked||s.ultimate||s.oop||frame.contact||frame.guided||beat)spinLanding.reset();
+    if(beat)return presentStroke(s,p,radius,chest,beat);
+    if(wrap39&&holding&&s.phase===P.Carry)fitSpinPickup(p,frame,hand,chest,r,unit,wrap39.curl);
+    // Let the eyes follow the cross-body gather over the shielding
+    // shoulder. Articulate after the stride and pickup have recorded
+    // their spine axis so the nod cannot steer the hands or the ball.
+    if(wrap39&&wrap39.chin){
+      const chin=wrap39.chin,neck=frame.pose[Joint.Neck],head=frame.pose[Joint.Head];
+      const link=head.at.clone().sub(neck.at).applyQuaternion(neck.rotation.clone().invert());
+      head.rotation.multiply(yawPitch(hand*.06*chin,.32*chin,-hand*.19*chin));
+      const target=frame.pose[Joint.Chest].rotation.clone().slerp(head.rotation,.42);
+      neck.rotation.slerp(target,smooth(chin));
+      head.at.copy(link.applyQuaternion(neck.rotation)).add(neck.at);
+    }
+    // Read the settled shoes after plant stabilization. This tick's first
+    // support supplies the entry velocity for next tick's leg solve.
+    if(wrap39&&s.phase===P.Shot&&landingAge<0){
+      let low=Infinity;
+      for(const side of sides){
+        const shoe=frame.pose[legJoint(side)+2];
+        const pitch=-Math.asin(clamp(v(0,0,1).applyQuaternion(shoe.rotation).y,-1,1));
+        low=Math.min(low,shoe.at.y+origin.y-soleHeight(pitch));
+      }
+      const level=frame.pose[Joint.Hip].at.y+origin.y;
+      if(Number.isFinite(previousHip)&&previousHip>level&&previousSole>low&&low*unit<=.001){
+        landingAge=0;
+        touchHeight=level;
+        descent=Math.min((previousHip-level)/dt,hipY*1.5);
+        spinLanding.begin(level,descent);
+      }
+      previousHip=level;
+      previousSole=low;
+    }
+    const exitPose=postDeflection.fit(spinLanding.fit(frame.pose,origin,dt));
+    const kicked=postKick.fit(exitPose,s,p,dt,turnaround?.launch,!!turnaround||deflectedPost);
+    const fitted=turnaround&&!deflectedPost?turnaround.recover(kicked):kicked;
+    if(fitted!==frame.pose){sourcePose??=frame.pose;frame.pose=fitted;}
+    const wrapped=euroWrap(s,p,frame,r,init||dt<=0||dt>.025,dribbleRoom,gripPressure);
+    const display=approachSupport(wrapped,euro&&!init?p.actionSerial:-1,p.actionPhase,approachFoot,approachBeat,p.vx,p.vy);
+    // Once the running lean and the turn have settled, limit the scan
+    // in court space. Retain the authored neck link and the head roll.
+    // Rebound ownership can precede the visible grip by several ticks.
+    // Let the chin follow the descending ball through that handoff.
+    const followBoard=a===A.ReboundGrab&&!p.down&&!p.stun&&!s.stop;
+    if(offBall||followBoard){
+      const neck=display.pose[Joint.Neck],head=display.pose[Joint.Head];
+      const forward=v(0,0,1).applyQuaternion(head.rotation);
+      const chestLine=v(0,0,1).applyQuaternion(display.pose[Joint.Chest].rotation);
+      const shoulder=Math.atan2(chestLine.x,chestLine.z);
+      const wanted=Math.atan2(forward.x,forward.z),pitch=Math.asin(clamp(-forward.y,-1,1));
+      const target=shoulder+clamp(wrap(wanted-shoulder),-1.18,1.18);
+      const active=scanActive&&!init&&dt<=.05;
+      scanYaw=followBoard?wanted:active?scanYaw+clamp(wrap(target-scanYaw),-dt*8,dt*8):target;
+      scanPitch=active?scanPitch+clamp(pitch-scanPitch,-dt*2.8,dt*2.8):pitch;
+      if(Math.abs(wrap(scanYaw-wanted))+Math.abs(scanPitch-pitch)>1e-6){
+        const delta=yawPitch(scanYaw,scanPitch).multiply(yawPitch(wanted,pitch).invert());
+        head.rotation.premultiply(delta);
+        const bend=new Quaternion().slerp(delta,.42);
+        neck.rotation.premultiply(bend);
+        head.at.sub(neck.at).applyQuaternion(bend).add(neck.at);
+      }
+    }
+    scanActive=offBall||followBoard;
+    if(comboShot){
+      const tick=comboShot.tick;
+      if(tick>6&&tick<30){
+        display.contact=false;
+        display.guided=true;
+        // Send the bounce through the gap at ankle height, then clear the
+        // receiving shin before returning to the hand. Adapt to stance width.
+        if(tick>12){
+          const weight=smooth((tick-12)/6)*(1-smooth((tick-25)/5));
+          const center=display.ball.clone().sub(origin);
+          const shin=(foot:number)=>{
+            const a=display.pose[foot].at,k=display.pose[foot-1].at;
+            return a.clone().lerp(k,clamp((center.y-a.y)/Math.max(.01,k.y-a.y)));
+          };
+          const right=shin(Joint.RFoot),left=shin(Joint.LFoot);
+          const axis=left.clone().sub(right).setY(0).normalize();
+          const depth=.27*Math.sin(Math.PI*clamp((tick-12)/16)+Math.PI/2);
+          const target=right.lerp(left,.5+.82*smooth((tick-20)/8))
+            .addScaledVector(v(-axis.z,0,axis.x),depth/unit);
+          target.y=(radius+.035*Math.abs(tick-20))/unit;
+          display.ball.lerp(target.add(origin),weight);
+        }
+      }
+      // Keep the release at this body's fingertips, then rejoin the
+      // protected flight without changing the result or the scoring clock.
+      if(s.phase===P.Carry&&tick>118){
+        splitOrder=p.actionSerial;
+        splitRelease.copy(display.ball).sub(v(s.ballX,s.ballZ,s.ballY).multiplyScalar(1/unit));
+      }else if(s.phase===P.Shot&&!init&&splitOrder===p.actionSerial&&tick<140){
+        display.ball.addScaledVector(splitRelease,1-smooth((tick-124)/16));
+        display.contact=false;
+        display.guided=true;
+      }else splitOrder=-1;
+    }else splitOrder=-1;
+    if(euro&&display!==frame){euroDisplay=display;euroSerial=p.actionSerial;}
+    return display;
+  }
+  function presentStroke(s:MatchState,p:PlayerState,radius:number,chest:Quaternion,
+      beat:NonNullable<ReturnType<typeof gate.advance>>){
+      const r=radius/unit;
+      const {phase,hz,stage}=beat;
+      const display={...frame,pose:frame.pose.map(j=>({...j,at:j.at.clone(),rotation:j.rotation.clone()})),
+        ball:frame.ball.clone()};
+      const elapsed=(phase-.82+(phase<.22?1:0))/hz,arrival=phase<.5?(phase-.22)/hz:-1;
+      const loose=elapsed>=0&&arrival<0;
+      const protectedGrip=smooth((phase-.235)/.23)*(1-smooth((phase-.565)/.218));
+      const loading=!!loadLeg&&fadePickup(s,p)?.waiting;
+      const wt=loading?1:1-protectedGrip;
+      // Solve the sending arm on a presentation copy. The native driver
+      // keeps its own ball, hand and history for interrupts and subsequent moves.
+      const shift=v(s.ballX,Math.max(radius,s.ballZ),s.ballY).divideScalar(unit).sub(display.ball).multiplyScalar(wt);
+      display.ball.add(shift);
+      const j=armJoint(hand),pose=display.pose,shoulder=pose[j].at,q=pose[j+2].rotation;
+      const receive=arrival>-.10?smooth((arrival+.085)/.085):0;
+      const crest=loading?0:smooth((phase-.29)/.16)*(1-smooth((phase-.57)/.15));
+      const follow=(1-crest)*(receive?receive:(1-smooth((Math.max(0,elapsed)*hz)/.125)));
+      const f=v(p.faceX,0,p.faceY).normalize();
+      const n=v(0,0,1).applyQuaternion(q).lerp(v(0,-1,0),follow).normalize();
+      const finger=v(0,-1,0).applyQuaternion(q).lerp(f,follow).projectOnPlane(n).normalize();
+      const center=display.ball.clone().sub(frame.origin);
+      const ray=center.clone().sub(shoulder).normalize();
+      const swivel=new Quaternion().setFromUnitVectors(n.clone().multiplyScalar(r+1.2).addScaledVector(finger,3.74).normalize(),ray);
+      const arc=new Quaternion().slerp(swivel,.45*follow);
+      n.applyQuaternion(arc);finger.applyQuaternion(arc);
+      const target=center.clone().addScaledVector(n,-r-1.2).addScaledVector(finger,-3.74);
+      target.lerp(pose[j+2].at.clone().add(shift),crest);
+      const chase=receive?receive:1-smooth((Math.max(0,elapsed)*hz)/.197);
+      target.lerp(pose[j+2].at,!loose?0:1-wt*chase);
+      if(loose&&chase>0)target.y+=(receive?6:13)*chase*(1-chase);
+      if(loose){const dist=target.distanceTo(shoulder),limit=(armLength+foreLength)*.92; if(dist>limit)target.sub(shoulder).setLength(limit+(dist-limit)*.4).add(shoulder);}
+      const air=stage===1?smooth((phase-.64)/.15):stage===2?smooth((.36-phase)/.12):0;
+      const extra=air*r*.13;
+      target.addScaledVector(n,-extra);
+      const pole=pose[j+1].at.clone().sub(shoulder).normalize().lerp(v(hand,-1,-.45).applyQuaternion(chest).normalize(),follow);
+      // Begin the tuck during the actual reach, before the fade takes the hand.
+      const loadBeat=loading?fadePickup(s,p):undefined;
+      if(loadBeat){
+        const tuck=smooth((loadBeat.reachS-.042)/.108);
+        pole.normalize().lerp(v(-p.faceX,-.32,-.38*p.faceY).normalize(),tuck);
+      }
+      const w=reach(pose,j,shoulder,target,pole,armLength,foreLength,v(1,0,.16*hand).applyQuaternion(chest));
+      if(loose){
+        const axis=w.clone().sub(pose[j+1].at).normalize();
+        const away=smooth((center.distanceTo(w)-r-2)/7);
+        const relaxed=new Quaternion().slerp(new Quaternion().setFromUnitVectors(finger,axis),.42*away);
+        finger.applyQuaternion(relaxed);n.applyQuaternion(relaxed);
+      }
+      grip(pose,j,w,finger,n,.18,.55,loose?undefined:{center,radius:r+extra});
+      display.contact=beat.attached;
+      display.guided=!display.contact;
+      return redraw=display;
   }
   return {sample,reset};
 }

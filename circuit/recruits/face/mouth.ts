@@ -10,14 +10,14 @@ const dark='#33131E',enamel:Point=[1,0,-1];
 // same underlying surface as the tooth line and its expression targets.
 export function lips(head:Sculpt,form:Form,fit:Portrait,skin:string){
   const {smile,effort,call,laugh,set,clench=0,rouge=0,finish:[,tint,volume,gloss]}=fit;
-  const focus:Mouth=[set[0],Math.min(-5.177,smile[1]-.043),.084,set[1],smile[4]*.25];
+  const focus:Mouth=[set[0],Math.min(-5.177,smile[1]-.043),.084,set[1],fit.drive?effort[4]*.63:smile[4]*.25];
   const quiet=smile[2]<.195;
   const position=(key:Mouth,t:number,edge:number,rise=0,push=0):Point=>{
     const [half,y,h,lift,tilt]=key;
     const x=half*t+.567*tilt*(1-t*t);
     const grin=key===smile&&!quiet;
-    const bite=key===effort&&!call;
-    const width=bite?5.3:grin?2.938+2.362*clench:2.254;
+    const bite=key===effort&&!call&&(!fit.drive||h>.24);
+    const width=bite?(fit.drive?2.4+2.9*smooth(.32,.94,h):5.3):grin?2.938+2.362*clench:2.254;
     const shape=Math.max(0,1-Math.abs(t)**width)**(bite?.512:grin?.684-.172*clench:.684);
     const returnAtCorner=(grin?.167+.149*clench:bite?.316:.211)*h*t**8;
     const base=y+lift*t*t+tilt*t-returnAtCorner;
@@ -43,7 +43,8 @@ export function lips(head:Sculpt,form:Form,fit:Portrait,skin:string){
     head.grid(42,10,(u,v)=>{
       const t=(2*u-1)*.922,a=Math.abs(t);
       const shade=.573*smooth(.661,.965,a)+.469*smooth(.336,0,v);
-      const tooth=dye('#FFFEFD','#826878',shade);
+      const tooth=fit.expressionBias===undefined?dye('#FFFEFD','#826878',shade):
+        dye('#FFF7E8','#986162',.72*smooth(.61,.945,a)+.46*smooth(.42,.09,v));
       const gnash=.123+.632*smooth(.248,.752,a);
       const bite=dye(tooth,'#806177',gnash*smooth(.148,.017,Math.abs(v-.562+.024*Math.sin(u*21))));
       // Collapse the enamel strip as the lips close. Retain enough
@@ -51,7 +52,7 @@ export function lips(head:Sculpt,form:Form,fit:Portrait,skin:string){
       const inside=dye(tooth,dark,.347);
       return vertex(k=>{
         const speaking=k===smile?laugh:k===effort&&call;
-        const closed=k===focus||k===smile&&quiet;
+        const closed=k===focus||k===smile&&quiet||k===effort&&fit.drive&&effort[2]<.24;
         const canine=fit.lowerTeeth?.119*Math.exp(-234*(a-.664)**2):0;
         const edge=closed?.44:speaking?.074+.203*v+(.084*t**4+canine)*v:.104+.746*v+.044*Math.sin(11*u)*v;
         return position(k,t,edge,0,.083);

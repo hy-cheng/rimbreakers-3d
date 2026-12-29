@@ -17,6 +17,13 @@ const bell=(x:number)=>Math.exp(-x*x);
 // and underside. Spare the bare front of Chief's projecting chin.
 export function growth(fit:Portrait,p:Point,colour:Point,i:number,j:number):Sample{
   const [x,y,z]=p,ax=Math.abs(x),kind=fit.beard;
+  if(kind==='sand'||kind==='chin'){
+    const width=kind==='chin'?1.15:4.3;
+    const limit=kind==='chin'?-6.52-.46*Math.min(1,ax):-6.32+.65*smooth(1.6,3.6,ax);
+    const patch=smooth(limit+.08,limit-.21,y)*smooth(width,width-.37,ax)*smooth(.7,2.9,z);
+    const fleck=.047*Math.cos(i*1.716+j*j*.971);
+    return {p,c:dye(colour,kind==='chin'?ash.return:walnut.return,patch*((kind==='chin'?.92:.164)+fleck)),art:skinTone};
+  }
   if(kind!=='box'&&kind!=='chops'&&kind!=='frame'&&kind!=='strap'&&kind!=='ginger'&&kind!=='stubble')
     return {p,c:colour,art:skinTone};
   const grain=.087*Math.sin(i*2.216+j*.527)+.046*Math.cos(i*.779-j*.317);
@@ -109,6 +116,13 @@ function horseshoe(head:Sculpt){
 // Each half is a solid sweep. The lower return, outer hook and parted
 // root change together so the curl reads edge-on as well as from front.
 const curls:Partial<Record<NonNullable<Portrait['beard']>,{colour:typeof coal,path:Knot[]}>>={
+  fine:{colour:coal,path:[
+    [-.04,-4.98,5.54,.049],[.45,-5.01,5.43,.121,.15],[1.12,-5.12,5.27,.108,.154],[1.72,-5.27,4.99,.012],
+  ]},
+  brush:{colour:walnut,path:[
+    [-.04,-4.51,5.56,.24,.22],[.55,-4.61,5.65,.42,.47],[1.33,-4.77,5.46,.435,.459],
+    [2.04,-4.96,5.18,.38,.32],[2.28,-5.12,5.03,.237,.18],[2.35,-5.28,4.96,.03],
+  ]},
   pencil:{colour:coal,path:[
     [-.038,-4.917,5.585,.033],[.583,-4.969,5.487,.199,.161],[1.285,-5.142,5.151,.18,.135],
     [1.997,-5.291,4.743,.128,.107],[2.369,-5.238,4.453,.097,.086],
@@ -154,7 +168,7 @@ export function beard(head:Sculpt,form:Form,fit:Portrait){
   if(curl)for(const s of [-1,1]){
     const {colour,path}=curl;
     lock(head,reflect(path,s),colour,{axis:[.18*s,.07,1],part:.458,twist:.115*s,light:[.31,.086]});
-    if(fit.beard==='pencil')continue;
+    if(fit.beard==='pencil'||fit.beard==='fine')continue;
     for(let i=0;i<3;i++){
       const offset=(i-1)*.433;
       const whisker=path.map(([x,y,z,w,d=w],j):Knot=>{

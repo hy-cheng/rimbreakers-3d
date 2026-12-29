@@ -1,4 +1,5 @@
 import { clamp, mix, type Point } from '../../../toon/heads/mesh';
+import { catchlight, cornea, lashEdge, pupil } from '../../../toon/heads/iris';
 import type { Form } from '../../../toon/heads/portrait';
 import { curve, dye, smooth, type Sculpt, type Tint } from '../../../toon/heads/sculpt';
 import type { Portrait } from './portraits';
@@ -17,13 +18,25 @@ function brow(head:Sculpt,form:Form,fit:Portrait,side:number){
     [root+.583*span,mix(inner,peak,.602)+bend,.932],[root+.813*span,mix(inner,peak,.87)+bend*.51,.827],
     [apex,peak,.664],[mix(apex,3.79,.612),mix(peak,tail,.49)+fall,.323],[3.786,tail,.011],
   ];
+  // Let the pressure morph sweep smoothly through the arch.
+  if(fit.expressionBias!==undefined){
+    const ease=[.18,.61,.94,.96,.84,.686,.396,.036];
+    for(let i=0;i<keys.length;i++){
+      const k=keys[i],t=(k[0]-root)/(3.79-root),a=span/(3.79-root);
+      const h=t<a?mix(inner,peak,Math.sin(t/a*1.571)):mix(peak,tail,((t-a)/(1-a))**1.45);
+      k[1]=h+start*.19*(1-t)**5+bend*Math.sin(t*Math.PI)+fall*t*t;
+      k[2]=ease[i];
+    }
+  }
   const tip=dye(hair,ink,.811),glow=dye(hair,'#FFF1E2',.088+.179*age);
   const trace=(t:number,h:number,push:number,c:Tint)=>{
     const [x,y,r]=curve(keys,t);
     const frown=1-smooth(.05,.697,t);
     const at=(force:number)=>{
       const pressure=mix(.486,.86,smooth(-1.09,-.419,inner))-.127*heavy;
-      const tilt=side*lift*(1-force*.713)-force*(frown*pressure-.095);
+      const tension=force*(fit.drive?.[0]??1);
+      const arch=force*side*(fit.drive?.[2]??0)*bell((t-.55)/.37);
+      const tilt=side*lift*(1-tension*.713)-tension*(frown*pressure-.095)+arch;
       return form.at(push)(side*(x-.136*frown*force),y+tilt+h*width*r);
     };
     return {p:at(0),c,art:orbit,morph:{focus:{p:at(.817)},effort:{p:at(1)}}};
@@ -62,7 +75,9 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
     const turn=(key==='focus'?.274:key==='effort'?.309:0)*(t-.5);
     // The play driver holds ordinary movement near .34 attention and
     // reaches .76 on ball. Open a laughing eye earlier in that range.
-    const open=height*(key==='focus'?(squint?1.194:.866):key==='effort'?1.116:1);
+    const effortScale=fit.drive?.[1]??1;
+    const aperture=key==='rest'?1:key==='focus'?mix(1,effortScale,.7):effortScale;
+    const open=height*aperture*(1+s*(fit.expressionBias??0)*(key==='rest'?1:.28))*(key==='focus'?(squint?1.194:.866):key==='effort'?1.116:1);
     const h=wave**mix(inside,outside,t);
     const mid=.414+.238*arch+.297*(.476-t)-.093*t*t;
     const upper=mid+upperTurn*(1-wave);
@@ -129,14 +144,22 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
   }
   const half=Math.min(height*(wing?.682:.571),radius*1.308);
   chord(radius,half,0,0,.023,()=>ink);
-  chord(radius-.068,half-.047,0,0,.045,(u,v)=>{
+  chord(radius-.068,half-.047,0,0,.045,cornea(s,(u,v)=>{
     const grain=Math.cos(44*u+1.38*Math.sin(6*u));
     const pool=dye(iris,reflection,smooth(.636,.133,v)+.173*grain*(1-v));
     const sheen=dye(pool,'#FFF9EB',.424*bell((v-.177)/.114)*(1-(2*u-1)**2));
+    if(fit.expressionBias!==undefined){
+      // Cool upper-lid shadow, warm lower crescent and dark limbal ring.
+      const x=Math.cos(u*Math.PI),y=(2*v-1)*Math.sin(u*Math.PI);
+      const rim=smooth(.71,.98,Math.hypot(x,y));
+      const hue=dye(iris,reflection,.78*smooth(.02,-.68,y)+.112*grain);
+      const silver=dye(hue,'#FFF4D7',.54*bell((y+.64)/.12)*smooth(.81,.24,Math.abs(x)));
+      return dye(silver,ink,Math.max(rim*.88,.83*smooth(.14,.47,y)));
+    }
     return dye(sheen,ink,.899*smooth(.479,.972,v)+.497*(2*u-1)**4);
-  },28,12);
-  chord(radius*(round?.41:.354),half*.553,0,.059,.066,()=>ink,16,8);
-  chord(radius*.291,height*.103,-s*radius*.403,.156*height,.091,()=>'#FFFFFF',14,5);
+  }),28,12);
+  chord(radius*(round?.41:.354),half*.553,0,.059,.066,pupil,16,8);
+  chord(radius*.291,height*.103,-s*radius*.403,.156*height,.091,catchlight,14,5);
   chord(radius*.12,height*.05,s*radius*.471,-.078*height,.094,()=>'#FFF7EA',9,4);
   chord(radius*.35,height*.039,0,-height*.293,.081,()=>dye(reflection,'#FFF0ED',.483),13,3);
 
@@ -153,7 +176,7 @@ function eye(head:Sculpt,form:Form,fit:Portrait,skin:string,s:number){
         const y=crease?hi+.11+.157*wave:top?hi+Math.max(t-1,0)*(wing?2.271:.621):lo;
         const dy=weight*(2*v-(top?.491:1));
         return xy(x,y+dy,crease?.086:.12);
-      },crease?fold:top?liner:dye(ink,skin,.059));
+      },crease?fold:top?lashEdge(liner,u,v):dye(ink,skin,.059));
     },false,s<0);
   }
   if(!wing)return;

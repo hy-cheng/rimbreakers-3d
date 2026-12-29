@@ -20,6 +20,7 @@ const deep:Hair={...ocean,base:'#008EA6',light:'#0CC4D8',return:'#045168',glint:
 // Three close-cut panels leave two real openings in the left temple.
 // Both incisions taper flush at the back and expose the skin underneath.
 function undercut(head:Sculpt,form:Form){
+  const crown=form.cuts[form.cuts.length-1][0];
   for(const part of [0,1,2]){
     head.grid(128,part===2?22:7,(u,v)=>{
       const a=(u-.5)*tau,c=Math.cos(a),s=Math.sin(a);
@@ -29,7 +30,7 @@ function undercut(head:Sculpt,form:Form){
       const ridge=mix(edge+1.418,Math.max(edge+.093,2.734-1.131*(a-.72)),side);
       const low=side*smooth(.751,.939,a)*smooth(1.862,1.474,a);
       const high=side*smooth(.548,.718,a);
-      const breaks=[[edge,height-.157*low],[height+.148*low,ridge-.132*high],[ridge+.149*high,6.619]];
+      const breaks=[[edge,height-.157*low],[height+.148*low,ridge-.132*high],[ridge+.149*high,crown]];
       const y=mix(breaks[part][0],breaks[part][1],v);
       const edgeIn=part===0?1-smooth(.027,.21,v):0;
       const seam=(part===2?high:low)*(1-smooth(.001,.21,v));

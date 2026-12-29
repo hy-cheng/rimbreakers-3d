@@ -1,7 +1,7 @@
 import {gold} from '../../../2d/ink';
 import type {Body} from '../../../toon/roster';
 import type {Gear} from '../../../toon/wardrobe';
-import type {Recruit} from '../profiles';
+import {additionalLook,type Recruit} from '../profiles';
 
 export type Footwear=Pick<Gear,'shoe'|'sock'|'roll'|'midsole'|'outsole'> & {socks?:Body['socks']};
 type Knit=Pick<Footwear,'sock'|'roll'|'socks'>;
@@ -10,10 +10,11 @@ type Cut='work'|'splash'|'ninja'|'gi'|'witch'|'rescue'|'paloma'|'reina'|
   'pop'|'lad'|'track'|'vivi'|'cheer'|'office'|'pit'|'highLow'|'idris'|'rhea'|'ren';
 type Badge='shield'|'star'|'hourglass'|'bolt'|'vee'|'stripe'|'split'|'tab'|'plain';
 export type Pair=Required<Pick<Gear,'midsole'|'outsole'|'shoe'>> & Knit & {
-  cut:Cut; badge:Badge; facing:string; tongue:string;
+  hardware:string; cut:Cut; badge:Badge; facing:string; tongue:string;
 };
 
 const white='#FFF9FC',milk='#FFF3DF',chalk='#FFFAF4',plum='#39213E',coal='#28252D';
+const ivory='#E9DCC4';
 const violet='#453165',navy='#252C54',green='#154B3D',red='#E12A37',pink='#F62469';
 const orange='#FF7310',blue='#213C91',mint='#91E8CC',aqua='#31F1F5',teal='#174A55';
 const honey='#F59C3E',hide='#3D2F2D',bone='#FFE4BA',smoke='#3A3436',iron='#29262C';
@@ -25,12 +26,36 @@ const tall=(base:string):Knit=>({...sock(base),socks:'tall',roll:base});
 
 function pair(cut:Cut,shoe:Gear['shoe'],midsole:string,outsole:string,knit:Knit,
   badge:Badge='plain',facing=shoe[1],tongue=shoe[0]):Pair {
-  return {cut,shoe,midsole,outsole,...knit,badge,facing,tongue};
+  return {hardware:gold,cut,shoe,midsole,outsole,...knit,badge,facing,tongue};
 }
 
 // The first three dyes remain visible on the sculpted collar, eyelets
 // and grip pads. Facing and tongue control the separate lace-up panels.
 const pairs:Record<Recruit,Pair>={
+  kitt:pair('street',[coal,iron,'#BCCE29',milk],bone,coal,low(coal),'bolt',iron),
+  imani:pair('highLow',[white,blue,white,white],chalk,blue,low(white),'split',blue),
+  ro:pair('work',['#46523D','#777450',milk,bone],milk,hide,sock(milk),'stripe','#777450'),
+  nae:pair('kat',['#842728','#AD3538',milk,white],milk,hide,low(white),'tab','#8B252C'),
+  zia:pair('lad',['#395593',white,navy,chalk],white,navy,low(white),'vee',white),
+  indy:pair('lux',['#703448','#B5728F',milk,white],milk,plum,sock('#DA9EC8'),'star','#B5728F'),
+  leni:pair('sol',[iron,coal,'#D8872E',iron],bone,coal,sock('#F9BE4D'),'stripe',coal),
+  mako:pair('vivi',[iron,white,coal,white],chalk,iron,sock(white),'shield',white),
+  bly:pair('paz',['#614765','#A386AA',white,milk],chalk,plum,low('#CCACCB'),'vee','#A386AA'),
+  jace:pair('track',['#CA2352','#FF5F81',milk,white],white,red,sock(milk),'split','#FF5F81'),
+  andre:pair('highLow',[milk,'#E0C7A2','#C6A16F',white],bone,'#946739',sock(milk),'shield',milk),
+  rui:pair('lad',[blue,'#5394D5',white,aqua],'#7EDFFF',blue,sock(white),'bolt','#5394D5'),
+  drew:pair('street',['#1A362D','#43514B',bone,milk],bone,coal,sock(milk),'tab','#43514B'),
+  taz:pair('track',['#CD470F',orange,white,orange],milk,hide,sock(coal),'stripe',orange),
+  buzzer:pair('highLow',[milk,ivory,'#3C6A51',white],bone,green,sock(milk),'stripe',ivory),
+  super:pair('work',[green,'#496143',bone,milk],bone,coal,sock(green),'shield','#496143'),
+  skip:pair('splash',['#114656','#297677',milk,bone],milk,teal,sock(milk),'split','#297677'),
+  reef:pair('street',[milk,bone,'#B6A78F',white],chalk,hide,sock(milk),'tab',bone),
+  flip:pair('kat',[coal,'#53495C','#9C9BB4',ash],ash,coal,sock(coal),'split','#53495C'),
+  facet:pair('security',[iron,'#484653','#A29DB2',ash],ash,coal,sock(iron),'stripe','#484653'),
+  cue:pair('cheer',[white,'#D8D5E6',pink,white],white,pink,sock(white),'star','#D8D5E6'),
+  fader:pair('pit',[navy,coal,pink,teal],coal,pink,sock(coal),'bolt',coal),
+  trip:pair('lad',[iron,coal,'#36F6FF','#71FBFF'],iron,'#30EAF8',sock(iron),'bolt','#32EAF3'),
+  relay:pair('lad',[iron,coal,'#36F6FF','#71FBFF'],iron,'#30EAF8',sock(iron),'bolt','#32EAF3'),
   mack:pair('work',[hide,honey,'#BD642C',bone],bone,'#30292B',sock(chalk,smoke,smoke),'shield'),
   lani:pair('splash',[violet,'#413563','#9961C8',white],'#F4F0FF','#35265B',sock('#F4EFFF','#9664CA'),'tab'),
   sami:pair('ninja',['#351C47','#64307B',aqua,white],'#FFF4FA','#411B55',sock(plum),'stripe'),
@@ -86,7 +111,9 @@ const pairs:Record<Recruit,Pair>={
 
 export function design(id:string):Pair {
   if(!Object.hasOwn(pairs,id))throw Error('Unknown Circuit footwear '+id);
-  return pairs[id as Recruit];
+  const d=pairs[id as Recruit];
+  // Keep metalwork, heel tape and sole inserts in each new shoe's palette.
+  return additionalLook(id)?{...d,hardware:d.shoe[2]}:d;
 }
 
 export function footwear(id:string):Footwear {

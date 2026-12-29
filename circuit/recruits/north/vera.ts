@@ -138,5 +138,7 @@ export const vera:Style=({head,form,loose})=>{
   fastening(head);
   braids(loose('pony'));
   for(const s of [-1,1])ring(head,s,.432,.697,.155);
-  aviators(head,'vera');
+  // Vera looks over her shades. Lower both rims below the lashes and
+  // bring the pads back to the sides of the new bridge.
+  head.offset([0,-.18,form.z(.69,-4.29)-5.76],()=>aviators(head,'vera'));
 };

@@ -2,7 +2,7 @@ import {ankleY,clamp,hipY,Joint,kneeY,mix,smooth,v} from '../../toon/mesh';
 import {place,reach,type Pose} from '../../toon/rig';
 import {soleHeight} from '../../toon/shoes';
 
-import type {Vector3} from 'three';
+import {Quaternion,type Vector3} from 'three';
 import {EWebAction as A,type PlayerState} from '../../../../src/sim/types';
 import type {Side} from '../../toon/roster';
 
@@ -79,5 +79,78 @@ export function createDragEntry(){
       f.last.copy(shoe.at).add(origin);
     }
     active=entering||active;
+  };
+}
+
+// The lead shoe has already accepted the lateral bound. Carry that
+// contact through the shot gather while the other leg closes. Only
+// release the court pin when the native hop leaves the floor.
+export function createDragSupport(unit:number){
+  const pin=v(),target=v(),pole=v(),axis=v(),bend=v(),turn=new Quaternion();
+  let leg=0,serial=-1,elapsed=0;
+  let trip:number|undefined,actor=-1,post=0,launched=false;
+  const thigh=v(),shin=v(),rotation=new Quaternion();
+  return (p:PlayerState,pose:Pose,origin:Vector3,dt:number,init:boolean,drag:boolean,carrying:boolean,flight?:number)=>{
+    const gathering=carrying&&p.actionId===A.ShotGather&&p.actionSerial===serial+1&&p.shotCue===1;
+    const released=!carrying&&launched&&p.actionId===A.Jumper&&p.actionSerial===serial+2;
+    if(init||drag||!Number.isFinite(dt)||dt<=0||dt>.05||flight!==trip||p.index!==actor||
+      !Number.isFinite(p.z)||p.z<0||p.lay||('scoreStyle' in p&&p.scoreStyle)||
+      !(gathering||released)||(launched&&!p.z)){
+      trip=undefined;launched=false;
+    }
+    if(trip!==undefined){
+      // The short gather skip stays with the original stance solver.
+      if(gathering&&p.z>.15)launched=true;
+      if(launched){
+        const u=clamp((p.z-.15)/1.13);
+        const weight=u*u*u*(10+u*(6*u-15));
+        for(let j=Joint.RThigh;j<=Joint.LThigh;j+=7){
+          const hip=pose[j],knee=pose[j+1],shoe=pose[j+2];
+          thigh.subVectors(knee.at,hip.at);
+          shin.subVectors(shoe.at,knee.at);
+          axis.crossVectors(thigh,shin);
+          if(!weight||axis.lengthSq()<1e-6)continue;
+          axis.normalize();
+          rotation.setFromAxisAngle(axis,-weight*(j===post?-.095:.08));
+          knee.at.copy(thigh.applyQuaternion(rotation)).add(hip.at);
+          hip.rotation.premultiply(rotation);
+          rotation.setFromAxisAngle(axis,weight*(j===post?.09:.025));
+          shoe.at.copy(shin.applyQuaternion(rotation)).add(knee.at);
+          knee.rotation.premultiply(rotation);
+        }
+      }
+    }
+    if(init||dt<=0||dt>.05||!carrying){leg=0;return;}
+    if(drag){
+      leg=0;
+      if(!p.crossShotSide||p.actionPhase<.67)return;
+      const j=p.crossShotSide>0?Joint.RThigh:Joint.LThigh;
+      const foot=pose[j+2];
+      const pitch=-Math.asin(clamp(axis.set(0,0,1).applyQuaternion(foot.rotation).y,-1,1));
+      if(Math.abs(foot.at.y+origin.y-soleHeight(pitch))*unit>.001)return;
+      trip=flight;actor=p.index;post=j;
+      leg=j;pin.copy(foot.at).add(origin);serial=p.actionSerial;elapsed=0;
+      turn.copy(foot.rotation);
+      bend.subVectors(pose[j+1].at,pose[j].at);
+      return;
+    }
+    if(!leg)return;
+    if(p.actionId!==A.ShotGather||p.actionSerial!==serial+1||p.shotCue!==1||p.lay){
+      leg=0;return;
+    }
+    if(elapsed&&p.z<=0){leg=0;return;}
+    if(p.z>0)elapsed+=dt;
+    const transfer=smooth(elapsed/.10);
+    if(transfer>=1){leg=0;return;}
+    const foot=pose[leg+2],hip=pose[leg].at;
+    target.subVectors(pin,origin);
+    target.y+=p.z/unit;
+    if(target.distanceTo(hip)>hipY-ankleY-.009){leg=0;return;}
+    foot.rotation.slerp(turn,1-transfer);
+    target.lerp(foot.at,transfer);
+    pole.subVectors(pose[leg+1].at,hip).lerp(bend,1-transfer);
+    const tip=reach(pose,leg,hip,target,pole,hipY-kneeY,kneeY-ankleY,
+      axis.set(1,0,0).applyQuaternion(foot.rotation));
+    place(pose,leg+2,tip,foot.rotation);
   };
 }

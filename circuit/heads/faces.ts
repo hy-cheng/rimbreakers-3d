@@ -1,4 +1,7 @@
-import { complexion } from './complexion';
+import type { Material } from 'three';
+import { sculptWoman, type WomanFit } from '../../toon/atelier/women';
+import { blush } from '../recruits/face/details';
+import { cheekStrokes, complexion } from './complexion';
 import { expressionEyes } from './eyes';
 import { expressionLips, type Lips } from './lips';
 import { mix, type Point } from '../../toon/heads/mesh';
@@ -8,15 +11,23 @@ import type { OpponentId } from '../lineup';
 
 type Jaw=[cheek:number,jaw:number,chin:number,floor:number,depth:number,nose:number];
 type Fit=Lips&{jaw:Jaw};
-const twin:Fit={
-  jaw:[4,2.97,.69,-7.23,4.86,.03],
-  smile:[1.126,-5.206,.084,-.028,.021],effort:[1.331,-5.015,.59,.066,-.046],
+// The sisters share a face and eye colour. Rin wears the asymmetric grin.
+const twin:WomanFit={
+  size:.99,brow:'#20151B',iris:'#AB4610',light:'#FF9326',lash:'#311A29',lip:'#B4503C',
 };
+const women={
+  ren:twin,
+  rin:{...twin,mood:'smirk'},
+  streamer:{size:.975,brow:'#9C244B',iris:'#A90E52',light:'#FF61AC',lash:'#311A29',lip:'#AC4546',mood:'call'},
+  blackout:{size:1.025,brow:'#24181C',iris:'#02BBD9',light:'#67FFFF',lash:'#311A29',lip:'#9E333F'},
+} satisfies Partial<Record<OpponentId,WomanFit>>;
+export const blackoutEyeScale=women.blackout.size;
+export const isWoman=(id:OpponentId):id is keyof typeof women=>Object.hasOwn(women,id);
+export type LocalFaceId=Exclude<OpponentId,keyof typeof women>;
 
 // +X is the athlete's left. The asymmetric grins use that same sign in
-// both cameras. The twins have the same bone structure and eye colour.
-const faces:Record<OpponentId,Fit>={
-  ren:twin, rin:{...twin,smile:[1.302,-5.069,.529,.26,-.127]},
+// both cameras.
+const faces:Record<LocalFaceId,Fit>={
   kahuna:{
     jaw:[4.651,4.334,2.391,-7.321,5.261,.571],
     smile:[2.19,-4.773,1.09,.38,-.195],effort:[1.773,-4.66,1.552,.077,-.096],
@@ -24,14 +35,6 @@ const faces:Record<OpponentId,Fit>={
   mimic:{
     jaw:[3.83,2.8,.53,-7.34,4.86,-.04],
     smile:[1.586,-5.042,.733,.347,.148],effort:[1.42,-4.96,.77,.136,.153],
-  },
-  streamer:{
-    jaw:[4.07,3.01,.738,-7.194,4.82,.084],
-    smile:[1.684,-4.72,1.417,.197,.097],effort:[1.481,-4.49,1.903,-.072,.021],
-  },
-  blackout:{
-    jaw:[3.98,3.181,.889,-7.267,5.012,.177],
-    smile:[1.197,-5.136,.109,.119,-.101],effort:[1.31,-4.952,.731,.137,-.095],
   },
   landlord:{
     jaw:[4.752,4.531,2.496,-7.574,5.341,.775],
@@ -56,7 +59,7 @@ const faces:Record<OpponentId,Fit>={
 };
 
 const bell=(x:number)=>Math.exp(-x*x);
-function features(id:OpponentId,[cheek,jaw,chin,floor,depth,nose]:Jaw):Form {
+function features(id:LocalFaceId,[cheek,jaw,chin,floor,depth,nose]:Jaw):Form {
   const base=faceForm(false),broad=nose>.4;
   const square=id==='unc-towel',blunt=id==='unc-brace'||id==='landlord';
   const forehead=id==='unc-brace'?.785:id==='landlord'?.763:1;
@@ -106,7 +109,7 @@ function features(id:OpponentId,[cheek,jaw,chin,floor,depth,nose]:Jaw):Form {
   return {cuts,planes,z,at};
 }
 
-function age(id:OpponentId,head:Sculpt,form:Form,skin:string){
+function age(id:LocalFaceId,head:Sculpt,form:Form,skin:string){
   const older=id.startsWith('unc-'),stern=older||id==='landlord';
   const deep=dye(skin,'#33101D',.897),soft=dye(skin,'#5A1920',.713);
   for(const s of [-1,1]){
@@ -140,7 +143,19 @@ function age(id:OpponentId,head:Sculpt,form:Form,skin:string){
   }
 }
 
-export function portrait(id:OpponentId,head:Sculpt,skin:string){
+export function portrait(id:OpponentId,head:Sculpt,skin:string,material?:Material):Form {
+  if(isWoman(id)){
+    const fit=women[id],form=sculptWoman(head,skin,fit,material);
+    if(id==='streamer'){
+      const tone=dye(skin,'#6B2626',.46);
+      for(const s of [-1,1])cheekStrokes(head,form,s,tone,fit.size);
+    }else if(id==='ren'||id==='rin'){
+      // Match the hatching and highlight on Ren's signed portrait.
+      const bright=dye(skin,'#FFEDDA',.396-.127*.209);
+      for(const s of [-1,1])blush(head,form,skin,s,bright,fit.size);
+    }
+    return form;
+  }
   const fit=faces[id],form=features(id,fit.jaw);
   complexion(id,head,form,skin);
   age(id,head,form,skin);

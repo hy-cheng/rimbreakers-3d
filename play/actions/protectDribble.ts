@@ -123,7 +123,11 @@ export function createProtectDribble(b:Body){
       cover=0;
       lastMove=s.live;
     }else if(s.live-lastMove>.10){
-      const lateral=smooth((.67-Math.cos(travelAngle))/.37)*smooth((speed-.9)/.96);
+      // Turbo turns the chest into the run even when moving across court
+      // or back toward our own basket. Only release into a forward drive.
+      const pace=Math.hypot(p.vx,p.vy);
+      const advance=pace>.9?(p.team?-p.vx:p.vx)/pace:1;
+      const lateral=smooth((.67-Math.min(Math.cos(travelAngle),advance))/.37)*smooth((speed-.9)/.96);
       cover+=clamp(lateral-cover,-dt*8,dt*7);
     }
     const shelter=smooth(cover);
@@ -143,7 +147,11 @@ export function createProtectDribble(b:Body){
       }
       recovery=Math.min(1,recovery+dt*7);
     }
-    const guard=mix(walk,line*reentry,shelter);
+    // During an automatic switch the ball leaves its .36 m pocket and
+    // line resets on the new hand. Keep the empty palm open through
+    // that interval instead of exposing the clenched running swing.
+    const exchange=shelter*smooth((.36-Math.abs(lane))/.035)*smooth((hand*lane+.16)/.08);
+    const guard=Math.max(mix(walk,line*reentry,shelter),exchange*reentry);
     if(!guard)return;
     const across=v(forward.z,0,-forward.x);
     // The low bounce has crossed centre but the receiving hand is still
@@ -160,7 +168,7 @@ export function createProtectDribble(b:Body){
       grip(pose,j,end,v(0,-1).applyQuaternion(wrist.rotation),v(0,0,1).applyQuaternion(wrist.rotation),.807,.16);
       return;
     }
-    const claim=smooth((hand*lane-.16)/.195);
+    const claim=Math.max(smooth((hand*lane-.16)/.195),exchange);
     const weight=Math.min(guard,smooth(recovery))*claim;
     if(!weight)return;
     let close=0,bearing=0;
@@ -189,6 +197,9 @@ export function createProtectDribble(b:Body){
       target.addScaledVector(across,-side*(1.7+1.6*pressure)*shelter)
         .addScaledVector(forward,(1.6-3.6*pressure)*shelter);
       target.y-=(1.8-2.2*pressure)*shelter;
+      // Meet the low bounce with a soft elbow, then ease the departing
+      // hand back up as the ball reaches the opposite pocket.
+      target.y-=3.5*exchange*smooth((.31-hand*lane)/.30);
     }
     const pole=across.clone().multiplyScalar(side*(.39+.19*shelter)).addScaledVector(forward,-.86).setY(-1);
     // The palm can roll through half a turn on a change of lane. Blend

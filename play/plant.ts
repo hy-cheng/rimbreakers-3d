@@ -24,7 +24,7 @@ export function createPlant(b:Body){
   const target=v(),stanceAxis=v(),centre=v(),previousAxis=v();
   let hop=1,step=-1,progress=0;
   const departureFoot=v();
-  function regular(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,turnShot:boolean,settle:boolean){
+  function regular(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,turnShot:boolean,settle:boolean,receiving:number){
     // Travel uses metres. Velocity and ankle offsets use model units.
     const travel=velocity.subVectors(origin,originBefore).length()*b.unit;
     const off=init||dt<=0||dt>.08||down||travel>.18+13*dt;
@@ -61,9 +61,13 @@ export function createPlant(b:Body){
       k.authored.copy(foot.at);
       k.forward.set(0,0,1).applyQuaternion(foot.rotation);
       k.floor=soleHeight(-Math.asin(clamp(k.forward.y,-1,1)));
+      // A returning one-leg shot captures the displayed foot and carries
+      // its own court pin through the roll. Do not pin the same ankle to
+      // the preceding stride as well, or project that stride across the hip.
       k.was=k.clear;
       k.carrying=k.loaded;
-      if(k.loaded)k.support.subVectors(k.last,origin);
+      if(k.side===receiving)k.support.copy(foot.at);
+      else if(k.loaded)k.support.subVectors(k.last,origin);
       else k.support.copy(foot.at).add(k.offset);
       k.clear=foot.at.y-k.floor;
       k.lateral.set(1,0,0).applyQuaternion(foot.rotation);
@@ -99,6 +103,8 @@ export function createPlant(b:Body){
           k.offset.subVectors(k.support,ankle).setY(0).clampLength(0,reachLimit).multiplyScalar(weight);
         }
         k.offset.multiplyScalar(flightBlend);
+      }else if(k.side===receiving){
+        k.offset.setScalar(0);
       }else if(grounded&&k.loaded){
         const outside=k.side*delta.subVectors(k.support,centre).dot(stanceAxis);
         const pivot=5.85*pivotWeight*clamp((outside-3.5)/5);
@@ -198,8 +204,8 @@ export function createPlant(b:Body){
   const departure=v(),landing=v(),carry=v(),oldAxis=v(),drift=v(),lastOrigin=v(),baseAnchor=v(),nextAnchor=v(),deltaFoot=v();
   const soles=stance.map(()=>({at:v(),dir:v(),clear:0}));
   let lastPhase=-1,postSide=0;
-  return function stabilize(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,post=-1,turnShot=false,settle=false){
-    regular(pose,origin,jump,down,dt,init,turnShot,settle);
+  return function stabilize(pose:Pose,origin:Vector3,jump:number,down:boolean,dt:number,init:boolean,post=-1,turnShot=false,settle=false,receiving=0){
+    regular(pose,origin,jump,down,dt,init,turnShot,settle,receiving);
     if(post<0||hop>0||init||down||jump>.2||dt<=0||dt>.08){lastPhase=-1;return;}
     if(post<lastPhase||post-lastPhase>.16)lastPhase=-1;
     if(lastPhase<0&&post>.12)return;

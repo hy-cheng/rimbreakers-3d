@@ -1,5 +1,4 @@
 import {Color,type BufferGeometry} from 'three';
-import {gold} from '../../../2d/ink';
 import {smooth} from '../../../toon/mesh';
 import type {Body} from '../../../toon/roster';
 import type {Pair} from './pairs';
@@ -14,9 +13,9 @@ export function knit(g:BufferGeometry,b:Body,d:Pair,id:string){
   }
   const {position:p,color,tailoring:t,normal:n,uv}=g.attributes;
   const [ground,stripe,rib]=d.sock.map(hex=>new Color(hex));
-  const folds=id==='lux';
+  const folds=id==='lux'||id==='indy'||id==='ro'||id==='drew';
   const wrap=d.cut==='ninja'&&!b.mens;
-  const white=new Color('#FFFAF5'),black=new Color('#332B33'),copper=new Color(gold);
+  const white=new Color('#FFFAF5'),black=new Color('#332B33'),copper=new Color(d.hardware);
   const gauze=new Color('#FFF0FB');
   const skin=new Color(b.skin);
   for(let i=0;i<p.count;i++){
@@ -44,7 +43,7 @@ export function knit(g:BufferGeometry,b:Body,d:Pair,id:string){
       const h=y+.31*Math.sin(angle*2+.93*y)+.17*Math.sin(angle);
       const wave=Math.cos(h*2.5);
       const fade=smooth((y-7.62)/1.33)*smooth((14.81-y)/1.16);
-      const puff=fade*(.451+.164*wave+.056*Math.cos(angle*3));
+      const puff=(id==='drew'?.53:id==='ro'?.77:1)*fade*(.451+.164*wave+.056*Math.cos(angle*3));
       const depth=fade*(.273+.116*wave+.032*Math.cos(angle*3));
       p.setXYZ(i,x+dx*puff,y+.17*fade*Math.cos(angle+1.54*y),z+dz*depth);
       shade=1-.177*fade*(1-wave);

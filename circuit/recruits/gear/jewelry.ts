@@ -19,6 +19,7 @@ function chain(g:Detail,drop:number,r:number,silver=false){
 }
 
 export function necklace(g:Detail,id:string){
+  g.panel('necklace');
   if(id==='della')chain(g,3.52,.213);
   else if(id==='vivi')chain(g,3.87,.188);
   else{
@@ -30,6 +31,7 @@ export function necklace(g:Detail,id:string){
       g.oval((x,y,z=0)=>at(x,y,z+.104),.202,.31,.155,gold);
     }
   }
+  g.panel('fixed');
 }
 
 function star(g:Detail,at:Frame,r:number,dye:string){
@@ -58,10 +60,12 @@ function links(g:Detail,path:Pin[]){
 
 export function popChains(g:Detail){
   band(g,83.11,.891,[iron,'#332943','#514362',iron],.13);
+  g.panel('necklace');
   chain(g,3.776,.081,true);
   star(g,g.mount(.04,78.07,.352),.396,steel);
   const upper=steps(24,t=>g.cloth.wrap(mix(-1.97,1.73,t),61.82-1.21*Math.sin(Math.PI*t),.39));
   const lower=steps(14,t=>g.cloth.wrap(mix(-1.66,.082,t),60.85-3.42*Math.sin(Math.PI*t),.438));
+  g.panel('charms');
   links(g,upper);links(g,lower);
   for(const [p,r] of [[lower[8],1.53],[lower[4],.57],[upper[18],.603]] as const){
     const y=p.y-r-.69,x=p.x;
@@ -71,11 +75,13 @@ export function popChains(g:Detail){
   }
   const clasp=lower.at(-1)!;
   g.line(steps(14,t=>shift(clasp,.358*Math.sin(t*tau),.534*Math.cos(t*tau),.126)),.119,steel,metal);
+  g.panel('fixed');
 }
 
 // A projecting barrel and split mouthpiece separate the whistle from
 // the gold zipper behind it. The cord ends in a silver jump ring.
 export function whistle(g:Detail){
+  g.panel('whistle');
   const anchor=tilted(g.mount(.092,70.24,.765),.134);
   const at:Frame=(x,y,z=0)=>anchor(x*1.372,y*1.207,z*1.247);
   for(const s of sides){
@@ -91,12 +97,30 @@ export function whistle(g:Detail){
   g.block((x,y,z=0)=>at(x+.207,y+.253,z+.897),.32,.213,.075,[bronze,bronze,bronze,iron]);
   g.line([at(-.341,-1.02,.938),at(.731,-1.02,.938)],.072,bronze,metal);
   g.line([at(-.192,-1.19,.904),at(.621,-1.19,.904)],.071,iron,metal);
+  g.panel('fixed');
+}
+
+export function sideKnot(g:Detail){
+  const dye=g.team?.primary??'#884C8B';
+  const anchor=g.mount(4.86,65.94,.69);
+  g.oval(anchor,1.44,1.28,1.13,dye,leather);
+  g.panel('sideBow');
+  for(const s of sides){
+    const fold=steps(13,t=>steps(7,u=>{
+      const v=2*u-1,w=1.38-.74*t;
+      const x=4.86+s*(.23+1.36*t)+w*v;
+      return g.cloth.front(x,65.91-(3.31+s*.49)*t,.85+.77*Math.sin(Math.PI*t)+.43*(1-v*v));
+    }));
+    g.grid(fold,dye);g.line(fold.map(row=>row[3]),.104,g.team?.shine??'#BB80BC');
+  }
+  g.panel('fixed');
 }
 
 export function waistBow(g:Detail,id:string){
-  const thread=id==='kat'?'#A02723':id==='paz'?'#29202D':'#D476C9';
+  const thread=id==='mako'||id==='ro'?linen:id==='jace'?iron:id==='nae'?'#DF1F2B':id==='bly'?'#AA6990':id==='kat'?'#A02723':id==='paz'?'#29202D':'#D476C9';
   const end=id==='rhea'?steel:id==='kat'?linen:'#171720';
   const knot=g.mount(0,61.01,.428);
+  g.panel('bow');
   for(const s of sides){
     const loop=steps(25,t=>{
       const f=Math.sin(t*Math.PI);
@@ -106,10 +130,11 @@ export function waistBow(g:Detail,id:string){
     g.line(loop,.204,iron,leather);
     g.line(loop.map(p=>shift(p,0,0,.092)),.156,thread);
     const cord=steps(14,t=>g.cloth.front(s*(.234+.544*t+.088*Math.sin(5*t)),
-      61.07-(id==='rhea'?6.83+s*.694:5.21+s*.39)*t,.41+.499*t));
+      61.07-(id==='rhea'||id==='nae'?6.83+s*.694:5.21+s*.39)*t,.41+.499*t));
     g.line(cord,.162,thread,leather);
     const p=cord.at(-1)!;
     g.line([p,shift(p,.068*s,-.89,.074)],.175,end,metal);
   }
+  g.panel('fixed');
   g.oval(knot,.476,.394,.428,thread,leather);
 }
