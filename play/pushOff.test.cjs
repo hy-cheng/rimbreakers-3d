@@ -16,26 +16,36 @@ const {createPushOff,soleHeight,v,Quaternion,A,P}=mod.exports;
 function landingFixture(unit){
   const landing=mod.exports.createLanding(),source=fixture(unit);
   return (tick,height,options={})=>{
-    const {frame}=source.sample(0,A.Idle,{single:true});
+    const {frame}=source.sample(0,A.Idle,{single:!options.pair});
     frame.origin.y=height/unit;
     frame.contact=!!options.held;
+    frame.guided=!!options.guided;
     for(const j of [8,15]){
       frame.pose[j].at.set(0,70,0);
       frame.pose[j+1].at.set(0,56,6);
       frame.pose[j+2].at.set(0,60,18);
     }
+    for(let k=19;k<57;k++){
+      const palm=frame.pose[k<38?10:17];
+      frame.pose.push({at:palm.at.clone().add(v(k*.01,2,-1)),rotation:new Quaternion()});
+    }
     const actor={b:{unit},frame};
-    const p={index:0,vx:options.speed??0,vy:0,z:options.hang?0:height,down:options.down};
+    const p={index:0,vx:options.speed??0,vy:options.forward??0,z:options.hang?0:height,down:options.down,
+      actionId:options.action??(options.hang?A.Dunk_Tomahawk:A.ReboundGrab)};
     landing.apply({players:[p],live:1+tick/60},[actor]);
     const f=actor.frame;
-    for(const j of [5,12,...(options.held?[8,15]:[])]){
-      const world=(f,k)=>f.pose[k].at.clone().add(f.origin);
+    const world=(f,k)=>f.pose[k].at.clone().add(f.origin);
+    if(options.held||options.guided){
+      for(let k=19;k<57;k++)assert.ok(world(f,k).distanceTo(world(frame,k))<1e-6,'digit '+k+' left its palm');
+    }
+    for(const j of [5,12,...(options.held||options.guided?[8,15]:[])]){
       assert.ok(world(f,j+2).distanceTo(world(frame,j+2))<1e-6);
       for(const k of [j,j+1]){
         const length=f=>f.pose[k].at.distanceTo(f.pose[k+1].at);
         assert.ok(Math.abs(length(frame)-length(f))<1e-6);
       }
     }
+    if(options.shift)return f.origin.clone().sub(frame.origin).multiplyScalar(unit);
     return (frame.origin.y-f.origin.y)*unit;
   };
 }
@@ -47,6 +57,29 @@ test('impact follows visible touchdown through rim hangs and ball catches',()=>{
     const depths=Array.from({length:26},(_,i)=>sample(i+4,0,opts));
     assert.ok(depths[5]>.14&&depths[5]>depths[0]&&depths[5]>depths[13]);
     assert.equal(depths.at(-1),0);
+  }
+});
+
+test('a moving catch brakes over the first post and keeps every finger on the ball',()=>{
+  for(const unit of [.018,.0247])for(const held of [true,false]){
+    const sample=landingFixture(unit),opts={held,guided:!held,forward:2.5};
+    sample(0,.85,opts);sample(1,.14,opts);sample(2,0,opts);
+    const path=Array.from({length:26},(_,i)=>sample(3+i,0,{...opts,forward:-2.5,shift:true}));
+    assert.ok(path[5].x<-.01&&path[5].z>.035&&path[5].z<.05);
+    assert.ok(path[0].z<path[5].z&&path[14].z<path[5].z);
+    assert.equal(path.at(-1).length(),0);
+    const still=landingFixture(unit);
+    still(0,.7);still(1,0,{pair:true});
+    const center=still(2,0,{pair:true,shift:true});
+    assert.equal(Math.hypot(center.x,center.z),0);
+  }
+});
+
+test('a long airborne stride cannot arm the jump landing pass',()=>{
+  for(const action of [A.Sprint,A.Cut,A.Run,A.Dribble,A.GuardShuffleL]){
+    const sample=landingFixture(.0247);
+    for(const [i,height] of [.06,.18,.22,.11,0,0,0,.15,.21,0,0,0].entries())
+      assert.equal(sample(i,height,{hang:true,action,speed:6}),0);
   }
 });
 

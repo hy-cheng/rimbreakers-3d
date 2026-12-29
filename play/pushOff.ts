@@ -1,6 +1,6 @@
 import {Quaternion} from 'three';
 import {EWebAction as A,PlayPhase as P,WebActionFlags as F,type MatchState} from '../../sim/types';
-import {Joint,clamp,smooth,v} from '../toon/mesh';
+import {Joint,clamp,digitIndex,smooth,v} from '../toon/mesh';
 import {soleHeight} from '../toon/shoes';
 import type {Frame} from './performance';
 
@@ -198,7 +198,7 @@ export function createPushOff(){
 // after the simulation jump ends, and a rebound can change action midair.
 export function createLanding(){
   const tracks=new Map<number,{time:number;peak:number;gap:number;hip:number;
-    start:number;level:number;depth:number;duration:number}>();
+    start:number;level:number;depth:number;duration:number;carry:ReturnType<typeof v>}>();
   function reset(){tracks.clear();}
   function apply(s:MatchState,actors:Actor[]){
     if(s.paused)return;
@@ -206,17 +206,22 @@ export function createLanding(){
       const i=p.index,actor=actors[i],f=actor.frame;
       if(!f||p.down||p.stun){tracks.delete(i);continue;}
       const u=actor.b.unit,hip=f.pose[Joint.Hip].at.y+f.origin.y;
-      const gap=Math.min(...legs.map(j=>{
+      const gaps=legs.map(j=>{
         const shoe=f.pose[j+2];
         return shoe.at.y+f.origin.y-soleHeight(tread(shoe.rotation));
-      }));
+      });
+      const gap=Math.min(...gaps);
       let q=tracks.get(i);
       if(!q||s.live<q.time||s.live-q.time>.055){
-        q={time:s.live,peak:0,gap,hip,start:-Infinity,level:0,depth:0,duration:0};
+        q={time:s.live,peak:0,gap,hip,start:-Infinity,level:0,depth:0,duration:0,carry:v()};
         tracks.set(i,q);
       }
       const dt=s.live-q.time;
-      if(gap*u>.055&&(p.z>.04||gap*u>.17)){
+      // A long sprint stride can clear both soles by more than 17 cm.
+      // Only jump clips can extend the flight past the simulation clock.
+      const aerial=(p.actionFlags&F.Airborne)||p.actionId===A.Block||p.actionId===A.ReboundGrab||
+        p.actionId===A.JumpPass||p.actionId>=A.Jumper&&p.actionId<=A.Dunk_AlleyOop;
+      if(gap*u>.055&&(p.z>.04||aerial&&gap*u>.17)){
         q.peak=Math.max(q.peak,gap*u);
         q.start=-Infinity;
       }
@@ -226,6 +231,13 @@ export function createLanding(){
         q.start=s.live;q.level=hip;
         q.depth=4+4.5*force;
         q.duration=.32+.09*force-.08*smooth(Math.hypot(p.vx,p.vy)/5);
+        // The planted shoe brakes first. Keep the incoming direction
+        // through compression even if a new stick input reverses it.
+        q.carry.set(p.vx,0,p.vy).multiplyScalar(.016/u);
+        const support=f.pose[legs[gaps[0]<=gaps[1]?0:1]+2].at;
+        const oneFoot=smooth((Math.abs(gaps[1]-gaps[0])*u-.015)/.085);
+        q.carry.addScaledVector(support.clone().sub(f.pose[Joint.Hip].at).setY(0),.16*oneFoot)
+          .clampLength(0,.055/u);
         q.peak=0;
       }
       q.gap=gap;q.hip=hip;q.time=s.live;
@@ -245,13 +257,34 @@ export function createLanding(){
         drop=Math.min(drop,a.y-c.y+Math.sqrt(Math.max(0,length**2-(a.x-c.x)**2-(a.z-c.z)**2)));
       }
       if(drop<=0)continue;
+      const pins=[...legs,...arms];
+      const delta=q.carry.clone().multiplyScalar(-load*recover);
+      // Limit travel to the remaining horizontal reach after the dip.
+      // This keeps both feet and the loaded wrists on their original marks.
+      if(delta.lengthSq()>0){
+        let distance=delta.length();
+        delta.normalize();
+        for(const j of pins){
+          const a=f.pose[j].at,b=f.pose[j+1].at,c=f.pose[j+2].at;
+          const length=a.distanceTo(b)+b.distanceTo(c);
+          const offset=c.clone().sub(a);
+          offset.y+=drop;
+          const along=offset.dot(delta);
+          distance=Math.min(distance,Math.sqrt(Math.max(0,along*along+length*length-offset.lengthSq()))-along);
+        }
+        delta.multiplyScalar(Math.max(0,distance));
+      }
+      delta.y=drop;
       const pose=f.pose.map(q=>({at:q.at.clone(),rotation:q.rotation.clone()}));
-      for(const j of [...legs,...arms]){
-        pose[j+2].at.y+=drop;
-        if(arms.includes(j))pose[j+3].at.y+=drop;
+      for(const j of pins){
+        pose[j+2].at.add(delta);
+        if(arms.includes(j))pose[j+3].at.add(delta);
         solve(f.pose,pose,j,0);
       }
-      actor.frame={...f,pose,origin:f.origin.clone().setY(f.origin.y-drop)};
+      // The detailed digits are independent joints in the same space as
+      // the palms. Moving only the two summary finger joints tears the grip.
+      if(arms.length)for(let n=digitIndex(-1,0);n<pose.length;n++)pose[n].at.add(delta);
+      actor.frame={...f,pose,origin:f.origin.clone().sub(delta)};
     }
   }
   return {apply,reset};
