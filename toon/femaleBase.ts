@@ -398,10 +398,9 @@ function fabric(s:Surface,station:Station,b:Body){
       const calf=Math.exp(-((y-23.08)**2)/18.5),patella=Math.exp(-((y-32.13)**2)/1.85);
       const lateral=Math.exp(-((medial-.57)**2)/.26);
       if(pro){
-        const peak=bell(y-24.4+1.15*medial,3.1)*smooth((y-socks)/2);
         const quad=bell(y-36.8-1.4*medial,2.8)*smooth((shorts-y)/2);
-        p.x+=side*medial*(.15*peak+.105*quad);
-        p.z+=.17*quad*smooth(p.z/2)-.19*peak*smooth(-p.z/2);
+        p.x+=side*medial*.105*quad;
+        p.z+=.17*quad*smooth(p.z/2);
       }
       p.x+=side*(calf*(.17+.23*medial)+.11*lateral*patella);
       p.z+=smooth((p.z+.4)/2.6)*(.23*patella-.155*Math.exp(-((y-30.49)**2)/.62)

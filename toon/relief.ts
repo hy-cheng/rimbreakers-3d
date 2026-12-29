@@ -88,16 +88,11 @@ function anatomy({skin,profile,drive}:Kit){
       shade=bell((split+.42)*3.65)*bell((t+6.8)/4.27)*Math.max(0,front);
       flush=bell(t/2.12)*Math.max(0,front);
       if(pro&&(bone===legJoint(s)||bone===legJoint(s)+1)){
-        // Inner quad descends toward the knee. Pick up the outside
-        // of the calf with a softer, longer transition to the shin.
+        // Inner quad descends toward the knee. Keep the original shin planes.
         const quad=outer+.38-.092*(t-3);
         const facing=Math.max(0,front);
-        high+=1.4*bell((t-4.5)/2.85)*facing*bell((quad-.48)*2.1)
-          +.95*bell((t+9)/4.6)*Math.max(0,outer);
-        shade+=1.85*bell((t-3.7)/2.47)*facing*bell(quad*3.5)
-          +1.2*bell((t+9)/4.2)*Math.max(0,outer)*bell((front-.46)*3.6);
-        high*=1.45;
-        shade*=1.45;
+        high+=2.03*bell((t-4.5)/2.85)*facing*bell((quad-.48)*2.1);
+        shade+=2.68*bell((t-3.7)/2.47)*facing*bell(quad*3.5);
       }
     }else continue;
     const light=1+strength*(.097*high-.085*shade);

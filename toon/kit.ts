@@ -181,7 +181,7 @@ function bridge(skin:BufferGeometry,cap:BufferGeometry,b:Body,side:Side,leg?:Joi
   }
   // Carry the rim into the exposed shin below the compressed lower edge.
   // Leave the pad, sock boundary and every original skin weight untouched.
-  if(leg?.bodyY===kneeBottom&&(b.mens||b.id==='saran'||b.id==='jiyeon')){
+  if(leg?.bodyY===kneeBottom){
     const p=skin.getAttribute('position'),n=skin.getAttribute('normal');
     const dx=.92*(rim.cx-body.cx),dz=.84*(rim.cz-body.cz);
     const sx=(rim.rx-.052)/body.rx-1,sz=(rim.rz-.034)/body.rz-1;
