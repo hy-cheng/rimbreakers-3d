@@ -7,29 +7,118 @@ import type { Side } from '../../../../src/render/toon/roster';
 type Frame = { pose:Pose, origin:Vector3, ball:Vector3, contact:boolean, guided:boolean };
 type Arm = {target:Vector3, normal:Vector3, fingers:Vector3, pole:Vector3};
 
+// A passive observer can guide a live dribble without gripping it.
+// Keep the last displayed segment local to the post entry. It never
+// grants ownership to a free ball or changes the shared grip history.
+export function createGuidedPostExit(){
+  const from=v(),tangent=v();
+  let owner=-1,serial=-1,possession=-1,id:PlayerState['id']|undefined,span=0;
+  function reset(){owner=-1;span=0;}
+  function sample(s:MatchState,shown:Vector3|undefined,dt:number,contact:boolean,
+      frame?:{contact:boolean,guided?:boolean}){
+    const p=s.players[s.owner];
+    if(!shown||!frame||!p||p.index!==s.owner||s.possessionId===undefined||
+       !(dt>0&&dt<.025)||s.phase!==P.Carry||s.stop||s.freeze||s.paused||s.blocked||
+       s.oop||s.ultimate||p.air||p.down||p.stun||p.z>=.04){
+      reset();return;
+    }
+    const same=owner===s.owner&&possession===s.possessionId&&id===p.id;
+    if(p.actionId===A.Dribble&&!contact&&frame.guided&&!frame.contact){
+      span=same&&serial===p.actionSerial?dt:0;
+      owner=s.owner;possession=s.possessionId;id=p.id;serial=p.actionSerial;
+      from.copy(shown);
+      return;
+    }
+    const exit=same&&span>0&&p.actionId===A.PostBackDown&&p.actionSerial===serial+1&&
+      contact&&frame.contact&&!frame.guided&&p.actionAge<=dt+.001;
+    if(exit)tangent.subVectors(shown,from).multiplyScalar(1/span);
+    reset();
+    if(exit&&tangent.y<-.7&&Number.isFinite(tangent.lengthSq()))return tangent;
+  }
+  return {sample,reset};
+}
+
 // Continue a live return when a post starts short of the receiving
 // palm. Flight knows the visible low, including the end of a redirect.
 export function createPostReturn(){
+  let possession:MatchState['possessionId']|undefined;
   let was=false,order=-1,owner=-1,elapsed=0,fall=0,rise=0;
-  const start=v();
-  return (s:MatchState,ball:Vector3,prev:Vector3,velocity:Vector3,radius:number,dt:number,same:boolean)=>{
+  const initial=v(),start=v(),tangent=v(),arc=v();
+  let incoming=0,channel=0,downward=0,launch=0,travel=0;
+  return (s:MatchState,ball:Vector3,prev:Vector3,velocity:Vector3,radius:number,dt:number,same:boolean,actor?:{frame?:{pose:Pose,origin:Vector3},b:{unit:number}})=>{
     const p=s.players[s.owner],a=p?.actionId;
     const live=!!p&&s.phase===P.Carry&&!s.freeze&&!s.stop&&!s.paused&&!s.ultimate&&!s.blocked&&
       !p.air&&!p.down&&!p.stun&&!s.oop&&p.z<.04;
+    // A new possession invalidates both a pending stroke and its active
+    // return, even if the same slot and post serial are still displayed.
+    if(possession!==s.possessionId){
+      was=false;
+      order=-1;
+      possession=s.possessionId;
+    }
     const entering=was&&same;
+    if(!live||!entering||!(dt>0&&dt<=.05)||velocity.y>=0&&prev.y>radius+.06)downward=0;
+    else if(velocity.y<-.7&&prev.y>radius+.015)downward=-velocity.y;
     was=live&&(a===A.Dribble||a===A.BallProtect||a===A.Crossover_L||a===A.Crossover_R);
-    if(!live||a!==A.PostBackDown||dt<=0||dt>.05){
+    if(!live||a!==A.PostBackDown||!(dt>0&&dt<=.05)){
       order=-1;
       return;
     }
     if(entering&&prev.y<.50&&ball.y>prev.y+.19){
       order=p.actionSerial;owner=p.index;elapsed=0;
       start.copy(prev);
-      fall=velocity.y<-.7&&prev.y>radius+.015?Math.max(1,Math.round((prev.y-radius)/.115))/60:0;
-      rise=clamp((.91-(fall?radius:prev.y))/9,.046,.083);
+      initial.copy(ball);
+      // A return at floor level can straddle a pressure cut. Recover
+      // the last full downward sample, not the clipped impact delta.
+      travel=0;
+      if(downward>=5&&(velocity.y<-.7||prev.y<radius+.06)){
+        const h=Math.max(0,prev.y-radius);
+        // Resolve the collision on a sample and derive its speed from the
+        // actual distance. A partial frame at the floor is not a new drop.
+        const impact=Math.sqrt(downward*downward+2*9.81*(velocity.y<0?h:0));
+        fall=velocity.y<0&&h>.001?Math.max(1,Math.round(2*h/(impact+downward)/dt))*dt:0;
+        incoming=fall?h/fall-4.905*fall:downward;
+        // Free-drop restitution reference. Palm contact ends free flight.
+        launch=.77*(incoming+9.81*fall);
+        // Approach the moving palm while it is still above the next
+        // stroke. Keep the incoming horizontal tangent through entry.
+        travel=fall+clamp((.82-(fall?radius:prev.y))/launch,.08,.16);
+        tangent.copy(velocity).setY(0);
+        arc.set(0,0,0);channel=0;
+        if(actor?.frame){
+          const {pose,origin}=actor.frame;
+          const axis=pose[Joint.LArm].at.clone().sub(pose[Joint.RArm].at).setY(0).normalize();
+          const hip=pose[Joint.Hip].at.clone().add(origin).multiplyScalar(actor.b.unit);
+          const lead=start.clone().sub(hip);
+          // A split underneath the pelvis should climb inside the knee,
+          // while an outside return already has its own clear flank.
+          channel=1-smooth((lead.setY(0).length()-.14)/.18);
+          const ahead=v(-axis.z,0,axis.x);
+          const flank=Math.sign(ball.clone().sub(hip).dot(axis));
+          arc.copy(ahead).multiplyScalar(-channel*radius*.96)
+            .addScaledVector(axis,flank*radius*mix(fall?.12:.73,.47,channel));
+        }
+      }
+      if(!travel){
+        fall=velocity.y<-.7&&prev.y>radius+.015?Math.max(1,Math.round((prev.y-radius)/.115))/60:0;
+        rise=clamp((.91-(fall?radius:prev.y))/9,.046,.083);
+      }
     }
     if(order<0||order!==p.actionSerial||owner!==p.index){order=-1;return;}
     elapsed+=dt;
+    if(travel){
+      const t=elapsed-fall;
+      const height=t<0?start.y-incoming*elapsed-4.905*elapsed*elapsed:
+        (fall?radius:start.y)+launch*t-4.905*t*t;
+      if((t>=0&&height>=ball.y)||elapsed>=travel+.04){order=-1;return;}
+      const u=clamp(elapsed/travel);
+      const blend=smooth((elapsed-travel)/.04);
+      const top=ball.y;
+      ball.lerp(initial,1-smooth(u)).lerp(start,1-smooth(u)).addScaledVector(tangent,elapsed*(1-u)**2)
+        .addScaledVector(arc,16*u*u*(1-u)**2*mix(1,2*u,channel));
+      ball.y=Math.max(radius,mix(height,top,blend));
+      return;
+    }
     if(elapsed>=fall+rise){order=-1;return;}
     const height=elapsed<fall?mix(start.y,radius,elapsed/fall):
       mix(fall?radius:start.y,ball.y,1-(1-(elapsed-fall)/rise)**1.27);

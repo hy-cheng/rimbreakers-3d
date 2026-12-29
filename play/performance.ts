@@ -1,3 +1,5 @@
+import {createExpiry} from './expiry';
+import {createSplitPress} from './actions/splitPress';
 import {createStopImpact} from './actions/stopImpact';
 import {createChallengeRise,createContestLaunch,createDenyRoom,createPassBlock} from './actions/challengeRise';
 import {createLobRoom} from './lobRoom';
@@ -320,6 +322,7 @@ function shootingReaction(s:MatchState,p:PlayerState){
 export function createPerformance<T extends object>(state:MatchState,view:(b:Body,p:PlayerState)=>T,fit?:(p:PlayerState)=>Body|undefined){
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const impact=createStopImpact();
+  const expiry=createExpiry();
   const runGather=createRunningGather();
   const flight=outgoingBall(),catchLane=createCatchLane(),swat=createSwat(),leather=v();
   const finishClock=createFinishClock();
@@ -353,6 +356,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
   });
   let sampled=-Infinity,paused=false;
   const shown=v();
+  const press=createSplitPress();
   function sample(cam:CourtCamera,state:MatchState,time:number,leatherWorld:Vector3){
     // Pause can deliver a fresh state object at the same simulation
     // instant. The drivers would reuse their poses, but the shared
@@ -368,20 +372,27 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     leather.set(s.ballX,s.ballZ,s.ballY);
     leatherWorld.copy(leather);
     let contact=false;
-    for(const player of s.players){
+    // Fit a held Euro against this tick's other bodies. Sample each
+    // driver once and retain roster order for display-ball ownership.
+    const last=s.phase===PlayPhase.Carry&&s.players[s.owner]?.actionId===EWebAction.EuroStep?s.owner:-1;
+    for(let i=0;i<s.players.length;i++){
+      const player=s.players[last<0||i<last?i:i===s.players.length-1?last:i+1];
       const p=shootingReaction(s,player);
       const actor=actors[p.index];
       if(p.id!==actor.id)throw Error('A new lineup needs a fresh cast');
       screenFalls[p.index].capture(s,p,actor.frame);
       const {m,floorActor}=courtMotion(cam,p,s,time);
-      const frame=actor.frame=actor.driver.sample(s,p,m,leather,radius);
+      actor.frame=actor.driver.sample(s,p,m,leather,radius,p.index===last?actors:undefined);
+      actor.floor=floorActor;
+    }
+    for(const player of s.players){
+      const actor=actors[player.index],frame=actor.frame!;
       if(frame.contact||frame.guided){
         leatherWorld.copy(frame.ball).multiplyScalar(actor.b.unit);
         contact||=frame.contact;
       }
-      actor.floor=floorActor;
     }
-    flight.apply(s,leatherWorld,contact,actors);
+    flight.apply(s,leatherWorld,contact,actors,shown);
     runGather.apply(s,actors,leatherWorld);
     swat.apply(s,actors,leatherWorld);
     pressure.apply(s,actors,leatherWorld);
@@ -412,15 +423,22 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
       actor.frame=track.solve(s,actor.b,actor.frame!);
     }
     impact.apply(s,actors,leatherWorld);
+    const carrier=actors[s.owner];
+    // The driver reuses its frame. Keep the press pose on the display side.
+    if(carrier?.frame&&s.players[s.owner]?.pose==='Carry_Split')carrier.frame={...carrier.frame};
+    press.apply(s,carrier?.frame,leatherWorld,carrier?.b.unit??1,radius);
     for(const actor of actors){
       const frame=actor.frame!;
       frame.inertia=actor.secondary.sample(frame.pose,frame.origin,s.live,frame.speed);
     }
     runGather.remember(s,actors);
+    expiry.apply(state,actors,leatherWorld);
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
   }
   function reset(){
     impact.reset();
+    press.reset();
+    expiry.reset();
     finishClock.reset();sampled=-Infinity;paused=false;
     exitArms.reset();
     passArrival.reset();

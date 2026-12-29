@@ -1,8 +1,10 @@
+import {supportPhase} from './stepSupport';
 import type { Phrases } from './score';
 import { createRetreatDribble, retreating } from './retreatDribble';
 
-import type { Quaternion, Vector3 } from 'three';
-import { EWebAction as A, PlayPhase as P, type MatchState, type PlayerState } from '../../../../src/sim/types';
+import { ScoreStyle, scoringStyle } from './scoringStyle';
+import { Matrix4, Quaternion, type Vector3 } from 'three';
+import { EWebAction as A, PlayPhase as P, WebActionFlags as Flags, type MatchState, type PlayerState } from '../../../../src/sim/types';
 import { armLength, clamp, foreLength, legJoint, mix, smooth, v, wrap } from '../../../../src/render/toon/mesh';
 import type { Pose } from '../../../../src/render/toon/rig';
 import type { Body, Side } from '../../../../src/render/toon/roster';
@@ -56,11 +58,28 @@ export function createStepMotion(b:Body) {
   const forward=v(),across=v(),travel=v(),goal=v(),pole=v(),pocket=v(),from=v();
   const u=b.unit;
   let serial=-1,last=-Infinity,t=0,elapsed=0,live=false,oneTwo=false,pinned=false,open=false;
+  let supportTime=0;
   let support:Side=1,low=0,received=false,age=0,extended=0;
   const wrapBack=createRetreatDribble(u,forward,across);
   let behind=false,waiting=false,lastX=0,lastY=0;
   let sending:Side=1;
-  let measuring=false;
+  let measuring=false,pull=false,released=false;
+  const basis=new Matrix4(),prior=new Quaternion(),next=new Quaternion();
+  const x=v(),y=v(),z=v();
+  function frame(q:Quaternion,n:Vector3,f:Vector3){
+    y.copy(f).normalize().negate();
+    x.crossVectors(y,n);
+    if(x.lengthSq()<1e-6)return false;
+    z.crossVectors(x.normalize(),y);
+    q.setFromRotationMatrix(basis.makeBasis(x,y,z));
+    return true;
+  }
+  function rollPalm(n:Vector3,f:Vector3,toN:Vector3,toF:Vector3,w:number){
+    if(!w||!frame(prior,n,f)||!frame(next,toN,toF))return;
+    prior.slerp(next,w);
+    n.set(0,0,1).applyQuaternion(prior);
+    f.set(0,-1,0).applyQuaternion(prior);
+  }
   function landings(x:number,y:number){
     for(const f of feet){
       const first=f.side!==support;
@@ -81,17 +100,25 @@ export function createStepMotion(b:Body) {
   function begin(s:MatchState,p:PlayerState,pose:Pose,origin:Vector3,init:boolean,cue?:Approach,hand?:Side){
     if(s.owner!==p.index||s.oop||s.ultimate||s.stop||s.blocked||p.down||p.stun||
        (s.phase!==P.Carry&&s.phase!==P.Shot))return;
+    if((p.actionId===A.Crossover_L||p.actionId===A.Crossover_R)&&
+       (p.pose==='OB_Between_L'||p.pose==='OB_Between_R')&&
+       scoringStyle(p)===ScoreStyle.BetweenRetreat)return;
     t=p.actionPhase;
     live=p.actionSpan<1;
+    const wasPull=pull;
+    pull=p.actionId===A.StepBack&&p.actionSpan>1&&
+      scoringStyle(p)===ScoreStyle.BetweenRetreat;
+    released=!!(p.actionFlags&Flags.ReleasePassed);
     oneTwo=p.actionSpan>2.18;
     age=p.actionAge;
+    supportTime=pull&&!released?supportPhase(p):t;
     elapsed=p.crossAge;
     if(!live&&p.crossAge)return;
     forward.set(p.faceX,0,p.faceY).normalize();
     across.set(forward.z,0,-forward.x);
     from.set(p.x/u,0,p.y/u).sub(origin).negate();
     const cross=p.actionId===A.Crossover_L||p.actionId===A.Crossover_R;
-    const fresh=init||serial!==p.actionSerial||s.live-last>.061||s.live<last||behind!==cross;
+    const fresh=init||wasPull!==pull||serial!==p.actionSerial||s.live-last>.061||s.live<last||behind!==cross;
     // A manual seat has no future tape. Wait for the first actual step,
     // then latch the direction through the brake and hand change.
     if(fresh)measuring=false;
@@ -117,6 +144,8 @@ export function createStepMotion(b:Body) {
       serial=p.actionSerial;
       behind=cross;
       open=cross?retreating(s,p,cue):roomToStep(s,p);
+      // Returning motion also selects open gather and launch in the driver.
+      // Leave a crowded shot to the existing compact pickup and release.
       if(!open){last=s.live;return;}
       if(cross){
         // The physical ball lane reflects with the court. The action label does not.
@@ -164,9 +193,18 @@ export function createStepMotion(b:Body) {
     return 22*smooth((t-.105)/(land-.105))*(1-smooth((t-land-.014)/.102));
   }
   function hip(offset?:Vector3){
+    const t=supportTime;
     if(behind)return -wrapBack.sink;
     if(live)return -3.95*bell(t,0,.456,.9)-2.22*extended*bell(elapsed,-.012,.054,.147);
     const land=oneTwo?.278:.256,rise=oneTwo?.429:.411,down=oneTwo?.82:.815;
+    // One hop on the host root. X25 F39-51 brake, F52-58 rise.
+    if(pull){
+      const plant=bell(t,land-.042,land+.047,rise);
+      offset?.addScaledVector(across,support*2.6*plant);
+      return -10*bell(t,0,.079,.17)-4*bell(t,.105,.205,land+.04)
+        -12*plant+2.35*bell(t,rise-.064,rise+.04,down)
+        -8.7*bell(t,down-.045,down+.043,.998);
+    }
     if(pinned){
       const load=bell(t,land-.055,land+.013,land+.065);
       const brake=bell(t,land+.047,land+.097,rise);
@@ -185,12 +223,21 @@ export function createStepMotion(b:Body) {
     // The simulation socket already rises toward the launch point.
     // Collect the preceding bounce first, without chasing that rise.
     if(!received){pocket.copy(previous);received=true;}
+    if(pull){
+      // Fold from the actual local catch, with no extra forward pound.
+      if(!released)ball.lerp(pocket,1-smooth(age/.15));
+      return;
+    }
     const close=smooth((age+1/60)/.153);
     ball.lerp(pocket,1-close).addScaledVector(forward,2.05*Math.sin(close*Math.PI));
   }
   function grip(normal:Vector3,fingers:Vector3,from:{normal:Vector3,fingers:Vector3}){
     if(live||age>.168||from.normal.lengthSq()<.1)return;
     const w=1-smooth((age-.012)/.152);
+    if(pull){
+      if(!released)rollPalm(normal,fingers,from.normal,from.fingers,w);
+      return;
+    }
     normal.lerp(from.normal,w).normalize();
     fingers.lerp(from.fingers,w).normalize();
   }
@@ -252,6 +299,17 @@ export function createStepMotion(b:Body) {
     if(behind)return wrapBack.arm(side,shoulder,target,bend,fingers,normal);
     if(!live){
       const release=oneTwo?.609:.597;
+      if(pull){
+        // F59-62. Supply the recovery target. createGatherRelease carries
+        // the last held arm across the first free tick and eases into it.
+        if(released&&side===hand){
+          const w=smooth((t-release+.002)/.06)*(1-smooth((t-.69)/.084));
+          goal.copy(forward).negate().setY(-.68);
+          pole.copy(forward).multiplyScalar(.68).setY(-1);
+          rollPalm(normal,fingers,goal,pole,w);
+        }
+        return;
+      }
       if(side===hand&&t>=release-.001){
         const hold=1-smooth((t-.69)/.084);
         fingers.lerp(goal.copy(forward).setY(-.71).normalize(),hold).normalize();
@@ -282,6 +340,7 @@ export function createStepMotion(b:Body) {
   function soles(side:Side,foot:{pin:Vector3,at:Vector3,rise:number,planted:boolean,angle:number,pitch:number},
     origin:Vector3,jump:number){
     if(!pinned)return;
+    const t=supportTime;
     const f=feet[side>0?1:0],push=side===support;
     const join=live?0:smooth((t-.433)/.117);
     if(join>=1)return;
@@ -302,6 +361,18 @@ export function createStepMotion(b:Body) {
       clear+=(push?3.82:4.16)*arc;
       turn=smooth(q);
       pitch=.20*step+.174*arc;
+    }else if(pull){
+      // Keep both court anchors through compression. Let the real hop
+      // transport the shoes, landing wide without a second rear step.
+      const land=oneTwo?.278:.256;
+      const flight=clamp((t-.101)/(land-.101));
+      const settle=smooth(t/.076);
+      turn=stroke(flight);
+      goal.copy(f.start).sub(origin);
+      pole.copy(across).multiplyScalar(side*13).addScaledVector(forward,push?2.5:-2.5);
+      goal.lerp(pole,turn);
+      clear=f.clear*(1-settle);
+      pitch=(push?.29:.16)*Math.sin(Math.PI*flight)**2;
     }else{
       // 7534248896424398087 F186 / F248 / F310 (zero based).
       // Reach back on the free side, then reverse the split as the
