@@ -5,8 +5,6 @@ const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({
   stdin:{resolveDir:__dirname,contents:`
     export {createPerformance} from './performance';
-    export {createPostTurn} from './actions/postTurn';
-    export {Quaternion} from 'three';
     export {CourtCamera} from '../court';
     export {WasmSimClient} from '../../sim/wasmClient';
     export {EWebAction as A} from '../../sim/types';
@@ -19,82 +17,53 @@ const mod={};
 new Function('module','require','Image','Path2D',outputFiles[0].text)(mod,require,class {},class {});
 const {createPerformance,CourtCamera,WasmSimClient,A,Joint,v,soleHeight}=mod.exports;
 
-test('only an established backdown sells a fake and an interruption cancels it',()=>{
-  const {createPostTurn,Quaternion}=mod.exports;
-  for(const [actionId,ticks,expected] of [
-    [A.PostBackDown,11,false],[A.PostBackDown,12,true],[A.ElbowSeal,18,false]
-  ]){
-    const turn=createPostTurn(),s={owner:0,phase:1};
-    const pose=Array.from({length:57},()=>({at:v(),rotation:new Quaternion()}));
-    const p={index:0,z:0,actionId,actionAge:ticks/60,actionPhase:0,hold:0,faceX:0,faceY:1};
-    const step=()=>turn(s,p,pose,1/60);
-    step();
-    Object.assign(p,{actionId:A.Fadeaway,scoreStyle:4,actionAge:0});
-    for(let t=0;t<=15;t++){
-      p.hold=t/60;
-      const phase=step();
-      if(t===15)assert.equal(phase.show,Number(expected));
-    }
-    s.owner=1;
-    assert.equal(step(),undefined);
-    s.owner=0;
-    assert.equal(step(),undefined);
-  }
-});
-
-
-// Seed 1, human slot zero. Back down outside hook range for twelve
-// ticks or longer, then hold shoot. The fake belongs to the grounded
-// pickup. It cannot steal time from release or the live pivot.
-for(const [id,press,release] of [[8,259,307],[50,372,424]]){
-  test('60 Hz Dream Shake sells high, ducks and releases once for '+id,async()=>{
-    const sim=new WasmSimClient();
+for(const [id,first] of [[8,307],[50,409]])for(const wait of [24,64]){
+  test('post fake to shot at 60 Hz, roster '+id+', second press +'+wait,async()=>{
+    const sim=new WasmSimClient(),cam=new CourtCamera(),ball=v();
     sim.mod=await (await import('../../../public/sim/rimbreakers_sim.mjs')).default();
     assert(sim.mod._sim_init());
     sim.startMatch(1,false,300,3,false,[id,10,7,11,21,24]);
     sim.setFirstStep(true);
-    const cam=new CourtCamera(),ball=v();
     cam.setCameraMode('broadcast');
     cam.resize(960,540);
-    let cast,held=0,previous,peak=-Infinity,low=Infinity,highHip,lowHip;
-    const post=1<<17;
-    for(let t=1;t<=release+2;t++){
-      const k=t-press,run=t>100&&t<=(id===8?230:300);
-      const next=run?16:t<=100||k>=40?0:k<0?post:post|1;
-      const curve=id===50&&run;
-      const s=sim.stepRaw({
-        moveX:t<=100||k>=0?0:curve&&t>275?.7:1,moveY:curve?(t<=275?.44:-.69):0,
-        rsX:0,rsY:0,fwdX:0,fwdY:-1,rightX:1,rightY:0,
-        held:next,pressed:next&~held,released:held&~next,chord:0,
-        analog:true,keyboard:false,teamSize:3,dt:1/60
-      });
-      held=next;
-      if(k< -60)continue;
+    let cast,prev=0,head;
+    const f=[];
+    for(let i=1;i<=first+wait+51;i++){
+      const k=i-first,run=i>120&&k<=-49;
+      const held=run?16:i<=120||k>=wait+27?0:k<0||k>=2&&k<wait?131072:131073;
+      const s=sim.stepRaw({moveX:run?1:0,moveY:run?.08:0,rsX:0,rsY:0,fwdX:0,fwdY:-1,rightX:1,rightY:0,
+        held,pressed:held&~prev,released:prev&~held,chord:0,analog:true,keyboard:false,teamSize:3,dt:1/60});
+      prev=held;
+      if(k< -48)continue;
       cast??=createPerformance(s,()=>({}));
       cast.sample(cam,s,s.live,ball);
-      const {frame:{pose,origin},b:{unit}}=cast.actors[0];
-      const y=j=>(pose[j].at.y+origin.y)*unit;
-      const face=pose[Joint.Head].rotation;
-      if(k===-1)assert.equal(s.players[0].actionId,A.PostBackDown);
-      if(k>=0&&k<=23){
-        assert.equal(s.players[0].actionId,A.Fadeaway);
-        assert.ok(face.angleTo(previous)<.13,'head snapped at '+t);
-        if(k>=11){
-          for(const j of [19,38]){
-            const gap=Math.min(...pose.slice(j,j+19).map(q=>q.at.clone().add(origin).multiplyScalar(unit).distanceTo(ball)));
-            assert.ok(gap<.18,'lost grip at '+t);
-          }
-        }
-        const gap=j=>y(j)-unit*soleHeight(-Math.asin(v(0,0,1).applyQuaternion(pose[j].rotation).y));
-        assert.ok(Math.min(gap(Joint.LFoot),gap(Joint.RFoot))<.025,'early lift at '+t);
-        if(k<=16)peak=Math.max(peak,ball.y-y(Joint.Head));
-        if(k>=20)low=Math.min(low,ball.y-y(Joint.Head));
-        if(k===15)highHip=y(Joint.Hip);
-        if(k===21)lowHip=y(Joint.Hip);
+      if(k<0)continue;
+      const {frame:{pose,origin},b:{unit}}=cast.actors[0],p=s.players[0];
+      const at=j=>pose[j].at.clone().add(origin).multiplyScalar(unit);
+      const front=j=>v(0,0,1).applyQuaternion(pose[j].rotation).setY(0).normalize();
+      const gap=j=>at(j).y-unit*soleHeight(-Math.asin(v(0,0,1).applyQuaternion(pose[j].rotation).y));
+      const flex=j=>at(j+1).sub(at(j)).angleTo(at(j+2).sub(at(j+1)))*180/Math.PI;
+      if(k>=2&&k<=wait+35){
+        assert.ok(head.angleTo(pose[Joint.Head].rotation)<.11,'head snap T'+i);
+        assert.ok(front(Joint.Chest).angleTo(front(Joint.Head))<1,'neck twist T'+i);
       }
-      previous=face.clone();
-      if(k>=0&&t<=release)assert.equal(!!(s.players[0].actionFlags&2),t===release,'release at '+t);
+      head=pose[Joint.Head].rotation.clone();
+      f.push({a:p.actionId,release:p.actionFlags&2,hip:at(Joint.Hip).y,ball:ball.y,
+        chest:front(Joint.Chest),pivot:gap(7),step:gap(14),turn:flex(5),drive:flex(12)});
     }
-    assert.ok(peak>-.03&&peak-low>.4&&highHip-lowHip>.045,'missing fake and reload');
+    assert.equal(f[2].a,A.PumpFake);
+    assert.equal(f[wait].a,A.ShotGather);
+    assert.ok(f[wait+51].release);
+    for(let i=15;i<=wait+17;i++)assert.ok(Math.abs(f[i].pivot)<.01,'pivot off floor '+i);
+    for(let i=wait+17;i<=wait+30;i++)assert.ok(Math.abs(f[i].step)<.01,'lost second plant '+i);
+    if(wait===24)return;
+    for(const i of [15,58]){
+      assert.ok(f[i].ball-f[33].ball>.85);
+      assert.ok(f[i].chest.angleTo(f[33].chest)>1.35);
+    }
+    assert.ok(f[33].turn-f[52].turn>22&&f[52].hip-f[33].hip>.15);
+    assert.ok(f[43].step>.07&&f[76].step>.09);
+    assert.ok(f[81].drive>95&&f[96].drive<30&&f[96].hip-f[81].hip>.4);
+    assert.ok(f[96].step>.04&&f[96].pivot>.04);
   });
 }

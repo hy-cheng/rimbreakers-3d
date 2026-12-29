@@ -84,12 +84,12 @@ export function createPostPhase(){
   const hands=[-1,1].map(()=>({from:v(),held:v(),reach:v(),pole:v(),shoulder:v()}));
   let winding=0,seat=0,landed=-1,z=0,crest=0,braceYaw:number|undefined;
   const palms=[new Quaternion(),new Quaternion()],basis=new Matrix4(),target=new Quaternion();
-  let face=0,plant:Side=1,hold=0,fired=false,shake=false;
+  let face=0,plant:Side=1,hold=0,fired=false;
   let late=false,pivot=0,remaining=0,armRemaining=0,fallingRelease=false,shooting:Side|undefined;
 
   const entry={feet,palms,base,support,pickup,hands,
-    prepare(values:{seat:number,plant:Side,hold:number,pivot:number,face:number,winding:number,late:boolean,shake:boolean}){
-      ({seat,plant,hold,pivot,face,winding,late,shake}=values);
+    prepare(values:{seat:number,plant:Side,hold:number,pivot:number,face:number,winding:number,late:boolean}){
+      ({seat,plant,hold,pivot,face,winding,late}=values);
     },
     load(s:MatchState,p:PlayerState,free:Side):PostLoad{
       const facing=braceYaw??Math.atan2(p.faceX,p.faceY);
@@ -145,15 +145,6 @@ export function createPostPhase(){
     const rise=smooth((gather-.18)/.57);
     const lean=smooth((gather-.5)/.5)*(1-smooth(follow/.54));
     const brace=smooth(gather/.26)*(1-rise);
-    // Dream Shake, tt-7604537181977316626. Retarget the second fake:
-    // F279 waist, F288-297 eyes, F312-324 tuck, F337-358 step across.
-    // The post turn spends its first beats at actionAge zero. Use the
-    // continuous pickup clock, returning control before the actual rise.
-    const beat=elapsed*60;
-    const room=shake&&carry&&!launch?1-smooth((gather-.21)/.21):0;
-    const show=room*smooth((beat-5)/10)*(1-smooth((beat-16)/9));
-    const peek=room*smooth((beat-2)/9)*(1-smooth((beat-13)/8));
-    const duck=room*smooth((beat-15)/7)*(1-smooth((beat-22)/7));
     // X28: rock on the forefoot, step around it, then catch the
     // retreat with staggered shoes during the actual separation hop.
     const stance=!late&&carry&&gather<1;
@@ -271,7 +262,6 @@ export function createPostPhase(){
       // The passing shoe takes the load only once its court mark is fixed.
       passing:transferring&&rear?(received?-rear as Side:rear):undefined,
       trailing:recovering&&!spent&&!rear,commitTravel:()=>{spent=true},launch:initial?.free,entry:start,stance:stance||transferring,lift,plant,load,sweep,lean,support,
-      show,peek,duck,shake:shake&&carry&&!launch,
       seat(height:number){
         // The wide receiving stance already uses more horizontal reach.
         // Keep some bend while the ankle rolls through its last support.
@@ -280,7 +270,7 @@ export function createPostPhase(){
         const ascent=Math.max(0,z);
         const give=winding*(1.05+ascent/(unit+ascent));
         return mix(seat,height,late?1:unfold*(.38+.62*rise))+(9-give)*drive-6.5*absorb
-          -3.7*pushOff*(1-smooth((stride-26)/15))+2.8*show-3.2*duck;
+          -3.7*pushOff*(1-smooth((stride-26)/15));
       },
       sole(side:Side,f:{at:Vector3,angle:number,pitch:number,rise:number,pin:Vector3,planted?:boolean},root:Vector3,jump:number,heading:number){
         if(transferring){
@@ -474,16 +464,6 @@ export function createPostPhase(){
           const under=-1.65*shelf-2.5*sweep*smooth((gather-.3)/.18);
           const depth=1.55*shelf+2.2*wrap+sweep*(4+1.5*smooth((gather-.23)/.18))+4.5*chin*room;
           ball.add(v(hand*across,under,depth).applyQuaternion(chest));
-          // Cross the shooting shoulder as the ribs reverse. Keep the
-          // guide on the opposite seam until the ball clears the chin.
-          if(shake){
-            // Bring the ball around the elbow before lifting. A straight
-            // diagonal from the last bounce folds the wrist into the ribs.
-            const collect=smooth(beat/7)*(1-smooth((beat-14)/7));
-            ball.lerp(v(hand*2,-8,22).applyQuaternion(chest).add(centre),collect);
-          }
-          if(show)ball.lerp(v(plant*2,24,18).applyQuaternion(chest).add(centre),show);
-          if(duck)ball.lerp(v(-plant*9,-6,21).applyQuaternion(chest).add(centre),duck);
         }
       },
       finish(hand:Side,elbow:Vector3,wrist:Vector3,ball:Vector3){
@@ -492,7 +472,7 @@ export function createPostPhase(){
       wrist(side:Side,hand:Side,arm:Arm,shoulder:Vector3,chest:Quaternion,ball:Vector3,r:number){
         const q=palms[side>0?1:0];
         const guide=side!==hand,armPath=hands[side>0?1:0];
-        const set=guide?0:Math.max(rise,.77*show);
+        const set=guide?0:rise;
         // Keep the two webs on opposite sides. Turn the shooting palm
         // under the ball while the guide stays open at the outer seam.
         const shield=guide||late||shot?0:smooth(elapsed/.065)*(1-smooth((elapsed-.085)/.082));

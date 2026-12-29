@@ -2200,13 +2200,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     }
     hipTop-=power.drop;
     if(turnaround){
-      const {plant,load,drop,twist,look,lean,show,peek,duck}=turnaround;
+      const {plant,load,drop,twist,look,lean}=turnaround;
       hipTop=turnaround.seat(hipTop-drop);
       hip.addScaledVector(turnaround.support,.39*load).addScaledVector(forward,-2*load-3*lean);
-      hip.addScaledVector(across,plant*(1.3*show-2*duck));
-      chest.multiply(yawPitch(twist+plant*(.38*peek-.36*duck),
-        .13*load-.08*lean-.17*show+.24*duck,-plant*(.07*load+.1*show-.16*duck)));
-      gaze.multiply(yawPitch(look+plant*(.19*peek-.12*duck),-.06*load-.12*peek+.13*duck));
+      chest.multiply(yawPitch(twist,.13*load-.08*lean,-plant*.07*load));
+      gaze.multiply(yawPitch(look,-.06*load));
     }
     if(retreat)hipTop+=retreat.hip(hip);
     if(extension)hipTop+=5.15*extension.push+1.8*extension.heel-5*extension.absorb;
@@ -2890,7 +2888,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
           local.z+=(previousSocket.z-local.z)*out;
         }
         if(turnaround)previousSocket.y+=turnaround.lift;
-        const cap=quick?762:liftPass?580:feeding?360:dunk&&dunkSwat(s,p)?490:365+85*(turnaround?.show??0);
+        const cap=quick?762:liftPass?580:feeding?360:dunk&&dunkSwat(s,p)?490:365;
         const pickupSpeed=fade?.pickup(local,previousSocket,hip,previousDribble,cap)??cap;
         const travel=seatedEuro&&split
           ?euroCatchTravel(local,previousSocket,r,dt*pickupSpeed):dt*pickupSpeed;
@@ -4659,7 +4657,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const followBoard=a===A.ReboundGrab&&!p.down&&!p.stun&&!s.stop;
     // A pass or shot changes the game phase while a runner is still
     // turning. Keep the same scan clock until locomotion itself ends.
-    const steadyScan=followBoard||turnaround?.shake||(a<=A.Closeout&&!s.stop&&!s.ultimate&&!p.down&&!p.stun&&p.pose==='None');
+    const steadyScan=followBoard||(a<=A.Closeout&&!s.stop&&!s.ultimate&&!p.down&&!p.stun&&p.pose==='None');
     if(steadyScan){
       const neck=frame.pose[Joint.Neck],head=frame.pose[Joint.Head];
       const forward=v(0,0,1).applyQuaternion(head.rotation);
@@ -4692,17 +4690,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         head.at.sub(neck.at).applyQuaternion(bend).add(neck.at);
       }
     }
-    if(a===A.PostBackDown){
-      // Seed a possible shake from the actual last backdown, without
-      // steering a quick turnaround or a hook.
-      const f=v(0,0,1).applyQuaternion(frame.pose[Joint.Head].rotation);
-      scanYaw=Math.atan2(f.x,f.z);
-      scanPitch=Math.asin(clamp(-f.y,-1,1));
-      f.set(0,0,1).applyQuaternion(frame.pose[Joint.Chest].rotation);
-      scanChest=Math.atan2(f.x,f.z);
-      scanRate=0;
-    }
-    scanActive=steadyScan||a===A.PostBackDown;
+    scanActive=steadyScan;
     if(beat)return presentStroke(s,p,radius,chest,beat);
     if(wrap39&&holding&&s.phase===P.Carry)fitSpinPickup(p,frame,hand,chest,r,unit,wrap39.curl);
     // Let the eyes follow the cross-body gather over the shielding
