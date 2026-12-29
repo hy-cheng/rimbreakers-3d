@@ -1394,6 +1394,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let scanDelta=0;
   const strideClock=createStrideClock(b.height);
   let prev=-Infinity,id='',yaw=0,height=0,lean=0,twist=0,look=0,roll=0,base=0;
+  let scanActive=false,scanYaw=0,scanPitch=0;
   let hand:Side=-1,receive=-Infinity;
   let strideEntry:ReturnType<typeof hookStride>|undefined;
   const hookWrist=new Quaternion();
@@ -2153,7 +2154,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     inboundLean=init?0:mix(inboundLean,give,ease(give?22:12));
     const chest=yawPitch(ribYaw+power.turn,ribPitch+power.pitch-inboundLean,ribRoll+power.roll);
     const followPlay=marked?markBearing:holding?0:wrap(Math.atan2(local.x,local.z)-yaw);
-    const glance=clamp(mix(followPlay,receiveBearing,catchTurn),-1.49,1.49);
+    // A runner loses sight of a dribbler directly behind them. Ease back
+    // to the travel line instead of snapping from one shoulder to the other.
+    const offBall=s.phase===P.Carry&&!holding&&s.owner!==p.index&&a<=A.Closeout&&
+      !s.stop&&!s.oop&&!s.ultimate&&!p.down&&!p.stun&&p.pose==='None';
+    const visible=offBall&&!marked?1-smooth((Math.abs(followPlay)-1.65)/1.3):1;
+    const glance=clamp(mix(followPlay*visible,receiveBearing,catchTurn),-1.49,1.49);
     const scan=outlet?mix(glance,outlet.eyes,outlet.pull):glance;
     look=mix(look,around?.eyes??scan,ease(15));
     const glanceY=clamp(Math.atan2(local.y-jump-height-34,Math.hypot(local.x,local.z)),-.28,.34);
@@ -4096,6 +4102,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       // before the dribble clock resumes. Follow that press through the join.
       const aim=mix(mix(pitch,.208,pressing),.045+.205*smooth((surge+.31)/.84)*(1-lanePressure),thrust);
       const lookDown=mix(aim,Math.max(aim,.172),smooth(stickDrive));
+      if(offBall&&!nod)nod=pitch;
       nod+=clamp(lookDown-nod,-dt*3.4,dt*3.4);
       head.premultiply(yawPitch(0).setFromAxisAngle(axis,nod-pitch));
     }else nod=0;
@@ -4677,6 +4684,30 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(fitted!==frame.pose){sourcePose??=frame.pose;frame.pose=fitted;}
     const wrapped=euroWrap(s,p,frame,r,init||dt<=0||dt>.025,dribbleRoom,gripPressure);
     const display=approachSupport(wrapped,euro&&!init?p.actionSerial:-1,p.actionPhase,approachFoot,approachBeat,p.vx,p.vy);
+    // Once the running lean and the turn have settled, limit the scan
+    // in court space. Retain the authored neck link and the head roll.
+    // Rebound ownership can precede the visible grip by several ticks.
+    // Let the chin follow the descending ball through that handoff.
+    const followBoard=a===A.ReboundGrab&&!p.down&&!p.stun&&!s.stop;
+    if(offBall||followBoard){
+      const neck=display.pose[Joint.Neck],head=display.pose[Joint.Head];
+      const forward=v(0,0,1).applyQuaternion(head.rotation);
+      const chestLine=v(0,0,1).applyQuaternion(display.pose[Joint.Chest].rotation);
+      const shoulder=Math.atan2(chestLine.x,chestLine.z);
+      const wanted=Math.atan2(forward.x,forward.z),pitch=Math.asin(clamp(-forward.y,-1,1));
+      const target=shoulder+clamp(wrap(wanted-shoulder),-1.18,1.18);
+      const active=scanActive&&!init&&dt<=.05;
+      scanYaw=followBoard?wanted:active?scanYaw+clamp(wrap(target-scanYaw),-dt*8,dt*8):target;
+      scanPitch=active?scanPitch+clamp(pitch-scanPitch,-dt*2.8,dt*2.8):pitch;
+      if(Math.abs(wrap(scanYaw-wanted))+Math.abs(scanPitch-pitch)>1e-6){
+        const delta=yawPitch(scanYaw,scanPitch).multiply(yawPitch(wanted,pitch).invert());
+        head.rotation.premultiply(delta);
+        const bend=new Quaternion().slerp(delta,.42);
+        neck.rotation.premultiply(bend);
+        head.at.sub(neck.at).applyQuaternion(bend).add(neck.at);
+      }
+    }
+    scanActive=offBall||followBoard;
     if(comboShot){
       const tick=comboShot.tick;
       if(tick>6&&tick<30){
