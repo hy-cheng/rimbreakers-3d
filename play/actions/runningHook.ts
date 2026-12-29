@@ -35,7 +35,6 @@ export function runningHook(s:MatchState,p:PlayerState,unit=0) {
   // Separate the airborne arc from leg extension. Keep reaching
   // through release as the shot stance starts to lower the hips.
   const push=beat(.24,.5)-beat(.66,.88),reachUp=beat(.59,.67)-beat(.67,.81);
-  const air=(t-.61)/.235;
   const rim=Math.atan2((p.team?-1:1)*(s.courtLen*.5-s.rimInset)-p.x,-p.y);
   return {
     // The shot stance already wants to crouch when the hand opens.
@@ -45,7 +44,7 @@ export function runningHook(s:MatchState,p:PlayerState,unit=0) {
     // direct sink unwinds. Neither term contributes to airborne lift.
     recovery:(5.2+.54*absorb)*beat(.89,.98),
     transfer:clamp((t-.89)/.11)**2,
-    side,absorb,active:true,lift:Math.max(0,.25*(1-air*air)-p.z),
+    side,absorb,active:true,lift:0, // Core supplies the complete arc through p.z.
     sink:7*load+4*land+yieldLoad-2.5*push-1.2*reachUp,turn:.49*turn,twist:.53*turn,
     pitch:.21*load-.06*drive,roll:.12*drive,
     socket(){}, // Keep the stock pickup until the solved wrist takes contact.
