@@ -19,7 +19,7 @@ function stance(){
 
 // Only the displayed pose changes. Retain the incoming knee plane and the
 // original twist of each limb, including mirrored and single-leg plants.
-function solve(source:Frame['pose'],pose:Frame['pose'],j:number,margin=.08){
+export function refitLimb(source:Frame['pose'],pose:Frame['pose'],j:number,margin=.08){
   const a=source[j].at,b=source[j+1].at,c=source[j+2].at;
   const root=pose[j].at,ankle=pose[j+2].at,axis=ankle.clone().sub(root);
   const thigh=a.distanceTo(b),shin=b.distanceTo(c),d=axis.length();
@@ -30,7 +30,13 @@ function solve(source:Frame['pose'],pose:Frame['pose'],j:number,margin=.08){
   const old=c.clone().sub(a).normalize();
   const pole=b.clone().sub(a);
   pole.addScaledVector(old,-pole.dot(old)).applyQuaternion(new Quaternion().setFromUnitVectors(old,axis));
-  if(pole.lengthSq()<1e-7)pole.set(0,0,1).applyQuaternion(pose[j+2].rotation);
+  if(pole.lengthSq()<1e-7){
+    // A straight elbow or knee has no incoming bend plane. The fallback
+    // must also be perpendicular to the new line to keep both lengths.
+    pole.set(0,0,1).applyQuaternion(pose[j+2].rotation);
+    pole.addScaledVector(axis,-axis.dot(pole));
+    if(pole.lengthSq()<1e-7)pole.set(Math.abs(axis.x)<.8?1:0,0,Math.abs(axis.x)<.8?0:1).cross(axis);
+  }
   const run=(span*span+thigh*thigh-shin*shin)/(2*span);
   pose[j+1].at.copy(root).addScaledVector(axis,run)
     .addScaledVector(pole.normalize(),Math.sqrt(Math.max(0,thigh*thigh-run*run)));
@@ -74,7 +80,7 @@ export function createPushOff(){
           const pose=f.pose.map(q=>({at:q.at.clone(),rotation:q.rotation.clone()}));
           for(const j of legs){
             pose[j+2].at.y+=load-seat;
-            solve(f.pose,pose,j);
+            refitLimb(f.pose,pose,j);
           }
           displayed={...f,pose,origin:f.origin.clone().setY(f.origin.y-load)};
           actor.frame=displayed;
@@ -186,7 +192,7 @@ export function createPushOff(){
           const limit=soleHeight(tread(foot.rotation))-origin.y;
           goal.y=Math.max(limit,goal.y-.48*follow*Math.max(0,goal.y-hip.y+reach));
         }
-        solve(f.pose,pose,j);
+        refitLimb(f.pose,pose,j);
       }
       actor.frame={...f,origin,pose};
     }
@@ -279,7 +285,7 @@ export function createLanding(){
       for(const j of pins){
         pose[j+2].at.add(delta);
         if(arms.includes(j))pose[j+3].at.add(delta);
-        solve(f.pose,pose,j,0);
+        refitLimb(f.pose,pose,j,0);
       }
       // The detailed digits are independent joints in the same space as
       // the palms. Moving only the two summary finger joints tears the grip.
