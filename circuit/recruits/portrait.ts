@@ -7,6 +7,7 @@ import { dressHair, hairMotion, type Mount } from '../../toon/heads/strands';
 import { recruitFace } from './face';
 import { north } from './north';
 import { central } from './central';
+import { commando, optics } from './commando';
 import { newHair } from './newhair';
 import { south } from './south';
 import { clearJacket, plait } from './plaits';
@@ -29,7 +30,10 @@ export function recruitHead(id:Recruit, skin:string, material:Material):ReturnTy
   // nearest a loose strand can be quite different across the shoulders.
   type Lock = {mount:Mount; side:number; shape:Sculpt};
   const locks:Lock[]=[];
-  styles[id]({id,form,head:fitted,loose:(mount,side=0)=>{
+  const patrol=id==='trip'||id==='relay';
+  if(patrol)root.userData.optics=optics(id);
+  const style=patrol?commando:styles[id];
+  style({id,form,head:fitted,loose:(mount,side=0)=>{
     const found=locks.find(part=>part.mount===mount&&part.side===side);
     if(found)return found.shape;
     const shape=new Sculpt();

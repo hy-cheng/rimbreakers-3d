@@ -146,7 +146,8 @@ test('Live women keep the captain sculpture and animated eyelids',()=>{
 
 test('recruit women keep the same sculpture and lid animation',()=>{
   const ids=Object.keys(profiles).filter(id=>!profiles[id].mens);
-  assert.ok(ids.includes('ren')&&ids.length>=39);
+  assert.ok(ids.includes('ren')&&ids.length>=38);
+  assert.ok(profiles.trip.mens&&profiles.relay.mens);
   for(const id of ids){
     const scale=check(recruitHead,id,profiles[id].skin);
     if(id==='ren')assert.equal(scale,.99);

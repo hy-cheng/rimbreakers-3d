@@ -59,8 +59,8 @@ const additions:Record<string,Pattern>={
   facet:{shirt:'#322C40',edge:cream,accent:'#D0C7D8',trim:'#B2A4CE',hem:38,sleeve:['right','#241E32',68.3,52]},
   cue:{shirt:'#222030',edge:'#197481',accent:'#BA305E',hem:47.7,cuff:[ink,'#262535']},
   fader:{shirt:'#282437',edge:'#17798B',accent:'#BE305D',hem:37.4,pad:['left',ink]},
-  trip:{shirt:'#1D1D26',edge:'#282934',accent:'#7CCAC1',trim:'#7CCAC1',hem:40.1},
-  relay:{shirt:'#25232C',edge:'#252331',accent:'#7CCAC1',trim:'#7CCAC1',pad:['left','#252331'],hem:38.2},
+  trip:{shirt:'#232635',edge:'#111422',accent:'#38F5FF',trim:'#38F5FF',cuff:['#151824','#38F5FF'],hem:40.1},
+  relay:{shirt:'#232635',edge:'#111422',accent:'#38F5FF',trim:'#38F5FF',cuff:['#151824','#38F5FF'],tights:['both','#202334'],hem:38.2},
 };
 export const numberless=(id:string)=>Object.hasOwn(additions,id);
 const cuts:Record<string,Pattern>={

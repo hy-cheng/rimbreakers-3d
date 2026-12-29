@@ -77,7 +77,8 @@ export function createCircuitPlayers(visualIds:readonly (OpponentId|AdditionalLo
     dress(body,player,paint){
       const id=ids[player.index];
       const standard=()=>{
-        if(id && additionalLook(id))return dressRecruit(id,body,paint,uniform(player.team));
+        if(id && additionalLook(id))return dressRecruit(id,body,paint,
+          id==='trip'||id==='relay'?undefined:uniform(player.team));
         if((!id||id===player.id)&&isRecruit(player.id))return dressRecruit(player.id,body,paint,uniform(player.team));
         if(!id&&body.id==='teo')return cheerJacket(body,paint,uniform(player.team));
         // The coach's signed squad occupies the three visitor slots.

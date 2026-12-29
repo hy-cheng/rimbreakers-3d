@@ -131,7 +131,10 @@ export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
     line(c,white,.41,'M-10 60L10 78');
     line(c,'#8FDDEA',.19,'M-6 61L9 71.7');
   }
-  if(id==='trip'||id==='relay')fill(c,'#414352','M-9 64L-4.3 66L-9.1 70L-5.3 68L-9.7 76Z');
+  if(id==='trip'||id==='relay')both(c,()=>{
+    const trace='M9 80L5.2 73L8.9 70L5.7 65L7.2 60';
+    line(c,'#102239',1.14,trace);line(c,accent,.65,trace);
+  });
   if(id==='reef')both(c,()=>line(c,'#88CFC1',.3,'M4 81Q9 77 10 71'));
   if(id==='cue')both(c,()=>{
     const dart='M5.6 60L4.6 64.4L6.2 68.2L5.4 72.1L8.6 76L12 74V60Z';
@@ -205,7 +208,7 @@ export function matchShorts(c:Ctx,id:string,back:boolean,p:Pattern){
     if((id==='flip'||id==='facet')&&s<0){
       fill(c,accent,'M2 38L11 53L11 46L5 38Z');line(c,white,.4,'M2 38L11 53');
     }
-    if((id==='trip'||id==='relay')&&s<0)fill(c,'#444657','M3.5 36L5.3 46L10.7 52L4.6 59L7.5 61L14 52L8 45L5.9 36Z');
+    if(id==='trip'||id==='relay')line(c,accent,.68,'M7 59L9.1 51L6.9 47L9 38M0 '+(h+1)+'H6L7.2 '+(h+3)+'L9 '+(h+1)+'H15');
     if(id==='fader'||id==='cue'){
       fill(c,id==='fader'?edge:accent,'M7 36L6.4 62H12V36Z');
       line(c,id==='fader'?accent:edge,.38,'M7 36L6.4 62');

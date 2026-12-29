@@ -3,6 +3,9 @@ const assert=require('node:assert/strict');
 // Exercise the real skinned meshes without loading the game, arena or WebGL.
 // Canvas drawing commands only generate textures, which these tests don't sample.
 const {outputFiles}=require('esbuild').buildSync({stdin:{resolveDir:__dirname,contents:`
+export {recruitHead} from './recruits/portrait';
+export {profiles} from './recruits/profiles';
+export {MeshBasicMaterial} from 'three';
 export {createCircuitPlayers} from './opponents';
 export {makeModel} from '../toon/rig';
 export {createPaint} from '../toon/paint';
@@ -45,4 +48,19 @@ test('Underground ink stays on home slots and preserves rig, identity and signed
       }finally{plain.dispose();street.dispose();}
     }
   }finally{paint.dispose();}
+});
+
+test('Trip and Relay have twin and quad night optics plus matching rear indicators',()=>{
+  const {recruitHead,profiles,MeshBasicMaterial}=mod.exports;
+  const material=new MeshBasicMaterial();
+  for(const [id,n] of [['trip',2],['relay',4]]){
+    const head=recruitHead(id,profiles[id].skin,material);
+    try{
+      const glass=head.root.userData.optics;
+      assert.equal(glass.filter(p=>p.z>0).length,n);
+      assert.equal(glass.filter(p=>p.z<0).length,n);
+      for(const {x,y,z,r} of glass)assert.ok(Number.isFinite(x+y+z)&&r>0);
+    }finally{head.dispose()}
+  }
+  material.dispose();
 });
