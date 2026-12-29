@@ -177,14 +177,15 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean,fit?:WomanFit) {
 }
 
 function mouth(head:Sculpt,skin:string,fit?:WomanFit) {
+  const grin=fit?.grin??0;
   const call=fit?.mood==='call',smirk=fit?.mood==='smirk';
   for(const part of ['inside','upper','lower'] as const){
     head.grid(56,12,(u,v)=>{
       const t=2*u-1,r=Math.abs(t),a=1-t*t;
       const pose=(k:number)=>{
-        const x=t*[.92,.855,1.128][k];
-        const mid=-5.151+[.102*t*t+(smirk?.139:.048)*t,.046*t*t+.025*t,-.119*t*t][k]-.016*bell(t/.152);
-        const open=[call?.193:.018,.028,.227][k]*a**.726;
+        const x=t*[.92+.78*grin,.855,1.128][k];
+        const mid=-5.151+[(.102+.41*grin)*t*t+(smirk?.139:.048)*t,.046*t*t+.025*t,-.119*t*t][k]-.016*bell(t/.152);
+        const open=[grin?.24*grin+.43*grin**10:call?.193:.018,.028,.227][k]*a**.726;
         if(part==='inside')return at(x,mid+open*(2*v-1),.033);
         const top=part==='upper',h=top?v:1-v;
         const span=top?.106+.029*bell((r-.237)/.164):.15;
@@ -194,8 +195,9 @@ function mouth(head:Sculpt,skin:string,fit?:WomanFit) {
       const color=fit?.lip?(upper?fit.lip:dye(fit.lip,skin,.39)):upper?'#c05b58':'#f59287';
       const tint=dye(color,skin,.95*h*h+.36*r**5);
       const c=part==='inside'?'#54212c':dye(tint,'#ffe7d9',upper?0:.46*bell((t+.145)/.27)*bell((v-.61)/.108));
-      return {p:pose(0),c,art:part==='inside'?line:skinTone,morph:{
-        focus:{p:pose(1)},effort:{p:pose(2),c:part==='inside'&&v>.58?'#ffead7':c}
+      const tooth=part==='inside'&&grin>0&&v>.19+.26*grin**8&&r<.97;
+      return {p:pose(0),c:tooth?'#FFF3E6':c,art:part==='inside'?line:skinTone,morph:{
+        focus:{p:pose(1),c:tooth?c:undefined},effort:{p:pose(2),c:part==='inside'&&v>.58?'#ffead7':c}
       }};
     });
   }

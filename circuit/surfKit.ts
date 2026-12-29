@@ -27,7 +27,21 @@ export function surfKit(body:Body,paint:Paint){
     c.fillStyle=teal+'D9';c.fillRect(0,0,1,1);
     c.fillStyle='#86CECF22';
     for(let j=0;j<88;j++)for(let i=0;i<176;i++)c.fillRect((i+.5*(j%2))/176,j/88,.002,.004);
+    // Contour lines under the foam and a twin-needle side binding.
     for(const u of [.25,.75]){
+      c.save();c.translate(u,0);
+      c.lineWidth=.0024;c.strokeStyle='#67DAE83D';
+      for(let row=0;row<11;row++){
+        const y=.16+.046*row;
+        c.beginPath();c.moveTo(-.25,y);
+        c.bezierCurveTo(-.12,y-.18,.04,y+.19,.25,y);c.stroke();
+      }
+      for(const s of [-1,1]){
+        c.fillStyle=surf;c.fillRect(s*.218-.012,0,.024,1);
+        c.fillStyle=foam;c.fillRect(s*.205-.002,0,.004,1);
+        for(let j=0;j<48;j++)c.fillRect(s*.218,j/48,.002,.009);
+      }
+      c.restore();
       c.save();c.translate(u,panel==='vest'?.94:.704);
       const s=panel==='vest'?1:.64;
       c.scale(.021*s,-.043*s);breaker(c);c.restore();

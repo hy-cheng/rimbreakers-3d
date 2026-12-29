@@ -112,7 +112,16 @@ export function prints(id:string,b:Body,p=pattern(id)){
         c.rect(-13,p.crop-.03,26,21);c.clip();
       }
     }
-    if(numberless(id))warmup(c,id,b,back,p);
+    if(numberless(id)){
+      warmup(c,id,b,back,p);
+      // Let the seams disappear into a crop or under the waistband.
+      both(c,()=>{
+        const seam=back?'M7.6 73Q5 67 6.8 59':'M6.86 71Q5.48 65 6.14 59';
+        line(c,'#180E293D',.29,seam);
+        line(c,'#FFF4DF38',.097,seam);
+        lockstitch(c,seam,.18,.04);
+      });
+    }
     else {fittedTop(c,id,back,p);workTop(c,id,b,back,p);profession(c,id,b,back,p);sportTop(c,id,back,p);}
     if(['kitt','ro','drew','fader','cue','jace','reef'].includes(id))trainingFolds(c,id,back,p);
     else{
@@ -139,7 +148,16 @@ export function prints(id:string,b:Body,p=pattern(id)){
   });
 
   draw('shorts',(c,back)=>{
-    if(numberless(id))matchShorts(c,id,back,p);
+    if(numberless(id)){
+      matchShorts(c,id,back,p);
+      both(c,()=>{
+        const side=`M7.9 59L7.1 ${p.hem??43}`;
+        weave(c,side+'H12V59Z','mesh');
+        lockstitch(c,side,.12,.03);
+        line(c,'#160E283D',.21,'M3.8 58Q6.4 55 7.45 55');
+        line(c,'#FFF6E73D',.09,'M3.7 58Q6.3 54.8 7.45 54.8');
+      });
+    }
     else {fittedBottom(c,id,back,p);workPants(c,id,p);sportBottom(c,id,back,p);}
     c.save();
     c.globalAlpha=id==='zia' ? .13 : id==='leni'||id==='cue'||id==='ro' ? .36 : numberless(id) ? .55 : .62;

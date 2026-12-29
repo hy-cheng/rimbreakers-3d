@@ -5,6 +5,14 @@ import type { Recruit } from '../profiles';
 import { blush, freckles } from './details';
 import { portraits } from './portraits';
 
+// Keep Val's moving eyelids intact. Vary the ink at the outer corner and
+// the resting smile independently of the focus and exertion targets.
+const accents:Partial<Record<Recruit,[number,number,boolean,number]>>={
+  kitt:[1.18,1.24,true,0],imani:[1.28,1.14,false,0],ro:[.94,1.03,true,1],
+  nae:[1.15,1.17,false,0],zia:[1.04,1.26,true,0],indy:[1.2,1.06,true,.82],
+  leni:[.88,.93,true,0],mako:[1.13,1.16,false,.92],bly:[1.28,1.3,false,0],cue:[.91,.85,false,0]
+};
+
 export function womanFace(id:Recruit,head:Sculpt,skin:string,material?:Material){
   const {jaw:[cheek,,,floor,,relief],colours:[brow,iris,light],finish:[flush,lip],
     smile,call,squint}=portraits[id];
@@ -17,10 +25,25 @@ export function womanFace(id:Recruit,head:Sculpt,skin:string,material?:Material)
   if(call)fit.mood='call';
   else if(smile[3]>.18||smile[2]>.42)fit.mood='smirk';
   if(squint===1||squint===-1)fit.wink=squint;
+  const accent=accents[id];
+  if(accent){
+    const [thickness,wing,lowerFlick,grin]=accent;
+    fit.lashes={thickness,wing,lowerFlick};
+    fit.grin=grin;
+    fit.lash=id==='ro'||id==='mako'?'#471626':'#21121E';
+    if(id==='nae')fit.mood=undefined;
+    if(id==='cue')fit.mood='call';
+  }
   const form=sculptWoman(head,skin,fit,material);
 
   // Project the original accents onto the new cheeks. The bridge, ear
   // folds and sockets are already part of the shared surface.
+  if(accent){
+    const at=form.at(.054*size);
+    for(const s of [-1,1])head.stroke([[s*2.42*size,-3.18*size,.003],[s*2.89*size,-3.07*size,.062*size],
+      [s*3.24*size,-2.99*size,.002]],at,dye(skin,'#FFDFCE',.44));
+    if(id==='bly'||id==='zia')head.disc(-3.16*size,-3.39*size,.092*size,.086*size,at,'#49222B');
+  }
   if(flush>.43){
     const bright=dye(skin,'#FFEDDA',.396-.127*relief);
     for(const s of [-1,1])blush(head,form,skin,s,bright,size);

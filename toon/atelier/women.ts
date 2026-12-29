@@ -16,6 +16,7 @@ export type WomanFit=Iris & {
   star?:boolean;
   wink?:1|-1;
   mood?:'call'|'smirk';
+  grin?:number;
 };
 
 // The head and its eyelids use a single uniform scale. Return the same

@@ -76,8 +76,12 @@ test('cross-sport and support kits have blank faces on either team and keep thei
     }
     assert.deepEqual(uniform(id),home,id);
   }
-  for(const id of ['mako','andre','taz','flip','facet'])assert.equal(uniform(id).wear.sleeve,'right',id);
-  for(const id of ['reef','fader','relay'])assert.equal(uniform(id).wear.pad,'left',id);
+  for(const id of ['mako','andre','taz'])assert.equal(uniform(id).wear.sleeve,'right',id);
+  // The green suits cover both arms continuously without a separate sleeve.
+  for(const id of ['flip','facet'])assert.equal(uniform(id).wear.sleeve,undefined,id);
+  assert.equal(uniform('relay').wear.tight,'both');
+  assert.equal(uniform('relay').wear.pad,undefined);
+  for(const id of ['reef','fader'])assert.equal(uniform(id).wear.pad,'left',id);
   assert.equal(uniform('super').wear.pad,'right');
   assert.equal(uniform('andre').wear.pad,'both');
   assert.equal(uniform('jace').wear.tight,'left');
