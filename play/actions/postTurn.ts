@@ -13,6 +13,7 @@ export function createPostTurn(){
   let airborne:ReturnType<typeof createPostShot>|undefined;
   let winding=0,seat=0,plant:Side=1,hold=0,pivot=0,late=false;
   let active=false,ready=false,seen=false,face=0;
+  let backed=false,shake=false;
   return (s:MatchState,p:PlayerState,last:Pose,dt:number,release?:number,origin=v(),previousBall?:Vector3,unit=1)=>{
     if(!Number.isFinite(release)||!release||release<=0)release=undefined;
     const carry=s.phase===P.Carry&&!(p.actionFlags&F.ReleasePassed);
@@ -21,6 +22,7 @@ export function createPostTurn(){
       !s.paused&&!p.down&&!p.stun&&!(p.actionFlags&F.Ultimate);
     const styled=p.actionId===A.Fadeaway&&scoringStyle(p)===ScoreStyle.PostTurn;
     const fromPost=ready;
+    const established=backed;
     const start=fromPost||(!seen&&p.hold>0);
     // A cold driver has no wrist history until its first sample completes.
     // Driver init starts fresh. A live interruption must still disarm
@@ -28,6 +30,7 @@ export function createPostTurn(){
     // the hand and uses the current hold, facing and release clocks.
     seen=styled&&(seen||!live||shot||dt!==0&&(fromPost||p.hold>0));
     ready=live&&carry&&!p.air&&p.z<.04&&(p.actionId===A.PostBackDown||p.actionId===A.ElbowSeal);
+    backed=ready&&p.actionId===A.PostBackDown&&p.actionAge>=.2-1e-6;
     if(ready)face=Math.atan2(p.faceX,p.faceY);
     const valid=Number.isFinite(p.actionAge)&&p.actionAge>=0&&Number.isFinite(p.actionPhase)&&
       Number.isFinite(p.hold)&&p.hold>=0&&(!shot||Number.isFinite(p.actionSpan)&&p.actionSpan>0);
@@ -42,6 +45,7 @@ export function createPostTurn(){
       phase=createPostPhase();airborne=undefined;
       const {feet,palms,hands,base,pickup,support}=phase.entry;
       late=p.actionAge>0||!fromPost;
+      shake=established&&!late;
       active=true; hold=p.hold;
       pivot=late?1:0; winding=0;
 
@@ -94,7 +98,7 @@ export function createPostTurn(){
     }
 
     if(!airborne){
-      phase.entry.prepare({seat,plant,hold,pivot,face,winding,late});
+      phase.entry.prepare({seat,plant,hold,pivot,face,winding,late,shake});
       // A small loading pulse can raise the hips while the receiving
       // shoe is still on the floor. Only switch to flight on takeoff.
       const takeoff=p.actionFlags===undefined||!!(p.actionFlags&F.Airborne);
