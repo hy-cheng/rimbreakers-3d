@@ -41,6 +41,7 @@ import {postGuardCue} from './actions/post';
 import {onballCues} from './actions/onball';
 import {createStepMotion} from './actions/stepback';
 import {euroCatchTravel} from './actions/euroCatch';
+import {createEuroApproach} from './actions/euroApproach';
 import {createEuroEntry} from './actions/euroEntry';
 import {createEuroDeflection} from './actions/euroDeflection';
 import {euroHands} from './actions/euroHands';
@@ -1348,6 +1349,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let gatherEntry:ReturnType<typeof createGatherEntry>|undefined;
   const betweenPickup=createBetweenPickup(b);
   let catchSerial=-1,catchOrder:MatchState['possessionId'];
+  const approachSupport=createEuroApproach();
   const euroEntry=createEuroEntry(unit);
   const euroWrap=createEuroWrap(),euroReturn=createEuroReturn(unit),deflection=createEuroDeflection(carryPalm);
   const euroLanding=createEuroLanding(),euroRange=createEuroRange(),euroArm=euroHands();
@@ -2034,6 +2036,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const swivel=(keyTurn*1.22+.11*load)*pump;
     const defence=guard||block?pressureTurn(lateralStep,pressure,
       Math.tanh(local.dot(across)/41),keyTurn*run*2.3,Math.abs(load))*(1-.9*chase):0;
+    let approachFoot=-1,approachBeat=0;
     const plant=inStride||cheering(a)||response.moving?undefined:take?.front;
     const landing=shoot && !holding?(1-smooth(Math.abs(p.actionAge-.51)/.17))*(sky?sky.landingWeight:1):0;
     // A quiet stance can yield after the shot unlocks. Drop that bias
@@ -2328,6 +2331,13 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       const depth=mix(side*mix(4+5*catchWeight,0,yieldStep)+offset*Math.cos(travelAngle),34,fall.soles[fi].ahead);
       const swing=Math.sin(Math.PI*flight);
       let footLift=down?0:Math.max(swing*swing*yieldStep*(6+pace*13),key?clamp(-key[3]-5,0,26)*(1-fromScreen):0);
+      if(euro&&key&&holding&&s.owner===p.index&&!init&&dt>0&&dt<=.025&&
+         !jump&&!p.air&&!p.z&&!down&&!s.stop&&!s.blocked&&!s.freeze&&!s.paused&&
+         !p.stun&&!s.ultimate&&!s.oop&&p.actionPhase<.15&&speed>2&&u<duty&&
+         footLift>0&&swing===0){
+        approachFoot=fi;
+        approachBeat=u/duty;
+      }
       if(!key && !down)footLift=mix(footLift,gait[fi].heel*smooth(flight/.19)*(.65+.42*pace),drive);
       // Let the folded heel fall as it passes beneath the hip on a
       // moving catch. The pre-catch cycle was still lifting the toe
@@ -4576,7 +4586,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const kicked=postKick.fit(exitPose,s,p,dt,turnaround?.launch,!!turnaround||deflectedPost);
     const fitted=turnaround&&!deflectedPost?turnaround.recover(kicked):kicked;
     if(fitted!==frame.pose){sourcePose??=frame.pose;frame.pose=fitted;}
-    return euroWrap(s,p,frame,r,init||dt<=0||dt>.025,dribbleRoom);
+    const wrapped=euroWrap(s,p,frame,r,init||dt<=0||dt>.025,dribbleRoom);
+    return approachSupport(wrapped,euro&&!init?p.actionSerial:-1,p.actionPhase,approachFoot,approachBeat,p.vx,p.vy);
   }
   function presentStroke(s:MatchState,p:PlayerState,radius:number,chest:Quaternion,
       beat:NonNullable<ReturnType<typeof gate.advance>>){
