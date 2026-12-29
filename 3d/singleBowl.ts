@@ -3,7 +3,7 @@ import {
   Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Quaternion, Vector3,
 } from 'three';
 import type { CourtCamera } from '../court';
-import { type Artwork, addFan, fanBank, hallColors, tunnelGuests } from './arenaFans';
+import { type Artwork, addFan, fanBank, hallColors, tunnelSide, tunnelGuests } from './arenaFans';
 import { parkShell, parkTunnel } from './floodlightPark';
 import { foundryShell, foundryTunnel } from './foundry';
 import { haloShell, haloTunnel } from './halo';
@@ -97,7 +97,8 @@ function chair(b: Bank, x:number, y:number, z:number, nx:number, nz:number, row:
   const idx=Math.floor(b.random()*10);
   const near=row<2, outer=row>=6;
   const empty=b.random() < (outer ? .066 : .034);
-  const besideTunnel=x>11 && z< -6 && Math.abs(x+z-endLine+sideLine)<5;
+  const depth=z*tunnelSide(b.id);
+  const besideTunnel=x>11 && depth>6 && Math.abs(x-depth-endLine+sideLine)<5;
   const standing=!empty && b.random() < (near ? .06 : outer ? .32 : .16) && !(besideTunnel && row<4);
   const width=row < 0 ? .58 : .52;
   b.box(x+nx*.264,y+.558,z+nz*.264,width,.498,.098,b.seat,yaw);
@@ -128,6 +129,9 @@ function grandstand(b:Bank, end:boolean, sign:number) {
   const nx=end ? sign : 0, nz=end ? 0 : sign;
   const {stone,metal,light,rail,shade,tread}=b.tone;
   const far=!end && sign<0;
+  const entranceSide=tunnelSide(b.id);
+  const cutsLeft=end && sign>0 && entranceSide<0;
+  const cutsRight=end ? sign>0 && entranceSide>0 : sign===entranceSide;
   const aisle=end ? 4.32 : 7.1, step=.58;
   const pos=(u:number,y:number,d:number):Point=>end ? [sign*(extent+d),y,u] : [u,y,sign*(extent+d)];
   const fill=(u:number,y:number,d:number,w:number,h:number,t:number,c:number)=>{
@@ -136,8 +140,8 @@ function grandstand(b:Bank, end:boolean, sign:number) {
   function section(a:number,e:number) {
     // Each successive row reaches farther into the corner. Its cut end
     // tucks inside the sloping sidewall without crossing the passage.
-    const cutStart=end && sign>0 && a===-half;
-    const cutEnd=far && e===half;
+    const cutStart=cutsLeft && a===-half;
+    const cutEnd=cutsRight && e===half;
     const edge=(depth:number)=>half+curve+depth-Math.SQRT2*jamb;
     for(let row=0;row<rows;row++) {
       const y=low+rise*row,d=run*(row+.5);
@@ -160,7 +164,7 @@ function grandstand(b:Bank, end:boolean, sign:number) {
     }
     if(!end) {
       const p=far && a>0 ? Math.max(a,9.68) : far && e>0 ? -3.15 : a;
-      const q=cutEnd ? edge(-1.07) : far && e<0 ? Math.min(e,-9.68) : far ? 3.15 : e;
+      const q=cutEnd ? edge(-1.07) : far && e<0 ? Math.min(e,-9.68) : far && a<0 ? 3.15 : e;
       const n=Math.floor((q-p)/.732);
       for(let i=0;i<n;i++) chair(b,...pos(p+(q-p)*(i+.5)/n,.002,-1.07),nx,nz,-1);
     }
@@ -184,7 +188,7 @@ function grandstand(b:Bank, end:boolean, sign:number) {
   }
   const top=rows*run, outer=9.93;
   const extra=curve+top-Math.SQRT2*jamb;
-  const left=end && sign>0 ? -half-extra : -half, right=far ? half+extra : half;
+  const left=cutsLeft ? -half-extra : -half, right=cutsRight ? half+extra : half;
   fill((left+right)/2,last/2,(top+outer)*.5,right-left,last,outer-top,stone);
   if (end && b.id==='floodlightpark') {
     const mid=(left+right)/2;
@@ -279,9 +283,10 @@ function upperDeck(b:Bank,s:number) {
 function entrance(root:Object3D,id:Hall,accent?:Color) {
   // The passage is still visible along the sideline after the near
   // baseline seats cut away during a change of possession.
-  const group=fanBank(root,'z',-sideLine);
-  group.position.set(endLine,0,-sideLine);
-  group.rotation.y=-Math.PI/4;
+  const side=tunnelSide(id);
+  const group=fanBank(root,'z',side*sideLine);
+  group.position.set(endLine,0,side*sideLine);
+  group.rotation.y=side>0 ? -3*Math.PI/4 : -Math.PI/4;
   group.name='Players tunnel';
   tunnelGuests(group,door/2-.57);
   const b=new Bank(group,id,1,accent);
@@ -421,7 +426,7 @@ export function mountSingleBowl(root:Object3D,id:Hall,accent?:Color,art?:Artwork
   }
   const ends=seating(true), flanks=seating(false);
   for (const [i,end] of ends.entries()) for(const [j,side] of flanks.entries()) {
-    if(sides[i]===1 && sides[j]===-1) continue;
+    if(sides[i]===1 && sides[j]===tunnelSide(id)) continue;
     corner(end,side,sides[i],sides[j]);
   }
   for(const b of [...ends,...flanks]) b.finish();

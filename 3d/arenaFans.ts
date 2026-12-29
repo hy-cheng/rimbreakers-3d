@@ -24,6 +24,9 @@ export type Artwork = Map<Illustration, Texture>;
 // fetching unrelated sheets or making a second copy of shared city art.
 const bowl = ['bleachers','rally','press','curbside','block-crowd'] as const;
 // Standalone games use house colours. Live supplies the home uniform instead.
+// Broadcast looks toward negative Z. Floodlight Park keeps the
+// players' entrance on the camera side, opposite the scorer tables.
+export const tunnelSide = (id: keyof typeof hallColors) => id==='floodlightpark' ? 1 : -1;
 export const hallColors = { foundry: 0xbb2934, halo: 0x62666b, pavilion: 0x197963, floodlightpark: 0x814dcc };
 const artByVenue: Record<string, readonly Illustration[]> = {
   finals: bowl, gametime: bowl, solstice: bowl,

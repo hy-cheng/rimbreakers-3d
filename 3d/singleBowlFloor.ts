@@ -1,6 +1,7 @@
 import {
   CanvasTexture, Color, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, SRGBColorSpace, Vector2,
 } from 'three';
+import { tunnelSide } from './arenaFans';
 import { haloY, radiusX, radiusZ } from './halo';
 
 type Hall = 'foundry' | 'halo' | 'pavilion' | 'floodlightpark';
@@ -167,7 +168,7 @@ const lighting = {
   `,
 };
 
-const falloff = `
+const falloff = (id:Hall) => `
   // The two scorer tables straddle midcourt. Use the front face for
   // reflected light and the cabinet footprint for contact on the apron.
   float tableY = (-8.65-p.y)/min(-.001,slope.y);
@@ -186,6 +187,8 @@ const falloff = `
   row *= smoothstep(.29,.9,abs(q.x-7.1));
   if (p.y < 0.) {
     row *= 1.-smoothstep(2.85,3.36,q.x)+smoothstep(9.61,10.1,q.x);
+  }
+  if (p.y * ${tunnelSide(id)}. > 0.) {
     row *= 1.-smoothstep(10.96,11.47,p.x);
   }
   float chairs = row * (1.-smoothstep(.13,.68,abs(q.y-9.18)));
@@ -263,7 +266,7 @@ export function singleBowlFloor(root: Object3D, id: Hall, accent?: Color) {
           ${id === 'foundry' ? '.34' : id === 'halo' ? '.49' : '.41'},.69,1.27);
         ${surface[m.name]}
         ${lighting[id]}
-        ${falloff}
+        ${falloff(id)}
       `;
       shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', `
         #include <shadowmap_pars_fragment>

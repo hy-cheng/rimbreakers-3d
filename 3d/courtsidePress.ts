@@ -1,5 +1,5 @@
 import { CanvasTexture, Color, FrontSide, SRGBColorSpace, type Object3D, type Texture } from 'three';
-import { addFan, fanBank } from './arenaFans';
+import { addFan, fanBank, tunnelSide } from './arenaFans';
 import { Facades } from './facades';
 
 type Venue = 'foundry' | 'halo' | 'pavilion' | 'floodlightpark';
@@ -280,8 +280,8 @@ function endSeats(root:Object3D,id:Venue,side:number,map:Texture,accent?:Color) 
   const fabric = accent ? new Color(panel).lerp(accent,.18).getHex() : panel;
   for (const wing of sides) {
     // An aisle at 4.32 m splits each wing. Stop the east bank short of
-    // the diagonal entrance on the negative world-Z side.
-    const count = side>0 && wing<0 ? 6 : 9;
+    // the diagonal entrance, independent of the scorer tables.
+    const count = side>0 && wing===tunnelSide(id) ? 6 : 9;
     for(let i=0;i<count;i++) {
       const x=wing*(i<4 ? 1.60+i*.69 : 5.21+(i-4)*.69);
       chairs.block(x,.558,-.264,.58,.498,.098,fabric);

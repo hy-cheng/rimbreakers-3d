@@ -322,8 +322,8 @@ try {
       const tunnel=root.getObjectByName('Players tunnel');
       if(id==='floodlightpark'){
         assert.equal(root.getObjectsByProperty('name','Players tunnel').length,1);
-        assert.deepEqual(tunnel.position.toArray(),[15.4,0,-10.15]);
-        assert.equal(tunnel.rotation.y,-Math.PI/4);
+        assert.deepEqual(tunnel.position.toArray(),[15.4,0,10.15]);
+        assert.equal(tunnel.rotation.y,-3*Math.PI/4);
         assert.equal(root.getObjectsByProperty('name','Corner floodlight').length,4);
         assert.ok(!root.getObjectByName('Pro roof'));
         assert.ok(root.getObjectByName('Park district apartments and offices'));
