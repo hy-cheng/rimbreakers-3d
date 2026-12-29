@@ -1,5 +1,5 @@
 import {Vector3,Quaternion} from 'three';
-import {Joint,legJoint,digitIndex,digits,fingerPath,clamp,smooth} from '../../../src/render/toon/mesh';
+import {armLength,foreLength,Joint,legJoint,digitIndex,digits,fingerPath,clamp,smooth} from '../../../src/render/toon/mesh';
 import type {Pose} from '../../../src/render/toon/rig';
 import type {Body} from '../../../src/render/toon/roster';
 import {EWebAction as Action,PlayPhase,type MatchState,type PlayerState} from '../../../src/sim/types';
@@ -57,12 +57,12 @@ export function createSocketGuard(b:Body,clearance?:Vector3,lineup?:readonly Bod
     nearby.set(player.id,target);
     return target;
   }
-  function pocket(s:MatchState,p:PlayerState,local:Vector3){
+  function pocket(s:MatchState,p:PlayerState,local:Vector3,draw:number,lean=0){
     // Slide the grip around a screen before solving either wrist.
     for(const other of s.players){
       if(other.index===p.index)continue;
       let x=p.x+local.x*b.unit-other.x,z=p.y+local.z*b.unit-other.y;
-      if(x*x+z*z>.45*.45)continue;
+      if(x*x+z*z>.45*.45&&!draw)continue;
       const target=dimensions(other);
       const level=local.y*b.unit-other.z;
       const h=level-clamp(level,.43*target.height,.735*target.height);
@@ -75,6 +75,26 @@ export function createSocketGuard(b:Body,clearance?:Vector3,lineup?:readonly Bod
       }
       const clearance=gameBallRadius+target.unit*(receive?8.58:7.42*target.build);
       const free=clearance*clearance-h*h;
+      if(draw){
+        const dx=p.x-other.x,dz=p.y-other.y,span=Math.hypot(dx,dz);
+        if(span>0){
+          const nx=dx/span,nz=dz/span;
+          const side=x*nz-z*nx;
+          // Keep the centre on the near side, allowing for the fitted
+          // chest depth. This parabola bounds the circular section
+          // without a vertical tangent at the edge of the pocket.
+          const radius=clearance+target.unit*lean;
+          const depth=radius-(side*side+h*h)/(2*radius);
+          const need=depth-x*nx-z*nz;
+          const margin=clearance*.1;
+          if(need > -margin){
+            const push=draw*smooth(span/clearance)*(need>=margin?need:(need+margin)**2/(4*margin));
+            x+=push*nx;z+=push*nz;
+            local.x+=push*nx/b.unit;
+            local.z+=push*nz/b.unit;
+          }
+        }
+      }
       if(x*x+z*z<free){
         // Keep the shift on the carrier's side of a deep crossing.
         const bias=.372*smooth((.216-Math.hypot(x,z))/.166);
@@ -122,7 +142,7 @@ export function createSocketGuard(b:Body,clearance?:Vector3,lineup?:readonly Bod
       local.z+=delta.z*amount;
     }
   }
-  function fitBall(pose:Pose,local:Vector3,hand:number,attached=true,s?:MatchState,p?:PlayerState){
+  function fitBall(pose:Pose,local:Vector3,hand:number,attached=true,s?:MatchState,p?:PlayerState,draw=0,padding=0){
     clearance?.setScalar(0);
 
     let screened=false;
@@ -158,7 +178,7 @@ export function createSocketGuard(b:Body,clearance?:Vector3,lineup?:readonly Bod
       }
     }
     if(p?.actionId===Action.Dribble)liftedThigh(pose,local);
-    if(s&&p)pocket(s,p,local);
+    if(s&&p)pocket(s,p,local,draw);
     for(const {j,offset,edge,radius} of sections){
       const joint=pose[j];
       centre.copy(offset).applyQuaternion(joint.rotation).add(joint.at);
@@ -169,7 +189,7 @@ export function createSocketGuard(b:Body,clearance?:Vector3,lineup?:readonly Bod
       delta.subVectors(local,centre);
       const x=delta.dot(lateral),z=delta.dot(front),y=delta.y;
       const dx=x-clamp(x,-edge,edge);
-      const square=radius*radius-y*y;
+      const square=(radius+padding)**2-y*y;
       const clear=square-dx*dx-z*z;
       if(clear<=0)continue;
       // A lateral hold slides around the near hip. A central gather comes
@@ -214,16 +234,59 @@ export function createSocketGuard(b:Body,clearance?:Vector3,lineup?:readonly Bod
       return shift;
     }
   }
-  return Object.assign(fitBall,{avoid});
+  // No pocket change when the nearest torso is beyond arm and ball range.
+  function pressure(s:MatchState,p:PlayerState){
+    let weight=0;
+    for(const other of s.players){
+      if(other.index===p.index)continue;
+      const d=Math.hypot(p.x-other.x,p.y-other.y);
+      const limit=b.unit*(b.shoulder+armLength+foreLength)+2*gameBallRadius+dimensions(other).unit*7.42;
+      weight=Math.max(weight,smooth((limit-d)/(2*gameBallRadius)));
+    }
+    return weight;
+  }
+  const at=new Vector3(),section=laneSection(at);
+  function screen(cast:readonly CastPose[],owner:number,origin:Vector3,local:Vector3,weight:number){
+    const y=(origin.y+local.y)*b.unit;
+    for(let i=0;i<cast.length;i++){
+      if(i===owner)continue;
+      const {frame,b:body}=cast[i];
+      if(!frame||frame.contact)continue;
+      const radius=section(y,frame.origin,frame.pose,body.unit)+.0005;
+      const available=radius**2-(y-at.y)**2;
+      if(available<=0)continue;
+      const dx=(local.x+origin.x)*b.unit-at.x,dz=(local.z+origin.z)*b.unit-at.z;
+      const length=Math.hypot(dx,dz);
+      if(length>=Math.sqrt(available)||!length)continue;
+      const amount=weight*(Math.sqrt(available)-length)/(length*b.unit);
+      local.x+=dx*amount;
+      local.z+=dz*amount;
+    }
+  }
+  return Object.assign(fitBall,{avoid,pressure,pocket,screen});
 }
 
-type CastPose={b:Body,frame?:{origin:Vector3,pose:Pose,contact:boolean,guided?:boolean,clearance?:Vector3,redirectY?:number}};
+// Read the same leaned spine as the display collision pass, without
+// advancing its velocity or directional history.
+function laneSection(p:Vector3){
+  const hip=new Vector3(),chest=new Vector3(),spine=new Vector3();
+  return (height:number,origin:Vector3,pose:Pose,unit:number)=>{
+      hip.copy(pose[Joint.Hip].at).add(origin).multiplyScalar(unit);
+      chest.copy(pose[Joint.Chest].at).add(origin).multiplyScalar(unit);
+      spine.subVectors(chest,hip);
+      const t=clamp((height-hip.y)/Math.max(.12,spine.y),0,1.24);
+      p.copy(hip).addScaledVector(spine,t);
+      return gameBallRadius+unit*(7.75+.89*Math.abs(t-.55));
+  };
+}
+
+export type CastPose={b:Body,frame?:{origin:Vector3,pose:Pose,contact:boolean,guided?:boolean,clearance?:Vector3,redirectY?:number}};
 
 // For an open lane, do nothing. Where the simulated pass cuts the newly
 // widened silhouette, carry the visible arc around the nearest side of
 // the rib cage. Deflections are lateral, so impact height stays fixed.
 export function createLaneGuard(){
-  const hip=new Vector3(),chest=new Vector3(),spine=new Vector3(),p=new Vector3();
+  const p=new Vector3(),section=laneSection(p);
   const shift=new Vector3(),velocity=new Vector3(),normal=new Vector3();
   const corrections=new Map<Body,Vector3>();
   function release(){
@@ -245,12 +308,7 @@ export function createLaneGuard(){
         if(bias)corrections.delete(b);
         continue;
       }
-      hip.copy(pose[Joint.Hip].at).add(origin).multiplyScalar(unit);
-      chest.copy(pose[Joint.Chest].at).add(origin).multiplyScalar(unit);
-      spine.subVectors(chest,hip);
-      const t=clamp((ball.y-hip.y)/Math.max(.12,spine.y),0,1.24);
-      p.copy(hip).addScaledVector(spine,t);
-      const radius=gameBallRadius+unit*(7.75+.89*Math.abs(t-.55));
+      const radius=section(ball.y,origin,pose,unit);
       const h=ball.y-p.y;
       const available=radius*radius-h*h;
       shift.subVectors(ball,p).setY(0);

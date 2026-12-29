@@ -1,7 +1,9 @@
+import {reach as solveLeg} from '../../toon/rig';
+import {soleHeight} from '../../toon/shoes';
 import type { Vector3 } from 'three';
 import { EWebAction as A, type MatchState, type PlayerState } from '../../../../src/sim/types';
 import type { Pose } from '../../../../src/render/toon/rig';
-import { clamp, Joint, mix, smooth } from '../../../../src/render/toon/mesh';
+import { ankleY, clamp, Joint, mix, smooth, v } from '../../../../src/render/toon/mesh';
 import type { Body, Side } from '../../../../src/render/toon/roster';
 
 export type PressureFoot={pin:Vector3;rise:number;planted:boolean};
@@ -46,6 +48,77 @@ export function createShieldLoad(b:Body){
   };
 }
 
+// At a braking split the next tread can still be descending when the
+// outside leg runs out of reach. Accept the load before its first roll,
+// then swing the released shoe once to the new side of the pelvis.
+function pressureSupport(u:number){
+  const priorFoot=v(),pin=v(),toe=v(),landing=v();
+  let oldSpan=0,lastSide=0,oldGap=0,support=0,weight=0,swing=0,returning=0;
+  const reset=()=>{lastSide=support=weight=swing=returning=0;};
+  function sole(f:Pose[number]){
+    return soleHeight(-Math.asin(clamp(v(0,0,1).applyQuaternion(f.rotation).y,-1,1)));
+  }
+  function place(pose:Pose,k:number,target:Vector3,turn:number){
+    const shoe=pose[k],hip=pose[k-2].at,knee=pose[k-1].at;
+    const a=hip.distanceTo(knee),b=knee.distanceTo(shoe.at);
+    const pole=knee.clone().sub(hip).normalize().lerp(v(0,0,1).applyQuaternion(shoe.rotation),turn);
+    shoe.at.copy(solveLeg(pose,k-2,hip,target,pole,a,b,v(1).applyQuaternion(shoe.rotation)));
+  }
+  function apply(pose:Pose,origin:Vector3,across:Vector3,speed:number,dt:number){
+    const side=support||(pose[Joint.RFoot].at.y<pose[Joint.LFoot].at.y?-1:1);
+    const stance=side<0?Joint.RFoot:Joint.LFoot,other=side<0?Joint.LFoot:Joint.RFoot;
+    const shoe=pose[other],base=pose[stance];
+    const h=sole(shoe),gap=(shoe.at.y-h)*u;
+    const heel=(base.at.y-sole(base))*u;
+    const hip=pose[stance-2].at,knee=pose[stance-1].at;
+    const length=hip.distanceTo(knee)+knee.distanceTo(base.at);
+    const span=base.at.distanceTo(hip)/length;
+    const extended=span>.85&&span>oldSpan;
+    oldSpan=span;
+    if(!support&&lastSide===side&&speed>1&&speed<3.5&&extended&&
+       gap>.10&&oldGap>gap&&heel<.003){
+      support=side;
+      pin.copy(shoe.at).add(origin);
+      const approach=pin.clone().sub(priorFoot).setY(0);
+      pin.add(approach.clampLength(0,speed*dt/u));
+      // Land outside the knee line by half a tread on a crowded cut.
+      const outside=v(-side,0,0).applyQuaternion(shoe.rotation).setY(0).normalize();
+      pin.addScaledVector(outside,3);
+    }
+    priorFoot.copy(shoe.at).add(origin);lastSide=side;oldGap=gap;
+    if(!support)return;
+    // Do not carry an old support across a stopped cut or beyond
+    // reach if the anticipated transfer does not develop.
+    const stranded=!swing&&pin.clone().sub(origin).setY(h).distanceTo(pose[other-2].at)>length;
+    if(!swing&&(returning||speed<1||stranded))returning+=Math.max(speed,1)*dt;
+    if(!swing&&!returning){
+      if(heel>.005){
+        landing.copy(pose[Joint.Hip].at).add(origin).addScaledVector(across,side*.28/u);
+      }else toe.copy(base.at).add(origin);
+    }
+    if(swing||(!returning&&heel>.005)){
+      const stride=Math.max(.25,Math.hypot(toe.x-landing.x,toe.z-landing.z)*u);
+      if(swing<1)swing=Math.min(1,swing+dt*(speed+2.5)/stride);
+      else if(returning||(heel>.005&&gap<.003)||speed<1||
+              landing.clone().sub(origin).setY(hip.y).distanceTo(hip)>.6*length)
+        returning+=Math.max(speed,1)*dt;
+      const goal=toe.clone().lerp(landing,smooth(swing)).sub(origin);
+      goal.y=sole(base)+Math.sin(Math.PI*swing)*.098/u;
+      goal.lerp(base.at,smooth(returning/.042));
+      const turn=smooth(swing)*(1-smooth(returning/.042));
+      if(returning<.042)place(pose,stance,goal,turn);
+    }
+    weight=clamp(weight+(swing>=1||returning?-1:1)*dt*24);
+    if(weight){
+      const target=shoe.at.clone().lerp(pin.clone().sub(origin),smooth(weight));
+      target.y=mix(shoe.at.y,h,smooth(weight));
+      place(pose,other,target,0);
+    }
+    if(!weight&&returning>=.042)reset();
+  }
+  return {apply,reset};
+}
+
 // Live pressure cuts. The last free shoe opens diagonally while the
 // incoming post supports the dip. Use the live bounce phase so one
 // stroke can flow into either a stop or an accelerating cut.
@@ -53,12 +126,15 @@ export function createPressureCut(b:Body){
   const u=b.unit;
   let shift=0,sink=0,turn=0,first=0,leave=0,lane=0,clearance=0,reach=0,high=.14,space=0;
   let on=false,from=1,post=-1,age=0,release=1,stroke=false,prior=0;
+  const support=pressureSupport(u);
   let sell=0;
   let back=false,shield=false,returning=false,loading=false;
   return (s:MatchState,p:PlayerState,hand:Side,dt:number,init:boolean,live:boolean,
           across:Vector3,forward:Vector3,feet:readonly PressureFoot[])=>{
     const draw=p.pose==='Carry_Retreat'||p.pose==='Carry_BackSplit';
     const active=draw||p.pose==='Carry_Split';
+    const check=live&&!init&&dt>0&&dt<=.05&&p.pose==='Carry_Split'&&p.actionId===A.Dribble&&!p.air&&!p.down&&!s.stop;
+    if(!check)support.reset();
     if(init||!live||dt<=0||dt>.05){
       on=stroke=loading=returning=false;
       release=1;
@@ -225,8 +301,40 @@ export function createPressureCut(b:Body){
       redirect:true,
       settle(pose:Pose,origin:Vector3,ball:Vector3){
         if(!active||shield)return;
+        if(check)support.apply(pose,origin,across,Math.hypot(p.vx,p.vy),dt);
         const low=smooth((t+.24)/.067)*(1-smooth((t-.12)/.093));
-        if(low)thread(pose,ball,low,origin);
+        if(!low)return;
+        thread(pose,ball,low,origin);
+        if(back)return;
+        // A raised receiving toe can travel with the split at the floor.
+        // Leave room inside that shoe, then unwind toward the new palm.
+        const foot=pose[from>0?Joint.RFoot:Joint.LFoot];
+        // Keep a low rolling heel and an extended stride on their own
+        // thread. Only a tucked, fully lifted shoe closes this lane.
+        const height=foot.at.y+origin.y;
+        const middle=pose[Joint.Hip].at.clone().add(origin).setY(ball.y);
+        const ankle=foot.at.clone().add(origin).setY(ball.y);
+        const distance=ankle.distanceTo(middle)*u;
+        const free=smooth((.41-ball.y*u)/.14)*smooth((height-2*ankleY)/.8)
+          *(1-smooth((distance-.36)/.04));
+        if(!free)return;
+        const tip=v(0,-2,7).applyQuaternion(foot.rotation).add(foot.at).add(origin);
+        const close=smooth((.34-tip.distanceTo(ball)*u)/.16);
+        if(close){
+          const inward=pose[Joint.LThigh].at.clone().sub(pose[Joint.RThigh].at).setY(0).normalize().multiplyScalar(from);
+          const ahead=inward.clone().set(-inward.z*from,0,inward.x*from);
+          const turn=smooth((t+.025)/.085);
+          ball.addScaledVector(inward,low*free*close*(3.7+4.3*turn))
+            .addScaledVector(ahead,low*free*close*(1.2-2.2*turn));
+          // When the receiving foot crosses under the hip, send the low
+          // through the open channel instead of chasing the moving toe.
+          const cross=1-smooth((distance-.275)/.10);
+          const lane=middle.addScaledVector(inward,2*(1-turn));
+          const open=smooth((lane.distanceTo(tip)*u-.215)/.06);
+          const y=ball.y;
+          ball.lerp(lane,free*low*cross*open*smooth(close/.5));
+          ball.y=y;
+        }
       },
       pitch:open*(.10+.14*through-(back?.09:0)),
       roll:-shift+open*.045*from*through,

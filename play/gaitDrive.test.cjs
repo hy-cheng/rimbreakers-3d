@@ -2696,3 +2696,59 @@ test('a first dribble can start before the wide catch foot comes down',async()=>
     assert.ok(free,'drive off the new contact');
   }
 });
+
+test('a level turning dribble skim stays in recovery across a one-ulp sole difference',async()=>{
+  const {createStrideTransfer,rest,gameAthlete,Vector3,Joint,soleHeight}=await rig;
+  const b=gameAthlete('malik'),origin=new Vector3(),floor=soleHeight(0);
+  // A .85 rig-unit skim at ankle height [4,8) has an operand ULP of 2^-50.
+  const height=floor+.85,ulp=4*Number.EPSILON;
+  for(const side of [-1,1])for(const hz of [60,120]){
+    const j=side>0?Joint.LFoot:Joint.RFoot;
+    function move(drop,dribbling=true){
+      const transfer=createStrideTransfer(b);
+      // Seed the shoe, turn across the mark, then observe the next recovery.
+      for(let i=0;i<3;i++){
+        const pose=rest(b);
+        pose[j-2].at.set(5*side,42,0);
+        pose[j-1].at.set(7*side,23,12);
+        pose[j].at.set(side*(9+5*i/(hz*b.unit)),height-(i===1?drop:0),0);
+        transfer(pose,origin,1/hz,true,{running:true,stepping:true,dribbling,heading:side,speed:2,driving:false});
+        if(i===2)return [pose[j-1].at,pose[j].at];
+      }
+    }
+    const level=move(0),rounded=move(ulp),landing=move(.001),offBall=move(ulp,false);
+    for(const [i,point] of level.entries()){
+      assert.deepEqual(rounded[i],point,'roundoff changed the knee or ankle');
+      assert.ok(landing[i].distanceTo(point)>.1,'real descent must still land');
+      assert.ok(offBall[i].distanceTo(point)>.1,'preserve the off-ball decision');
+    }
+  }
+});
+
+test('Euro score turn unloads the forefoot and returns to support at 60 Hz',async()=>{
+  const {createStrideTransfer,rest,Vector3,Joint,soleHeight}=await rig;
+  for(const side of [-1,1]){
+    const body={unit:.02,hip:5,shoulder:9},transfer=createStrideTransfer(body);
+    const j=side>0?Joint.LFoot:Joint.RFoot,other=side>0?Joint.RFoot:Joint.LFoot;
+    const up=new Vector3(0,1,0),origin=new Vector3();
+    let mark;
+    for(let i=0;i<23;i++){
+      const p=rest(body),shoe=p[j],yaw=side*Math.min(i,9)*.11;
+      p[other].at.y=soleHeight(0)+(i<10?4:0);
+      p[j-2].at.set(side*6,43,0);
+      p[j-1].at.set(side*7,23,10);
+      shoe.at.set(side*8,soleHeight(0)+(i>9&&i<17?4*Math.sin((i-9)*Math.PI/8):0),0);
+      shoe.rotation.setFromAxisAngle(up,yaw);
+      transfer(p,origin,1/60,true,{running:true,heading:yaw,driving:false,speed:1.6,walkOut:true});
+      const axis=new Vector3(0,0,1).applyQuaternion(shoe.rotation);
+      const gap=shoe.at.y-soleHeight(-Math.asin(axis.y));
+      if(i===0)mark=shoe.at.clone();
+      if(i>=2&&i<=9){
+        assert.ok(axis.y>.03&&Math.abs(gap)<1e-5,'turn over heel without flat tread spin');
+        assert.ok(shoe.at.distanceTo(mark)>.1,'ankle must travel around support');
+      }
+      if(i===13)assert.ok(gap>2,'let the next swing through');
+      if(i>=17)assert.ok(Math.abs(gap)<1e-5,'no rebound after replant');
+    }
+  }
+});

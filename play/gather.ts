@@ -1,4 +1,5 @@
-import {Quaternion,type Vector3} from 'three';
+import {ScoreStyle,scoringStyle} from './actions/scoringStyle';
+import {Matrix4,Quaternion,type Vector3} from 'three';
 import {EWebAction as A,PlayPhase as P,WebActionFlags as F,type MatchState,type PlayerState} from '../../../src/sim/types';
 import {inMotion} from '../../../src/render/2d/anticipation';
 import type {Approach} from '../../../src/render/2d/anticipation';
@@ -277,6 +278,7 @@ export function createGatherRelease(){
   const held=[new Quaternion(),new Quaternion(),new Quaternion()];
   const axis=v(),delta=new Quaternion(),end=new Quaternion(),old=v(),e=v();
   let age=1,arm=Joint.RArm,action=A.Idle;
+  let serial=-1,style=ScoreStyle.Ordinary;
   const pause=stoppedFinish();
   return (s:MatchState,p:PlayerState,pose:Pose,hand:number,contact:boolean,dt:number,init:boolean,local?:Vector3,radius?:number)=>{
     // Give the shooting arm room to the outside as an imminent swat checks the ball.
@@ -300,7 +302,18 @@ export function createGatherRelease(){
       for(let i=0;i<19;i++)move(base+i);
     }
     pause(s,p,pose,dt,init);
+    const current=scoringStyle(p);
+    // These moves solve their own shooting arms. A retreat still uses the
+    // last held wrist, as do the ordinary shooting actions.
+    const ownArm=p.actionId===A.EuroStep&&!!p.actionSide&&!(p.actionFlags&F.Ultimate)||
+      p.actionId===A.HookShot&&current===ScoreStyle.RunningHook||
+      p.actionId===A.ScoopLayup&&current===ScoreStyle.SpinLayup||
+      p.actionId===A.Fadeaway&&(current===ScoreStyle.OneLegFade||current===ScoreStyle.PostTurn);
+    // Stock can capture a new contact on the reset frame. Only tagged
+    // moves opt into the stricter interruption and serial checks.
     if(init||s.stop||p.down>0){age=1;action=A.Idle;}
+    const styled=current!==ScoreStyle.Ordinary;
+    if(ownArm||styled&&(s.stop||s.blocked||s.ultimate||s.oop||p.down||p.stun)){age=1;return;}
     if(contact){
       const a=p.actionId;
       age=1;
@@ -314,11 +327,14 @@ export function createGatherRelease(){
       if(pose[arm+2].at.y<pose[arm].at.y+1)return;
       for(let i=0;i<3;i++)held[i].copy(pose[arm+i].rotation);
       action=a;
+      serial=p.actionSerial;
+      style=current;
       age=0;
       return;
     }
     if(age>.345)return;
-    if(s.phase!==P.Shot||s.owner!==p.index){age=1;return;}
+    if(s.phase!==P.Shot||s.owner!==p.index||current!==style||
+       styled&&(p.actionId!==action||p.actionSerial!==serial)){age=1;return;}
     age+=dt;
     const hook=action===A.HookShot;
     const push=smooth(age/.072)-smooth((age-dt)/.072);
@@ -334,9 +350,33 @@ export function createGatherRelease(){
       end.setFromAxisAngle(axis,hook?stroke*.76:stroke).multiply(held[i]);
       delta.copy(q).invert();
       const rate=12.2+2.1*i;
-      end.rotateTowards(q,Math.min(dt*rate,end.angleTo(q)*blend));
-      held[i].copy(end);
+      const betweenWrist=i===2&&action===A.StepBack&&style===ScoreStyle.BetweenRetreat;
+      if(betweenWrist){
+        // Pass through a neutral wrist while the elbow extends. The
+        // supporting and following palms can face opposite hemispheres.
+        const y=pose[arm+1].at.clone().sub(pose[j].at).normalize();
+        const z=v(arm===Joint.LArm?-.72:.72,0,.7).applyQuaternion(pose[Joint.Chest].rotation);
+        const x=v().crossVectors(y,z);
+        if(x.lengthSq()<1e-8)x.crossVectors(y,axis);
+        x.normalize();
+        z.crossVectors(x,y);
+        const neutral=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,z));
+        const r=clamp(age/.325);
+        // Ease from the held wrist over the full interval. Front-loading
+        // the neutral blend doubles the initial angular acceleration.
+        end.copy(held[i]).slerp(neutral,smooth(r)).slerp(q,smooth(r*r));
+      }else{
+        end.rotateTowards(q,Math.min(dt*rate,end.angleTo(q)*blend));
+        held[i].copy(end);
+      }
       q.slerp(end,1-smooth((age-.286)/.052));
+      if(betweenWrist){
+        // Transfer lateral roll to the forearm as the fingers leave the ball.
+        const lower=pose[j].at.clone().sub(pose[arm+1].at).normalize();
+        const x=v(1,0,0).applyQuaternion(q);
+        const flat=x.clone().addScaledVector(lower,-.53*x.dot(lower)).normalize();
+        q.premultiply(new Quaternion().setFromUnitVectors(x,flat).slerp(new Quaternion(),1-smooth(age/.10)));
+      }
       delta.premultiply(q);
       if(i===0)e.sub(node.at).applyQuaternion(delta).add(node.at);
       else if(i===1){
@@ -434,10 +474,16 @@ export function gatherSocket(s:MatchState,p:PlayerState,pose:Pose,local:Vector3,
     return;
   }
   if(a===A.EuroStep){
-    const tuck=smooth((t-.23)/.204),returning=smooth((t-.44)/.17);
-    const lift=smooth((t-.53)/.188),reach=smooth((t-.69)/.095);
-    shot(7+3*tuck-4.5*returning+5.8*reach,-12+7*tuck-3*returning+26*lift+15*reach,
-      elbow+1.2*tuck+1.5*reach,enter*smooth((t-.034)/.125));
+    // Turn the ribs beneath the gather. Following the full shirt bank
+    // takes the ball behind the front hip during the long split.
+    const lift=smooth((t-.52)/.20),reach=smooth((t-.665)/.125);
+    const ahead=p.faceX||p.faceY?v(p.faceX,0,p.faceY):
+      v(0,0,1).applyQuaternion(chest.rotation).setY(0);
+    ahead.normalize();
+    const target=v(ahead.z,0,-ahead.x).multiplyScalar(hand*(6+2*reach))
+      .addScaledVector(ahead,17+2*reach).add(chest.at);
+    target.y+=-11+20*lift+27*reach;
+    local.lerp(target,smooth((t-.026)/.079));
     return;
   }
   if(a===A.HookShot){

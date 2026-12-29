@@ -1,3 +1,4 @@
+import { ScoreStyle, scoringStyle } from './scoringStyle';
 import type { Phrases } from './score';
 
 // The live grip can switch once, twice, or before this serial begins.
@@ -285,6 +286,11 @@ const carryCross:CrossTrack=[
   [1, 2.7, -3.6, 26.0, 8.5, 21.7, 2.3, 32.4, 24.9, 28.2],
 ];
 
+function betweenRetreat(s:MatchState,p:PlayerState){
+  return scoringStyle(p)===ScoreStyle.BetweenRetreat&&!p.actionFlags&&
+    (p.actionId===A.Crossover_L||p.actionId===A.Crossover_R)&&
+    s.owner===p.index&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate;
+}
 // The stick move has two distinct exchanges. Quick starts with a same-hand
 // repeat. The clip suffix alone cannot name the current hand, especially at
 // the opposite basket. Record the signed physical pocket at the first sample.
@@ -829,10 +835,15 @@ export function createCrossover(b:Body){
     const across=v(Math.cos(yaw),0,-Math.sin(yaw)),front=v(Math.sin(yaw),0,Math.cos(yaw));
     // X25's wide right brace comes across later on the narrower game
     // stance. Keep the loaded shoulder over the live wrist until release.
+    // X25 F24-32, S7 F12-24. Push across the planted split, then
+    // stay down over the receiving knee while the pocket comes up.
+    const pull=take===betweenCross&&betweenRetreat(s,p);
+    const sink=pull?weight*smooth((t-.22)/.24):0;
     const brace=take===betweenCross?.73+.11*smooth((t-.42)/.19):1;
     const old=pose[Joint.Hip],hip=old.at.clone(),x=mirror*k[2]*brace;
     hip.addScaledVector(across,weight*(x*(1-.74*Math.max(0,-Math.sign(x)*bias))+.95*bias));
-    hip.y-=k[1]*weight;
+    hip.y-=k[1]*weight+sink*(2+3*smooth((t-.5)/.18));
+    if(sink)hip.addScaledVector(across,-mirror*3.2*sink*smooth((t-.42)/.23));
     const quick=take===quickCross;
     const split=quick?smooth((t-.35)/.216)*smooth((.834-t)/.15)*weight:0;
     const fold=quick?smooth((t-.555)/.105)*smooth((.76-t)/.078)*weight:0;
@@ -895,6 +906,7 @@ export function createCrossover(b:Body){
         if(!drive)bend.y=-1.45*knee;
         pole.lerp(bend.normalize(),split);
       }
+      if(sink)pole.lerp(front.clone().addScaledVector(across,side*.62).normalize(),.36*sink);
       if(plant)pole.lerp(front.clone().addScaledVector(across,.32*side).normalize(),Math.abs(plant));
       reach(out,j,root,out[j+2].at,pole,upper,lower,v(1).applyQuaternion(out[j+2].rotation));
     }
@@ -930,6 +942,13 @@ export function createCrossover(b:Body){
       const swing=root.clone().addScaledVector(across,side*flare).addScaledVector(front,12.6);
       if(quick&&first)swing.addScaledVector(across,side*22*smooth((t-.735)/.11));
       swing.y-=drop;
+      if(pull&&first){
+        // The empty forearm counters the catch. Release already fades
+        // to zero for seated fingers, including a late departure.
+        const counter=smooth((t-.44)/.2);
+        swing.addScaledVector(across,side*6*counter).addScaledVector(front,4*counter);
+        swing.y+=5*counter;
+      }
       const goal=wrist.at.clone().lerp(swing,release*.91);
       // The high step originates in an upright solve. Re-seat the palm
       // on the inside of the low pocket before letting the pass go free.
@@ -1582,6 +1601,25 @@ export function createCrossFlight(b:Body){
       }
     }
     const route=path(s,p,pose,ball,origin,r,hand,lane,init);
+    // Carry the visible rebound into the next socket, including a
+    // single intervening dribble tick. Never feed back the downstroke.
+    if(route!==ball&&p.actionPhase>.5022&&crossTrack(p.pose)===betweenCross&&betweenRetreat(s,p)){
+      // S7 F18-24. Round the receiving shin while the ball is free.
+      // Project onto the moving segment, preserving height and lane sign.
+      const j=legJoint(hand),knee=pose[j+1].at;
+      centre.subVectors(route,origin);
+      edge.subVectors(pose[j+2].at,knee);
+      delta.subVectors(centre,knee);
+      delta.addScaledVector(edge,-clamp(delta.dot(edge)/Math.max(edge.lengthSq(),1e-9)));
+      const space=(delta.length()-r)*unit;
+      direction.set(p.faceX,0,p.faceY);
+      const ahead=smooth(delta.dot(direction)*unit/.055);
+      const free=smooth((gap(pose,route,origin,r)-.025)/.08);
+      const arc=free*smooth((.10-space)/.09)*smooth((p.actionPhase-.5022)/.075)
+        *smooth((.76-p.actionPhase)/.095);
+      route.addScaledVector(direction,.076*arc*ahead/unit);
+      if(p.actionPhase>.64)previousSocket.subVectors(route,origin);
+    }
     // The generic forward clearance pass would push an inside bounce
     // across the shin as soon as the nearest leg changes.
     if(crossTrack(p.pose)===betweenCross||
