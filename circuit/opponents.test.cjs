@@ -64,3 +64,16 @@ test('Trip and Relay have twin and quad night optics plus matching rear indicato
   }
   material.dispose();
 });
+
+test('Mimic teammates have a sealed hood without exposed eyes or hair',()=>{
+  const {recruitHead,profiles,MeshBasicMaterial}=mod.exports;
+  const material=new MeshBasicMaterial();
+  for(const id of ['flip','facet']){
+    const head=recruitHead(id,profiles[id].skin,material);
+    assert.deepEqual(head.root.children.map(c=>c.name),[id+' stretch hood']);
+    assert.ok(head.root.children[0].geometry.attributes.position.array.every(Number.isFinite));
+    head.root.children[0].geometry.dispose();
+    head.dispose();
+  }
+  material.dispose();
+});

@@ -149,6 +149,7 @@ test('recruit women keep the same sculpture and lid animation',()=>{
   assert.ok(ids.includes('ren')&&ids.length>=38);
   assert.ok(profiles.trip.mens&&profiles.relay.mens);
   for(const id of ids){
+    if(id==='flip')continue; // Sealed hood coverage lives in opponents.test.cjs.
     const scale=check(recruitHead,id,profiles[id].skin);
     if(id==='ren')assert.equal(scale,.99);
   }

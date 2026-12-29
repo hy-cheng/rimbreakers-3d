@@ -1,3 +1,4 @@
+import {surfKit} from './surfKit';
 import {Color,type BufferGeometry} from 'three';
 import cuts from '../toon/cuts.json';
 import {makeModel} from '../toon/rig';
@@ -59,16 +60,16 @@ function undergroundKit(model:ReturnType<typeof makeModel>,slot:number,shoulder:
 
 // A separate entry point for the Circuit client. The plan has the six
 // court slots in match order. Rebuild the view when changing the plan.
-export function createCircuitPlayers(visualIds:readonly (OpponentId|AdditionalLook|null)[],
+export function createCircuitPlayers(visualIds:readonly (OpponentId|AdditionalLook|'ellis'|'darius'|null)[],
   {underground=false}:{underground?:boolean}={}):CourtPlayers {
   if(visualIds.length!==6)throw Error('Expected six Circuit player slots');
   const ids=Array.from(visualIds);
-  for(const id of ids)if(id!==null&&!additionalLook(id)&&!opponentIds.includes(id))throw Error('Unknown Circuit appearance '+id);
+  for(const id of ids)if(id!==null&&id!=='ellis'&&id!=='darius'&&!additionalLook(id)&&!opponentIds.includes(id))throw Error('Unknown Circuit appearance '+id);
   return new CourtPlayers({
     clearance,
     fit(player){
       const id=ids[player.index];
-      if(id && additionalLook(id))return fitCourtHeight(athlete(id));
+      if(id==='ellis'||id==='darius'||id && additionalLook(id))return fitCourtHeight(athlete(id));
       // A signed Ren and the Twin share one body, including contacts.
       const body=!id || (id===player.id && isRecruit(player.id))
         ? athlete(player.id) : opponentBody(id,player.id);
@@ -77,8 +78,9 @@ export function createCircuitPlayers(visualIds:readonly (OpponentId|AdditionalLo
     dress(body,player,paint){
       const id=ids[player.index];
       const standard=()=>{
+        if(id==='ellis'||id==='darius')return surfKit(body,paint);
         if(id && additionalLook(id))return dressRecruit(id,body,paint,
-          id==='trip'||id==='relay'?undefined:uniform(player.team));
+          ['trip','relay','flip','facet','cue','fader'].includes(id)?undefined:uniform(player.team));
         if((!id||id===player.id)&&isRecruit(player.id))return dressRecruit(player.id,body,paint,uniform(player.team));
         if(!id&&body.id==='teo')return cheerJacket(body,paint,uniform(player.team));
         // The coach's signed squad occupies the three visitor slots.

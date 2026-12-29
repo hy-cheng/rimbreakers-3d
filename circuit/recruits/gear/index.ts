@@ -1,3 +1,4 @@
+import {backpack} from '../crew';
 import type { athleteKit } from '../../../toon/kit';
 import type { Paint } from '../../../toon/rig';
 import type { Body, Colors } from '../../../toon/roster';
@@ -52,5 +53,6 @@ export function fitGear(id:string,b:Body,k:ReturnType<typeof athleteKit>,paint:P
     default:return;
   }
   if(id==='cruz'||id==='kenji')watch(g,id==='kenji');
+  if(id==='cue'||id==='fader')backpack(g,id==='cue');
   g.attach(paint);
 }

@@ -1,3 +1,4 @@
+import {actionCam,hood} from './crew';
 import { Bone, Group, type Material } from 'three';
 import { aimEyes } from '../../toon/atelier/women';
 import type { createHead } from '../../toon/heads';
@@ -21,6 +22,12 @@ export function recruitHead(id:Recruit, skin:string, material:Material):ReturnTy
   if(additionalLook(id))finishPortrait(material);
   const root=new Group(), face=new Sculpt(), fitted=new Sculpt();
   root.name=id+' • portrait';
+  if(id==='flip'||id==='facet'){
+    hood(face,id==='facet');
+    const {mesh}=face.finish(material,id+' stretch hood');
+    root.add(mesh);
+    return {root,bones:[],update(){},dispose(){}};
+  }
   const form=recruitFace(id,face,skin,material);
   fitted.lobe=face.lobe;
   const {mesh,act}=face.finish(material,id+' • face');
@@ -41,6 +48,7 @@ export function recruitHead(id:Recruit, skin:string, material:Material):ReturnTy
     return shape;
   }});
 
+  if(id==='cue'||id==='fader')actionCam(fitted,id==='cue');
   const cap=fitted.finish(material,id+' • fitted hair and equipment').mesh;
   if(cap.geometry.index?.count)root.add(cap);
   else cap.geometry.dispose();
