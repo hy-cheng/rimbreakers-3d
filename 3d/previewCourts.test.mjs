@@ -22,7 +22,7 @@ const expected = {
   firehouse: [],
   mallatrium: [],
   weightroom: [],
-  musclebeach: ['backdrop'],
+  musclebeach: ['walk', 'locals', 'lifters'],
   moonveilmanor: ['backdrop'],
   cinemasquare: [],
   highschooltrack: [],
@@ -60,6 +60,44 @@ mock.method(TextureLoader.prototype, 'loadAsync', async url => {
   return new Texture({ width, height });
 });
 
+function verifyIronTide(root,meshes,update) {
+  const bounds=name=>new Box3().setFromObject(root.getObjectByName(name));
+  assert.equal(previewCourts.musclebeach,'Iron Tide');
+  assert.equal(root.getObjectByName('Pacific sky at infinity').frustumCulled,false);
+  const surf=bounds('Pacific surf'), sand=bounds('Dry beach and wet sand');
+  assert.ok(sand.min.z>18 && surf.min.z>50 && sand.max.z>surf.min.z);
+  const path=root.getObjectByName('Continuous Ocean Walk paving');
+  for(const x of [-58,-21,21,58])for(const z of [-18,0,16]){
+    const down=new Raycaster(new Vector3(x,4,z),new Vector3(0,-1,0));
+    assert.ok(down.intersectObject(path).length,'Missing land behind a basket');
+  }
+  const gym=bounds('Squat racks, iron and rings');
+  assert.ok(gym.min.x < -12 && gym.max.x > 12 && gym.max.z < -9 && gym.max.y>2.5);
+  assert.ok(bounds('Ocean Walk shop windows').max.z<gym.min.z-4);
+  const courts=meshes.filter(o=>o.name==='Pickup court').map(o=>new Box3().setFromObject(o));
+  assert.ok(courts.some(box=>box.max.x < -20) && courts.some(box=>box.min.x > 20));
+  const athletes=meshes.filter(o=>o.name==='Weightlifting sprites');
+  assert.ok(athletes.length>=2 && athletes.every(o=>o.geometry.attributes.across));
+  const lens=new PerspectiveCamera(43.5,16/9,5,240);
+  const backboards=root.getObjectsByProperty('name','Pickup goals');
+  assert.equal(backboards.length,courts.length);
+  for(const side of [-1,1]){
+    lens.position.set(-side*14.96,6.35,0);
+    lens.lookAt(0,0,0);lens.updateMatrixWorld();
+    update({lens,getCameraMode:()=>'2k'});
+    for(const goals of backboards)assert.equal(goals.visible,goals.parent.position.x*side>0);
+    assert.ok(athletes[0].visible);
+  }
+  for(const z of [39.43,-39.43]){
+    lens.position.set(0,13.16,z);
+    lens.lookAt(0,0,0);lens.updateMatrixWorld();
+    update({lens,getCameraMode:()=>'sideline'});
+    assert.equal(root.getObjectByName('Ocean Walk storefronts').visible,z>0);
+    assert.equal(root.getObjectByName('Beach weight pen').visible,z>0);
+    assert.equal(root.getObjectByName('Beach seating').visible,z<0);
+  }
+}
+
 // The old flat backdrops passed the asset-list test. Verify the distance
 // between the playable space, modelled foreground and painted horizon too.
 function verifyScene(id, root, update) {
@@ -72,6 +110,7 @@ function verifyScene(id, root, update) {
     const box = new Box3().setFromObject(root);
     assert.ok(box.min.x < -15 && box.max.x > 15 && box.min.z < -10 && box.max.z > 10, id);
     assert.ok(box.max.y > 4 && meshes.length > 2, id);
+    if(id==='musclebeach')verifyIronTide(root,meshes,update);
     if(id==='weightroom'){
       const glazing=meshes.filter(m=>m.name.endsWith('Westhaven training room glazing'));
       assert.equal(glazing.length,1);
@@ -310,14 +349,16 @@ try {
     const sheets = ['park-crowd', 'block-crowd', ...paintings.map(p => id + '-' + p)];
     if (!Object.hasOwn(tourCourts,id) && !paintings.includes('backdrop')) sheets.push('coast-ridge', 'coast-bay', 'coast-walls');
     if (id === 'blocs' || id === 'quartier' || id === 'palmcove') sheets.push('lower-town');
+    if (id === 'musclebeach') sheets.push('stoop-seats');
     if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
     if (id === 'weightroom' || id === 'firehouse') sheets.push('brick-row');
     if (id === 'platform') sheets.push('summer-park');
     assert.deepEqual(new Set(art.keys()), new Set(sheets), id);
     for (const map of art.values()) assert.equal(map.colorSpace, SRGBColorSpace);
     const root = new Group();
-    buildVenue(root, art);
-    const update = mountFans(root, id, art);
+    const view = buildVenue(root, art);
+    const banks = mountFans(root, id, art);
+    const update = cam => { banks(cam); view?.(cam); };
     verifyScene(id, root, update);
   }
   for (const [id, key] of [['cage','brick-row'], ['projects','block-wall'], ['penthouse','uptown']]) {
