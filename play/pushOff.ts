@@ -171,6 +171,14 @@ export function createPushOff(){
         // across the ground. Keep its own clearance until it swings up.
         const swing=free?(1-support)*Math.max(0,pin.gap)*(1-smooth((t-4)/4)):0;
         goal.y=Math.max(floor+swing,goal.y+(hip.y-span-goal.y)*drive);
+        // Finish the push after clearance, then let the authored tuck take over.
+        const follow=support*smooth(t-3)*smooth((goal.y-floor)*u/.09)*(1-smooth((t-6)/5));
+        if(follow>0){
+          foot.rotation.multiply(new Quaternion().setFromAxisAngle(up,.16*follow));
+          const reach=Math.sqrt(Math.max(0,(length-.26)**2-(goal.x-hip.x)**2-(goal.z-hip.z)**2));
+          const limit=soleHeight(tread(foot.rotation))-origin.y;
+          goal.y=Math.max(limit,goal.y-.48*follow*Math.max(0,goal.y-hip.y+reach));
+        }
         solve(f.pose,pose,j);
       }
       actor.frame={...f,origin,pose};
