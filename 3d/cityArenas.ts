@@ -47,7 +47,8 @@ export async function loadCityArt(id: CityVenue | PreviewCourt) {
       if (id === 'undertow') sheets.push('undertow-mural');
     }
     if (id === 'weightroom' || id === 'firehouse') sheets.push('brick-row');
-    if (id === 'musclebeach' || id === 'moonveilmanor') sheets.push(id === 'musclebeach' ? 'musclebeach-backdrop' : 'moonveilmanor-backdrop');
+    if (id === 'musclebeach') sheets.push('musclebeach-walk', 'musclebeach-locals', 'musclebeach-lifters', 'stoop-seats');
+    if (id === 'moonveilmanor') sheets.push('moonveilmanor-backdrop');
     if (id === 'dockyard') sheets.push('dockyard-backdrop', 'dockyard-steel', 'dockyard-terminal');
     if (id === 'nightstore') sheets.push('nightstore-backdrop', 'nightstore-stock', 'nightstore-street', 'nightstore-block');
     if (id === 'waterfront') sheets.push('waterfront-backdrop', 'waterfront-terminal', 'waterfront-shops');
@@ -74,12 +75,17 @@ function skyline(root: Object3D, id: CityVenue, art: Artwork) {
 }
 
 export function mountCity(root: Object3D, id: CityVenue | PreviewCourt, art: Artwork,
-  build?: (root: Object3D, art: Artwork) => void) {
+  build?: (root: Object3D, art: Artwork) => void | ((cam: CourtCamera) => void)) {
   detailCityFloor(root, id);
   if (isPreviewCourt(id)) {
     if (!build) throw new Error('Missing venue builder for ' + id);
-    build(root, art);
-    return mountFans(root, id, art);
+    const view = build(root, art);
+    const fans = mountFans(root, id, art);
+    if (!view) return fans;
+    return (cam: CourtCamera, state?: MatchState) => {
+      fans(cam, state);
+      view(cam);
+    };
   }
   skyline(root, id, art);
   let update: ((cam: CourtCamera, time: number) => void) | undefined;

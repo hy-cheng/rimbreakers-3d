@@ -16,6 +16,7 @@ export type FanSheet = keyof typeof atlas;
 export type Illustration = FanSheet | 'summer-park' | 'uptown' | 'east-river' | 'park-west'
   | 'blocs-pieces' | 'blocs-tags' | 'lower-town' | 'coast-ridge' | 'coast-bay' | 'coast-walls' | 'undertow-mural' | 'alpine' | 'brick-row' | 'block-wall' | `${PreviewCourt}-backdrop`
   | 'floodlight-west' | 'floodlight-east'
+  | 'musclebeach-walk' | 'musclebeach-locals' | 'musclebeach-lifters'
   | 'platform-express' | 'platform-station' | 'waterfront-terminal' | 'waterfront-shops'
   | 'nightstore-stock' | 'nightstore-street' | 'nightstore-block' | 'dockyard-steel' | 'dockyard-terminal' | 'platform-concourse';
 export type Artwork = Map<Illustration, Texture>;

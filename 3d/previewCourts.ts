@@ -4,7 +4,7 @@ export const tourCourts = {
   firehouse: 'Firehouse',
   mallatrium: 'Mall Atrium',
   weightroom: 'Weight Room',
-  musclebeach: 'Muscle Beach',
+  musclebeach: 'Iron Tide',
   moonveilmanor: 'Moonveil Manor',
   cinemasquare: 'Cinema Square',
   highschooltrack: 'High School Track',
