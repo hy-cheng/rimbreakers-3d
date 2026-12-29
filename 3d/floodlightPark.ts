@@ -4,6 +4,8 @@ import {
 } from 'three';
 import { Facades } from './facades';
 import type { Artwork } from './arenaFans';
+import { Paint } from './platformMesh';
+import { foliage, summerLeaves } from './summerLeaves';
 import { scenicMap } from './scenicMap';
 
 // Each end looks over a different district. Fold the two panoramas back
@@ -23,7 +25,8 @@ function twilight(root:Object3D,art:Artwork) {
       }
       const city=new Mesh(surface,material);
       city.name='Floodlight Park skyline';
-      city.position.y=i===0?10.5:11.9;
+      // Hide the elevated foreground of the distant paintings behind the street.
+      city.position.y=i===0?13.2:15.7;
       root.add(city);
     }
   }
@@ -44,7 +47,7 @@ function twilight(root:Object3D,art:Artwork) {
         const y=row*51, occupancy=.16+rand()*.48;
         c.fillStyle='#11162b';c.fillRect(x,y,512,5);
         for(let j=0;j<16;j++){
-          const a=x+j*32, inset=style===1?6:2;
+          const a=x+j*32, inset=[2,7,5,1][style];
           const on=rand()<occupancy;
           c.fillStyle=on?['#ffba74','#fff2cc','#bed6ff','#e99764'][Math.floor(rand()*4)]:'#121934';
           c.fillRect(a+inset,y+8,32-2*inset,33);
@@ -52,6 +55,10 @@ function twilight(root:Object3D,art:Artwork) {
           c.fillRect(a+inset,y+9,32-2*inset,rand()*24);
           c.fillStyle='#171932';c.fillRect(a+16,y+8,2,34);
           if(on) c.fillRect(a+4,y+35-rand()*6,13,7);
+          if(style===1 || style===2){
+            c.fillStyle='#9990a3';c.fillRect(a+inset-2,y+41,36-2*inset,2);
+            c.fillStyle='#252237';c.fillRect(a+inset,y+20,32-2*inset,2);
+          }
         }
       }
     }
@@ -59,7 +66,9 @@ function twilight(root:Object3D,art:Artwork) {
   const glass=new Facades(), trim=new Facades();
   function block(x:number,z:number,w:number,d:number,top:number,style:number){
     const a=x-w/2,b=x+w/2,f=z-d/2,g=z+d/2,low=top-w*2;
-    const uv:[number,number,number,number]=[(style+.002)/4,0,(style+.998)/4,1];
+    // Larger bays on the nearer blocks keep their windows at street scale.
+    const span=Math.min(1,w/11);
+    const uv:[number,number,number,number]=[(style+.002)/4,0,(style+span-.002)/4,span];
     glass.quad([a,low,f],[a,low,g],[a,top,g],[a,top,f],0xffe4ee,1,uv);
     glass.quad([b,low,g],[b,low,f],[b,top,f],[b,top,g],0xc9d9ff,1,uv);
     glass.quad([a,low,g],[b,low,g],[b,top,g],[a,top,g],0xa590cb,.66,uv);
@@ -71,33 +80,54 @@ function twilight(root:Object3D,art:Artwork) {
       trim.block(x,top+.29+i*.28,z-d*.16,w*.57,.057,d*.39,0x67617a);
       trim.block(x+w*.23,top+.35,z+i*.6,.72,.62,.44,0x454560);
     }
+    if(style===2 && Math.abs(x)>30){
+      const face=x-Math.sign(x)*(w/2+.23);
+      for(let i=1;i<5;i++){
+        const y=top-i*1.1;
+        trim.block(face,y,z,d*.07,.09,d*.52,0x655372);
+        trim.block(face-Math.sign(x)*.24,y+.4,z,.04,.05,d*.52,0x988199);
+        for(let j=-3;j<=3;j++) trim.block(face-Math.sign(x)*.24,y+.2,z+d*j*.084,.03,.4,.029,0x272037);
+      }
+    }
     if(style===1 || style===3){
       trim.block(x,top+1.66,z,.052,2.3,.052,0x393853);
       trim.block(x,top+2.83,z,.115,.13,.115,0xff595b,2);
     }
   }
-  // Stagger the roofline, leaving a low opening above each shot clock.
-  block(53,-23,8,7,10,0);
-  block(42,-12,6,5,6.7,1);
-  block(68,19,9,7,8.3,2);
-  block(48,25,8,6,11,3);
-  block(-45,-19,8,6,8.1,2);
-  block(-63,-32,10,8,12,1);
-  block(-58,13,7,6,7,0);
-  block(-43,22,6,5,9,3);
+  // The park sits between two street walls. Keep the nearby eaves above
+  // the Action eye (6.35 m), with a sightline up the avenue at each end.
+  block(53,-23,10,8,14,0);
+  block(42,-12,8,7,9.2,1);
+  block(68,19,11,8,11.5,2);
+  block(48,25,10,8,15,3);
+  block(-45,-19,10,7,11.8,2);
+  block(-63,-32,12,8,15,1);
+  block(-58,13,10,7,10.6,0);
+  block(-43,22,8,6,13,3);
   for(const s of [-1,1])for(let j=-3;j<=3;j++){
-    block(j*11,s*(45+rand()*15),7+rand()*4,7,8+rand()*9,(j+4)%4);
+    block(j*11,s*(45+rand()*15),7+rand()*4,7,12+rand()*9,(j+4)%4);
   }
-  // A high corner sightline falls below the painted horizon. Close the
-  // block with shorter tenements around the stadium service road.
   for(const s of [-1,1]){
     for(let i=-5;i<=5;i++){
-      block(s*(34+rand()*3),i*7.5,6,7.4,2.8+rand()*2.1,(i+5)%4);
-      if(Math.abs(i)<4) block(i*8,s*34,7.9,7,3.2+rand()*2,(i+4)%4);
+      if(i!==0) block(s*(33+rand()*3),i*7.5,5.5,7.1,6.6+rand()*2.2,(i+5+(s>0?2:0))%4);
+      if(Math.abs(i)<4) block(i*8,s*34,7.9,7,8+rand()*3,(i+4)%4);
     }
     trim.block(s*34,-5,0,16,.16,88,0x1c1b31);
     trim.block(0,-5,s*34,58,.16,16,0x1c1b31);
   }
+  const trees=new Paint();
+  for(const s of [-1,1]){
+    for(const z of s>0 ? [-18,-13,-6,4,13,16] : [-19,-11,-8,5,8,18]){
+      const x=s*(27+rand()*2), y=3.95+rand()*1.7;
+      trim.block(x,y/2,z,.26,y,.23,0x291e31);
+      for(let i=0;i<7;i++){
+        const a=i*2.4;
+        foliage(trees,x+Math.cos(a),y+rand()*1.5,z+Math.sin(a)*1.36,.88+rand()*.7,.14,rand);
+      }
+    }
+  }
+  const leaves=summerLeaves(rand);
+  trees.mount(root,'Floodlight Park street trees',leaves);
   glass.mount(root,'Park district apartments and offices',skins);
   trim.mount(root,'Park rooftop plant, parapets and warning beacons');
 }
