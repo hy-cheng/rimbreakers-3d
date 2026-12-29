@@ -2,6 +2,7 @@ import {createBetweenFlight} from './betweenRise';
 import {createFinishFlight} from './finishFlight';
 import {createTurnFlight} from './turnFlight';
 import {shotComboNames} from './actions/shotCombos';
+import {splitShotName} from './actions/splitShot';
 import {createGuidedPostExit,createPostReturn} from './actions/postBounce';
 import {openingGrip} from './actions/openingGrip';
 import {createRollingTake} from './actions/rollingTake';
@@ -692,7 +693,8 @@ export function outgoingBall(){
     const lowShot=shot && (state.playElapsed??1)<.116 && ball.y<2.52;
     // The paired escape owns the floor crossings and hand sockets. A ball-only
     // lane correction here can snap it sideways on the first catch.
-    const escape=sender?.actionId===Action.UltimateExec&&shotComboNames.some(name=>name===sender.ultName);
+    const escape=sender?.actionId===Action.UltimateExec&&
+      (sender.ultName===splitShotName||shotComboNames.some(name=>name===sender.ultName));
     const open=!escape&&(passing||earlyLob||lowShot||state.phase===PlayPhase.Carry||state.phase===PlayPhase.Tell);
     // Keep a secured drop step inside its hand pose. The bracing defender
     // moves out of the pocket after this pass, while a late ball-only

@@ -1,5 +1,6 @@
 import type { Phrase, Reach } from './score';
 import type { Side } from '../../toon/roster';
+import {splitShotName} from './splitShot';
 
 // Reach before the wrong plant at .42 s. Contest with the opposite hand.
 const swipe:Reach=[1,[.54,-.39,.75],[.19,-.45,.87]];
@@ -23,6 +24,7 @@ function sell(side:Side,lean:number,twist:number,roll:number,reach:Reach,trail:R
 }
 
 const bites=new Map([
+  [splitShotName,sell(-1,17,26,-13,swipe,bar,.36)],
   ['Spin Out',sell(-1,9,28,-9,bar,turn,.38)],
   ['Shammgod',sell(-1,20,19,-14,swipe,balance,.29)],
   ['Disappear',sell(-1,5,31,-6,turn,bar,.36)],

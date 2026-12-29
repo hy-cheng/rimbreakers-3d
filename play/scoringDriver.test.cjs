@@ -11,6 +11,27 @@ const mod={exports:{}};
 new Function('module','require',outputFiles[0].text)(mod,require);
 const {createDriver,gameAthlete,armJoint,A,P,F}=mod.exports;
 
+for(const id of ['mina_takahashi','malik']){
+  test(id+' standalone stepback uses the captured shot without a crossover',()=>{
+    const body=gameAthlete(id),stock=createDriver(body),captured=createDriver(body);
+    for(let i=0;i<=105;i++){
+      const age=i/60,free=i>=77,span=2.149333;
+      const p={id,index:0,team:0,x:6-Math.min(1,Math.max(0,(i-13)/20))*1.18,y:0,
+        z:Math.max(0,.135*(1-((i-23)/10)**2),1.28*(1-((i-79)/26)**2)),
+        vx:0,vy:0,faceX:1,faceY:0,pose:free?'Jumper':'None',actionId:A.StepBack,
+        actionSerial:2,actionPartner:-1,actionSide:-1,actionAge:age,actionSpan:span,actionPhase:age/span,
+        actionFlags:free?F.ReleasePassed:0,hold:free?0:Math.max(age,1e-8),shotCue:free?0:1,
+        hand:1,scoreStyle:0,air:0,lay:0,crossAge:0,stun:0,down:0,dribble:0,dribblePhase:0};
+      const s={players:[p],phase:free?P.Shot:P.Carry,team:0,owner:0,live:age,courtLen:28,courtWid:15,
+        rimInset:1.5,ballX:p.x+.4,ballY:-.2,ballZ:1.18+p.z,freeze:0,human:0};
+      const a=stock.sample(s,p),b=captured.sample(s,{...p,scoreStyle:5});
+      assert.equal(p.scoreStyle,0);
+      assert.deepEqual(a.ball,b.ball);
+      for(const j of [0,7,14,10,17])assert.deepEqual(a.pose[j],b.pose[j]);
+    }
+  });
+}
+
 function sampleRun(action,style,side,hz,interrupt=false,onRelease){
   const driver=createDriver(gameAthlete('malik'));
   const team=side>0?0:1;

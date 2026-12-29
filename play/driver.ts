@@ -43,6 +43,7 @@ import { postHook } from './actions/postHook';
 import {postGuardCue} from './actions/post';
 import {onballCues} from './actions/onball';
 import {createStepMotion} from './actions/stepback';
+import {splitShot} from './actions/splitShot';
 import {euroCatchTravel} from './actions/euroCatch';
 import {createEuroApproach} from './actions/euroApproach';
 import {createEuroEntry} from './actions/euroEntry';
@@ -1490,6 +1491,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const gate=createStrokeStream();
   let redraw:typeof frame|undefined;
   let euroDisplay:typeof frame|undefined,euroSerial=-1;
+  const splitRelease=v();
+  let splitOrder=-1;
   let revoked=false,ordinaryOwner=-1,observed=false;
   let endpoint:Quaternion|undefined,seat=false,endpointRadius=0;
   // The opposite hip loads over the incoming tread before the brake takes weight.
@@ -1498,6 +1501,15 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let loadLeg=0, loadOwner=-1;
   function reset() { loadLeg=0;gate.reset();redraw=undefined;endpoint=undefined;ordinaryOwner=-1;observed=revoked=false;prev=-Infinity; }
   function sample(s:MatchState,p:PlayerState,m?:Motion,sphere?:Vector3,radius=gameBallRadius,screens?:readonly CastPose[]) {
+    const comboShot=splitShot(s,p);
+    if(comboShot){
+      s=comboShot.state;p=comboShot.actor;m=undefined;
+    }else if(p.actionId===A.StepBack&&p.actionSpan>1&&!p.crossAge&&(p.hold>0||p.pose==='Jumper')&&
+      scoringStyle(p)===ScoreStyle.Ordinary&&
+      !(p.actionFlags&(F.Signature|F.Ultimate))&&!s.ultimate){
+      // Reuse only the shot, with the ordinary live release and contest rules.
+      p={...p,scoreStyle:ScoreStyle.BetweenRetreat};
+    }
     const dt=s.live-prev;
     const init=p.id!==id || dt<0 || dt>.32;
     const player=p as PlayerState & {stroke?:PassiveStroke;strokeMeta?:StrokeMeta;spinPickup?:unknown};
@@ -4609,6 +4621,40 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(fitted!==frame.pose){sourcePose??=frame.pose;frame.pose=fitted;}
     const wrapped=euroWrap(s,p,frame,r,init||dt<=0||dt>.025,dribbleRoom,gripPressure);
     const display=approachSupport(wrapped,euro&&!init?p.actionSerial:-1,p.actionPhase,approachFoot,approachBeat,p.vx,p.vy);
+    if(comboShot){
+      const tick=comboShot.tick;
+      if(tick>6&&tick<30){
+        display.contact=false;
+        display.guided=true;
+        // Send the bounce through the gap at ankle height, then clear the
+        // receiving shin before returning to the hand. Adapt to stance width.
+        if(tick>12){
+          const weight=smooth((tick-12)/6)*(1-smooth((tick-25)/5));
+          const center=display.ball.clone().sub(origin);
+          const shin=(foot:number)=>{
+            const a=display.pose[foot].at,k=display.pose[foot-1].at;
+            return a.clone().lerp(k,clamp((center.y-a.y)/Math.max(.01,k.y-a.y)));
+          };
+          const right=shin(Joint.RFoot),left=shin(Joint.LFoot);
+          const axis=left.clone().sub(right).setY(0).normalize();
+          const depth=.27*Math.sin(Math.PI*clamp((tick-12)/16)+Math.PI/2);
+          const target=right.lerp(left,.5+.82*smooth((tick-20)/8))
+            .addScaledVector(v(-axis.z,0,axis.x),depth/unit);
+          target.y=(radius+.035*Math.abs(tick-20))/unit;
+          display.ball.lerp(target.add(origin),weight);
+        }
+      }
+      // Keep the release at this body's fingertips, then rejoin the
+      // protected flight without changing the result or the scoring clock.
+      if(s.phase===P.Carry&&tick>118){
+        splitOrder=p.actionSerial;
+        splitRelease.copy(display.ball).sub(v(s.ballX,s.ballZ,s.ballY).multiplyScalar(1/unit));
+      }else if(s.phase===P.Shot&&!init&&splitOrder===p.actionSerial&&tick<140){
+        display.ball.addScaledVector(splitRelease,1-smooth((tick-124)/16));
+        display.contact=false;
+        display.guided=true;
+      }else splitOrder=-1;
+    }else splitOrder=-1;
     if(euro&&display!==frame){euroDisplay=display;euroSerial=p.actionSerial;}
     return display;
   }
