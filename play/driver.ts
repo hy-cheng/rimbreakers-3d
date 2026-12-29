@@ -3395,7 +3395,9 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       stepping:!holding&&!frame.contact&&!frame.guided&&(sprintFree||recoverLean||pursuitRun)||
         sprintCarry&&!walkSplit&&Math.abs(Math.sin(travelAngle))>.72
     });
-    dragSupport(p,frame.pose,origin,dt,init,!!drag,holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun);
+    dragSupport(p,frame.pose,origin,dt,init,!!drag,holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun,
+      !init&&s.owner===p.index&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun&&!s.freeze&&!s.paused&&
+      (s.phase===P.Carry&&holding||s.phase===P.Shot&&a===A.Jumper)?s.possessionId:undefined);
     const finishApproach=a===A.ShotGather||a>=A.Layup_L&&a<=A.ScoopLayup;
     if(grounded&&speed>.62&&(a>=A.Walk&&a<=A.Contest||a===A.CatchBall||finishApproach||
       sprintCarry||sprintFree||changeHand||recoverLean||ripExit||pursuitRun))
@@ -3462,7 +3464,10 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const startable=frame.pose===beforePush&&!freeMove?.load&&!brakeLoad&&
       (freeStep||openDribble&&Math.abs(Math.sin(travelAngle))<.81);
     frame.pose=startLoad(frame.pose,dt,grounded,startable,speed,face,routeRun||scramble);
-    heldFade(p,frame.pose,dt,!!(!init&&dt>0&&dt<=.05&&holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun));
+    heldFade(p,frame.pose,dt,!!(!init&&dt>0&&dt<=.05&&holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun),
+      !init&&dt>0&&dt<=.05&&s.owner===p.index&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun&&
+      !s.freeze&&!s.paused&&!fall.active&&!p.lay&&!('scoreStyle' in p&&p.scoreStyle)&&
+      (s.phase===P.Carry&&holding||s.phase===P.Shot&&released)?s.possessionId:undefined);
     heldEntry(p,frame.pose,origin,dt,!!(!init&&dt>0&&dt<=.05&&holding&&s.phase===P.Carry&&!s.stop&&!s.blocked&&!s.oop&&!s.ultimate&&!down&&!p.stun));
     fallOver(s,p,frame,face,init);
     finishStep.apply(p,frame.pose,origin,dt,grounded,!init&&holding&&!s.ultimate&&!s.stop&&!s.paused&&!s.freeze&&!s.oop&&!p.down&&!p.stun&&!fall.active);

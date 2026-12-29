@@ -49,3 +49,33 @@ for(const side of [-1,1])for(const held of [false,true]){
     }
   });
 }
+
+test('60 Hz lateral flight requires the seated drag, gather and live shot in order',async()=>{
+  const {Vector3:V,Quaternion,createDragSupport,soleHeight,A}=await rig;
+  for(const mode of ['live','cold','blocked','trip','actor','serial','land']){
+    const solve=createDragSupport(.02);
+    const p={index:0,actionSerial:4,crossShotSide:1,actionPhase:.95,z:0,actionId:A.Crossover_R};
+    function sample(drag,carry,trip){
+      const pose=Array.from({length:19},()=>({at:new V(),rotation:new Quaternion()}));
+      for(const j of [5,12]){
+        pose[j].at.y=46;
+        pose[j+1].at.set(0,25,10);
+        pose[j+2].at.y=soleHeight(0);
+      }
+      solve(p,pose,new V(),1/60,false,drag,carry,trip);
+      return pose[6].at.z;
+    }
+    if(mode!=='cold')sample(true,true,2);
+    Object.assign(p,{actionId:A.ShotGather,actionSerial:5,shotCue:1,crossShotSide:0,z:.8});
+    sample(false,true,2);
+    Object.assign(p,{actionId:A.Jumper,actionSerial:mode==='serial'?9:6,index:mode==='actor'?1:0});
+    if(mode==='land')p.z=0;
+    const z=sample(false,false,mode==='blocked'?undefined:mode==='trip'?3:2);
+    if(mode==='live')assert.notEqual(z,10);
+    else assert.equal(z,10);
+    p.z=0;
+    assert.equal(sample(false,false,2),10);
+    p.z=.8;
+    assert.equal(sample(false,false,2),10);
+  }
+});

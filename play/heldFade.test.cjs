@@ -67,3 +67,33 @@ for(const unit of [.01844931032,.0247326912])for(const side of [-1,1]){
     assert.equal(sample(48,0)[0].at.y,48);
   });
 }
+
+test('60 Hz descent requires the same live held flight and retires on exclusion',()=>{
+  for(const stop of ['none','blocked','serial','owner','trip','land','cold']){
+    const fit=createHeldFade(),p={index:2,actionSerial:1,actionId:A.Dribble,shotCue:1,z:0};
+    function tick(held,trip){
+      const pose=Array.from({length:19},()=>({at:new V(),rotation:new Quaternion()}));
+      for(const j of [5,12]){
+        pose[j].at.y=50;
+        pose[j+1].at.set(0,30,10);
+        pose[j+2].at.set(0,j===5?5:8,0);
+      }
+      fit(p,pose,1/60,held,trip);
+      return pose[13].at.z;
+    }
+    if(stop!=='cold')tick(true,7);
+    p.actionId=A.Fadeaway;p.actionSerial++;
+    tick(true,7);
+    for(let i=1;i<=15;i++){p.z=i*.08;tick(true,7);}
+    if(stop==='serial')p.actionSerial++;
+    if(stop==='owner')p.index++;
+    if(stop==='land')p.z=0;
+    const high=tick(false,stop==='blocked'?undefined:stop==='trip'?8:7);
+    p.z=.75;
+    const mid=tick(false,7);
+    if(stop==='none')assert.ok(high>mid&&mid>10);
+    else assert.deepEqual([high,mid],[10,10]);
+    p.z=0;
+    assert.equal(tick(false,7),10);
+  }
+});

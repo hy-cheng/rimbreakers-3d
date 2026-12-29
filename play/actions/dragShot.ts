@@ -88,7 +88,38 @@ export function createDragEntry(){
 export function createDragSupport(unit:number){
   const pin=v(),target=v(),pole=v(),axis=v(),bend=v(),turn=new Quaternion();
   let leg=0,serial=-1,elapsed=0;
-  return (p:PlayerState,pose:Pose,origin:Vector3,dt:number,init:boolean,drag:boolean,carrying:boolean)=>{
+  let trip:number|undefined,actor=-1,post=0,launched=false;
+  const thigh=v(),shin=v(),rotation=new Quaternion();
+  return (p:PlayerState,pose:Pose,origin:Vector3,dt:number,init:boolean,drag:boolean,carrying:boolean,flight?:number)=>{
+    const gathering=carrying&&p.actionId===A.ShotGather&&p.actionSerial===serial+1&&p.shotCue===1;
+    const released=!carrying&&launched&&p.actionId===A.Jumper&&p.actionSerial===serial+2;
+    if(init||drag||!Number.isFinite(dt)||dt<=0||dt>.05||flight!==trip||p.index!==actor||
+      !Number.isFinite(p.z)||p.z<0||p.lay||('scoreStyle' in p&&p.scoreStyle)||
+      !(gathering||released)||(launched&&!p.z)){
+      trip=undefined;launched=false;
+    }
+    if(trip!==undefined){
+      // The short gather skip stays with the original stance solver.
+      if(gathering&&p.z>.15)launched=true;
+      if(launched){
+        const u=clamp((p.z-.15)/1.13);
+        const weight=u*u*u*(10+u*(6*u-15));
+        for(let j=Joint.RThigh;j<=Joint.LThigh;j+=7){
+          const hip=pose[j],knee=pose[j+1],shoe=pose[j+2];
+          thigh.subVectors(knee.at,hip.at);
+          shin.subVectors(shoe.at,knee.at);
+          axis.crossVectors(thigh,shin);
+          if(!weight||axis.lengthSq()<1e-6)continue;
+          axis.normalize();
+          rotation.setFromAxisAngle(axis,-weight*(j===post?-.095:.08));
+          knee.at.copy(thigh.applyQuaternion(rotation)).add(hip.at);
+          hip.rotation.premultiply(rotation);
+          rotation.setFromAxisAngle(axis,weight*(j===post?.09:.025));
+          shoe.at.copy(shin.applyQuaternion(rotation)).add(knee.at);
+          knee.rotation.premultiply(rotation);
+        }
+      }
+    }
     if(init||dt<=0||dt>.05||!carrying){leg=0;return;}
     if(drag){
       leg=0;
@@ -97,6 +128,7 @@ export function createDragSupport(unit:number){
       const foot=pose[j+2];
       const pitch=-Math.asin(clamp(axis.set(0,0,1).applyQuaternion(foot.rotation).y,-1,1));
       if(Math.abs(foot.at.y+origin.y-soleHeight(pitch))*unit>.001)return;
+      trip=flight;actor=p.index;post=j;
       leg=j;pin.copy(foot.at).add(origin);serial=p.actionSerial;elapsed=0;
       turn.copy(foot.rotation);
       bend.subVectors(pose[j+1].at,pose[j].at);

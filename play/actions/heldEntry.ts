@@ -1,3 +1,4 @@
+import {createHeldPush} from './heldPush';
 import {Quaternion,type Vector3} from 'three';
 import {EWebAction as A,type PlayerState} from '../../../sim/types';
 import {ankleY,hipY,kneeY,smooth,v} from '../../toon/mesh';
@@ -7,6 +8,7 @@ import {soleHeight} from '../../toon/shoes';
 // Read the displayed world tread after stride transfer. A direct held fade
 // can lose its last support even when neither shoe exceeds swing speed.
 export function createHeldEntry(unit:number){
+  const push=createHeldPush(unit);
   // Keep one displayed stride per driver. Only the active correction needs
   // independent solve targets, ordinary dribbles reuse these vectors.
   const feet=[5,12].map(j=>({j,at:v(),pole:v(),q:new Quaternion(),low:0,descent:0,velocity:v()}));
@@ -64,6 +66,7 @@ export function createHeldEntry(unit:number){
   }
   let serial=-1,age=0,air=0;
   return (p:PlayerState,pose:Pose,origin:Vector3,dt:number,enabled:boolean)=>{
+    push(p,pose,origin,dt,enabled);
     if(!enabled||dt<=0||dt>.05||p.lay||('scoreStyle' in p&&p.scoreStyle)){
       last=start=undefined;serial=-1;return;
     }
