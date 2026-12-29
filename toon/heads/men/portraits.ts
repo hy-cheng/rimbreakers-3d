@@ -10,6 +10,7 @@ export type Man = MensHero;
 export type Fit = {
   cut:[cheek:number,jaw:number,chin:number,floor:number,projection:number];
   nose:[tip:number,length:number,width:number];
+  crownScale?:number;
   eyes:Eyes;
   mouth:Mouth;
 };
@@ -74,7 +75,7 @@ function turn(c:number,y:number) {
 
 // The jaw turns under the mouth into the throat. Its broadest part is at
 // the hinge, with a short lower plane leading into each fitted chin.
-function formFor({cut:[cheek,jaw,chin,floor,projection],nose:[tip,length,width]}:Fit):Form {
+function formFor({crownScale=1,cut:[cheek,jaw,chin,floor,projection],nose:[tip,length,width]}:Fit):Form {
   const cuts=[
     [floor,.01,projection-.421,projection-.452],
     [floor+.076,chin*.676,projection-.176,projection-.968],
@@ -86,7 +87,7 @@ function formFor({cut:[cheek,jaw,chin,floor,projection],nose:[tip,length,width]}
     [-4.956,mix(jaw,cheek,.235),5.218,-2.846],
     [-4.17,mix(jaw,cheek,.643),5.136,-4.458],
     [-3.3,cheek,5.17,-5.31],
-    [-2.18,4.21+.614*(cheek-4.02),5.17,-5.96],...vault
+    [-2.18,4.21+.614*(cheek-4.02),5.17,-5.96],...vault.map(([y,...rest])=>[y>0?y*crownScale:y,...rest])
   ];
   const planes=(x:number,y:number)=>{
     const u=Math.abs(x),h=y-tip;
@@ -120,7 +121,7 @@ function skinSurface(head:Sculpt,id:Man,skin:string,form:Form) {
   // lips, lids and lower edge of the beard, with fewer under the hair.
   const rows=108;
   const rings=Array.from({length:rows+1},(_,j)=>{
-    const y=j<=84?mix(form.cuts[0][0],.5,j/84):mix(.5,6.62,(j-84)/(rows-84));
+    const y=j<=84?mix(form.cuts[0][0],.5,j/84):mix(.5,form.cuts[form.cuts.length-1][0],(j-84)/(rows-84));
     return section(form.cuts,y);
   });
   head.grid(136,rows,(u,_v,i,j)=>{

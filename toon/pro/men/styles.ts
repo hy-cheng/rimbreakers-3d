@@ -101,12 +101,13 @@ function band(m:Sculpt,form:Form,color:string,height:number,width:number,offset=
 
 function twists(m:Sculpt,fasten:Fasten,id:'isaiah'|'trey'){
   if(id==='trey'){
+    const tips=fasten([0,1,-.6],.11,0,'halo');
     for(let i=0;i<26;i++){
       const a=i*2.4,s=Math.sin(a),c=Math.cos(a),t=Math.sqrt((i+.8)/26);
-      const r=1+t*5.66,y=9.18-6.1*t*t+.5*Math.sin(i);
-      cord(m,[[2.83*s*t,5.09-1.58*t,3.21*c*t-.4,.41],[.63*r*s,6.38-1.75*t,r*.71*c-.2,.625],
-        [.94*r*s,y+1.45,r*.92*c-.31,.54],[r*s+.26,y+.51,r*c-.4,.43],
-        [r*s+.23,y,r*c-.4,.095]],i,true);
+      const r=1+t*6.07,y=8.64-6.36*t*t+.49*Math.sin(i);
+      cord(tips,[[2.83*s*t,5.09-1.58*t,3.21*c*t-.4,.41],[.63*r*s,6.38-1.75*t,r*.71*c-.2,.625],
+        [.88*r*s,y+1.21,r*.86*c-.31,.49],[r*s+.14,y+.58,r*c-.4,.37],
+        [r*s+.09,y+.19,r*c-.47,.239],[r*s+.02,y,r*c-.43,.043]],i,true);
     }
     return;
   }
@@ -159,6 +160,21 @@ function curls(m:Sculpt,id:'keon'|'royce'|'quinn'|'mateo'|'elias'){
     m.tube(sweep,color,grain,[s,0,c]);
     m.tube(sweep.map(([x,y,z,w]):Knot=>[x+s*w*.9,y+.31*w,z+c*w*.9,w*.113]),rim,grain);
   }
+  if(loose){
+    for(const side of [-1,1]){
+      for(let j=0;j<7;j++){
+        const y=6.81-j*.987+.37*Math.cos(j*2+side),x=side*(1.1+3.47*Math.sin(j*.317));
+        const lock:Knot[]=[[x*.68,y-.61,.4,.59],[x,y+.35,.88,.98],
+          [x+side*1.21,y+.27,.89,.68],[x+side*2.2,y+.43,.51,.326],
+          [x+side*2.79,y+1.15,.028,.009]];
+        m.tube(lock,color,grain);
+        m.tube(lock.map(([u,v,z,r]):Knot=>[u,v+r*.5,z+r*.83,r*.089]),rim,grain);
+      }
+    }
+    m.tube([[-1,5.53,1.8,.66],[-1.9,7.63,.7,.78],[-1.26,8.69,.55,.42],
+      [-.18,8.84,.44,.28],[.47,8.67,.39,.012]],color,grain);
+    return;
+  }
   for(let i=0;i<3;i++){
     const x=-.51-i*.81;
     m.tube([[x+1.23,5.86,3.74,.67],[x,4.08,5.16,.638],
@@ -166,10 +182,26 @@ function curls(m:Sculpt,id:'keon'|'royce'|'quinn'|'mateo'|'elias'){
   }
 }
 
+// Continuous nose saddle, cheek and strap. Both shoulders share the bridge vertices.
 function protector(m:Sculpt,form:Form,id:'damon'|'des'|'darius'){
-  const mask=id==='darius';
+  if(id==='darius'){
+    m.grid(144,10,(u,v)=>{
+      const a=tau*(u-.5),t=Math.abs(a);
+      const top=section([[0,-1.42],[.105,-1.52],[.214,-2.28],[.47,-2.56],
+        [.77,-2.31],[1.05,-1.82],[1.3,-1.42],[2,-1.25],[Math.PI,-1.59]],t)[1];
+      const bottom=section([[0,-3.19],[.22,-3.28],[.58,-3.56],[.94,-3.72],
+        [1.13,-2.89],[1.38,-2.24],[2,-2.19],[Math.PI,-2.55]],t)[1];
+      const y=mix(bottom,top,v);
+      const p=shell(form,a,y,.227+.036*Math.sin(Math.PI*v));
+      const bridge=smooth(.37,.06,t);
+      p[2]=mix(p[2],6.48-.51*v-.37*t,bridge);
+      const edge=v===1||v===0;
+      return {p,c:edge?'#6B6167':dye('#18131D','#4C4250',.39+.145*Math.cos(118*a+v*31)+bridge*.12),art:grain};
+    },true);
+    return;
+  }
   const frame=id==='damon'?'#D6DDE1':'#201C26',glint=id==='damon'?'#FFFFFF':'#797481';
-  const edge=mask?.168:.106;
+  const edge=id==='des'?.155:.112;
   for(const s of [-1,1]){
     const lens=(x:number,y:number):Point=>[s*x,y,5.884-.082*x*x];
     const loop:Knot[]=[];
@@ -178,31 +210,34 @@ function protector(m:Sculpt,form:Form,id:'damon'|'des'|'darius'){
       const x=2.256+1.966*Math.sign(c)*Math.abs(c)**.68;
       loop.push([...lens(x,-2.018+Math.sign(t)*Math.abs(t)**.72*1.014+.081*x),edge]);
     }
-    if(mask){
-      m.tube([[s*2.98,-3.42,4.797,.37],[s*4.14,-2.79,4.24,.37],
-        [s*4.38,-2.1,3.76,.32],[s*4.51,-1.43,3.12,.284]],frame);
-    }else m.tube(loop,frame,[.42,0,.58],[0,0,1],2,8);
+    m.tube(loop,frame,[.42,0,.58],[0,0,1],2,8);
     m.tube([[s*3.96,-1.19,4.62,.087],[s*4.52,-1.38,3.09,.212],
       [s*4.96,-1.5,.58,.21],[s*4.72,-1.55,-1.03,.096]],frame);
-    if(!mask)m.tube([[s*.66,-1.28,5.9,.013],[s*1.41,-.948,5.84,.05],
+    m.tube([[s*.66,-1.28,5.9,.013],[s*1.41,-.948,5.84,.05],
       [s*2.37,-.824,5.52,.012]],glint);
-    if(mask){
-      m.grid(28,6,(u,v)=>{
-        const x=.13+u*4.47, y=-2.65-.43*Math.sin(Math.PI*u)-v*(.73+.65*Math.sin(u*Math.PI))+.7*u;
-        const z=Math.max(form.z(s*x,y)+.126,5.86-.082*x*x-.76*v);
-        return {p:[s*x,y,z],c:dye('#16121C','#564852',.238+.12*Math.sin(u*129+v*23)),art:grain};
-      },false,s>0);
-    }
   }
   m.tube([[-.48,-1.81,5.84,edge],[0,-1.63,5.96,edge],[.48,-1.81,5.84,edge]],frame);
-  if(mask){
-    m.tube([[0,-1.72,5.93,.24],[0,-2.91,6.066,.42],[0,-3.76,6.44,.372],
-      [0,-4.107,6.19,.094]],frame,grain);
-    m.grid(48,4,(u,v)=>{
-      const a=1.025+u*(tau-2.05),y=-1.63+.87*v-.46*(1-Math.cos(a));
-      return {p:shell(form,a,y,.214),c:frame,art:grain};
-    },false);
-  }
+}
+
+// The upper edge returns from below the moving mouth to the sideburn.
+// Turn the lower edge back under the chin instead of printing a flat patch.
+function beard(m:Sculpt,id:ProMan){
+  const grey=id==='damon',thin=id==='ellis';
+  const width=thin?1.72:id==='isaiah'?3.99:4.13;
+  m.grid(80,15,(u,v)=>{
+    const a=(u-.5)*2.88,t=Math.abs(a),s=Math.sin(a);
+    const top=thin?-6.42+.38*Math.cos(a*3)+1.72*smooth(.72,1.36,t):
+      -6.27+.29*Math.cos(a*3)+2.62*smooth(.29,.89,t)+1.14*smooth(1,1.44,t);
+    const bottom=thin?-7.71+1.13*t*t:-7.97+1.97*t*t;
+    const y=mix(bottom,top,v),edge=smooth(.82,1,v);
+    const w=width*(1-.17*(1-v)**2);
+    const x=w*s;
+    const z=(thin?5.525:5.79)-(thin?1.04:4.96)*(1-Math.cos(a))-.47*edge-.6*(1-v)**5;
+    const grain0=.33+.17*Math.cos(u*311+v*2.7)+.12*Math.sin(u*456-v*2.2);
+    const base=dye('#1A141C','#442F30',grain0);
+    const color=grey?dye(base,'#DACFD0',(.35+grain0)*smooth(1.13,.11,t)*smooth(.97,.47,v)):base;
+    return {p:[x,y,z],c:color,art:grain};
+  });
 }
 
 export function dress(id:ProMan,m:Sculpt,fasten:Fasten,form:Form,skin:string){
@@ -210,7 +245,9 @@ export function dress(id:ProMan,m:Sculpt,fasten:Fasten,form:Form,skin:string){
   switch(id){
     case 'lennox':case 'marcel':case 'darius':rows(m,fasten,form,id);break;
     case 'trey':case 'isaiah':twists(m,fasten,id);break;
-    case 'keon':case 'royce':case 'mateo':case 'quinn':case 'elias':curls(m,id);break;
+    case 'keon':case 'royce':curls(m,id);break;
+    case 'mateo':case 'quinn':case 'elias':
+      curls(fasten([0,1,-.6],id==='elias'?.12:.05,0,id==='elias'?'halo':'crop'),id);break;
   }
   if(id==='damon'||id==='des'||id==='darius')protector(m,form,id);
   if(id==='trey')band(m,form,'#FFF5EF',1.34,2.13);
@@ -235,11 +272,5 @@ export function dress(id:ProMan,m:Sculpt,fasten:Fasten,form:Form,skin:string){
         [x*1.12,6.96-.139*x*x,1.3,.712],[x,7.12-.14*x*x,-1.83,.684],[x*.72,6.12,-4.93,.41]],i+3);
     }
   }
-  if(id==='damon'){
-    for(let j=-18;j<=18;j++){
-      const x=j*.142, y=-5.96+.175*Math.abs(x)+.057*Math.sin(27*j);
-      m.stroke([[x,y,.012],[x*.91,y-.428,.105],[x*.73,y-.871,.092],[x*.48,y-1.282,.014]],
-        form.at(.052),dye('#4A464B','#DFE0D8',(.47+.235*Math.sin(7*j))*(1-Math.abs(x)/3)));
-    }
-  }
+  if(id==='isaiah'||id==='damon'||id==='des'||id==='ellis')beard(m,id);
 }

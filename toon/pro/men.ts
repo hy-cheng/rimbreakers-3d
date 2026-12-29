@@ -45,7 +45,7 @@ export type ProMan=keyof typeof faces;
 function fitted(id:ProMan){
   return (scalp:Sculpt,hair:Sculpt,anchor:Fasten,skin:string,_material:Material)=>{
     const {family,shape}=faces[id];
-    const form=portrait(family,scalp,skin,shape);
+    const form=portrait(family,scalp,skin,id==='damon'||id==='des'?{...shape,crownScale:.736}:shape);
     dress(id,hair,anchor,form,skin);
   };
 }
