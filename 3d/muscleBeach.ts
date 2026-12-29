@@ -58,7 +58,7 @@ export function buildVenue(scene:Object3D,art:Artwork) {
   const lifters=new BeachPeople('musclebeach-lifters');
   oceanWalk(root,art,finish,people);
   weightYard(root,finish,links,people,lifters);
-  recreation(root,finish,links,people);
+  recreation(root,finish,links);
   park(root,finish,people);
   coastline(root,people);
   beachSun(root);
