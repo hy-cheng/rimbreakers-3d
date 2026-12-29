@@ -7,7 +7,7 @@ import { eyes, type Eyes } from './eyes';
 import { mouth, type Mouth } from './mouth';
 
 export type Man = MensHero;
-type Fit = {
+export type Fit = {
   cut:[cheek:number,jaw:number,chin:number,floor:number,projection:number];
   nose:[tip:number,length:number,width:number];
   eyes:Eyes;
@@ -152,11 +152,12 @@ function noseInk(head:Sculpt,form:Form,{nose:[y,,w]}:Fit,skin:string) {
     form.at(.042),dye(skin,'#FFF4D7',.652));
 }
 
-export function portrait(id:Man,head:Sculpt,skin:string) {
-  const fit=fits[id],form=formFor(fit);
+export function portrait(id:Man,head:Sculpt,skin:string,fit:Fit=fits[id]) {
+  const form=formFor(fit);
   skinSurface(head,id,skin,form);
   noseInk(head,form,fit,skin);
   details(head,id,skin,form);
   eyes(head,id,skin,form,fit.eyes);
   mouth(head,id,skin,form,fit.mouth);
+  return form;
 }
