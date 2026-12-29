@@ -1,5 +1,6 @@
 import type { Material } from 'three';
 import { sculptWoman, type WomanFit } from '../../../toon/atelier/women';
+import { clamp } from '../../../toon/heads/mesh';
 import { dye, type Sculpt } from '../../../toon/heads/sculpt';
 import type { Recruit } from '../profiles';
 import { blush, freckles } from './details';
@@ -15,13 +16,19 @@ const accents:Partial<Record<Recruit,[number,number,boolean,number]>>={
 
 export function womanFace(id:Recruit,head:Sculpt,skin:string,material?:Material){
   const {jaw:[cheek,,,floor,,relief],colours:[brow,iris,light],finish:[flush,lip],
-    smile,call,squint}=portraits[id];
+    brow:[root,crest,tail,weight,,lift],socket,smile,call,squint}=portraits[id];
   // The old cuts shared a 6.62 crown. Give the full height twice the
   // weight of cheek width, which varied only below the temples. Apply
   // that one scale to the entire sculpt, including its moving features.
   const width=cheek/4.12,height=(6.62-floor)/(6.62+7.25);
   const size=Math.round((width+2*height)*1000/3)/1000;
-  const fit:WomanFit={size,brow,iris,light,lip,lash:'#311A29'};
+  const fit:WomanFit={size,socket,brow,iris,light,lip,lash:'#311A29'};
+  // Carry the drawn arch and any raised eyebrow onto the shared forehead.
+  const bend=clamp((crest-(root+tail)*.5)*.59,.13,.36);
+  fit.brows=[bend,weight*1.12,lift*.62];
+  if(id==='vera')fit.brows=[.12,.286,-.04];
+  if(id==='nae')fit.brows=[.14,.225,-.02];
+  if(id==='ren')fit.brows=[.29,.184,.057];
   if(call)fit.mood='call';
   else if(smile[3]>.18||smile[2]>.42)fit.mood='smirk';
   if(squint===1||squint===-1)fit.wink=squint;

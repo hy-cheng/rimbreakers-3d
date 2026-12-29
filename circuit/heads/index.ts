@@ -1,16 +1,17 @@
 import { Bone, Group, type Material } from 'three';
-import { aimEyes } from '../../toon/atelier/women';
+import { aimEyes, eyeOffset } from '../../toon/atelier/eyes';
 import type { createHead } from '../../toon/heads';
 import { clamp } from '../../toon/heads/mesh';
 import { Sculpt } from '../../toon/heads/sculpt';
 import { dressHair, hairMotion } from '../../toon/heads/strands';
 import type { OpponentId } from '../lineup';
-import { blackoutEyeScale, isWoman, portrait } from './faces';
+import { blackoutEyes, headScale, portrait } from './faces';
 import { type Cut, type Length } from './styles';
 import { mimic, specs, twins } from './cuts';
 import { kahuna, streamer, blackout } from './performers';
 import { brace, afro, towel, landlord } from './veterans';
 
+const glowOffset=eyeOffset(blackoutEyes.socket);
 const styles: Record<OpponentId,Cut> = {
   kahuna, mimic, streamer, blackout, 'unc-brace':brace, 'unc-afro':afro,
   'unc-towel':towel, landlord, ren:twins, rin:twins, specs,
@@ -45,23 +46,22 @@ export function createCircuitHead(id:OpponentId,skin:string,material:Material):R
 
   // Keep the jaw seated at the collar as the whole portrait grows.
   // Hair, beard, acting features and their outlines share this pivot.
-  if(id==='kahuna'||id==='landlord'){
-    const scale=id==='kahuna'?1.20:1.18;
+  const scale=headScale(id);
+  if(scale!==1){
     root.scale.setScalar(scale);
     root.position.y=5.6*(scale-1);
   }
 
-  const woman=isWoman(id);
   let then=NaN,pace=0,yaw=0,height=0;
   const update:ReturnType<typeof createHead>['update']=(time,speed,turn,lift,look=0,pitch=0,acting={},pose,air)=>{
     const {gazeX=0,gazeY=0,...expression}=acting;
     const controls={...expression,gazeX:gazeX*.88,gazeY:gazeY*(gazeY>0?.64:.8)};
     act?.(controls);
-    if(woman)aimEyes(material,controls);
+    aimEyes(material,controls);
     // Match the iris centres in toon/atelier/amber.ts, including eye travel.
     if(eyes)for(const eye of eyes){
-      eye.x=(eye.side*2.174+.31*clamp(controls.gazeX,-1,1))*blackoutEyeScale;
-      eye.y=(-1.919+.194*clamp(controls.gazeY,-1,1))*blackoutEyeScale;
+      eye.x=(eye.side*(2.174+glowOffset.x)+.31*clamp(controls.gazeX,-1,1))*blackoutEyes.size;
+      eye.y=(-1.919+glowOffset.y+.194*clamp(controls.gazeY,-1,1))*blackoutEyes.size;
       eye.z=form.z(eye.x,eye.y)+.06;
       eye.open=1-clamp(controls.blink??0);
     }

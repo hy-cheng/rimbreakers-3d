@@ -5,15 +5,26 @@ export const amber=/* glsl */`
   uniform vec2 gaze;
   #ifdef CAST_EYES
   uniform vec3 leftDye,leftLight,rightDye,rightLight;
-  uniform float eyeSize,starLight;
+  uniform float eyeSize,starLight,irisScale;
+  uniform vec2 eyeOffset;
   #endif
   vec3 iris(vec3 white,vec2 xy,vec2 pixelWidth) {
     #ifdef CAST_EYES
     // Work in the original socket coordinates at every head size.
     xy/=eyeSize;
     pixelWidth/=eyeSize;
+    // Invert the lid projection before sampling the iris and gaze.
+    xy-=vec2(sign(xy.x)*eyeOffset.x,eyeOffset.y);
+    #ifdef MENS_EYE_HEIGHT
+    xy.y/=MENS_EYE_HEIGHT;
+    pixelWidth.y/=MENS_EYE_HEIGHT;
+    #endif
     #endif
     vec2 uv=(xy-vec2(sign(xy.x)*2.174,-1.919)-gaze*vec2(.31,.194))/vec2(.63,.697);
+    #ifdef CAST_EYES
+    uv/=irisScale;
+    pixelWidth/=irisScale;
+    #endif
     float r=length(uv);
     float w=clamp(.93*max(pixelWidth.x,pixelWidth.y),.007,.26);
     float sun=1.-smoothstep(-.53,.14,uv.y);

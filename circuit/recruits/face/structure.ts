@@ -154,7 +154,7 @@ export function complexion(head:Sculpt,skin:string,fit:Portrait){
     const depth=.281*socket+.413*relief*hollow+.466*nostril;
     const hit=.302*bell((y+3.137)/.273)*bell((ax-2.846)/.68)+.238*bell((y-floor-.8)/.392)*bell(ax/1.361);
     let colour=dye(dye(warm,shadow,depth*front),bright,hit*front);
-    if(fit.expressionBias!==undefined){
+    if(fit.drive){
       // Temple and cheek planes turn toward the ear. The moving fringe
       // mask handles hairline shadows separately.
       const plane=smooth(3.08,3.54,ax-.31*(y+3.29))*smooth(-6.4,-4.85,y);

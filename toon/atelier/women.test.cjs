@@ -84,7 +84,7 @@ function check(make,id,skin,painted=true){
 
 const proWomen=['aya','bia','anika','suki','mara','nia','ines','yuna'];
 
-test('Pro women share the Val eye openings through the blink, independent of lash style',()=>{
+test('Pro eyes stay seated on Val’s surface and retain her opening through the blink',()=>{
   function openings(id){
     const {skin}=mod.exports.athlete(id);
     const material=new ShaderMaterial({uniforms:{portraitMask:{value:1}}});
@@ -92,14 +92,22 @@ test('Pro women share the Val eye openings through the blink, independent of las
     try{
       const {position,headArt}=head.root.children.find(m=>m.name.endsWith(' face')).geometry.attributes;
       const scale=material.uniforms.eyeSize?.value??1;
-      const points=[];
+      const {x:dx,y:dy}=material.uniforms.eyeOffset?.value??{x:0,y:0};
+      const {depth}=valSurface(),points=[];
       for(const blink of [0,.5,1]){
         head.update(0,0,0,0,0,0,{blink});
-        for(let i=0;i<position.count;i++)if(headArt.getZ(i)===-5)
-          points.push(position.getX(i)/scale,position.getY(i)/scale,position.getZ(i)/scale);
+        for(let i=0;i<position.count;i++)if(headArt.getZ(i)===-5){
+          const x=position.getX(i)/scale,y=position.getY(i)/scale,z=position.getZ(i)/scale;
+          const relief=z-depth(x,y);
+          assert.ok(relief>0&&relief<.085,id+' eye off surface');
+          const u=x-Math.sign(x)*dx;
+          points.push(u);
+          // The crest stays fixed while the corner angles vary.
+          if(Math.abs(Math.abs(u)-2.291)<1e-5)points.push(y-dy);
+        }
       }
       return points;
-    }finally{head.dispose();material.dispose();}
+    }finally{head.root.traverse(o=>o.geometry?.dispose());head.dispose();material.dispose();}
   }
   const val=openings('val');
   assert.ok(val.length>0);
