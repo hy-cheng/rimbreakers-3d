@@ -150,24 +150,24 @@ const anika:Hair=(m,anchor,h)=>{
     const braid:Knot[]=Array.from({length:29},(_,j)=>{
       const t=j/28,a=-1.42+3.22*t,p=tau*(t*2.5+i/3);
       const r=1+.064*Math.cos(p);
-      return [5.72*Math.sin(a)*r,7.63*Math.cos(a)*r,2.17-3.92*t+.71*Math.sin(p),.8,.74];
+      return [-5.72*Math.sin(a)*r,7.63*Math.cos(a)*r,2.17-3.92*t+.71*Math.sin(p),.8,.74];
     });
     ribbon(m,h,braid,[0,.44,1],.32);
   }
-  const braid=anchor([5.69,.42,-3.21],-.31,1,'plait');
+  const braid=anchor([-5.69,.42,-3.21],-.31,-1,'plait');
   const spine=[[5.17,1.33,-2.42,1.39],[6.54,-3.81,-3.95,1.56],[6.84,-8.54,.73,1.73],
     [6.32,-13.17,4.99,1.53],[5.81,-17.98,6.39,1.37],[5.61,-22.1,6.62,.8]];
   for(let i=0;i<3;i++){
     const path:Knot[]=Array.from({length:74},(_,j)=>{
       const t=j/73,p=tau*(2.92*t+i/3);
       const [x,y,z,r]=curve(spine,t);
-      return [x+Math.sin(p)*r*.77,y,z-.51*r*Math.sin(2*p),r*.7,r*.61];
+      return [-x-Math.sin(p)*r*.77,y,z-.51*r*Math.sin(2*p),r*.7,r*.61];
     });
     ribbon(braid,h,path,[0,.41,1],.55);
   }
-  braid.oval([5.61,-22.1,6.62],[1.13,.63,1.12],'#edcf9b',metal);
-  for(const s of sides) ribbon(braid,h,[[5.61,-22.44,6.62,.72],[5.61+s*.53,-24.61,6.81,1.19,.72],
-    [5.28+s*.48,-26.6,7,.88,.54],[5.04+s*.85,-29.13,6.78,.03]],[.4*s,0,1],.44);
+  braid.oval([-5.61,-22.1,6.62],[1.13,.63,1.12],'#edcf9b',metal);
+  for(const s of sides) ribbon(braid,h,[[-5.61,-22.44,6.62,.72],[-5.61+s*.53,-24.61,6.81,1.19,.72],
+    [-5.28+s*.48,-26.6,7,.88,.54],[-5.04+s*.85,-29.13,6.78,.03]],[.4*s,0,1],.44);
 };
 
 function waves(m:Sculpt,h:Ink,s:number,volume:number){

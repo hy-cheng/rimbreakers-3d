@@ -1,3 +1,4 @@
+import {applyProDetails} from './pro/kits';
 import {gearMotion} from './atelier/gear';
 import {jewelry,noseHeight} from './atelier/jewelry';
 import {tailor} from './atelier/tailor';
@@ -80,7 +81,9 @@ export function makeModel(b:Body,kit:Uniform,paint:Paint,fit:Fitting) {
   group.name=b.id+' • #'+b.number;
   const headPaint=paint.portrait();
   const head=createHead(b.id,b.skin,headPaint);
-  return assembleModel(assembled,head,headPaint,paint);
+  const model=assembleModel(assembled,head,headPaint,paint);
+  applyProDetails(b.id,model);
+  return model;
 }
 
 // Alternate portraits still use the same head joint, contours and disposal.

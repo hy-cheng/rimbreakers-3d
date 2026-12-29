@@ -1,6 +1,9 @@
 import {atelierFace} from '../atelier/face';
 import { aimEyes } from '../atelier/women';
 import { Bone, Group, ShaderMaterial, Vector2, type Material } from 'three';
+import { menHeads } from '../pro/men';
+import { womenHeads } from '../pro/women';
+import type { ProId } from '../roster';
 import { identity } from './cast';
 import { clamp, type Clay, type Point } from './mesh';
 import type { Fasten } from './mane';
@@ -17,12 +20,14 @@ import { hair as zane } from './men/zane';
 import { Sculpt, type Expression } from './sculpt';
 import { valHair } from './val';
 import { isWoman, liveWoman } from './women';
+import { plait } from '../../circuit/recruits/plaits';
 import { dressHair, hairMotion, type Air, type Mount } from './strands';
 import type { Pose } from '../rig';
 
 export type { Expression } from './sculpt';
 export type { Air } from './strands';
 
+const proHeads={...womenHeads,...menHeads} satisfies Record<ProId,typeof womenHeads.aya>;
 const mensHair={ari,teo,dante,kai,malik,rio,bo,kenzo,zane} satisfies Record<Man,typeof ari>;
 
 interface Length {
@@ -39,9 +44,11 @@ export type Anchor = (center:Point, movement:number, side?:number)=>Clay;
  * skull shares its draw call. Long lengths pivot at the actual tie or plait.
  */
 export function createHead(id:string, skin:string, material:Material) {
+  const pro=Object.hasOwn(proHeads,id) ? proHeads[id as ProId] : undefined;
   const name=identity(id);
+  const title=pro?id:name;
   const root=new Group();
-  root.name=name+' • portrait';
+  root.name=title+' • portrait';
   const lengths:Length[]=[];
   const parts:{length:Length,shape:Sculpt}[]=[];
   const bones:Bone[]=[];
@@ -55,9 +62,15 @@ export function createHead(id:string, skin:string, material:Material) {
   };
 
   let expression:((controls:Expression)=>void) | undefined;
-  const label=name+' • face';
+  const label=title+' • face';
   const hairpiece=new Sculpt();
-  if(name==='val') {
+  if(pro) {
+    const scalp=new Sculpt();
+    pro(scalp,hairpiece,anchor,skin,material);
+    const {mesh,act}=scalp.finish(material,label);
+    root.add(mesh);
+    expression=controls=>{aimEyes(material,controls);act?.(controls);};
+  } else if(name==='val') {
     const scalp=new Sculpt();
     let gaze:Vector2|undefined;
     if(material instanceof ShaderMaterial&&material.uniforms.portraitMask){
@@ -96,13 +109,13 @@ export function createHead(id:string, skin:string, material:Material) {
   }
   for(const {length,shape} of parts){
     const {pivot,side}=length;
-    const label=name+' • tied length';
+    const label=title+' • tied length';
     const mesh=shape.finish(material,label).mesh;
-    length.section=dressHair(mesh,pivot,name==='dani',length.mount,side);
+    length.section=length.mount==='plait'&&side<0?plait(mesh,pivot,side):dressHair(mesh,pivot,title==='dani',length.mount,side);
     bones.push(...length.section.joints);
     root.add(pivot);
   }
-  root.add(hairpiece.finish(material,name+' • fitted hair and equipment').mesh);
+  root.add(hairpiece.finish(material,title+' • fitted hair and equipment').mesh);
   for(const {section} of lengths)if(section)root.add(section.skin);
 
   // Seconds, normalized pace, yaw rate and physical elevation. Use a short

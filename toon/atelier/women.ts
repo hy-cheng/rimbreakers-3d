@@ -10,6 +10,7 @@ export type WomanFit=Iris & {
   size:number;
   brow:string;
   lash?:string;
+  lashes?:{thickness?:number;wing?:number;lowerFlick?:boolean};
   lip?:string;
   right?:Iris;
   star?:boolean;

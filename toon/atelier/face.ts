@@ -49,6 +49,7 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean,fit?:WomanFit) {
   // The inner corner sits low. Keep the outer lid relaxed in repose,
   // and reserve the sharper diagonal for the defensive stare.
   const x0=1.275,w=2.032;
+  const {thickness=1,wing=1,lowerFlick=true}=fit?.lashes??{};
   const lash=fit?.lash??'#3E1424';
   const rim=fit?dye(lash,fit.brow,.31):'#892933';
   const pigment=s<0&&fit?.right?fit.right:fit;
@@ -82,7 +83,7 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean,fit?:WomanFit) {
       const pose=(k:number)=>{
         const [hi,lo]=lid(u,k);
         if(part==='white')return dome(u,mix(lo,hi,v),0);
-        if(part==='lash')return dome(u,hi+(.425*v-.06)*(.08+.91*u+.455*a),.052+.018*v);
+        if(part==='lash')return dome(u,hi+(.425*v-.06)*thickness*(.08+.91*u+.455*a),.052+.018*v);
         const y=upper?hi+v*(.558+.56*(k===3?1:0))*a:lo-(1-v)*.188*a;
         const distance=upper?v:1-v;
         const p=dome(u,y,.035+.043*Math.sin(pi*distance)*a);
@@ -98,21 +99,21 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean,fit?:WomanFit) {
   }
   // Taper the liner beyond the outer corner. Its root follows the lid
   // through the blink and its tip stays pinned to the temple.
-  head.grid(22,4,(u,v)=>{
+  if(wing>0)head.grid(22,4,(u,v)=>{
     const pose=(k:number)=>{
       const t=.956+.044*Math.min(1,u*3);
-      const y=lid(t,k)[0]+(.443*v-.094)*(1-u)+.175*u+.085*u*u;
-      return at(s*(x0+w*.956+.481*u),y,.094-.071*u);
+      const y=lid(t,k)[0]+(.443*v-.094)*thickness*(1-u)+wing*(.175*u+.085*u*u);
+      return at(s*(x0+w*.956+.481*u*wing),y,.094-.071*u);
     };
     return {p:pose(0),c:fit?lash:'#281319',art:eyeArt,morph:{
       attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
     }};
   },false,s<0);
   // A short second lash at the turn, rooted in the animated liner.
-  head.grid(10,2,(u,v)=>{
+  if(lowerFlick)head.grid(10,2,(u,v)=>{
     const pose=(k:number)=>{
       const t=.863+.087*u;
-      return at(s*(x0+w*t+.17*u),lid(t,k)[0]+.193+.245*u+.113*v*(1-u),.098-.063*u);
+      return at(s*(x0+w*t+.17*u),lid(t,k)[0]+thickness*(.193+.245*u+.113*v*(1-u)),.098-.063*u);
     };
     return {p:pose(0),c:fit?rim:'#552231',art:eyeArt,morph:{
       attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
@@ -120,7 +121,7 @@ function eye(head:Sculpt,s:number,skin:string,painted:boolean,fit?:WomanFit) {
   },false,s<0);
   head.grid(28,2,(u,v)=>{
     const t=.718+.282*u;
-    const pose=(k:number)=>dome(t,lid(t,k)[1]+(v-.5)*(.097+.169*u*u)*Math.sin(pi*u)**.55,.064);
+    const pose=(k:number)=>dome(t,lid(t,k)[1]+(v-.5)*thickness*(.097+.169*u*u)*Math.sin(pi*u)**.55,.064);
     return {p:pose(0),c:fit?rim:'#632532',art:eyeArt,morph:{
       attention:{p:pose(1)},exert:{p:pose(2)},blink:{p:pose(3)}
     }};

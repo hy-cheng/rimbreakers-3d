@@ -2,10 +2,10 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({stdin:{resolveDir:__dirname,contents:`
-  export {ShaderMaterial,MeshBasicMaterial} from 'three';
+  export {Vector3,ShaderMaterial,MeshBasicMaterial} from 'three';
   export {createHead} from '../heads';
   export {cast} from '../heads/cast';
-  export {isMens} from '../roster';
+  export {athlete,isMens} from '../roster';
   export {createCircuitHead} from '../../circuit/heads';
   export {recruitHead} from '../../circuit/recruits/portrait';
   export {profiles} from '../../circuit/recruits/profiles';
@@ -81,6 +81,60 @@ function check(make,id,skin,painted=true){
     material.dispose();
   }
 }
+
+const proWomen=['aya','bia','anika','suki','mara','nia','ines','yuna'];
+
+test('Pro women share the Val eye openings through the blink, independent of lash style',()=>{
+  function openings(id){
+    const {skin}=mod.exports.athlete(id);
+    const material=new ShaderMaterial({uniforms:{portraitMask:{value:1}}});
+    const head=createHead(id,skin,material);
+    try{
+      const {position,headArt}=head.root.children.find(m=>m.name.endsWith(' face')).geometry.attributes;
+      const scale=material.uniforms.eyeSize?.value??1;
+      const points=[];
+      for(const blink of [0,.5,1]){
+        head.update(0,0,0,0,0,0,{blink});
+        for(let i=0;i<position.count;i++)if(headArt.getZ(i)===-5)
+          points.push(position.getX(i)/scale,position.getY(i)/scale,position.getZ(i)/scale);
+      }
+      return points;
+    }finally{head.dispose();material.dispose();}
+  }
+  const val=openings('val');
+  assert.ok(val.length>0);
+  for(const id of proWomen){
+    check(createHead,id,mod.exports.athlete(id).skin);
+    const points=openings(id);
+    assert.equal(points.length,val.length,id);
+    assert.ok(points.every((v,i)=>Math.abs(v-val[i])<1e-5),id);
+  }
+});
+
+test('Pro loose hair moves with a turn and returns to its rest pose on rewind',()=>{
+  for(const id of [...proWomen,'marcel','isaiah','lennox','elias','trey','mateo','quinn']){
+    const body=mod.exports.athlete(id);
+    assert.equal(body.id,id);
+    const material=new ShaderMaterial({uniforms:{portraitMask:{value:1}}});
+    const head=createHead(id,body.skin,material);
+    function sample(t){
+      head.update(t,t?1:0,t?4:0,t ? .4 : 0);
+      head.root.updateMatrixWorld(true);
+      const points=[],v=new mod.exports.Vector3();
+      for(const mesh of head.root.children)if(mesh.isSkinnedMesh){
+        for(let i=0;i<mesh.geometry.attributes.position.count;i+=13)
+          points.push(...mesh.getVertexPosition(i,v).toArray());
+      }
+      assert.ok(points.length&&points.every(Number.isFinite),id);
+      return points;
+    }
+    try{
+      const rest=sample(0);
+      assert.ok(sample(.3).some((v,i)=>Math.abs(v-rest[i])>.001),id);
+      assert.deepEqual(sample(0),rest,id);
+    }finally{head.dispose();material.dispose();}
+  }
+});
 
 test('Live women keep the captain sculpture and animated eyelids',()=>{
   const {cuts}=valSurface();
