@@ -256,6 +256,32 @@ test('a lateral dribble or retreat keeps an open guard through the bounce on eit
   }
 });
 
+test('Val keeps the empty palm open as a face-up strafe changes dribble hands',async()=>{
+  const {createProtectDribble,gameAthlete,rest,Vector3,armJoint,Joint,A,P}=await rig;
+  const b=gameAthlete('val_kovacs'),forward=new Vector3(1,0,0);
+  // Seed 1, Val in slot 0, no turbo. T164–180 and the mirrored return
+  // around T247 cross the midline while the shoulders stay upcourt.
+  for(const direction of [-1,1]){
+    const guard=createProtectDribble(b);
+    const p={team:0,index:0,x:0,y:0,z:0,faceX:1,faceY:0,vx:0,vy:direction*3.65,
+      pose:'None',actionId:A.Dribble,actionFlags:0};
+    const s={owner:0,phase:P.Carry,players:[p],ballX:.2};
+    const path=[31,28,24,20,15,9,4,-1,-7,-12,-17,-22,-26,-30,-32,-35,-36];
+    for(let i=-15;i<path.length;i++){
+      const lane=(i<0?36:path[i])*.01,hand=i<9?direction:-direction;
+      s.live=1+i/60;s.ballY=-direction*lane;s.ballZ=.16+2*Math.abs(lane);
+      const pose=rest(b),j=armJoint(-hand),working=pose[armJoint(hand)+2].at.clone();
+      pose[j+2].at.y+=12*Math.sin(i*.3);
+      guard(s,p,pose,hand,forward,1/60,i===-15,3.65,direction*Math.PI/2,true,
+        i<9?1:Math.min(1,(i-9)/7));
+      assert.deepEqual(pose[armJoint(hand)+2].at,working);
+      if(i<0)continue;
+      assert.ok(pose[j+2].rotation.angleTo(pose[j+3].rotation)<.06,'closed fist at '+i);
+      assert.ok(pose[j+2].at.y-pose[Joint.Hip].at.y<10,'arm pumps above guard at '+i);
+    }
+  }
+});
+
 test('turning into a lateral sprint or backcourt run does not pump the empty fist',async()=>{
   const {createProtectDribble,gameAthlete,rest,Vector3,armJoint,Joint,A,P}=await rig;
   for(const id of ['mina_takahashi','malik'])for(const team of [0,1])for(const hand of [-1,1]){
