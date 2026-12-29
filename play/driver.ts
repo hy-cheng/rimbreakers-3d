@@ -1493,6 +1493,8 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let euroDisplay:typeof frame|undefined,euroSerial=-1;
   const splitRelease=v();
   let splitOrder=-1;
+  const blockTravel=v();
+  let blockSettle=Infinity;
   let revoked=false,ordinaryOwner=-1,observed=false;
   let endpoint:Quaternion|undefined,seat=false,endpointRadius=0;
   // The opposite hip loads over the incoming tread before the brake takes weight.
@@ -2146,6 +2148,23 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const gaze=yawPitch(eyes+glanceLead+(ordinary?.eyes??0),mix(holding?(shoot?-.19:.035):-glanceY*.78,-.98,fall.eyes),.24*roll);
     const hip=dir(1.1*run*stride,0,mix(-lean*4.2,-5,fall.seat));
     let hipTop=height+jump-hookPose.sink;
+    // X03 closeout and X07 cutoff: reach ahead on descent, then yield
+    // over the tread. The action can change to Idle on the contact tick.
+    if(init||dt>.05||down||p.stun||holding||s.ultimate||s.oop||s.stop||
+       (a!==A.Block&&(p.z>0||p.air))||(p.actionFlags&(F.Poster|F.Ultimate))){
+      blockTravel.set(0,0,0);
+      blockSettle=Infinity;
+    }
+    if(a===A.Block&&p.z>0&&p.actionPhase>.5&&!s.ultimate&&!s.oop&&!s.stop&&
+       !(p.actionFlags&(F.Poster|F.Ultimate))&&!down&&!p.stun&&!holding){
+      blockTravel.set(p.vx,0,p.vy).clampLength(0,1);
+      blockSettle=0;
+    }else if(!p.z)blockSettle+=dt;
+    const brakeWeight=blockSettle<.18 ? (p.z>0?smooth((p.actionPhase-.57)/.37):
+      1-smooth((blockSettle-.07)/.11)):0;
+    const brakeSpeed=blockTravel.length();
+    if(brakeWeight&&blockSettle>0)
+      hipTop-=4*brakeSpeed*brakeWeight*smooth(blockSettle/.065);
     if(strideEntry)hipTop-=strideEntry.load(hipTop,p.actionPhase);
     hip.addScaledVector(forward,power.depth).addScaledVector(across,power.lateral);
     if(fade){
@@ -2399,6 +2418,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         if(side===sky.side)hookReturn(goal,side,yaw,p.actionPhase);
       }
       if(down)footLift=fall.place(fi,origin,goal);
+      if(brakeWeight&&brakeSpeed){
+        const lead=blockTravel.dot(lateralAxis)>=0?1:-1;
+        goal.addScaledVector(blockTravel,brakeWeight*(side===lead?.17:.055)/unit);
+        footLift*=1-brakeWeight*brakeSpeed;
+      }
       const pitch=mix(footLift*.023+.22*air+.085*side*air,-.86,heel);
       const angle=base+side*(.13-.06*run+(wideBase?.18:0));
       if(init)f.planted=false;
