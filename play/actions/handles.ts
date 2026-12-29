@@ -755,6 +755,7 @@ export function createCrossStride(b:Body){
 export function createCrossover(b:Body){
   const stickPlant=createStickPlant(b);
   const quickPost=[v(),v()];
+  const inside=v();
   let resetPlant=true;
   let last=-Infinity,serial=-1,mirror=1,prior=-1,active:CrossTrack|undefined;
   let result:Pose|undefined;
@@ -783,6 +784,7 @@ export function createCrossover(b:Body){
       const reverse=take===doubleCross?t>.235&&t<.767:t>(take===quickCross?.755:.49);
       mirror=hand*(reverse?-1:1)*(take===doubleCross||take===carryCross?-1:1);
       loose.fill(0);ready=bias=0;
+      inside.setScalar(0);
       for(const post of quickPost)post.setScalar(0);
     }
     // A directed Quick can change hands on the setup pound. Take the
@@ -851,30 +853,39 @@ export function createCrossover(b:Body){
       // F16 gather, F23 high step, F32 split. Pull the trailing foot
       // behind the knee as the weight rolls over the outside shoe at F37.
       const gather=smooth(t/.15)*smooth((.4-t)/.1);
-      const open=smooth((t-.304)/.25);
       const launch=smooth((t-.74)/.115);
-      const amount=weight*Math.max(gather,open*smooth((.94-t)/.114));
-      const up=smooth((t-.255)/.142)*(1-smooth((t-.397)/.145));
+      const amount=weight*Math.max(gather,smooth((t-.303)/.17)*smooth((.94-t)/.114));
+      const up=smooth((t-.255)/.142)*(1-smooth((t-.397)/.145))*(1-smooth((t-.402)/.08));
       const settle=smooth((t-.225)/.095)*(1-smooth((t-.817)/.09));
       const narrow=smooth((t-.66)/.134);
       const center=v(p.x,0,p.y).multiplyScalar(1/b.unit);
       for(const side of sides){
         const lead=side===mirror,foot=out[legJoint(side)+2].at;
-        const width=lead?42-31*launch:43-13*fold-16*smooth((t-.688)/.119);
-        const target=old.at.clone().addScaledVector(across,side*mix(5,width,open))
-          .addScaledVector(front,lead?7*open-25*launch:-5*open-14*fold+13*launch);
+        const spread=lead?smooth((t-.295)/.176):smooth((t-.338)/.244);
+        const width=lead?38-27*launch:43-13*fold-16*smooth((t-.688)/.119);
+        const target=old.at.clone().addScaledVector(across,side*mix(5,width,spread))
+          .addScaledVector(front,lead?7*spread-25*launch:-5*spread-14*fold+13*launch);
         // F22-32. The outside shoe lifts into the split, then carries
         // the fold through F42. Use the tread under each shoe when it lands.
         const axis=v(0,0,1).applyQuaternion(out[legJoint(side)+2].rotation);
         const ground=soleHeight(-Math.asin(clamp(axis.y,-1,1)));
-        const lift=lead?8*up+9*launch:3.7*Math.sin(Math.PI*open)+4.5*Math.sin(Math.PI*narrow);
+        const lift=lead?8*up+9*launch:1.2*Math.sin(Math.PI*spread)+4.5*Math.sin(Math.PI*narrow);
         target.y=mix(foot.y,ground+lift,settle);
         const pin=quickPost[side>0?1:0];
-        if(t<.54||!pin.lengthSq())pin.copy(target).add(center);
+        if(t<(lead?.474:.58)||!pin.lengthSq())pin.copy(target).add(center);
         const post=lead?1-smooth((t-.704)/.149):1-narrow;
         target.x=mix(target.x,pin.x-center.x,post);
         target.z=mix(target.z,pin.z-center.z,post);
         foot.lerp(target,amount);
+        // F22–30: hold the inside post until the outside leg can accept
+        // the load. Opening both legs together produces a hop in the sell.
+        if(!lead){
+          if(t<.334||!inside.lengthSq())inside.copy(foot).add(center);
+          const support=weight*smooth((t-.31)/.044)*(1-smooth((t-.405)/.115));
+          foot.x=mix(foot.x,inside.x-center.x,support);
+          foot.z=mix(foot.z,inside.z-center.z,support);
+          foot.y=mix(foot.y,ground,weight*smooth((t-.30)/.043)*smooth((.55-t)/.125));
+        }
       }
       hip.addScaledVector(across,mirror*(8*fold-4*split-6*weight*launch));
       hip.y-=5*split+3*fold+weight*launch*10;
