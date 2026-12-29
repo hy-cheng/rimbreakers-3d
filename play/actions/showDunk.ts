@@ -74,6 +74,8 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
   const hoop=(p.team?-1:1)*(s.courtLen/2-s.rimInset);
   const axis=v(hoop-p.x,0,-p.y).normalize(),lat=v(axis.z,0,-axis.x);
   const hurdle=p.ultName==='Dunk of Death',pike=p.ultName==='Under Both Legs';
+  const mina=p.id==='mina_takahashi';
+  const compact=hurdle&&mina,shortStep=mina&&!hurdle&&!pike;
   const other=actors[p.actionPartner];
   if(hurdle&&other?.frame&&s.players[p.actionPartner].team!==p.team){
     const q=s.players[p.actionPartner];
@@ -100,10 +102,12 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
   const feet=shoes(b,f);
   for(const [i,side] of sides.entries()){
     const foot=feet[i],lift=pike||side===1;
-    const target=hurdle?at(side*39,-12,side*19):
+    // Keep Mina's ankle within 45 degrees of vertical from the pelvis.
+    const target=compact?at(side*29,-33,side*12):hurdle?at(side*39,-12,side*19):
+      shortStep?(lift?at(8,-20,17):at(-7,-44,-17)):
       lift?at(side*(pike?8:11),pike?4:-6,pike?46:33):at(-9,-37,-28);
     foot.at.lerp(target,tuck);
-    foot.yaw+=wrap(Math.atan2(axis.x,axis.z)+side*(hurdle?.77:.08)-foot.yaw)*tuck;
+    foot.yaw+=wrap(Math.atan2(axis.x,axis.z)+side*(compact?.42:hurdle?.77:.08)-foot.yaw)*tuck;
     foot.pitch+=((hurdle?.54:lift?-.32:1.02)-foot.pitch)*tuck;
   }
   legs(b,f,feet,pike?tuck:0);
@@ -112,6 +116,7 @@ export function applyShowDunk(s:MatchState,actors:Actor[],ball:Vector3){
   const sweep=step(.19,.57,u),up=step(.54,.79,u);
   const weight=step(0,.22,u)*(1-step(.62,.89,u));
   const target=hurdle?at(-17,43,-6):
+    shortStep?at(-7+33*sweep,-12+30*up,8+16*up):
     at((pike?-29:-7)+(pike?58:36)*sweep,-10+28*up,19+6*up);
   ball.lerp(target,weight);
   const center=local(ball,f,b),radius=gameBallRadius/b.unit;
