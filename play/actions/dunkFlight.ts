@@ -607,7 +607,8 @@ export function createLossStep(){
     const b=actor.b;
     // A missed high lob leaves the original hand empty. The wrist
     // opens beside the temple before the elbow follows the new chase.
-    if(s.phase===P.Dunk&&p.actionId===A.Dunk_AlleyOop&&(s.dunkClip==='Dunk_E'||s.dunkClip==='Dunk_F')&&
+    if(s.phase===P.Dunk&&p.actionId===A.Dunk_AlleyOop&&
+      (s.dunkClip==='Dunk_B'||s.dunkClip==='Dunk_E'||s.dunkClip==='Dunk_F')&&
       !s.blocked&&!f.contact&&p.z>0&&s.dunkCatch&&(s.playElapsed??0)<s.dunkCatch){
       const side=p.actionSide<0?1:-1,j=armJoint(side),root=f.pose[j].at;
       offer={slot:s.owner,at:s.live,arm:{side,hand:f.pose[j+2].at.clone().sub(root),

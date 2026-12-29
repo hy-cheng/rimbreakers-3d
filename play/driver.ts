@@ -83,7 +83,7 @@ import { createOpenFlow, offerFold, rollFromCut } from './actions/offball';
 import { createHighPocket, openStroke, freeSweep, type Stroke } from './actions/drive';
 import { chain } from '../../../src/render/toon/rig';
 import { createPowerImpact } from './actions/powerImpact';
-import { createRelayCatch } from './actions/relayCatch';
+import { createRelayCatch, relayAim, relayTurn } from './actions/relayCatch';
 import { dunkArc, dunkPalm, dunkSwat } from './dunkArc';
 import { deflecting } from './swat';
 import { gatherSocket, createFadeLift, createGatherRelease, inboundRead, shortRestart } from './gather';
@@ -1730,7 +1730,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const aim=inStride && speed>.45?travel+clamp(wrap(face-travel),-.23,.23)*(1-catchTurn):(shadeDrive?.aim??face);
     const outlet=outletRead(s,p,face,init?face:yaw,cue,holding);
     const receiver=inboundRead(s,p,face,Math.hypot(local.x,local.z)*unit);
-    const turn=wrap((outlet?.bearing??receiver?.aim??aim)-yaw);
+    const turn=wrap((outlet?.bearing??receiver?.aim??(dunk?relayAim(s,p,aim):aim))-yaw);
     const openTurn=!holding&&!p.air&&!jump&&!p.stun&&!down&&!s.stop&&!s.ultimate&&s.owner!==p.index&&
       (a<=A.Sprint||a===A.DenyStance||a===A.ScreenUnder||a===A.ScreenOver);
     const spinUp=openTurn?smooth((Math.abs(turn)-.42)/.64)*smooth((speed-.18)/1.12):0;
@@ -2152,7 +2152,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // past the inbounder's face without stepping off the planted feet.
     const give=outletRange<1.1 ? .32*smooth((1.1-outletRange)/.35)*smooth((pushAge-.12)/.18) : 0;
     inboundLean=init?0:mix(inboundLean,give,ease(give?22:12));
-    const chest=yawPitch(ribYaw+power.turn,ribPitch+power.pitch-inboundLean,ribRoll+power.roll);
+    const chest=yawPitch(ribYaw+power.turn+(dunk?relayTurn(s,p,hand):0),ribPitch+power.pitch-inboundLean,ribRoll+power.roll);
     const followPlay=marked?markBearing:holding?0:wrap(Math.atan2(local.x,local.z)-yaw);
     // A runner loses sight of a dribbler directly behind them. Ease back
     // to the travel line instead of snapping from one shoulder to the other.

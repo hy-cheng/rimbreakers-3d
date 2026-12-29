@@ -7,6 +7,7 @@ import {createGuidedPostExit,createPostReturn} from './actions/postBounce';
 import {openingGrip} from './actions/openingGrip';
 import {createRollingTake} from './actions/rollingTake';
 import {createInboundPickup} from './actions/inboundPickup';
+import {createLobArc} from './actions/lobArc';
 import {createBounceLane} from './cutBounce';
 import {createSlamBall} from './slamBall';
 import {blindCatch} from './actions/rimHands';
@@ -28,6 +29,7 @@ export function outgoingBall(){
   const guidedExit=createGuidedPostExit(),postReturn=createPostReturn(),skipPress=createSkipPress(),runHandoff=createRunHandoff();
   const pickup=createInboundPickup(),rolling=createRollingTake();
   const bounceLane=createBounceLane(),slam=createSlamBall();
+  const lob=createLobArc();
   const lane=createLaneGuard(),hands=createPeerGuard();
   const previous=new Vector3(),velocity=new Vector3(),offset=new Vector3(),step=new Vector3();
   const rim=3.05;
@@ -86,6 +88,7 @@ export function outgoingBall(){
     betweenFlight.reset();
     turnFlight.reset();
     finishFlight.reset();
+    lob.reset();
     pickup.reset();rolling.reset();skipPress.reset();
     lastPush=false;returnAt=-Infinity;
     quickAt=-Infinity;quickOrder=-1;
@@ -576,6 +579,8 @@ export function outgoingBall(){
         ball.copy(launch).lerp(step,time*ratio);
       }
     }else swat=-1;
+    lob.apply(state,ball,shown??previous,valid&&swat<0?dt:0,contact,
+      held&&lastPhase===PlayPhase.Carry?lastGrip:-1,actors);
     const passing=state.phase===PlayPhase.Pass||state.phase===PlayPhase.Inbound;
     // Contact can begin on anticipation. Approach the glove from the
     // incoming direction on the first reach before closing the hand.
