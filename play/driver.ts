@@ -1399,6 +1399,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const hookWrist=new Quaternion();
   let hookSide:Side=1,hookSerial=-1;
   let inboundSide:Side=1;
+  let lastInboundHold=-Infinity,inboundLean=0;
   const walkBall=createWalkBall(b);
   const protectDribble=createProtectDribble(b);
   let relaxed=0,lastQuiet:Side=1,wasLoose=false;
@@ -1635,9 +1636,20 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const euro=a===A.EuroStep,spin=a===A.Spin_CW||a===A.Spin_CCW;
     const shoot=stepShot||euro||(a>=A.ShotGather && a<=A.Dunk_AlleyOop) ||
       (a!==A.StepBack && (action==='release'||action==='dunk'));
+    // The pickup clock stops while the receiver cuts. Only the release
+    // flag can free the ball. The phase also includes the flight length.
+    const serving=s.phase===P.Inbound && s.owner===p.index && a===A.InboundPass;
+    const inbound=serving && !(p.actionFlags&F.ReleasePassed);
+    const waiting=inbound && s.playDuration!==undefined &&
+      p.actionAge+.0001>=p.actionSpan-s.playDuration;
+    if(init||!serving||inbound)lastInboundHold=waiting?s.live:-Infinity;
+    const pushAge=s.live-lastInboundHold;
+    const outletTarget=Number.isFinite(pushAge)?s.players[p.actionPartner]:undefined;
+    const outletRange=outletTarget?Math.hypot(outletTarget.x-p.x,outletTarget.y-p.y):Infinity;
+    const closeOutlet=outletTarget?smooth((1.45-outletRange)/.75):0;
+    const offer=waiting?undefined:shortRestart(s,p,unit,cue);
     // A resting pocket can briefly recover the end of CatchBall on its
     // step to the shot. Wait for an actual push, not the stale phase.
-    const offer=shortRestart(s,p,unit,cue);
     const pumping=a===A.PumpFake || a===A.TT_Pump || (a===A.ShotGather&&cue?.fake);
     const transfer=intake && s.owner===p.index && p.actionPhase>.69 &&
       (cue?.next===A.Dribble || (s.ballZ-p.z<.45*b.height && s.ballZ-p.z<lastBounce-.008));
@@ -1737,8 +1749,6 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const receivePass=approaching;
     const until=intake?clamp(Math.round((.412-p.actionPhase)*24.3),1,11):0;
     const meet=receiver?.high?1:receivePass ? (intoPlay&&!inStride?smooth((1.42-distance)/.91):smooth((11-until)/5)) : 0;
-    const inbound=intoPlay && s.owner===p.index && a===A.InboundPass &&
-      !(p.actionFlags&F.ReleasePassed) && p.actionPhase<=.30;
     const feeding=holding && (a===A.PassChest || a===A.PassBounce || a===A.PassLob);
     const next=cue?.different;
     const quickLob=intake&&p.actionPhase>.69&&next?.action===A.PassLob;
@@ -1877,7 +1887,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const postGather=a===A.PostDropStep&&p.actionPhase<.90;
     const sharing=board||postGather||feeding||prePass>.42||pumping||twoUp?true:dunk?!!(p.actionFlags&F.TwoHanded)||
       dunkTime<(s.dunkClip==='Dunk_A'&&a===A.Dunk_OneHand&&!(p.actionFlags&(F.Ultimate|F.Signature))&&!s.ultimate?.45:.092):
-      (!transfer && (intake || catchWeight>.18)) || (inbound && p.actionPhase>.10) ||
+      (!transfer && (intake || catchWeight>.18)) || (inbound && (waiting || p.actionPhase>.10)) ||
       (!dribble && peel<1 && (!!(p.actionFlags&F.TwoHanded) ||
       support==='both' || gathering || hookPose.active || euro || stepShot || a===A.Putback || (!shoot && Math.abs(lane)<6)));
     const faceSwing=catchSwing(p,wing?reachSide:hand,s.live,init,!!(holding&&s.phase===P.Carry&&!down&&!jump&&
@@ -2137,7 +2147,11 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     // Keep the keyed shoulder lean independent of the support and gaze.
     const ribYaw=base+hand*hookPose.twist+(retreat?.twist??0)+chestOffset+clamp(twist+gesture.twist,-.69,.69),ribPitch=hookPose.pitch+(retreat?.pitch??0)+mix(lean,-.065,room)+gesture.pitch+helpLoad*Math.max(0,.40-lean-gesture.pitch),ribRoll=hand*hookPose.roll+(retreat?.roll??0)+clamp(roll+gesture.roll,-.39,.39);
     const power=postPower(s,p,dt,init);
-    const chest=yawPitch(ribYaw+power.turn,ribPitch+power.pitch,ribRoll+power.roll);
+    // After a point-blank lob, give the receiver room to bring it down
+    // past the inbounder's face without stepping off the planted feet.
+    const give=outletRange<1.1 ? .32*smooth((1.1-outletRange)/.35)*smooth((pushAge-.12)/.18) : 0;
+    inboundLean=init?0:mix(inboundLean,give,ease(give?22:12));
+    const chest=yawPitch(ribYaw+power.turn,ribPitch+power.pitch-inboundLean,ribRoll+power.roll);
     const followPlay=marked?markBearing:holding?0:wrap(Math.atan2(local.x,local.z)-yaw);
     const glance=clamp(mix(followPlay,receiveBearing,catchTurn),-1.49,1.49);
     const scan=outlet?mix(glance,outlet.eyes,outlet.pull):glance;
@@ -2663,7 +2677,12 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
       !prePass&&!s.ultimate&&!s.oop&&!s.blocked&&!p.crossAge&&!jump&&!down;
     if(!heldDrive)cradled=false;
     if(frame.contact){
-      if(inbound){
+      if(waiting){
+        // Bring the return down to the ribs. Keep both palms on the same
+        // target as the body turns, even if the receiver runs right past.
+        local.copy(dir(hand*7*closeOutlet,pose[Joint.Chest].at.y-4.5,19-3*closeOutlet));
+        if(previousContact)local.sub(previousSocket).clampLength(0,dt*295).add(previousSocket);
+      }else if(inbound){
         // The inbound proxy returns from behind the baseline. Receive it
         // outside the near shoulder, then send it overhead in front.
         const t=p.actionPhase;
@@ -3339,7 +3358,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         }
         if(split&&holding&&!guide&&!stripped&&!earlyGrip&&!prePass&&!intake)
           split.palm(normal,fingers);
-        const socket=receiver||screenedCatch?local:inStride&&meet>0?pocket:meet>0?dir(hand*6,hip.y+21,24):inbound&&p.actionPhase<.12?
+        const socket=receiver||screenedCatch||waiting?local:inStride&&meet>0?pocket:meet>0?dir(hand*6,hip.y+21,24):inbound&&p.actionPhase<.12?
           dir(hand*3,77,18):local;
         goal=socket.clone().addScaledVector(normal,-r-1.15).addScaledVector(fingers,-3.74);
         if(screenedCatch&&!holding)goal.lerp(shoulder,.124*(1-smooth((p.actionAge-.067)/.078)));
@@ -3380,6 +3399,17 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
         pole=v(side*.5,-.92,-.34).applyQuaternion(chest);
       }
       offer?.reach(pose,side,shoulder,local,r,goal,fingers,normal,pole);
+      if(pushAge>0 && pushAge<.17){
+        // Follow the actual grip out of the pocket. A nearby teammate
+        // needs a higher, shorter push to clear the space between heads.
+        const reach=1-(1-clamp(pushAge/.072))**2;
+        const follow=1-smooth((pushAge-.06)/.11);
+        goal.lerp(dir(side*(r+1+reach),-1.6+reach*(10+7*closeOutlet),
+          -6.2+reach*(15-10*closeOutlet)).add(previousSocket),follow);
+        fingers.lerp(dir(side*.15,.27+closeOutlet*.4,1).normalize(),follow).normalize();
+        normal.lerp(dir(-side*.75,-.25,.5).normalize(),follow).normalize();
+        pole.lerp(dir(side*.6,-.8,-.43),follow);
+      }
       if(ordinary?.guide&&!contact){
         normal.lerp(dir(-side*.12,-1,.12+.28*push.reach).normalize(),ordinary.guide).normalize();
         fingers.lerp(dir(-side*.17,.19,1).normalize(),ordinary.guide).normalize();
