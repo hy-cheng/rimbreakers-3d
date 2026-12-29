@@ -1681,6 +1681,10 @@ export function createStrideTransfer(b:Body){
     const settled=highest<.012,raised=highest>.05;
     const entrySpeed=pace;
     const slowing=speed<pace-dt*1.5;
+    // A defender can close the space for a long braking stride.
+    // The short stop still needs support through the handoff.
+    const shortStop=!braking&&!driving&&entrySpeed-speed>dt*9;
+    const brakeCarry=!!motion.dribbling&&slowing&&(braking||shortStop);
     pace=speed;
     // Keep support through the last few centimetres of a landing.
     // A checked dribble or stationary help step can outlast the run.
@@ -1997,7 +2001,7 @@ export function createStrideTransfer(b:Body){
         // On a sprint reversal the lead shoe can touch before the
         // turning stride takes over. Carry that weight through the turn
         // instead of lifting for a second strike with the same foot.
-        const brakePost=motion.dribbling&&braking&&slowing&&otherLow>.1&&
+        const brakePost=brakeCarry&&otherLow>(shortStop?.012:.1)&&
           f.low*b.unit<.011&&low*b.unit<.065&&f.pitch<.46&&speed>1.5&&
           (f.point.dot(along)-pose[j].at.dot(along)-origin.dot(along))*b.unit>-.5;
         const braceStep=brakePost||(rollThrough||setDown)&&
@@ -2055,9 +2059,9 @@ export function createStrideTransfer(b:Body){
           low*b.unit>.012&&low*b.unit<.027&&goal.distanceTo(f.point)*b.unit<dt*2.1)f.land=.047;
         // A long rear plant may reach its limit before the forward
         // braking key finishes. Accept the weight on the incoming heel.
-        const catchBrake=braking&&!!motion.dribbling&&slowing&&speed<3.1&&speed>1.3&&
+        const catchBrake=brakeCarry&&speed<3.1&&speed>1.3&&
           !f.release&&f.low*b.unit<.08&&low*b.unit<.08&&
-          (goal.dot(along)-origin.dot(along)-pose[j].at.dot(along))*b.unit>.24&&
+          (goal.dot(along)-origin.dot(along)-pose[j].at.dot(along))*b.unit>(shortStop?0:.24)&&
           (origin.dot(along)+pose[Joint.Hip].at.dot(along)-feet[side>0?0:1].point.dot(along))*b.unit>.58;
         if(catchBrake)f.land=.08;
         const arriving=f.land>0&&(otherLow>(takingWeight?.014:.019)||pivotStep||pushOff||catchBrake);
