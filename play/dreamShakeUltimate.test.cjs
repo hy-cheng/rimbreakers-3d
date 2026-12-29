@@ -30,6 +30,18 @@ for(const id of ['mina_takahashi','malik'])for(const hand of [-1,1]){
       }
       f.push({pose,ball});
     }
+    // The first offer is a long step and a one-handed scoop. Keep the
+    // lead shoe planted while the shooting arm reaches out over it.
+    for(let t=15;t<=18;t++){
+      const {pose,ball}=f[t],arm=armJoint(hand),at=j=>pose[j].at;
+      const front=v(0,0,1).applyQuaternion(pose[Joint.Chest].rotation);
+      assert.ok(at(arm).distanceTo(at(arm+2))>27.6);
+      assert.ok(ball.clone().sub(at(arm)).dot(front)>29);
+      assert.ok(at(armJoint(-hand)+2).distanceTo(ball)>25);
+      assert.ok(at(step).clone().sub(at(pivot)).dot(front)>41);
+      assert.ok(at(step).distanceTo(f[11].pose[step].at)<.01);
+      assert.ok(at(step).distanceTo(at(step-2))>48);
+    }
     assert.ok(f[59].ball.y>f[59].pose[Joint.Head].at.y);
     for(let i=74;i<=84;i++){
       const guide=f[i].pose[armJoint(-hand)+2].at;
