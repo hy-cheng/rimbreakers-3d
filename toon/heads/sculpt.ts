@@ -1,4 +1,5 @@
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Mesh, type Material } from 'three';
+import type { Patch } from '../courtDetail';
 import { add, clamp, cross, dot, front, lerp, mix, scale, sub, tau, unit, up,
   type Knot, type Point } from './mesh';
 
@@ -79,23 +80,66 @@ export const pointOn=(f:Frame,a:number,push=0):Point=>
 /** One indexed draw for every piece sharing a rigid transform.
  *  Expression changes upload only the vertices of the eyes, brow and mouth. */
 export class Sculpt {
+  lobe?:(side:number)=>Point;
+  private size=1;
+  private origin:Point=zero;
+
+  // Fit a whole portrait to the socket once at assembly. Carry the same
+  // transform through its morph deltas, sliding lips and pendant pivots.
+  // Nothing about the actor's head joint or the hair skeleton changes.
+  fit(size:number,draw:()=>void){
+    const previous=this.size;
+    this.size*=size;
+    try{draw();}finally{this.size=previous;}
+  }
+  offset(by:Point,draw:()=>void){
+    const previous=this.origin;
+    this.origin=add(previous,scale(by,this.size));
+    try{draw();}finally{this.origin=previous;}
+  }
+  private place(p:Point):Point{
+    return this.size===1&&this.origin===zero?p:add(this.origin,scale(p,this.size));
+  }
   private positions:number[]=[];
+  private pendants:{pivot:Point;start:number;end:number}[]=[];
+  // Capture only loose jewelry. Studs and the lobe remain on the head.
+  pendant(pivot:Point){
+    const start=this.positions.length;
+    const pin=this.place(pivot);
+    return ()=>{this.pendants.push({pivot:pin,start,end:this.positions.length});};
+  }
   private normals:number[]=[];
   private colors:number[]=[];
   private materials:number[]=[];
   private faces:number[]=[];
-  private moving:{index:number;vertex:Sample}[]=[];
+  private patches:Patch[]=[];
+  private moving:{index:number;vertex:Sample;size:number}[]=[];
   private slides:{first:number;last:number;surface:(x:number,y:number)=>number}[]=[];
+
+  // Keep the artist's shared vertices and smooth normals on a fitted mesh.
+  surface(points:Point[],normals:Point[],indices:number[],tint:(p:Point,n:Point)=>Tint,art:Point) {
+    const base=this.positions.length/3;
+    points.forEach((p,i)=>{
+      this.positions.push(...this.place(p));
+      this.normals.push(...normals[i]);
+      this.colors.push(...rgb(tint(p,normals[i])));
+      this.materials.push(...art);
+    });
+    for(const i of indices)this.faces.push(base+i);
+  }
 
   // Slide the lips and teeth along the cheek. A straight line between
   // poses cuts through a convex surface at half-open expressions.
   slide(surface:(x:number,y:number)=>number,draw:()=>void) {
-    const first=this.positions.length;
+    const first=this.positions.length,size=this.size,[dx,dy,dz]=this.origin;
     draw();
-    this.slides.push({first,last:this.positions.length,surface});
+    const depth=size===1&&this.origin===zero?surface:
+      (x:number,y:number)=>dz+size*surface((x-dx)/size,(y-dy)/size);
+    this.slides.push({first,last:this.positions.length,surface:depth});
   }
 
   grid(cols:number,rows:number,sample:(u:number,v:number,i:number,j:number)=>Sample,wrap=false,flip=false) {
+    if(cols>=4||rows>=4)this.patches.push({start:this.faces.length,width:cols,height:rows,layout:flip?'reverse':'hair'});
     const size=cols+(wrap?0:1), first=this.positions.length/3;
     const pts=Array.from({length:rows+1},(_,j)=>
       Array.from({length:size},(_,i)=>sample(i/cols,j/rows,i,j)));
@@ -109,11 +153,11 @@ export class Sculpt {
           const dy=sub(pts[Math.min(rows,j+1)][i].p,pts[Math.max(0,j-1)][i].p);
           normal=scale(unit(cross(dx,dy)),flip?-1:1);
         }
-        this.positions.push(...v.p);
+        this.positions.push(...this.place(v.p));
         this.normals.push(...normal);
         this.colors.push(...rgb(v.c));
         this.materials.push(...(v.art??zero));
-        if(v.morph)this.moving.push({index:idx*3,vertex:v});
+        if(v.morph)this.moving.push({index:idx*3,vertex:v,size:this.size});
         if(j===rows || (!wrap && i===cols)) continue;
         if(flip)this.faces.push(idx,idx+size,adj, adj,idx+size,adj+size);
         else this.faces.push(idx,adj,idx+size, adj,adj+size,idx+size);
@@ -159,14 +203,20 @@ export class Sculpt {
     geometry.setAttribute('color',color);
     geometry.setAttribute('headArt',new Float32BufferAttribute(this.materials,3));
     geometry.setIndex(this.faces);
+    // Expressions and lids must retain their exact topology at every distance.
+    if(!this.moving.length&&!label.endsWith(' • face'))geometry.userData.patches=this.patches;
     const mesh=new Mesh(geometry,material);
     mesh.name=label;
+    if(this.pendants.length){
+      pos.setUsage(DynamicDrawUsage);
+      geometry.userData.pendants=this.pendants;
+    }
     if(!this.moving.length)return {mesh,act:undefined};
     const begin=this.moving[0].index,end=this.moving[this.moving.length-1].index+3;
     const count=end-begin;
     pos.setUsage(DynamicDrawUsage);
     color.setUsage(DynamicDrawUsage);
-    const rest=pos.array.slice(begin,end), shades=color.array.slice(begin,end);
+    const rest=pos.array.slice(begin,end);
     const slides=this.slides.map(({first,last,surface})=>{
       const w=90,h=70;
       const table=new Float32Array((w+1)*(h+1));
@@ -181,41 +231,57 @@ export class Sculpt {
       return {first,last,sample,offset};
     });
     const channels:Key[]=['focus','effort','blink','gazeX','left','gazeY','down','attention','exert'];
+    // A blink moves only the lids, a glance only the irises. Pack the
+    // contiguous runs instead of allocating nine whole-face delta buffers
+    // and walking through the unmoving cheek and ear between the eyes.
     const deltas=channels.map(key=>{
-      let first=count,last=0,changed=false;
-      const p=new Float32Array(count),c=new Float32Array(count);
-      for (const {index,vertex} of this.moving) {
-        const target=vertex.morph?.[key];
-        if(!target) continue;
-        const off=index-begin;
-        first=Math.min(first,off);
-        last=off+3;
-        for (let j=0;j<3;j++) {
-          p[off+j]=target.p[j]-vertex.p[j];
-          if(target.c) {
-            c[off+j]=rgb(target.c)[j]-rgb(vertex.c)[j];
-            changed=true;
+      const runs:{first:number;p:Float32Array;c?:Float32Array}[]=[];
+      for(let i=0;i<this.moving.length;){
+        const start=this.moving[i];
+        if(!start.vertex.morph?.[key]){i++;continue;}
+        let end=i+1;
+        while(end<this.moving.length && this.moving[end].index===this.moving[end-1].index+3 &&
+          this.moving[end].vertex.morph?.[key])end++;
+        const p=new Float32Array((end-i)*3);
+        let c:Float32Array|undefined;
+        for(;i<end;i++){
+          const {index,vertex,size}=this.moving[i],target=vertex.morph![key]!,off=index-start.index;
+          for(let j=0;j<3;j++)p[off+j]=(target.p[j]-vertex.p[j])*size;
+          if(target.c){
+            c??=new Float32Array(p.length);
+            const to=rgb(target.c),from=rgb(vertex.c);
+            for(let j=0;j<3;j++)c[off+j]=to[j]-from[j];
           }
         }
+        runs.push({first:start.index,p,c});
       }
-      return {first,last,p,c:changed?c:undefined};
+      return runs;
     });
-    const old=channels.map(()=>0);
+    const old=new Float64Array(channels.length),next=old.slice();
+    const tinted=deltas.some(runs=>runs.some(r=>r.c));
+    const shades=tinted?color.array.slice(begin,end):undefined;
     function act({focus=0,effort=0,blink=0,gazeX=0,gazeY=0}:Expression) {
       const f=clamp(focus),e=clamp(effort),open=1-clamp(blink);
-      const next=[f*(1-e),e,1-open,clamp(gazeX)*open,clamp(-gazeX)*open,clamp(gazeY)*open,clamp(-gazeY)*open,f*(1-e)*open,e*open];
-      if (next.every((v,i)=>v===old[i]))return;
+      next[0]=f*(1-e);next[1]=e;next[2]=1-open;
+      next[3]=clamp(gazeX)*open;next[4]=clamp(-gazeX)*open;
+      next[5]=clamp(gazeY)*open;next[6]=clamp(-gazeY)*open;
+      next[7]=next[0]*open;next[8]=e*open;
+      // Painted irises track gaze in the shader. A glance alone must
+      // not rebuild or upload the lids, lips and jewelry around them.
+      if(next.every((v,i)=>v===old[i]||!deltas[i].length))return;
       const p=pos.array,c=color.array;
-      const recolor=next[0]!==old[0] || next[1]!==old[1];
+      const recolor=shades&&(next[0]!==old[0]||next[1]!==old[1]);
       p.set(rest,begin);
-      if(recolor)c.set(shades,begin);
+      if(recolor&&shades)c.set(shades,begin);
       for(let i=0;i<deltas.length;i++) {
-        const d=deltas[i],w=next[i];
-        old[i]=w;
+        const w=next[i];
         if(!w)continue;
-        for(let j=d.first;j<d.last;j++) p[begin+j]+=d.p[j]*w;
-        if(d.c && recolor)for(let j=d.first;j<d.last;j++)c[begin+j]+=d.c[j]*w;
+        for(const d of deltas[i]){
+          for(let j=0;j<d.p.length;j++)p[d.first+j]+=d.p[j]*w;
+          if(d.c&&recolor)for(let j=0;j<d.c.length;j++)c[d.first+j]+=d.c[j]*w;
+        }
       }
+      old.set(next);
       if((f>0&&f<1)||(e>0&&e<1))for(const {first,last,sample,offset} of slides) {
         for(let j=first;j<last;j+=3)p[j+2]=sample(p[j],p[j+1])+offset[(j-first)/3];
       }

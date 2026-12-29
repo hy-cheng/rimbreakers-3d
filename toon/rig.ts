@@ -1,3 +1,7 @@
+import {applyProDetails} from './pro/kits';
+import {gearMotion} from './atelier/gear';
+import {jewelry,noseHeight} from './atelier/jewelry';
+import {tailor} from './atelier/tailor';
 import type { Inertia } from './dynamics';
 import { Euler, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { createHead } from './heads';
@@ -5,6 +9,7 @@ import type { Body } from './roster';
 import type { Uniform } from '../2d/teamUniform';
 import type { Fitting } from './uniform';
 import { athleteKit } from './kit';
+import { finishSurfaces } from './relief';
 import { bindPoints, Joint, v } from './mesh';
 import type { createPaint } from './paint';
 
@@ -76,13 +81,17 @@ export function makeModel(b:Body,kit:Uniform,paint:Paint,fit:Fitting) {
   group.name=b.id+' • #'+b.number;
   const headPaint=paint.portrait();
   const head=createHead(b.id,b.skin,headPaint);
-  return assembleModel(assembled,head,headPaint,paint);
+  const model=assembleModel(assembled,head,headPaint,paint);
+  applyProDetails(b.id,model);
+  return model;
 }
 
 // Alternate portraits still use the same head joint, contours and disposal.
 export function assembleModel(assembled:ReturnType<typeof athleteKit>,head:ReturnType<typeof createHead>,
   headPaint:ReturnType<Paint['portrait']>,paint:Paint) {
   const {root:group,joints:bones,skin:body,slots,garments}=assembled;
+  tailor(assembled);
+  finishSurfaces(assembled);
   paint.fitHair(headPaint,head.root);
   bones[slots[Joint.Head]].add(head.root);
   const pieces:Mesh[]=[];
@@ -94,12 +103,18 @@ export function assembleModel(assembled:ReturnType<typeof athleteKit>,head:Retur
     }
     edge.name='Contour';edge.renderOrder=2;piece.add(edge);
   }
+  const drape=gearMotion(assembled);
+  const swing=jewelry(pieces);
+  headPaint.uniforms.noseY.value=noseHeight(pieces);
   const gaze=new Euler();
 
   function apply(pose:Pose,time=0,speed=0,turn=0,lift=0,expression?:{focus?:number;effort?:number;blink?:number;gazeX?:number;gazeY?:number},inertia?:Inertia) {
     assembled.apply(pose,inertia?.cloth);
+    drape(inertia?.cloth);
     gaze.setFromQuaternion(pose[Joint.Chest].rotation.clone().invert().multiply(pose[Joint.Head].rotation),'YXZ');
-    head.update(time,speed,turn,lift,gaze.y,gaze.x,expression,pose,inertia?.hair);
+    const airflow=inertia?.hair.pace??speed;
+    head.update(time,airflow,turn,lift,gaze.y,gaze.x,expression,pose,inertia?.hair);
+    swing?.(time,airflow,turn,gaze.x,inertia?.hair);
   }
   function dispose() {
     group.removeFromParent();

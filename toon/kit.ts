@@ -1,3 +1,5 @@
+import type { Cut } from './mesh';
+import type { Patch } from './courtDetail';
 import { tailorMotion } from './clothMotion';
 import { fitThigh } from './thigh';
 import type { Air } from './heads/strands';
@@ -46,11 +48,15 @@ function guideSlots(source:Athlete){
 function piece(g:BufferGeometry,start:number,count:number,slots:number[],clothOnly=false,shoulder=false){
   const src=g.index!.array;
   const used=new Map<number,number>(),ids:number[]=[],tri:number[]=[];
+  const removed:number[]=[];
   const skin=g.getAttribute('tailoring');
   for(let i=start;i<start+count;i+=3){
     if(clothOnly&&skin.getX(src[i])+skin.getX(src[i+1])+skin.getX(src[i+2])>1.5){
       const p=g.getAttribute('position');
-      if(!shoulder||Math.min(p.getY(src[i]),p.getY(src[i+1]),p.getY(src[i+2]))<71.1)continue;
+      if(!shoulder||Math.min(p.getY(src[i]),p.getY(src[i+1]),p.getY(src[i+2]))<71.1){
+        removed.push(i);
+        continue;
+      }
     }
     for(let j=0;j<3;j++){
       const index=src[i+j];
@@ -69,6 +75,22 @@ function piece(g:BufferGeometry,start:number,count:number,slots:number[],clothOn
     const Type=k==='skinIndex'?Uint16BufferAttribute:Float32BufferAttribute;
     geometry.setAttribute(k,new Type(data,attr.itemSize));
   }
+  // A sleeve can follow a trimmed arm. Keep only complete patches and
+  // account for any triangles removed earlier in the same panel.
+  const patches:Patch[]=[];
+  let skip=0;
+  for(const patch of g.userData.patches as Patch[]){
+    const end=patch.start+6*patch.width*patch.height;
+    if(patch.start<start||end>start+count)continue;
+    while(skip<removed.length&&removed[skip]<patch.start)skip++;
+    if(skip<removed.length&&removed[skip]<end)continue;
+    patches.push({...patch,start:patch.start-start-3*skip});
+  }
+  geometry.userData.patches=patches;
+  // Filtered skin panels no longer have the original quad order.
+  if(!clothOnly && g.userData.cuts)geometry.userData.cuts=g.userData.cuts
+    .filter((cut:Cut)=>cut.start>=start && cut.start<start+count)
+    .map((cut:Cut)=>({...cut,start:cut.start-start}));
   return geometry;
 }
 
@@ -159,7 +181,7 @@ function bridge(skin:BufferGeometry,cap:BufferGeometry,b:Body,side:Side,leg?:Joi
   }
   // Carry the rim into the exposed shin below the compressed lower edge.
   // Leave the pad, sock boundary and every original skin weight untouched.
-  if(leg?.bodyY===kneeBottom&&(b.mens||b.id==='saran'||b.id==='jiyeon')){
+  if(leg?.bodyY===kneeBottom){
     const p=skin.getAttribute('position'),n=skin.getAttribute('normal');
     const dx=.92*(rim.cx-body.cx),dz=.84*(rim.cz-body.cz);
     const sx=(rim.rx-.052)/body.rx-1,sz=(rim.rz-.034)/body.rz-1;
@@ -490,6 +512,6 @@ export function athleteKit(b:Body,paint:Paint,kit:Uniform,fit:Fitting,print=ward
     textures.clear();
     base.dispose();
   };
-  return {...base,skin,slots,garments,textures,apply,dispose,
+  return {...base,skin,slots,garments,textures,apply,dispose,profile:b,
     joints:motion.bones,skeleton:motion.skeleton,attachments:motion.pins};
 }

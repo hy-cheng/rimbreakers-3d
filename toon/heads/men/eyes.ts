@@ -1,4 +1,5 @@
 import { cast } from '../cast';
+import { catchlight, cornea, lashEdge, pupil } from '../iris';
 import { clamp, mix, type Point } from '../mesh';
 import type { Form } from '../portrait';
 import { curve, dye, line, smooth, type Sample, type Sculpt, type Tint } from '../sculpt';
@@ -116,13 +117,13 @@ function eye(head:Sculpt,id:Man,s:number,skin:string,form:Form,fit:Eyes) {
     },false,s<0);
   }
   chord(radius,h*.588,0,0,.019,()=>dark);
-  chord(radius-.048,h*.514,0,0,.037,(u,v)=>{
+  chord(radius-.048,h*.514,0,0,.037,cornea(s,(u,v)=>{
     const pool=dye(style.iris,style.sparkle,.921*smooth(.643,.082,v));
     const light=dye(pool,'#FFE8D5',.358*smooth(.295,.036,v)*(1-(2*u-1)**2));
     return dye(light,dark,smooth(.529,.932,v)+.499*(2*u-1)**4);
-  },24,10);
-  chord(radius*.394,h*.326,0,.032,.051,()=>'#180F1B',14,6);
-  chord(.11,.078,-s*radius*.46,.114,.063,()=>'#FFFEFB',12,4);
+  }),24,10);
+  chord(radius*.394,h*.326,0,.032,.051,pupil,14,6);
+  chord(.11,.078,-s*radius*.46,.114,.063,catchlight,12,4);
   chord(.055,.032,s*radius*.43,-.111,.064,()=>'#FFF5E9',8,3);
   // One tapered upper line, a finer broken lower line and a warm fold.
   // Both rims meet on the lash curve even during a full focused blink.
@@ -136,7 +137,7 @@ function eye(head:Sculpt,id:Man,s:number,skin:string,form:Form,fit:Eyes) {
         const [hi,lo]=lid(x,pose);
         const rise=fold?(.053+.168*wave)*(pose===3?.225:1):upper?.047+.635*Math.max(0,t-1):0;
         return xy(x,(fold||upper?hi:lo)+rise+(v*2-1)*r,.079);
-      },c);
+      },upper?lashEdge(c,u,v):c);
     },false,s<0);
   }
 }

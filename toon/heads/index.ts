@@ -1,20 +1,10 @@
-import { portrait, type Extended } from './extended/portraits';
-import { hair as freya } from './extended/freya';
-import { hair as jiyeon } from './extended/jiyeon';
-import { hair as kira } from './extended/kira';
-import { hair as luana } from './extended/luana';
-import { hair as nadege } from './extended/nadege';
-import { hair as saran } from './extended/saran';
-import { hair as roxy } from './extended/roxy';
-import { hair as ruby } from './extended/ruby';
-import { hair as jade } from './extended/jade';
-import { hair as tala } from './extended/tala';
-import { hair as defne } from './extended/defne';
-import { hair as ish } from './extended/ish';
-import { amaraFace, amaraHair } from './amara';
-import { leagueHair } from './league';
-import { Bone, Group, type Material } from 'three';
-import { cast, identity } from './cast';
+import {atelierFace} from '../atelier/face';
+import { aimEyes } from '../atelier/women';
+import { Bone, Group, ShaderMaterial, Vector2, type Material } from 'three';
+import { menHeads } from '../pro/men';
+import { womenHeads } from '../pro/women';
+import type { ProId } from '../roster';
+import { identity } from './cast';
 import { clamp, type Clay, type Point } from './mesh';
 import type { Fasten } from './mane';
 import { portrait as mensPortrait, type Man } from './men/portraits';
@@ -27,20 +17,18 @@ import { hair as rio } from './men/rio';
 import { hair as bo } from './men/bo';
 import { hair as kenzo } from './men/kenzo';
 import { hair as zane } from './men/zane';
-import { actFace } from './expression';
-import { faceForm, sculptFace } from './portrait';
 import { Sculpt, type Expression } from './sculpt';
 import { valHair } from './val';
-import { daniHair } from './dani';
+import { isWoman, liveWoman } from './women';
+import { plait } from '../../circuit/recruits/plaits';
 import { dressHair, hairMotion, type Air, type Mount } from './strands';
 import type { Pose } from '../rig';
 
 export type { Expression } from './sculpt';
 export type { Air } from './strands';
 
-const extendedHair={freya,jiyeon,kira,luana,nadege,saran,roxy,ruby,jade,tala,defne,ish} satisfies Record<Extended,typeof freya>;
-const mensHair={ari,teo,dante,kai,malik,rio,bo,kenzo,zane} satisfies Record<Man,typeof freya>;
-const isExtended=(name:string):name is Extended=>Object.hasOwn(extendedHair,name);
+const proHeads={...womenHeads,...menHeads} satisfies Record<ProId,typeof womenHeads.aya>;
+const mensHair={ari,teo,dante,kai,malik,rio,bo,kenzo,zane} satisfies Record<Man,typeof ari>;
 
 interface Length {
   pivot:Bone;
@@ -56,9 +44,11 @@ export type Anchor = (center:Point, movement:number, side?:number)=>Clay;
  * skull shares its draw call. Long lengths pivot at the actual tie or plait.
  */
 export function createHead(id:string, skin:string, material:Material) {
+  const pro=Object.hasOwn(proHeads,id) ? proHeads[id as ProId] : undefined;
   const name=identity(id);
+  const title=pro?id:name;
   const root=new Group();
-  root.name=name+' • portrait';
+  root.name=title+' • portrait';
   const lengths:Length[]=[];
   const parts:{length:Length,shape:Sculpt}[]=[];
   const bones:Bone[]=[];
@@ -72,50 +62,43 @@ export function createHead(id:string, skin:string, material:Material) {
   };
 
   let expression:((controls:Expression)=>void) | undefined;
-  const label=name+' • face';
+  const label=title+' • face';
   const hairpiece=new Sculpt();
-  if(name==='val'||name==='dani') {
-    const dani=name==='dani';
-    const scalp=new Sculpt(),form=faceForm(dani);
-    sculptFace(scalp,dani,skin,form);
-    if(dani)daniHair(hairpiece,anchor,form);
-    else valHair(hairpiece,anchor);
-    actFace(scalp,dani,form);
-    const {mesh,act}=scalp.finish(material,label);
-    root.add(mesh);
-    expression=act;
-  } else if(name==='amara') {
+  if(pro) {
     const scalp=new Sculpt();
-    amaraFace(scalp,skin);
+    pro(scalp,hairpiece,anchor,skin,material);
     const {mesh,act}=scalp.finish(material,label);
     root.add(mesh);
-    // Keep the pupil visible beneath the long outer lashes as her
-    // brow descends. The head still supplies the full authored turn.
-    expression=({focus=0,gazeX=0,gazeY=0,...acting})=>act?.({
-      ...acting,focus:focus*.81,gazeX:gazeX*.883,gazeY:gazeY*(gazeY>0?.49:.86),
-    });
-    amaraHair(hairpiece,anchor);
-  } else if(name==='mina'||name==='camille'||name==='soraia') {
-    const round=name==='soraia';
-    const scalp=new Sculpt(),form=faceForm(round,name);
-    sculptFace(scalp,round,skin,form,true);
-    actFace(scalp,round,form,cast[name]);
-    const {mesh,act}=scalp.finish(material,label);
-    root.add(mesh);
-    expression=({gazeY=0,gazeX=0,focus=0,...acting})=>act?.({
-      ...acting,focus:focus*(name==='camille'?.74:.87),gazeX:gazeX*.86,
-      gazeY:gazeY*(gazeY>0?(name==='camille'?.46:.65):.78),
-    });
-    leagueHair(name,hairpiece,anchor);
-  } else if(isExtended(name)) {
+    expression=controls=>{aimEyes(material,controls);act?.(controls);};
+  } else if(name==='val') {
     const scalp=new Sculpt();
-    portrait(name,scalp,skin);
+    let gaze:Vector2|undefined;
+    if(material instanceof ShaderMaterial&&material.uniforms.portraitMask){
+      gaze=new Vector2();
+      material.defines.AMBER_EYES=1;
+      material.uniforms.gaze={value:gaze};
+    }
+    atelierFace(scalp,skin,!!gaze);
+    valHair(hairpiece,anchor,true);
+    hairpiece.tube([[-1.3,6.6,2.65,.022],[-2.65,7.43,2.51,.067],[-4.47,7.03,2.12,.049],
+      [-5.53,5.72,1.81,.006]],'#BF2B39',[.18,0,.65]);
+    hairpiece.tube([[-.82,6.76,2.43,.048],[1.3,7.55,1.45,.066],[3.75,6.44,.5,.032],
+      [4.94,4.25,.26,.004]],'#DE4444',[.21,0,.68]);
     const {mesh,act}=scalp.finish(material,label);
     root.add(mesh);
-    expression=({gazeY=0,gazeX=0,focus=0,...acting})=>act?.({
-      ...acting,focus:focus*.85,gazeX:gazeX*.86,gazeY:gazeY*(gazeY>0?.60:.78),
-    });
-    extendedHair[name](hairpiece,anchor);
+    expression=gaze?controls=>{
+      gaze.set(clamp(controls.gazeX??0,-1,1),clamp(controls.gazeY??0,-1,1));
+      act?.(controls);
+    }:act;
+  } else if(isWoman(name)) {
+    const scalp=new Sculpt();
+    liveWoman(name,scalp,hairpiece,anchor,skin,material);
+    const {mesh,act}=scalp.finish(material,label);
+    root.add(mesh);
+    expression=controls=>{
+      aimEyes(material,controls);
+      act?.(controls);
+    };
   } else {
     const scalp=new Sculpt();
     mensPortrait(name,scalp,skin);
@@ -126,13 +109,13 @@ export function createHead(id:string, skin:string, material:Material) {
   }
   for(const {length,shape} of parts){
     const {pivot,side}=length;
-    const label=name+' • tied length';
+    const label=title+' • tied length';
     const mesh=shape.finish(material,label).mesh;
-    length.section=dressHair(mesh,pivot,name==='dani',length.mount,side);
+    length.section=length.mount==='plait'&&side<0?plait(mesh,pivot,side):dressHair(mesh,pivot,title==='dani',length.mount,side);
     bones.push(...length.section.joints);
     root.add(pivot);
   }
-  root.add(hairpiece.finish(material,name+' • fitted hair and equipment').mesh);
+  root.add(hairpiece.finish(material,title+' • fitted hair and equipment').mesh);
   for(const {section} of lengths)if(section)root.add(section.skin);
 
   // Seconds, normalized pace, yaw rate and physical elevation. Use a short

@@ -8,9 +8,10 @@ import { dressHair, type Motion, type Impulse } from '../../toon/heads/strands';
 // plane. Work in the head's frame so the attachment and length stay fixed.
 export function clearJacket(joints:Bone[],pose:Pose){
   const head=pose[Joint.Head],hip=pose[Joint.Hip];
-  // Centre of the lower weave at y=-38, relative to the end joint.
+  // Sample relative to the fourth joint at the back of the jacket.
+  // The two free lengths below it must not steer the collar.
   const tail=new Vector3(-3.4,-15.73,-1.02);
-  for(let i=joints.length-1;i>=0;i--){
+  for(let i=3;i>=0;i--){
     tail.applyQuaternion(joints[i].quaternion).add(joints[i].position);
   }
   const inverse=head.rotation.clone().invert();

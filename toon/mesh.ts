@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Uint16BufferAttribute, Vector3 } from 'three';
 import type { Body, Side } from './roster';
+import type { Patch } from './courtDetail';
 
 export const v = (x=0,y=0,z=0)=>new Vector3(x,y,z);
 export const clamp = (x:number,a=0,b=1)=>Math.min(b,Math.max(a,x));
@@ -87,7 +88,12 @@ export function sculpt(rows:Row[], step=.58) {
 }
 export const bell=(d:number,r:number)=>Math.exp(-(d*d)/(r*r));
 export const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+// Quad coordinates are recorded at cutting time, before the kit splits
+// its print surfaces and reindexes the skinned vertices.
+export type Cut = {name:string; start:number; width:number; height:number};
 export class Tailor {
+  private cuts:Cut[]=[];
+  private patches:Patch[]=[];
   private tailoring:number[]=[];
   finishMask:Finish|((p:Vector3,n:Vector3)=>Finish)=[0,0,.055,1];
   private positions:number[]=[];
@@ -126,13 +132,29 @@ export class Tailor {
     }
     return i;
   }
-  grid(rows:Vector3[][], dye:Dye, closed=true,cap=false) {
+  grid(rows:Vector3[][], dye:Dye, closed=true,cap=false,cut?:string) {
+    if(cut)this.cuts.push({name:cut,start:this.indices.length,
+      width:rows[0].length-(closed?0:1),height:rows.length-1});
     const w=rows[0].length, h=rows.length;
+    if(w>=5||h>=5)this.patches.push({start:this.indices.length,width:closed?w:w-1,height:h-1,
+      layout:'cloth',cap:cap&&closed});
     const samples=rows.map((row,j)=>row.map((p,i)=>{
       const a=row[i===0 ? (closed?w-1:0) : i-1];
       const b=row[i===w-1 ? (closed?0:w-1) : i+1];
       const u=b.clone().sub(a),r=rows[Math.max(0,j-1)][i],s=rows[Math.min(h-1,j+1)][i];
       const n=u.cross(s.clone().sub(r)).normalize();
+      // At a pinched panel tip a full row can collapse to one point.
+      // Take the transverse tangent one row in, following the same winding.
+      if(!n.lengthSq()){
+        for(const next of [j+1,j-1]){
+          if(!rows[next])continue;
+          const left=rows[next][i===0?(closed?w-1:0):i-1];
+          const right=rows[next][i===w-1?(closed?0:w-1):i+1];
+          n.subVectors(right,left).cross(rows[next][i].clone().sub(p)).multiplyScalar(next-j).normalize();
+          if(n.lengthSq())break;
+        }
+        if(!n.lengthSq())n.set(0,j===0?-1:1,0);
+      }
       return {p,n,ink:'',index:-1};
     }));
     if(closed) for(const row of samples)row.push(this.print ? {...row[0]} : row[0]);
@@ -210,6 +232,8 @@ export class Tailor {
     g.setIndex(this.indices);
     const groups=this.panels.map(p=>({...p}));
     if(!groups.length||groups[0].start)groups.unshift({name:'plain',start:0});
+    g.userData.cuts=this.cuts;
+    g.userData.patches=this.patches;
     g.userData.panels=groups.map(p=>p.name);
     groups.forEach((p,j)=>g.addGroup(p.start,(groups[j+1]?.start??this.indices.length)-p.start,j));
     return g;

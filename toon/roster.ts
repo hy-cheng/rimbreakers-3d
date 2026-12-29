@@ -1,3 +1,4 @@
+import { proKits } from './pro/kits';
 import { Color } from 'three';
 import clubs from '../../leagueTeams.json';
 import { profiles } from '../../playerProfiles';
@@ -54,21 +55,29 @@ const numbers = new Map(clubs.flatMap(c=>c.players.map(p=>[p.id, p.number] as co
 export const chalk = '#FFF6E8', charcoal = '#202133';
 export const tint = (a:string,b:string,k:number) => '#' + new Color(a).lerp(new Color(b),k).getHexString();
 
-function body(id:Hero) {
-  const gear=looks[id], {width, mens, power}=gear;
-  const inches=profiles[id][0];
-  const size=inches<72 ? 'small' : inches>=78 ? 'large' : 'medium';
+export type ProId = keyof typeof proKits;
+export function isPro(id:string):id is ProId { return Object.hasOwn(proKits,id); }
+type AthleteId = Hero | ProId;
+
+function body(id:AthleteId) {
+  const pro=isPro(id) ? proKits[id] : undefined;
+  const gear:Gear = isPro(id) ? proKits[id] : looks[id];
+  const {width, mens, power}=gear;
+  const inches=pro?.inches ?? profiles[id][0];
+  // Keep the existing Live size breaks for its original cast.
+  const size=pro ? (inches<=72?'small':inches>=80?'large':'medium')
+    : (inches<72?'small':inches>=78?'large':'medium');
   // Keep a continuous difference within each of the three size ranges.
   const height=inches*.0254;
   const build=(size==='small' ? .965 : size==='large' ? 1.04 : 1) * width;
   const shoulder=(mens ? 10.45 : 8.25) * build;
   const hip=(mens ? 5.0 : 4.84) * (1+(build-1)*.53);
   const muscle=(mens ? 1.17 : 1) * (power ? 1.115 : 1) * (1+(build-1)*.65);
-  return {...gear,id,size,height,unit:height/100,build,shoulder,hip,muscle,number:String(numbers.get(id)!)};
+  return {...gear,id,size,height,unit:height/100,build,shoulder,hip,muscle,number:pro?.number ?? String(numbers.get(id)!),...(pro && {outfit:pro.outfit})};
 }
 export type Body = ReturnType<typeof body> & {outfit?:import('./wardrobe').Gear};
-const bodies = new Map(Object.keys(looks).map(k => [k,body(k as Hero)]));
-export function athlete(id:string) { return bodies.get(identity(id))!; }
+const bodies = new Map([...Object.keys(looks),...Object.keys(proKits)].map(k => [k,body(k as AthleteId)]));
+export function athlete(id:string) { return bodies.get(isPro(id) ? id : identity(id))!; }
 
 export function uniform(team:number):Uniform {
   return teamUniform(team) ?? (team ? {primary:'#12213C',secondary:'#57B7FF'} :
@@ -85,7 +94,7 @@ const expansion={
   kira:['#2059D1','#FF863B'],roxy:[gold,'#242433'],
 } as const;
 export type Expansion = keyof typeof expansion;
-export function isExpansion(id:Hero):id is Expansion { return Object.hasOwn(expansion,id); }
+export function isExpansion(id:AthleteId):id is Expansion { return Object.hasOwn(expansion,id); }
 // Art/ExpansionRig/MenBodies/palette.cjs, jersey field and insert. Keep
 // this independent of the twelve expansion fits and their portrait assets.
 const men={
@@ -94,7 +103,7 @@ const men={
   ari:['#A67DC9','#452965'],teo:['#193E34','#F8E5CC'],zane:['#252328','#FF820D'],
 } as const;
 export type MensHero = keyof typeof men;
-export function isMens(id:Hero):id is MensHero { return Object.hasOwn(men,id); }
+export function isMens(id:AthleteId):id is MensHero { return Object.hasOwn(men,id); }
 const originals={
   dani:['#F97712','#173D3D'],val:['#ED1726','#470E24'],
   mina:['#FFFDF8','#11544B'],amara:['#095843','#88C94B'],
@@ -102,11 +111,15 @@ const originals={
   ...expansion,
   ...men,
 } as const satisfies Record<Hero,readonly [string,string]>;
-export function signatureKit(id:Hero) {
+export function signatureKit(id:AthleteId) {
+  if(isPro(id)){
+    const {primary,secondary}=proKits[id];
+    return {primary,secondary,signature:true};
+  }
   const [primary,secondary]=originals[id];
   return {primary,secondary,signature:true};
 }
-export function starter(id:Hero) {
+export function starter(id:AthleteId) {
   return id==='mina'||id==='amara'||id==='camille'||id==='soraia';
 }
 export function colors(kit:Uniform & {signature?:boolean}) {

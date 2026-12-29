@@ -4,7 +4,7 @@
 import { Bone, BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, Quaternion,
   Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3, type Material } from 'three';
 import { Joint, bindPoints, digitIndex, armJoint, legJoint, bell, smooth, v } from './mesh';
-import type { Body, Side } from './roster';
+import { isPro, type Body, type Side } from './roster';
 import type { Pose } from './rig';
 import source from './female.json';
 
@@ -347,6 +347,7 @@ function geometry(){
 
 function fabric(s:Surface,station:Station,b:Body){
   const {waist,shorts,socks}=station;
+  const pro=isPro(b.id);
   for(let j=0;j<s.p.length;j++){
     const p=s.p[j],zone=zones[source.zones[j]],y=p.y;
     const side=p.x<0?-1:1;
@@ -368,6 +369,16 @@ function fabric(s:Surface,station:Station,b:Body){
       p.x+=side*u*(wrist+.047*radius*smooth((u+.3)/1.54)+.065*flex);
       p.z+=wrist*p.z+b.muscle*(front*(.18*radius+.37*flex)-.083*(1-front)*bell(y-66.9,2.37));
     }
+    if(pro&&zone==='arm'){
+      // Shape the underlying surface before the sleeve is fitted. Taper
+      // to zero around the elbow, wrist and shoulder attachment rings.
+      const u=p.x*side-b.shoulder;
+      const upper=smooth((y-63.6)/2)*smooth((76.8-y)/2);
+      const flex=bell(y-68.5,2.55),cap=bell(y-74.3,2.2);
+      const lower=bell(y-58.35,2.6)*smooth((62.8-y)/2)*smooth((y-52)/2);
+      p.x+=side*u*(upper*(.063*flex+.068*cap-.035*bell(y-71.4,1.3))+.044*lower);
+      p.z*=1+upper*(p.z>0?.087*flex:.056*bell(y-67.4,2.65))+.034*lower;
+    }
     if(zone==='torso'){
       // Bridge the sternum and smooth the front plane of a compression top.
       const front=smooth((p.z-2)/2.1),a=Math.abs(p.x)/b.build;
@@ -386,6 +397,11 @@ function fabric(s:Surface,station:Station,b:Body){
       const medial=(p.x*side-b.hip)/2.85;
       const calf=Math.exp(-((y-23.08)**2)/18.5),patella=Math.exp(-((y-32.13)**2)/1.85);
       const lateral=Math.exp(-((medial-.57)**2)/.26);
+      if(pro){
+        const quad=bell(y-36.8-1.4*medial,2.8)*smooth((shorts-y)/2);
+        p.x+=side*medial*.105*quad;
+        p.z+=.17*quad*smooth(p.z/2);
+      }
       p.x+=side*(calf*(.17+.23*medial)+.11*lateral*patella);
       p.z+=smooth((p.z+.4)/2.6)*(.23*patella-.155*Math.exp(-((y-30.49)**2)/.62)
         +.21*calf*Math.exp(-((medial+.09)**2)/.066))-.16*calf*(1-smooth((p.z+2)/2.1));

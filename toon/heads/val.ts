@@ -7,13 +7,13 @@ const crown:Point=[0,1,0];
 const ruby={...crimson,base:'#B91D32',light:'#D83644',edge:'#330F22',return:'#651129'};
 const rootRed={...carmine,base:'#951931',light:'#B32234'};
 
-export function valHair(head:Sculpt,anchor:Fasten) {
+export function valHair(head:Sculpt,anchor:Fasten,softWeave=false) {
   cap(head,false,'#79142C');
   const back=anchor([-.15,.62,-3.3],.48,-1,'nape');
   const braid=anchor([5.69,.42,-3.21],-.31,1,'plait');
   rearMane(head,back);
   fringe(anchor([-1.28,5.91,3.41],0,0,'fringe'),anchor);
-  plait(braid);
+  plait(braid,softWeave);
 }
 
 function rearMane(head:Sculpt,back:Sculpt) {
@@ -166,18 +166,18 @@ function fringe(head:Sculpt,anchor:Fasten) {
       s>0?[5.11,-5.88,-3.48,0.54,0.36]:[7.43,-6.46,-3.18,.67,.4],
       s>0?[4.57,-6.19,-4.18,0.011]:[8.08,-6.19,-4.85,.011]],
       {fire:s<0?.72:1.5},true);
-    const ends=anchor([s*4.45,-2.65,2.33],0,s,'temple');
+    const ends=anchor([s*4.09,-2.65,2.33],0,s,'temple');
     const axis:Point=[s*.55,.45,1];
-    lock(ends,reflect([[4.23,1.94,2.09,.36,.23],[4.74,-.88,1.71,.46,.41],[4.17,-4.22,1.65,.34,.39],
-      [4.12,-7.17,1.87,.39,.43],[4.31,-9.11,s<0?1.89:2.31,.44,.27],[3.96,-10.48,s<0?2.46:3.32,.012]],s),
+    lock(ends,reflect([[4.23,1.94,2.09,.36,.23],[4.39,-.88,1.71,.46,.41],[3.79,-4.22,1.65,.34,.39],
+      [3.84,-7.17,1.87,.39,.43],[4.31,-9.11,s<0?1.89:2.31,.44,.27],[3.96,-10.48,s<0?2.46:3.32,.012]],s),
       carmine,{axis,fire:s>0?.86:1.5});
-    lock(ends,reflect([[3.97,2.82,1.83,.36,.19],[4.54,.35,2.24,.74,.56],[4.56,-2.48,1.91,.43,.41],
-      [4.04,-5.39,2.27,.48,.41],[4.32,-8.57,s<0?2.21:2.77,.52,.47],[4.15,-10.27,s<0?2.64:3.68,.39,.26],
+    lock(ends,reflect([[3.97,2.82,1.83,.36,.19],[4.25,.35,2.24,.74,.56],[4.2,-2.48,1.91,.43,.41],
+      [3.64,-5.39,2.27,.48,.41],[4.22,-8.57,s<0?2.21:2.77,.52,.47],[4.15,-10.27,s<0?2.64:3.68,.39,.26],
       [3.44,-11.76,s<0?2.79:3.92,.009]],s),ruby,{axis,fire:s<0?.67:1.4});
     if(s<0)rightFan(ends);
-    side([[3.17,2.34,3.16,.32,.19],[3.96,.28,2.87,.97,.49],
-      [4.21,-1.46,2.33,.56,.47],[3.858,-2.6,2.67,.39,.29],
-      [3.47,-3.24,3.13,.206,.162],[3.04,-3.63,3.76,.006]],
+    side([[3.17,2.34,3.16,.32,.19],[3.7,.28,2.67,.97,.49],
+      [4.02,-1.46,2.03,.56,.47],[3.657,-2.6,2.3,.39,.29],
+      [3.18,-3.24,2.91,.206,.162],[2.72,-3.63,3.57,.006]],
       {axis:[s*.65,.19,1]},true);
   }
   // Right side of the part fans across the athlete's left temple.
@@ -206,11 +206,11 @@ function fringe(head:Sculpt,anchor:Fasten) {
   // Centre blade runs between the eyes. Its curved red return is visible
   // in profile, so the design stays distinct when the face turns.
   bang([[-1.48,6.89,2.16,.27,.19],[-1.11,5.28,4.91,1.21,.63],
-    [-.36,2.29,5.97,.95,.58],[.02,.09,6.03,.51,.31],[.07,-1.63,5.8,.013]],
+    [-.36,2.29,5.73,.95,.58],[.02,.09,5.66,.51,.31],[.07,-1.63,5.48,.013]],
     {light:[.368,.083,.011],gleam:[0]},true);
   bang([[-1.62,6.88,2.56,.23,.19],[-1.58,5.72,4.66,.81,.62],[-1.46,3.6,5.75,1.19,.71],
-    [-1.16,.9,5.82,1.08,.61],[-.55,-1.18,5.61,.66,.32],[-.07,-2.23,5.51,.24,.17],
-    [.57,-3.21,5.36,.006]],{light:[.355,.063,-.027],gleam:[1,-.93,.883,2],fire:.833});
+    [-1.16,.9,5.62,1.08,.61],[-.55,-1.18,5.6,.66,.32],[-.07,-2.23,5.65,.24,.17],
+    [.57,-3.21,5.8,.006]],{light:[.355,.063,-.027],gleam:[1,-.93,.883,2],fire:.833});
 
   const tuft=anchor([-1.34,6.61,2.36],0,0,'crest');
   lock(tuft,[[-1.33,6.52,2.24,.17,.13],[-3.43,8.06,1.13,.26,.21],[-5.93,8.97,-.26,.347,.23],
@@ -240,7 +240,7 @@ function rightFan(head:Sculpt) {
     ruby,{axis:front,fire:.73,light:[.293,.057,-.013]});
 }
 
-function plait(head:Sculpt) {
+function plait(head:Sculpt,softWeave:boolean) {
   const spine=[[5.63,1.38,-3.28,1.06],[6.87,-3.81,-3.55,1.31],[6.84,-8.54,.73,1.54],
     [6.32,-13.17,4.99,1.44],[5.81,-17.98,6.39,1.22],[5.61,-22.1,6.62,.73]];
   const tuck=(y:number)=>1.45*smooth(-.88,-4.88,y)*smooth(-9.26,-6.77,y);
@@ -278,12 +278,16 @@ function plait(head:Sculpt) {
       const d=Math.cos(a),h=Math.sin(a);
       const n=add(scale(row.w,h),scale(row.n,d));
       const own=outward[j];
-      const under=smooth(.726,-.12,dot(n,own));
+      const under=softWeave?smooth(.95,-.65,dot(n,own))*.79:smooth(.726,-.12,dot(n,own));
       const crest=n[1]+.255*n[2]-.08*n[0];
       const wash=dye('#AE142E','#E42F43',smooth(-.36,.39,crest));
       const warm=dye(wash,'#F85660',.304*smooth(.13,.3,crest));
       const shade=Math.min(1,.917*under+.87*smooth(-.39,-.86,crest));
       const c=dye(warm,'#440D23',shade);
+      if(softWeave){
+        const thread=.5+.5*Math.cos(9*a+.06*j+strand);
+        return {p:pointOn(row,a),c:dye(c,'#ff8364',.105*thread**4*(1-under)),art:[.18,0,.26]};
+      }
       return {p:pointOn(row,a),c,art:[.195+.318*under,0,.154]};
     },true);
     const brush=(t:number,a:number,flank=false)=>{

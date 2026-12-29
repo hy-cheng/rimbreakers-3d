@@ -9,6 +9,7 @@ import { binding, buckle, carbon, chevron, linen, merlot, station } from './trim
 import { pattern } from './fabric';
 import { gold } from '../2d/ink';
 import { mensLeg, mensSleeve } from './mensLimbs';
+import { captainSleeve } from './atelier/sleeve';
 
 export function leg(m:Tailor,b:Body,s:Side,thighCut:number,c?:Colors) {
   const x=b.hip*s, bone=legJoint(s),val=!!b.jacket;
@@ -195,7 +196,9 @@ export function arm(m:Tailor,b:Body,s:Side,c:Colors,includeHand=true) {
       const t=p.y,side=Math.sin(a)*s;
       const fold=.42*bell(t-65.37+1.03*side,.44)-.19*bell(t-64.13-.63*side,.48)
         +.3*bell(t-68.62+.96*side,.76)+.19*bell(t-63.03+.55*Math.sin(a*2),.65)
-        +(.08*Math.cos(a*4+.27*t)+.103*Math.sin(3*a-.27*t))*bell(t-67,4.1);
+        +(.08*Math.cos(a*4+.27*t)+.103*Math.sin(3*a-.27*t))*bell(t-67,4.1)
+        +.13*Math.cos(11*a+.42*t)*bell(t-62.56,.88)
+        +.21*bell(t-69.64-.51*Math.cos(a),.61)-.117*bell(t-71.98,1.2);
       p.x+=Math.sin(a)*fold;p.z+=Math.cos(a)*fold;
       p.y+=.37*Math.sin(a*2+.81*t)*bell(t-65,3.3);
     }
@@ -205,7 +208,8 @@ export function arm(m:Tailor,b:Body,s:Side,c:Colors,includeHand=true) {
     m.loft(jacket,c.primary,64,puff,-s*Math.PI/2);
     m.print=undefined;
     m.finishMask=[0,0,.09,.65];
-    binding(m,jacket,60.12,61.63,[c.deep,c.primary,c.primary,c.primary,c.fold,c.fold,c.deep],.14,puff);
+    binding(m,jacket,60.12,61.63,[carbon,merlot,linen,linen,linen,merlot,carbon],.14,puff);
+    captainSleeve(m,jacket,puff);
   }else if(includeHand&&!val){
     m.panel('cuff');m.print=pattern('cuff');
     m.finishMask=[0,.02,.05,.74];
