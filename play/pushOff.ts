@@ -7,6 +7,7 @@ import type {Frame} from './performance';
 type Actor={frame?:Frame;b:{unit:number}};
 const legs=[Joint.RThigh,Joint.LThigh];
 const up=v(1,0,0);
+const maxToePitch=65*Math.PI/180;
 function tread(q:Quaternion){
   return -Math.asin(clamp(v(0,0,1).applyQuaternion(q).y,-1,1));
 }
@@ -174,7 +175,13 @@ export function createPushOff(){
         // Finish the push after clearance, then let the authored tuck take over.
         const follow=support*smooth(t-3)*smooth((goal.y-floor)*u/.09)*(1-smooth((t-6)/5));
         if(follow>0){
-          foot.rotation.multiply(new Quaternion().setFromAxisAngle(up,.16*follow));
+          // Pitch about the court-horizontal shoe axis so ankle roll
+          // doesn't change the toe angle on a turning takeoff.
+          const axis=v(0,0,1).applyQuaternion(foot.rotation);
+          axis.set(axis.z,0,-axis.x).normalize();
+          const pitchNow=tread(foot.rotation);
+          const point=(maxToePitch-pitchNow)*follow*smooth((t-3)/2);
+          foot.rotation.premultiply(new Quaternion().setFromAxisAngle(axis,point));
           const reach=Math.sqrt(Math.max(0,(length-.26)**2-(goal.x-hip.x)**2-(goal.z-hip.z)**2));
           const limit=soleHeight(tread(foot.rotation))-origin.y;
           goal.y=Math.max(limit,goal.y-.48*follow*Math.max(0,goal.y-hip.y+reach));

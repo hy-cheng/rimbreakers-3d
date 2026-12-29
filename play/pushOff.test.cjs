@@ -128,8 +128,11 @@ test('the post points down and stays long just after toe-off without pulling the
     sample(0,A.Contest,single);
     const rise=Array.from({length:11},(_,i)=>sample(i+1,A.Block,single));
     assert.ok(Math.abs(rise[3].pitch-.73)<.001);
-    const peak=rise[4];
-    assert.ok(peak.clearance>0&&peak.pitch>.82&&peak.span>50.3);
+    const peak=rise[5];
+    assert.ok(rise[4].pitch>.82&&rise[4].span>50.3);
+    const cap=65*Math.PI/180;
+    assert.ok(peak.clearance>0&&Math.abs(peak.pitch-cap)<1e-6&&peak.span>50.3);
+    assert.ok(rise.every(q=>q.pitch<=cap+1e-6&&q.clearance>=-1e-6));
     assert.deepEqual(peak.f.pose[14].rotation,peak.frame.pose[14].rotation);
     assert.ok(peak.f.pose[14].at.y+peak.f.origin.y-soleHeight(0)>9);
     assert.ok(rise[7].pitch<peak.pitch&&rise[10].pitch<.001);
