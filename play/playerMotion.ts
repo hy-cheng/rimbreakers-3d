@@ -42,10 +42,10 @@ function ignition(scene:Scene){
           float z=p.z+.12-.33*y+.065*y*sin(1.43*flicker);
           float band=1.-smoothstep(.02,.20-.089*y,abs(x));
           float fade=smoothstep(.0,.23,y)*(1.-smoothstep(.29,.91+.09*sin(flicker),y));
-          float w=sin(42.*x+6.*sin(flicker)+25.*z-15.*time+12.*y);
-          fuel+=band*fade*(1.-smoothstep(.035,.29,abs(z)))*(.68+.32*w)*ds;
+          float w=sin(17.*p.x+2.*sin(flicker)+10.*z-8.*time+7.*y);
+          fuel+=band*fade*(1.-smoothstep(.035,.29,abs(z)))*(.79+.21*w)*ds;
         }
-        float a=heat*min(.43,fuel*1.7);
+        float a=heat*min(.37,fuel*1.36);
         if(a<.002)discard;
         gl_FragColor=vec4(mix(vec3(1.,.16,.025),vec3(1.,.69,.23),smoothstep(.04,.45,fuel)),a);
         #include <colorspace_fragment>

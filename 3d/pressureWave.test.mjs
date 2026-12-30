@@ -50,7 +50,10 @@ const values = mesh => Object.fromEntries(['radius', 'width', 'bend', 'power', '
   wave.update(state(1 + 2 * tick), moment({ launchAge: 40 }));
   assert.deepEqual(shown(), [false, false], 'a miss leaves the rim alone');
   wave.update(state(1 + 3 * tick, {courtLen:28, courtWid:15}), moment({ launchAge: 10, hitAge: 0 }));
-  assert.deepEqual(slam.material.uniforms.floorHalf.value.toArray(), [14,7.5], 'mask uses this venue?s lines');
+  for (const front of [launch, slam]) {
+    assert.deepEqual(front.material.uniforms.floorHalf.value.toArray(), [14,7.5], 'both lenses respect the court lines');
+    assert.equal(front.material.uniforms.basket.value,12.5,'the two fronts share the hardware mask');
+  }
   assert.deepEqual(shown(), [true, true], 'a quick finish overlaps without a pop');
   assert.ok(values(slam).bend > 0, 'the slam answers on the tick of the make');
   assert.deepEqual(slam.position.toArray(), [12.5, 3.05, 0]);

@@ -39,7 +39,7 @@ const fragmentShader = /* glsl */`
   uniform mat4 lens;
   uniform vec3 center;
   uniform vec2 origin, size, viewport, floorHalf;
-  uniform float radius, width, bend, quiet, power;
+  uniform float radius, width, bend, quiet, power, basket;
   varying vec3 at;
 
   vec2 pixelOf(vec3 p) {
@@ -89,11 +89,11 @@ const fragmentShader = /* glsl */`
     float open = smoothstep(0., 1., min(border.x, border.y))
       * smoothstep(quiet, quiet * 2.2, b) * (1. - smoothstep(.86, 1., b / outer));
     float air = 1.;
-    if (center.y > 2.) {
+    if (abs(center.x) > basket - outer - 1.) {
       // The glass, frame, clock, support arms and upright move only with
       // their mount. Fade over the air beside them, never over their faces.
-      vec3 toRim = center - cameraPosition;
       float end = sign(center.x);
+      vec3 toRim = vec3(end * basket, 3.05, 0.) - cameraPosition;
       float hardware = gap(ray, toRim + vec3(end*.412,.40,0.), vec3(.11,.68,.96));
       hardware = min(hardware, gap(ray, toRim + vec3(end*.42,1.39,0.), vec3(.13,.43,.38)));
       hardware = min(hardware, gap(ray, toRim + vec3(end*1.67,-.06,0.), vec3(1.36,.66,.32)));
@@ -101,13 +101,12 @@ const fragmentShader = /* glsl */`
       hardware = min(hardware, gap(ray, toRim + vec3(0.,-.26,0.), vec3(.28,.33,.28)));
       open *= smoothstep(.045,.27,hardware);
       if (open <= .0001) discard;
-
-      // In the high sideline view the background behind the rim can be
-      // hardwood. Keep painted lines straight. Only the light crosses them.
-      if (ray.y < -.0001) {
-        vec2 floorGap = abs(cameraPosition.xz - ray.xz * (cameraPosition.y / ray.y)) - floorHalf;
-        air = smoothstep(.35,1.9,max(floorGap.x, floorGap.y));
-      }
+    }
+    // Both fronts cross painted lines and the edge of the apron. Keep
+    // that substrate fixed and let the reflection travel over it.
+    if (ray.y < -.0001) {
+      vec2 floorGap = abs(cameraPosition.xz - ray.xz * (cameraPosition.y / ray.y)) - floorHalf;
+      air = smoothstep(1.1,2.3,max(floorGap.x, floorGap.y));
     }
     float shift = bend * slope / (1. + abs(slope)) * open * air;
     // Never pull the iron out into the air around it.
@@ -118,12 +117,16 @@ const fragmentShader = /* glsl */`
     float facing = 1. - b * b / (radius * radius);
     facing = sqrt(.5 * (facing + sqrt(facing * facing + .03)));
     float fresnel = .02 + .98 * pow(1. - min(facing, 1.), 5.);
-    float mirror = .26 * power * open * fresnel * min(column, 1.) * air;
-    if (abs(shift) < .0005 && mirror < .002 && abs(slope * power * open) < .025) discard;
+    float grazing = power * open * fresnel * min(column, 1.);
+    float mirror = .26 * grazing * air;
+    if (abs(shift) < .0005 && grazing < .008 && abs(slope * power * open) < .025) discard;
 
     vec3 color = look(pixelOf(near + radial * shift));
     // Overhead light gathers or thins with the vertical part of the bend.
     color *= 1. + .115 * power * open * clamp(slope, -1., 1.) * radial.y;
+    // A grazing ray catches diffuse overhead light on the polished
+    // floor. Only the view beyond the apron refracts a displaced sample.
+    color += (1. - air) * .096 * grazing * (1. - color);
     vec3 reflected = look(pixelOf(near + radial * (.3 + .35 * radius)));
     color = mix(color, reflected * 1.12 + .025, mirror);
     gl_FragColor = vec4(color, 1.);
@@ -140,6 +143,7 @@ class PressureLens {
     size: { value: new Vector2() },
     viewport: { value: new Vector2() },
     floorHalf: { value: new Vector2() },
+    basket: { value: 10.5 },
     radius: { value: 1 },
     width: { value: 1 },
     bend: { value: 0 },
@@ -272,9 +276,11 @@ export class TakeoffWave {
     this.lastLive = s.live;
     if (m !== this.stale) this.stale = undefined;
     this.watch(s);
+    const half = this.launch.uniforms.floorHalf.value.set((s.courtLen || 24) / 2, (s.courtWid || 15) / 2);
+    this.slam.uniforms.floorHalf.value.copy(half);
+    this.launch.uniforms.basket.value = this.slam.uniforms.basket.value = half.x - (s.rimInset || 1.5);
     if (m?.dunk && !this.stale) {
       this.launch.show(m.launch, m.launchAge, m.strength, m.reduced);
-      this.slam.uniforms.floorHalf.value.set((s.courtLen || 24) / 2, (s.courtWid || 15) / 2);
       this.slam.show(m.rim, m.hitAge, m.strength, m.reduced);
     } else if (!m?.dunk) {
       // Orbital threes and snapshots without a cast clock.
