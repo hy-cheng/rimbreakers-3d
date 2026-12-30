@@ -4,10 +4,9 @@ import {mobileBudget} from '../../../src/render/mobileBudget';
 import type {CourtCast} from '../../../src/renderMatch';
 import {drawArchetypeDisc} from '../../../src/render/2d/archetypeDisc';
 import {clamp,ink} from '../../../src/render/2d/ink';
-import {drawHomeSpecialBehind,drawHomeSpecialFront} from '../../../src/render/2d/moves/homeSpecials';
 import {classifyBasketballMove,drawBasketballMoveFloor} from '../../../src/render/2d/moves/basketballMoves';
 import {trackAlertBall,trackAlertHead} from '../../../src/render/2d/actionAlerts';
-import {drawHoop,type CourtCamera} from '../../../src/render/court';
+import type {CourtCamera} from '../../../src/render/court';
 import {PlayPhase,type MatchState,type PlayerState} from '../../../src/sim/types';
 import {createPaint} from '../../../src/render/toon/paint';
 import {courtDetail} from '../../../src/render/toon/courtDetail';
@@ -24,9 +23,10 @@ import {liveRim} from './rim';
 import {momentFor} from './moment';
 import {createMomentClock} from './momentClock';
 import {createMomentActing} from './momentActing';
-import {createMomentFloor} from './momentFloor';
+import {createSoloClearance} from './soloClearance';
 import {createCastLight} from '../3d/momentLight';
-import {createMomentInk} from './momentInk';
+import {createPlayerMotion} from './playerMotion';
+import {createFootDust} from './footDust';
 
 type Context=CanvasRenderingContext2D;
 
@@ -131,8 +131,8 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     return {model,detail:courtDetail(model.group)};
   },appearance?.fit);
   const {actors}=motion;
-  const moments=createMomentClock(),acting=createMomentActing(),marks=createMomentFloor();
-  const inkFX=createMomentInk(scene),light=createCastLight(scene);
+  const moments=createMomentClock(),acting=createMomentActing(),clearance=createSoloClearance();
+  const motionFX=createPlayerMotion(scene),dust=createFootDust(scene),light=createCastLight(scene);
   let last:MatchState|undefined;
   let view:CourtCamera|undefined;
   // Advance support and secondary motion at 60 Hz, even when the display
@@ -148,33 +148,23 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     ball.quaternion.setFromAxisAngle(axis,spin.sample(time,actors,ball.position));
     appearance?.clearance?.(s,actors,ball.position);
     const m=moments.sample(cam,s,actors,ball.position);
+    clearance.apply(s,actors,m);
     acting.apply(s,actors,m);
-    marks.sample(s,m);
-    inkFX.sample(m,actors);
+    motionFX.sample(m,actors);
+    dust.sample(s,actors);
   }
   const floor:CourtCast['floor']=(c,cam,s,time,names)=>{
     sample(cam,s,time);
     c.save();
-    marks.draw(c,cam);
     for(const a of actors)drawArchetypeDisc(c,cam,a.floor,s,names);
     for(const a of actors)shadow(c,cam,a.frame!,a.b.unit);
     ballShadow(c,cam,ball.position);
     if(names && s.passTarget!=null)passTarget(c,cam,s,actors[s.passTarget]?.floor);
     c.restore();
   };
-  const draw:CourtCast['draw']=(c,cam,s,time,vfx)=>{
-    for(const side of [0,1] as const)
-      if(cam.getCameraMode()!=='2k' || cam.isGoalVisible(side?-1:1))
-        drawHoop(c,cam,side,s,vfx.netSwish[side]);
-    // The catch burst is anchored to the rim. On a high catch its
-    // gloves would hide both palms and the ball as possession changes.
-    // Keep the original beat and paint the effect behind the whole cast.
-    const catchActor=s.stop?.kind==='catch'?s.stop.actor:-1;
-    for(const p of s.players){
+  const draw:CourtCast['draw']=(c,cam,s)=>{
+    for(const p of s.players)
       drawBasketballMoveFloor(c,cam,p,s,classifyBasketballMove(p,s));
-      drawHomeSpecialBehind(c,cam,p,s,time);
-      if(p.index===catchActor)drawHomeSpecialFront(c,cam,p,s,time);
-    }
     const {width:w,height:h}=c.canvas;
     if(w!==renderer.domElement.width||h!==renderer.domElement.height){
       renderer.setSize(w,h,false);
@@ -193,16 +183,14 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     }
     trackAlertBall(cam.project(ball.position.x,ball.position.z,ball.position.y));
     const m=momentFor(cam);
-    inkFX.draw(c,cam,m);
     light.update(m);
     goalDepth.update(cam);
+    motionFX.prepare(renderer,cam.lens,m,actors);
     renderer.render(scene,cam.lens);
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
-    for(const p of s.players)if(p.index!==catchActor)
-      drawHomeSpecialFront(c,cam,p,s,time);
   };
   function resetEffects(){
-    moments.reset();acting.reset();marks.reset();inkFX.reset();light.update(undefined);
+    moments.reset();acting.reset();clearance.reset();motionFX.reset();dust.reset();light.update(undefined);
     view=undefined;
   }
   function reset(){
@@ -213,7 +201,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     motion.reset();
   }
   function dispose(){
-    resetEffects();inkFX.dispose();light.dispose();
+    resetEffects();motionFX.dispose();dust.dispose();light.dispose();
     goalDepth.dispose();
     rim.reset();rattle.reset();
     for(const a of actors)a.model.dispose();

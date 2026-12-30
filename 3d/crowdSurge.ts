@@ -16,16 +16,23 @@ export function surgeStrength(hit?: GoalHit) {
 
 // Seconds from contact until a seat answers, and how long it moves. The last
 // seat finishes inside the 1.05 s life of a goal hit, so no history is kept.
-export const surgeTiming = { start: .05, perMetre: .021, travel: .48, jitter: .05, length: .42 };
-const { start, perMetre, travel, jitter, length } = surgeTiming;
+// Seats beside the basket answer first and have time to linger on each beat.
+export const surgeTiming = { start: .05, perMetre: .021, travel: .48, jitter: .05, length: .42, linger: .2 };
+const { start, perMetre, travel, jitter, length, linger } = surgeTiming;
 
 const f = (value: number) => value.toFixed(3);
 const pars = /* glsl */ `
 uniform vec4 surge; // rim x, rim z, seconds since contact, strength
-float surgeAge(vec3 seat, float seed) {
+float surgeReach(vec3 seat) {
   vec3 world = (modelMatrix * vec4(seat,1.)).xyz;
-  float away = length(world.xz-surge.xy) + .8*max(0.,world.y);
-  return (surge.z - ${f(start)} - min(${f(travel)},away*${f(perMetre)}) - ${f(jitter)}*seed) / ${f(length)};
+  return length(world.xz-surge.xy) + .8*max(0.,world.y);
+}
+// One beside the basket, zero from 14 m where the usual wave takes over.
+float surgeClose(float reach) { return 1.-smoothstep(6.,14.,reach); }
+float surgeAge(vec3 seat, float seed) {
+  float reach = surgeReach(seat);
+  float span = ${f(length)} + ${f(linger)}*surgeClose(reach);
+  return (surge.z - ${f(start)} - min(${f(travel)},reach*${f(perMetre)}) - ${f(jitter)}*seed) / span;
 }
 // Hold the general cheer until the wave reaches this seat.
 float surgeGate(vec3 seat, float seed) {
@@ -41,8 +48,16 @@ vec3 surgeMove(vec3 seat, float tall, float seed) {
   float power = surge.w * mix(1.,.45,smoothstep(6.,26.,away)) * tall;
   float recoil = sin(3.14159*min(1.,u*2.2));
   float rise = sin(3.14159*clamp(u*1.35-.35,0.,1.));
+  // Up close, dip further and ease in and out of the rise so the beats separate.
+  float close = surgeClose(surgeReach(seat));
+  rise = mix(rise,rise*rise,close);
+  float dip = mix(.05,.1,close);
   vec2 back = ray/max(.001,away) * power * (.13*recoil-.05*rise);
-  return vec3(back.x,power*(.15*rise-.05*recoil),back.y) * mat3(modelMatrix);
+  // From a raised camera, leaning into the distance looks like growing and
+  // hides the dip behind the basket. Keep mostly the lean across the view.
+  vec2 view = world.xz-cameraPosition.xz;
+  back -= .6*close * view*dot(back,view)/max(.001,dot(view,view));
+  return vec3(back.x,power*(.15*rise-dip*recoil),back.y) * mat3(modelMatrix);
 }
 `;
 

@@ -14,6 +14,7 @@ export interface Moment {
   strength:number;
   color:string;
   dunk:boolean;
+  activated:boolean; // observed the beginning, rather than landing in a replay mid-move
   poster:boolean;
   reduced:boolean;
   age:number;

@@ -27,19 +27,29 @@ const read = async file => {
   const bytes = readFileSync(new URL('../../../public/arenas/' + file, import.meta.url));
   return (await loader.parseAsync(Uint8Array.from(bytes).buffer, '')).scene;
 };
-const out = new Vector3();
-const peak = hit => Math.max(...Array.from({ length: 64 }, (_, tick) =>
-  Math.abs(goalShudder({ ...hit, age: tick / 60 }, out).x)));
-
-const slam = { dunk: true, action: 42, poster: false }, power = { ...slam, action: 45 }, poster = { ...power, poster: true };
-assert.ok(peak(slam) < peak(power) && peak(power) < peak(poster));
-assert.ok(peak(slam) > .008 && peak(poster) < .06);
-for (const hit of [undefined, { age: .1, dunk: false, poster: false }, { ...slam, age: 0 }, { ...slam, age: 1.05 }])
-  assert.deepEqual(goalShudder(hit, out).toArray(), [0, 0, 0]);
-// Settled by 24 ticks after the hands leave, for every hold.
-for (const holdTicks of [2, 5, 9, 15, 18])
-  for (let tick = holdTicks + 24; tick < 64; tick++)
-    assert.ok(goalShudder({ ...poster, holdTicks, age: tick / 60 }, out).length() < .006, holdTicks + ' at ' + tick);
+const wave = hit => Array.from({length:64}, (_,tick)=>goalShudder({...hit,age:tick/60}));
+const peak = hit => Math.max(...wave(hit).map(Math.abs));
+const slam = { dunk:true, action:42, poster:false };
+const power = { ...slam, action:45, finish:{dunkClip:'Power_Drop_Step'} };
+const poster = { ...slam, action:45, poster:true };
+const protectedHit = ultName => ({...slam,action:64,
+  finish:{ultimate:true,dunkClip:'ProtectedDunk',owner:0,players:[{ultName}]}});
+const special = protectedHit('Dunk of Death');
+for (const title of ['Between the Legs Dunk','Under Both Legs'])
+  assert.equal(peak(protectedHit(title)),0,'finesse Ultimate moved the stand');
+assert.equal(peak({...slam,action:64}),0,'generic Ultimate moved the stand');
+for (const dunkClip of ['Power_Split_Tomahawk','Power_High_Ball','Power_Off_Axis','Power_Breakaway_Swing'])
+  assert.equal(peak({...slam,finish:{dunkClip}}),0,dunkClip);
+for (const dunkClip of ['PartnerMonsterDunk','Power_Crowd_Hammer'])
+  assert.ok(peak({...slam,finish:{dunkClip}})>.026,dunkClip);
+for(const action of [42,43,44,45,46])assert.equal(peak({...slam,action}),0);
+assert.ok(peak(power) > .026 && peak(power)<peak(special) && peak(special)<peak(poster));
+assert.ok(wave(poster)[2]<0 && Math.max(...wave(poster))>.01);
+for (const hit of [undefined, { ...poster, age: .1, dunk: false }, { ...poster, age: 0 }, { ...poster, age: 1.05 }])
+  assert.equal(goalShudder(hit),0);
+for (const holdTicks of [2,5,9,15,18])
+  for (let tick=holdTicks+24;tick<64;tick++)
+    assert.ok(Math.abs(goalShudder({...poster,holdTicks,age:tick/60}))<.006);
 
 for (const file of ['finals.glb', 'streetcourt.glb']) {
   const scene = await read(file);
@@ -70,6 +80,12 @@ for (const file of ['finals.glb', 'streetcourt.glb']) {
   update(cam);
   cam.goalHits[0] = undefined;
   update(cam);
+  for(let tick=0;tick<60;tick++){
+    cam.goalHits[0]={...slam,age:tick/60};
+    update(cam);
+  }
+  cam.goalHits[0]=undefined;
+  update(cam);
   for (const node of stand.flat()) assert.equal(node.geometry.attributes.position.version, 0);
 
   for (const side of [0, 1]) {
@@ -84,6 +100,10 @@ for (const file of ['finals.glb', 'streetcourt.glb']) {
           const move = Math.hypot(now[i]-from[i], now[i+1]-from[i+1], now[i+2]-from[i+2]);
           assert.ok(Number.isFinite(move));
           reach = Math.max(reach, move);
+          const delta=new Vector3(now[i]-from[i],now[i+1]-from[i+1],now[i+2]-from[i+2]);
+          delta.applyQuaternion(node.quaternion);
+          assert.ok(Math.abs(delta.x)+Math.abs(delta.z)<1e-5,'stand swayed sideways');
+          if(node.material.name==='SA_Glass')assert.ok(node.visible,'the glass stays attached');
           if (from[i+1] === 0) assert.ok(move < 1e-6, 'base left the floor');
           if (Math.hypot(from[i]-rimHinge, from[i+1]-rimHeight) < .12) assert.ok(move < .03, 'bracket left the rim');
         }

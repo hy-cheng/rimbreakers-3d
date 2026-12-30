@@ -1,0 +1,183 @@
+// Run from Web with Node 24 using node src/render/3d/pressureWave.test.mjs.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import { PerspectiveCamera, Vector3 } from 'three';
+
+let mobile = false;
+globalThis.pressureBudget = () => mobile;
+const hooks = registerHooks({
+  resolve(id, ctx, next) {
+    if (id === '../abilities') return { url: 'stub:abilities', shortCircuit: true };
+    if (id === '../mobileBudget') return { url: 'stub:budget', shortCircuit: true };
+    return next(id === '../../sim/types' ? id + '.ts' : id, ctx);
+  },
+  load(url, ctx, next) {
+    const module = source => ({ format: 'module', shortCircuit: true, source });
+    if (url === 'stub:abilities') return module('export const orbitalShot = s => !!s.orbital;');
+    if (url === 'stub:budget') return module('export const mobileBudget = () => globalThis.pressureBudget();');
+    if (url.endsWith('/sim/types.ts') || url.endsWith('/takeoffWave.ts'))
+      return module(stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' }));
+    return next(url, ctx);
+  },
+});
+const { TakeoffWave } = await import('./takeoffWave.ts');
+const { PlayPhase: P } = await import('../../sim/types.ts');
+hooks.deregister();
+
+const tick = 1 / 60;
+const state = (live, more = {}) => ({
+  live, phase: P.Dunk, owner: 0, ballZ: 1, players: [{ index: 0, x: 9, y: 1, z: 0 }], ...more,
+});
+const moment = (more = {}) => ({
+  dunk: true, reduced: false, strength: 1, launchAge: -1, hitAge: -1,
+  launch: new Vector3(9, 0, 1), rim: new Vector3(12.5, 3.05, 0), ...more,
+});
+const parts = wave => ({ launch: wave.mesh.children[0], slam: wave.mesh.children[1] });
+const values = mesh => Object.fromEntries(['radius', 'width', 'bend', 'power', 'quiet']
+  .map(key => [key, mesh.material.uniforms[key].value]));
+
+{ // Idle, windup, launch, miss and make.
+  const wave = new TakeoffWave(), { launch, slam } = parts(wave);
+  const shown = () => [launch.visible, slam.visible];
+  wave.update();
+  assert.deepEqual(shown(), [false, false]);
+  wave.update(state(1), moment());
+  assert.deepEqual(shown(), [false, false], 'a windup is quiet');
+  wave.update(state(1 + tick), moment({ launchAge: 0 }));
+  assert.deepEqual(shown(), [true, false]);
+  assert.deepEqual([launch.position.x, launch.position.z], [9, 1]);
+  wave.update(state(1 + 2 * tick), moment({ launchAge: 40 }));
+  assert.deepEqual(shown(), [false, false], 'a miss leaves the rim alone');
+  wave.update(state(1 + 3 * tick, {courtLen:28, courtWid:15}), moment({ launchAge: 10, hitAge: 0 }));
+  assert.deepEqual(slam.material.uniforms.floorHalf.value.toArray(), [14,7.5], 'mask uses this venue?s lines');
+  assert.deepEqual(shown(), [true, true], 'a quick finish overlaps without a pop');
+  assert.ok(values(slam).bend > 0, 'the slam answers on the tick of the make');
+  assert.deepEqual(slam.position.toArray(), [12.5, 3.05, 0]);
+  wave.update(state(1 + 4 * tick), moment({ dunk: false, launchAge: 3, hitAge: 3 }));
+  assert.deepEqual(shown(), [false, false], 'only dunks strike the rim');
+}
+
+{ // Every tick is a pure function of the clock, and mirrored ends match.
+  const wave = new TakeoffWave(), { launch, slam } = parts(wave);
+  let radius = 0, height = -1, shown = 0, last;
+  for (let age = 0; age < 40; age++) {
+    const s = state(2 + age * tick);
+    wave.update(s, moment({ launchAge: age, hitAge: age }));
+    if (launch.visible) {
+      assert.ok(launch.position.y > height, 'the takeoff front rises');
+      height = launch.position.y;
+    }
+    if (!slam.visible) continue;
+    shown++;
+    last = values(slam);
+    assert.ok(last.radius > radius, 'the front expands');
+    radius = last.radius;
+    assert.ok(last.radius + 2.4 * last.width <= slam.scale.x + 1e-9, 'the bent air stays inside its mesh');
+    assert.ok(last.quiet > .235, 'the iron stays still');
+    wave.update({ ...s, paused: true }, moment({ launchAge: age, hitAge: age }));
+    assert.deepEqual(values(slam), last, 'a repeated paint holds still');
+    const far = new TakeoffWave();
+    far.update(s, moment({ hitAge: age, rim: new Vector3(-12.5, 3.05, 0) }));
+    assert.deepEqual(values(parts(far).slam), last);
+    assert.equal(parts(far).slam.position.x, -12.5);
+  }
+  assert.ok(shown >= 22 && shown <= 27, 'about .4 seconds');
+  assert.ok(last.bend < .02, 'the front fades out before it leaves');
+}
+
+{ // Tiers and reduced motion.
+  const at = (more, age = 5) => {
+    const wave = new TakeoffWave();
+    wave.update(state(1), moment({ hitAge: age, launchAge: age, ...more }));
+    return { slam: values(parts(wave).slam), launch: values(parts(wave).launch) };
+  };
+  const bends = [.3, .5, .75, 1].map(strength => at({ strength }).slam.bend);
+  for (let i = 1; i < bends.length; i++) assert.ok(bends[i] > bends[i - 1]);
+  assert.ok(at({}).launch.bend < at({}).slam.bend, 'takeoff is lighter than the slam');
+  assert.ok(at({ reduced: true }).slam.bend < .5 * at({}).slam.bend);
+  const travel = reduced => at({ reduced }, 25).slam.radius - at({ reduced }, 0).slam.radius;
+  assert.ok(travel(true) < .2 * travel(false));
+}
+
+for (const live of [3, 9]) { // Seeks back and forward.
+  const wave = new TakeoffWave(), { launch, slam } = parts(wave), old = moment({ launchAge: 9, hitAge: 2 });
+  wave.update(state(6), old);
+  assert.ok(slam.visible);
+  for (let i = 0; i < 2; i++) {
+    wave.update(state(live), old);
+    assert.ok(!slam.visible && !launch.visible, 'the old moment does not follow a seek');
+  }
+  wave.update(state(live + tick), moment({ hitAge: 1 }));
+  assert.ok(slam.visible, 'a new moment plays after the seek');
+  wave.reset();
+  assert.ok(!slam.visible);
+}
+
+{ // Older snapshots and orbital threes.
+  const wave = new TakeoffWave(), { launch, slam } = parts(wave);
+  const play = (elapsed, more) => state(4 + elapsed, { playElapsed: elapsed, dunkTakeoff: .2, ...more });
+  wave.update(play(.19));
+  assert.ok(!launch.visible);
+  wave.update(play(.22));
+  assert.ok(launch.visible && !slam.visible);
+  const first = values(launch);
+  wave.update(play(.22));
+  assert.deepEqual(values(launch), first);
+  for (let t = .22; t < .8; t += tick) wave.update(play(t));
+  assert.ok(!launch.visible, 'one front per jump');
+
+  const late = new TakeoffWave();
+  late.update(play(.5));
+  assert.ok(!parts(late).launch.visible, 'joining in midair is not a takeoff');
+
+  const orbital = new TakeoffWave(), shot = parts(orbital).launch;
+  const three = (live, ballZ) => state(live, { phase: P.Shot, orbital: true, playElapsed: live - 5, ballZ });
+  const cast = moment({ dunk: false, launchAge: -1 });
+  orbital.update(three(5, 2), cast);
+  assert.ok(!shot.visible);
+  orbital.update(three(5.1, 2.3), cast);
+  assert.ok(shot.visible, 'an orbital three keeps its takeoff');
+  const jumper = new TakeoffWave();
+  jumper.update(state(5, { phase: P.Shot, ballZ: 3 }));
+  assert.ok(!parts(jumper).launch.visible);
+}
+
+{ // Captures are bounded, inside the canvas and reused.
+  const wave = new TakeoffWave(), { slam } = parts(wave);
+  const copies = [];
+  const canvas = (width, height) => ({ domElement: { width, height },
+    copyFramebufferToTexture: (texture, at) => copies.push({ texture, x: at.x, y: at.y, w: texture.image.width, h: texture.image.height }) });
+  const camera = new PerspectiveCamera(45, 16 / 9, 5, 240);
+  const paint = (renderer, x) => {
+    camera.aspect = renderer.domElement.width / renderer.domElement.height;
+    camera.updateProjectionMatrix();
+    camera.position.set(x, 4, 0);
+    camera.lookAt(20, 2, 3);
+    camera.updateMatrixWorld();
+    slam.onBeforeRender(renderer, null, camera);
+    return copies.at(-1);
+  };
+  wave.update(state(1), moment({ hitAge: 4 }));
+  assert.equal(copies.length, 0, 'updating does no GPU work');
+  const desktop = canvas(3840, 2160);
+  const a = paint(desktop, 2), b = paint(desktop, 1.9);
+  assert.equal(a.texture, b.texture);
+  for (const [w, h, limit, phone] of [[3840, 2160, 1536, false], [430, 932, 512, true], [932, 430, 512, true]]) {
+    mobile = phone;
+    wave.reset();
+    wave.update(state(1), moment({ hitAge: 4 }));
+    for (const x of [-10, 0, 5]) {
+      const c = paint(canvas(w, h), x);
+      assert.ok(c.w <= limit && c.h <= limit);
+      assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= w && c.y + c.h <= h);
+    }
+  }
+  let freed = 0;
+  copies.at(-1).texture.addEventListener('dispose', () => freed++);
+  wave.reset();
+  assert.equal(freed, 1);
+  assert.equal(slam.material.uniforms.scenery.value, null);
+  assert.ok(slam.material.depthTest && !slam.material.depthWrite && !slam.material.toneMapped);
+}
+console.log('Pressure wave checks passed');

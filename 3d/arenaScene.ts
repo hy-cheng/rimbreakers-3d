@@ -29,6 +29,7 @@ import { stabilizeBoundaries } from './courtBoundary';
 import { TakeoffWave } from './takeoffWave';
 import { createArenaLight } from './momentLight';
 import { momentFor } from '../play/moment';
+import { createMomentFloor } from '../play/momentFloor';
 import type { mountCity } from './cityArenas';
 import { loadVenueArt, mountFans, type Artwork } from './arenaFans';
 
@@ -607,6 +608,7 @@ class ArenaScene {
   private ink?: ReturnType<typeof createArenaInk>;
   private toonVenue?: 'rooftop' | 'streetcourt' | 'sakura' | 'boardwalk';
   private readonly takeoff = new TakeoffWave();
+  private readonly shoeMarks = createMomentFloor();
   private readonly moment = createArenaLight();
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly controls = selector();
@@ -653,7 +655,7 @@ class ArenaScene {
     this.key.shadow.radius = 2;
     this.fill.position.set(7, 6, -4);
     this.overhead.position.set(0, 10, 3);
-    this.scene.add(this.ambient, this.key, this.fill, this.overhead, this.takeoff.mesh);
+    this.scene.add(this.ambient, this.key, this.fill, this.overhead, this.takeoff.mesh, this.shoeMarks.mesh);
 
     canvas.id = 'arena-3d';
     canvas.setAttribute('aria-hidden', 'true');
@@ -686,6 +688,7 @@ class ArenaScene {
   private unload() {
     this.toonVenue = undefined;
     this.takeoff.reset();
+    this.shoeMarks.reset();
     if (!this.root) return;
     this.props = [];
     this.cutaways.length = 0;
@@ -843,6 +846,7 @@ class ArenaScene {
         paintArena(scene, this.toon !== 'print');
       }
       this.moment.mount(scene);
+      this.shoeMarks.surface(id);
       this.renderer.shadowMap.needsUpdate = true;
       const lights = lighting[id] ?? standard;
       this.scene.background = new Color(lights.sky);
@@ -881,7 +885,6 @@ class ArenaScene {
   render(cam: CourtCamera, hype: number, state?: MatchState) {
     const { select, toggle } = this.controls;
     cam.setOpenPark(select.value === 'floodlightpark');
-    cam.venueId = select.value;
     const light = lighting[select.value] ?? standard;
     cam.playerLight = '#' + light.key.toString(16).padStart(6,'0');
     const mode = select.value ? cam.getCameraMode() : 'sideline';
@@ -940,9 +943,11 @@ class ArenaScene {
       }
     }
     this.lastEye.copy(eye);
-    this.takeoff.update(state);
+    const moment = momentFor(cam);
+    this.shoeMarks.update(state, moment);
+    this.takeoff.update(state, moment);
     // Dip the venue by exposure so its lights and shadow bands hold still.
-    this.renderer.toneMappingExposure = exposure * this.moment.update(momentFor(cam));
+    this.renderer.toneMappingExposure = exposure * this.moment.update(moment);
     this.renderer.render(this.scene, cam.lens);
     if (this.toonVenue) this.ink?.(this.renderer, this.toonVenue === 'sakura');
     return true;

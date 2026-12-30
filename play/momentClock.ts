@@ -84,7 +84,7 @@ function newMoment(id:number,p:PlayerState,kind:Signature,name:string,s:MatchSta
   const color=kind==='layup'||kind==='dunk'?gold:accents[name]?.[1]??gold;
   const dunk=!s.stop&&(s.phase===P.Dunk||kind==='death'||kind==='under'||kind==='between');
   return {id,owner:p.index,team:p.team,kind,name,partner:-1,age:0,charge:0,progress:0,
-    dunk,poster:false,strength:kind==='layup'?.05:kind==='dunk'?.30:1,color,reduced,
+    dunk,activated:false,poster:false,strength:kind==='layup'?.05:kind==='dunk'?.30:1,color,reduced,
     hitAge:-1,landAge:-1,launchAge:-1,origin,direction,ball:v(),focus:v(),power:0,rim,
     feet:[v(),v()],launch:origin.clone(),landing:origin.clone()};
 }
@@ -137,6 +137,8 @@ export function createMomentClock(reduced=!!globalThis.matchMedia?.('(prefers-re
     if(c?.p&&(!m||m.owner!==c.p.index||m.kind!==c.kind||m.name!==c.name||defense!==!!c.stop||
         end>=0&&m.age>end+1)){
       m=newMoment(++sequence,c.p,c.kind,c.name,s,reduced);
+      const elapsed=s.stop?.age??(s.phase===P.Tell?s.playElapsed:c.p.actionAge);
+      m.activated=m.strength===1&&!!old&&(!!c.instant||(elapsed??1)<.055);
       support=-Infinity;peak=0;end=-1;defense=!!c.stop;
     }
     if(!m){setMoment(camera);return;}

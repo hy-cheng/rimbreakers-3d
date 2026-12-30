@@ -114,8 +114,9 @@ const solid = court.replace('MOMENT_SURFACE', `
 // compensating for the low blend alpha.
 const glass = court.replace('MOMENT_SURFACE', `
     float pane=pow(1.-min(1.,abs(dot(normal,momentV))),2.);
-    outgoingLight=momentAdd(outgoingLight,momentGlow.rgb*pool
-      *(.05+.34*(1.-smoothstep(.25,1.7,momentL.w))+.45*pane+.9*streak)/max(.5,diffuseColor.a));`);
+    vec3 reflection=mix(momentGlow.rgb,vec3(.88,.86,.81)*momentGlow.a,.54);
+    outgoingLight=momentAdd(outgoingLight,reflection*pool
+      *(.008+.11*(1.-smoothstep(.21,1.15,momentL.w))+.09*pane+.26*streak)/max(.5,diffuseColor.a));`);
 const iron = /* glsl */`
   if(momentGlow.a>0.) {
     vec4 momentL=momentRay(momentEye);
@@ -152,7 +153,7 @@ function hook(material: Material, kind: Kind, uniforms: Uniforms) {
 }
 
 const smooth = MathUtils.smoothstep;
-const accent = new Color();
+const accent = new Color(), white = new Color(1, .93, .84);
 
 // A pure function of the observed moment. Repeated paints, a pause or a
 // seek always give the same light.
@@ -164,9 +165,9 @@ function sample(m: Moment, uniforms: Uniforms, reach: number, gain: number, dip:
     glow = Math.max(glow, .47 * smooth(m.age, 38, 52) * (1 - smooth(m.age, 56, 77)));
   let shade = smooth(m.age, 0, 6) * (air ? .7 + .3 * smooth(m.progress, .55, 1) : .7 * smooth(m.charge, .5, 1));
   if (hit) {
-    // One two-tick accent, then a single decay ahead of the floor mark.
-    const snap = m.reduced ? .72 : m.hitAge < 2 ? 1.3 : 1;
-    glow = snap * (1 - smooth(m.hitAge, 6, 64));
+    // The pressure front carries the strike. Let reflected light die out before landing.
+    const snap = m.reduced ? .68 : m.hitAge < 2 ? 1.10 : 1;
+    glow = snap * (1 - smooth(m.hitAge, 3, 35));
     shade *= 1 - smooth(m.hitAge, 0, 8);
   } else if (m.landAge >= 0) {
     // A miss or a block lands without an impact.
@@ -177,7 +178,7 @@ function sample(m: Moment, uniforms: Uniforms, reach: number, gain: number, dip:
   const power = MathUtils.clamp(m.power, 0, 1);
   const strength = glow * power * gain;
   uniforms.momentAt.value.set(m.focus.x, m.focus.y, m.focus.z, 1 / (reach * reach));
-  accent.set(m.color);
+  accent.set(m.color).lerp(white, .24);
   uniforms.momentGlow.value.set(accent.r * strength, accent.g * strength, accent.b * strength, strength);
   uniforms.momentDip.value = shade * power * dip * (m.reduced ? .5 : 1);
 }
@@ -222,7 +223,7 @@ export function createCastLight(scene: Scene) {
       collect();
       id = m.id;
     }
-    for (const uniforms of sets) sample(m, uniforms, reach, 2.7, .24);
+    for (const uniforms of sets) sample(m, uniforms, reach, 1.45, .11);
   }
   return { update, dispose: off };
 }
@@ -232,6 +233,7 @@ export function createArenaLight() {
   // A ball passing in front of the glass is not a strike on the iron.
   // Share the exposure and position but gate the basket's reflected light.
   const goal = {...uniforms, momentGlow: {value:new Vector4()}};
+  const pane = {...uniforms, momentGlow: {value:new Vector4()}};
   const reach = mobileBudget() ? 5.5 : 7;
   // Call after every other material pass. The light belongs on top of the
   // finished paint, and clones made earlier keep their own hooks.
@@ -257,14 +259,16 @@ export function createArenaLight() {
           kinds.set(material, 'dim');
       }
     });
-    for (const [material, kind] of kinds) hook(material, kind, basket.has(material) ? goal : uniforms);
+    for (const [material, kind] of kinds) hook(material, kind, kind === 'glass' ? pane : basket.has(material) ? goal : uniforms);
   }
   // Returns the exposure scale for the rest of the venue.
   function update(m: Moment | undefined) {
-    if (m) sample(m, uniforms, reach, 2, .24);
+    if (m) sample(m, uniforms, reach, 1.20, .11);
     else clear(uniforms);
     const transfer = m?.dunk && m.hitAge >= 0 ? 1 - smooth(m.hitAge, 3, 27) : 0;
     goal.momentGlow.value.copy(uniforms.momentGlow.value).multiplyScalar(transfer);
+    // Brief reflected glint. The net and metal retain a longer afterglow.
+    pane.momentGlow.value.copy(goal.momentGlow.value).multiplyScalar(m ? 1 - smooth(m.hitAge, 2, 12) : 0);
     return 1 - uniforms.momentDip.value;
   }
   return { mount, update };

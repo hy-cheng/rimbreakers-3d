@@ -30,65 +30,58 @@ function goalPeak(hit: GoalHit) {
   return rimPull(hold / 60, action, hold, hit.poster);
 }
 
-// Board nod and twist in radians, then post sway in metres. Everything
-// follows the hit's own age, so pause, seek and replay need no history.
-// The jolt starts from rest and is spent about 24 ticks after contact.
-export function goalShudder(hit: GoalHit | undefined, out: Vector3) {
-  out.set(0, 0, 0);
-  if (!hit?.dunk || hit.age <= 0) return out;
+// The breakaway iron takes ordinary dunks. Only a power finish or
+// poster also loads the upright. Return vertical displacement in metres.
+export function goalShudder(hit: GoalHit | undefined) {
+  if (!hit?.dunk || hit.age <= 0) return 0;
   const action = hit.action ?? hit.finish?.players[hit.finish.owner]?.actionId ?? 42;
+  const s = hit.finish;
+  // The finish clip distinguishes a forceful pull from a finesse exchange.
+  // Neither a full meter nor a long hang alone should rock the support.
+  const special = s?.dunkClip === 'PartnerMonsterDunk' ||
+    s?.dunkClip === 'ProtectedDunk' && s.players[s.owner]?.ultName === 'Dunk of Death';
+  const hammer = s?.dunkClip === 'Power_Crowd_Hammer' || s?.dunkClip === 'Power_Drop_Step';
+  if (!hit.poster && !special && !hammer) return 0;
   const hold = Math.max(2, Math.min(18, hit.holdTicks ?? defaultRimHold(action))) / 60;
-  if (hit.age >= hold + .6) return out;
-  const peak = goalPeak(hit);
-  const jolt = Math.sin(54 * hit.age) * Math.exp(-9 * hit.age);
   const free = Math.max(0, hit.age - hold);
-  const release = Math.sin(48 * free) * Math.exp(-11 * free);
-  const fade = Math.min(1, (hold + .6 - hit.age) * 10) * (reducedMotion?.matches ? .3 : 1);
-  const lane = (hit.finish?.players[hit.finish.owner]?.y ?? 0) < 0 ? -1 : 1;
-  out.x = fade * (.036 * rimTilt(hit) + peak * (.135 * jolt - .055 * release));
-  out.y = fade * lane * peak * (.065 * Math.sin(43 * hit.age) * Math.exp(-8 * hit.age) + .018 * release);
-  out.z = fade * peak * (.07 * jolt - .03 * release);
-  return out;
+  if (free >= .45) return 0;
+  const load = hit.poster ? .09 : special ? .079 : .056;
+  const pull = Math.sin(36 * hit.age) * Math.exp(-8 * hit.age);
+  const rebound = Math.sin(35 * free) * Math.exp(-10 * free);
+  const fade = 1 - MathUtils.smoothstep(free, .31, .45);
+  return load * fade * (-pull + .42 * rebound) * (reducedMotion?.matches ? .3 : 1);
 }
 
-// Flex the exported stand around the rim's pin. The board turns there, the
-// arms take up the bend and the base stays bolted down. The iron never moves.
+// Keep the footplate bolted down. The top of the post and the board move
+// together while the short bracket takes up the gap to the gripped iron.
 function mountShudder(node: Mesh, side: number) {
   const source = node.geometry.getAttribute('position'), count = source.count;
-  const rest = new Float32Array(count * 3), bend = new Float32Array(count * 9);
-  const p = new Vector3(), v = new Vector3(), inverse = new Matrix3().setFromMatrix4(node.matrix).invert();
+  const rest = new Float32Array(count * 3), bend = new Float32Array(count * 3);
+  const p = new Vector3(), inverse = new Matrix3().setFromMatrix4(node.matrix).invert();
+  const up = new Vector3(0,1,0).applyMatrix3(inverse);
   let flexible = false;
   for (let i = 0; i < count; i++) {
     p.fromBufferAttribute(source, i).toArray(rest, i * 3);
     p.applyMatrix4(node.matrix);
-    const arm = (1 - MathUtils.smoothstep(p.x, .5, 2.75)) * MathUtils.smoothstep(p.y, .5, 2.4);
-    const up = Math.min(1, Math.max(0, p.y / top));
-    const post = MathUtils.smoothstep(p.x, .5, 2.6) * up * up;
-    const lever = Math.min(p.x, .45) - hinge;
-    v.set((top - p.y) * arm, lever * arm, 0).applyMatrix3(inverse).toArray(bend, i * 9);
-    v.set(p.z * arm, 0, -lever * arm).applyMatrix3(inverse).toArray(bend, i * 9 + 3);
-    v.set(-.6 * post, 0, post).applyMatrix3(inverse).toArray(bend, i * 9 + 6);
-    flexible ||= arm > 0 || post > 0;
+    const arm = MathUtils.smoothstep(p.y, .55, 2.5);
+    const bracket = MathUtils.smoothstep(Math.hypot(p.x-hinge, p.y-top), .095, .195);
+    const flex = arm * bracket;
+    bend[3*i] = up.x * flex;
+    bend[3*i+1] = up.y * flex;
+    bend[3*i+2] = up.z * flex;
+    flexible ||= flex > 0;
   }
   if (!flexible) return;
-  // Both ends share the imported buffers. Own only the moving positions.
   const geometry = node.geometry = node.geometry.clone();
   const pos = new BufferAttribute(rest.slice(), 3);
   geometry.setAttribute('position', pos);
-  const live = pos.array, shake = new Vector3();
-  let moving = false;
+  let previous = 0;
   return (cam: CourtCamera) => {
-    const hit = cam.goalHits[side];
-    if (!moving && !hit?.dunk) return;
-    const { x, y, z } = goalShudder(hit, shake);
-    const active = x !== 0 || y !== 0 || z !== 0;
-    if (!active && !moving) return;
-    for (let i = 0, j = 0; i < live.length; i++) {
-      live[i] = rest[i] + x * bend[j] + y * bend[j + 3] + z * bend[j + 6];
-      j += i % 3 === 2 ? 7 : 1;
-    }
+    const y = goalShudder(cam.goalHits[side]);
+    if (previous === y) return;
+    previous = y;
+    for (let i = 0; i < rest.length; i++) pos.array[i] = rest[i] + y * bend[i];
     pos.needsUpdate = true;
-    moving = active;
   };
 }
 
@@ -159,12 +152,7 @@ export function mountGoals(root: Object3D) {
       const shudder = mountShudder(node, side);
       if (shudder) parts.push(shudder);
     }
-    if (node.name.startsWith('Goal') && node.material.name === 'SA_Glass') {
-      parts.push(cam => {
-        const hit = cam.goalHits[side];
-        node.visible = !(hit?.poster && hit.age < .88);
-      });
-    }
+    // Glass remains on its flexing support through the entire impact.
     if (!node.name.startsWith('RimNet')) return;
     const net = node.material.name !== 'RimOrange';
     let source = meshes.get(net);
@@ -262,51 +250,4 @@ export function mountGoals(root: Object3D) {
     });
   });
   return (cam: CourtCamera, state?: MatchState) => { for (const update of parts) update(cam, state); };
-}
-
-// Break a board-sized grid into triangular panes. Project each tumbling
-// shard in court coordinates so the burst follows both cameras.
-export function glassBurst(c: CanvasRenderingContext2D, cam: CourtCamera, side: number, age: number) {
-  const sign = side ? -1 : 1, board = sign * (cam.courtLen/2 - 1.09);
-  const inset = cam.goalHits[side]?.finish?.rimInset ?? 1.5;
-  const rim = cam.project(sign * (cam.courtLen/2 - inset), 0, top);
-  const metre = 42 * rim.scale;
-  const t = Math.max(0,age-.045);
-  const fade = Math.min(1, (1.05-age)*3);
-  c.save();
-  c.lineWidth = Math.max(1,cam.project(board,0,3.5).scale*1.25);
-  c.strokeStyle = '#edffff';
-  for (let i=0;i<48;i++) {
-    const col = (i>>1)%6, row = Math.floor(i/12);
-    const dir = i%2 ? -1 : 1;
-    const u = (col-2.5)*.3, v = (row-1.5)*.2625;
-    const spin = t*(6 + i%11)*dir;
-    // Break outward past the post and to both sides of the backboard.
-    // The old courtward spray swept across the release in Broadcast.
-    const x = board + sign*t*(.7 + (i*17%13)*.16);
-    const y = u*(1+2.7*t) + Math.sign(u)*t*(.95 + Math.sin(i*13)*.6);
-    const z = 3.475 + v + t*(1.2 + v*4 + Math.cos(i*7)*1.75) - 6*t*t;
-    if (z <= 0) continue;
-    // Action Cam can project the far board right behind the shooter.
-    // Fade whole panes near the rim and down the ball's exit path. A soft
-    // margin leaves room for the spinning corners without a cutout edge.
-    const pane = cam.project(x,y,z);
-    const below = (pane.y-rim.y)/metre;
-    const gap = Math.hypot((pane.x-rim.x)/metre, Math.min(0,below));
-    // Widen below the rim for the face and the peeling hand.
-    const margin = .56 + Math.min(.42, Math.max(0,below/3));
-    const clear = Math.min(1,(gap-margin)/.21);
-    if (clear <= 0) continue;
-    c.globalAlpha = fade*clear*clear*(3-2*clear);
-    c.fillStyle = ['#a9eeffac','#f4ffffd9','#649fd9a8','#d4f8ff94','#87cce6ce'][i%5];
-    c.beginPath();
-    for (let j=0;j<3;j++) {
-      const a = (j===1 ? .15 : -.15)*dir, b = (j===2 ? .13125 : -.13125)*dir;
-      const p = cam.project(x+a*Math.sin(spin),y+a*Math.cos(spin)-b*Math.sin(spin),
-        z+b*Math.cos(spin)+a*Math.sin(spin));
-      c.lineTo(p.x,p.y);
-    }
-    c.closePath(); c.fill(); c.stroke();
-  }
-  c.restore();
 }

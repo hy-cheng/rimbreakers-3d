@@ -5,7 +5,7 @@ import { EWebAction, PlayPhase, type MatchState } from '../sim/types';
 import { gold } from './2d/ink';
 import { arenaLoading, renderArena } from './3d/arenaScene';
 import { paintRebound } from './3d/floor';
-import { glassBurst, type GoalHit } from './3d/goalImpact';
+import { type GoalHit } from './3d/goalImpact';
 import { momentFor } from './play/moment';
 import { mobileBudget } from './mobileBudget';
 
@@ -56,7 +56,6 @@ export class CourtCamera {
   scoringTeam = 0;
   scorePulse = 0;
   arenaVisible = false;
-  venueId?: string;
   playerLight?: string;
   readonly lens = new PerspectiveCamera(30, 16 / 9, 5, 240);
   private readonly clip = new Vector4();
@@ -505,34 +504,6 @@ export function drawArenaAndCourt(
     ctx.font = '900 24px "Big Shoulders", sans-serif';
     ctx.fillText(arenaLoading(ctx.canvas) ? 'LOADING 3D COURT...' : '3D COURT UNAVAILABLE',
       cam.width / 2, cam.height / 2);
-  }
-  ctx.restore();
-}
-
-export function drawHoop(
-  ctx: CanvasRenderingContext2D, cam: CourtCamera, side: 0 | 1, state: MatchState, netSwish: number
-) {
-  ctx.save();
-  ctx.lineJoin = ctx.lineCap = 'round';
-  if (cam.arenaVisible && netSwish > 0 && !cam.goalHits[side]?.dunk && cam.isGoalVisible(side ? -1 : 1)) {
-    // A comic flash tracing the actual 235 mm rim, expanding after a make.
-    const x = (side ? -1 : 1) * (cam.courtLen / 2 - (state.rimInset || 1.5));
-    const r = .235 + .5 * (1 - netSwish);
-    ctx.globalAlpha = netSwish;
-    ctx.strokeStyle = '#fff2a3';
-    ctx.lineWidth = 3 * cam.project(x, 0, 3.05).scale;
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const a = i * Math.PI / 20;
-      const p = cam.project(x + r * Math.cos(a), r * Math.sin(a), 3.05);
-      ctx.lineTo(p.x, p.y);
-    }
-    ctx.stroke();
-  }
-  const hit = cam.goalHits[side];
-  if (hit?.poster && (!cam.arenaVisible || cam.isGoalVisible(side ? -1 : 1))) {
-    ctx.globalAlpha = 1;
-    glassBurst(ctx, cam, side, hit.age);
   }
   ctx.restore();
 }

@@ -229,7 +229,7 @@ function ultimateTab(c: Ctx, p: PlayerState, width: number, age: number, extra: 
   const reveal = activated ? 1 : 1 - (1 - clamp(age / .2)) ** 3;
   // A club can deal a different move to this athlete.
   const type = face === 'broadcast' ? undefined : ultimateType[p.id];
-  const text = activated ? 'ULTIMATE ACTIVATED' : (width < 116 ? 'Ult' : 'Ultimate') + (type ? ' ' + type : '') + ' Ready!';
+  const text = activated ? (face === 'broadcast' ? 'ULTIMATE ACTIVATED' : p.ultName?.trim().toUpperCase() || 'ULTIMATE ACTIVATED') : (width < 116 ? 'Ult' : 'Ultimate') + (type ? ' ' + type : '') + ' Ready!';
   c.save();
   c.translate(-cardSlant*extra/50, 50+extra);
   // Cover the card's partially painted bottom pixel at fractional HUD scales.
