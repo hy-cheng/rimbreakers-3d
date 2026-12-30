@@ -15,7 +15,8 @@ export function postHook(p:PlayerState,carry=false):typeof neutral {
   // Post.Hook can retain the preceding backdown's signature bit. It
   // uses the post clock even when a human sees a layup meter.
   const postCarry=carry&&!p.lay&&!p.hold&&!(p.actionFlags&F.ReleasePassed);
-  if(p.actionId!==A.HookShot || (p.actionFlags&F.Ultimate) || ((p.actionFlags&F.Signature)&&!postCarry) ||
+  const skyhook=(p.actionFlags&F.Ultimate)&&p.ultName==='Skyhook';
+  if(p.actionId!==A.HookShot || (!skyhook&&((p.actionFlags&F.Ultimate)||((p.actionFlags&F.Signature)&&!postCarry))) ||
      Math.abs(p.actionSpan-.74)>.017) return neutral;
   const t=p.actionAge;
   const beat=(start:number,end:number)=>smooth((t-start)/(end-start));

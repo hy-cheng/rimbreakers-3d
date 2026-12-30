@@ -4,7 +4,7 @@ import {sides,type Body,type Side} from '../../toon/roster';
 import {soleHeight} from '../../toon/shoes';
 import {gameBallRadius} from '../size';
 
-// Unassigned Ultimate study. One continuous 60 Hz clock in rim space (+Z).
+// BBQ Chicken. One continuous 60 Hz clock in rim space (+Z).
 // Capture tt-7604537181977316626 F39-96 and F103-130. The release is
 // obscured in the capture, so the underhand finish is authored here.
 export const shakeTiming={post:-32,plant:82,lift:96,release:111,land:130,end:154} as const;

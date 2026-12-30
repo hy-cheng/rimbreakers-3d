@@ -1668,7 +1668,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const sky=!down&&!fall.active&&runningHook(s,p,unit);
     if(strideEntry&&(!sky||sky.side!==strideEntry.side||p.actionPhase>=.52))strideEntry=undefined;
     if(sky&&!init)hookWrist.copy(priorPose[armJoint(sky.side)+2].rotation);
-    const hookPose=sky||postHook(p,holding&&s.phase===P.Carry&&!s.ultimate&&!s.oop);
+    const hookPose=sky||postHook(p,holding&&s.phase===P.Carry&&(!s.ultimate||p.ultName==='Skyhook')&&!s.oop);
     if(init)postTurn=createPostTurn();
     const turnaround=postTurn(s,p,priorPose,init||down||fall.active?0:dt,cue?.fadeRelease,origin,ball,unit);
     // A broadcast release cue may guide the arms, but its legacy

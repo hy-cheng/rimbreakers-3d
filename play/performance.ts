@@ -1,3 +1,4 @@
+import {createDreamShake} from './actions/dreamShake';
 import {createLanding,createPushOff} from './pushOff';
 import {applyContestedFinish,createFinishGaze,createShieldFinish} from './contestedFinish';
 import {createBodyContact} from './bodyContact';
@@ -328,7 +329,7 @@ function shootingReaction(s:MatchState,p:PlayerState){
 export function createPerformance<T extends object>(state:MatchState,view:(b:Body,p:PlayerState)=>T,fit?:(p:PlayerState)=>Body|undefined){
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const impact=createStopImpact();
-  const bodyContact=createBodyContact(),finishGaze=createFinishGaze(),shield=createShieldFinish();
+  const dreamShake=createDreamShake(),bodyContact=createBodyContact(),finishGaze=createFinishGaze(),shield=createShieldFinish();
   const pushOff=createPushOff(),landing=createLanding();
   const finishLoad=createFinishLoad();
   const expiry=createExpiry();
@@ -451,12 +452,13 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     bodyContact.apply(s,actors,leatherWorld);
     shield.apply(s,actors,leatherWorld);
     finishGaze.apply(s,actors);
+    dreamShake.apply(s,actors,leatherWorld,radius);
     expiry.apply(state,actors,leatherWorld);
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
   }
   function reset(){
     impact.reset();
-    bodyContact.reset();finishGaze.reset();shield.reset();
+    dreamShake.reset();bodyContact.reset();finishGaze.reset();shield.reset();
     finishLoad.reset();landing.reset();pushOff.reset();
     press.reset();
     expiry.reset();

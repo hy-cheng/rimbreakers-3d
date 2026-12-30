@@ -8,8 +8,8 @@ import { ScoreStyle, scoringStyle } from './scoringStyle';
 
 export function runningHook(s:MatchState,p:PlayerState,unit=0) {
   if(p.actionId!==A.HookShot||scoringStyle(p)!==ScoreStyle.RunningHook||
-     !p.actionSide||s.owner!==p.index||s.stop||s.blocked||s.ultimate||s.oop||
-     p.down||p.stun||(p.actionFlags&F.Ultimate))return;
+     !p.actionSide||s.owner!==p.index||s.stop||s.blocked||s.oop||
+     p.down||p.stun||((s.ultimate||p.actionFlags&F.Ultimate)&&p.ultName!=='Running Skyhook'))return;
   const held=s.phase===P.Carry;
   const released=!!(p.actionFlags&F.ReleasePassed);
   if(held?released:s.phase!==P.Shot||!released)return;
