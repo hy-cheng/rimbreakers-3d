@@ -6,6 +6,7 @@ import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
 import { createSilhouettes } from './fanSilhouettes';
 import { FanReactions } from './fanReactions';
+import { CrowdSurge } from './crowdSurge';
 import { undergroundSightline } from './undergroundCrowd';
 import { isPreviewCourt, type PreviewCourt } from './previewCourts';
 import city from './fanAtlas.json';
@@ -181,7 +182,7 @@ function separateFaces(f: Fan, placed: Map<FanSheet, Fan[]>) {
   placed.set(f.sheet,seats);
 }
 
-function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, hall: boolean, fixedFront: boolean, home?: Color) {
+function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, surge: CrowdSurge, hall: boolean, fixedFront: boolean, home?: Color) {
   for (const sheet of new Set(fans.map(f => f.sheet))) {
     const { w, h, boxes, profile, rear } = atlas[sheet];
     const map = art.get(sheet);
@@ -254,8 +255,9 @@ function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, h
         }
         float seed = dot(position, vec3(5.32, 8.91, 3.21));
         float phase = seed + beat.x * (.29 + .08*sin(seed));
-        float lean = .024 * sin(phase) + .053 * beat.y * sin(phase * 1.84);
-        float bounce = (.03 + .026*cos(phase*1.92))*beat.y - .034*beat.z;
+        float cheer = beat.y * surgeGate(position,fract(seed));
+        float lean = .024 * sin(phase) + .053 * cheer * sin(phase * 1.84);
+        float bounce = (.03 + .026*cos(phase*1.92))*cheer - .034*beat.z;
         vec2 local = vec2(width,corner.y) + ${movement.toFixed(2)} * corner.y * vec2(lean, bounce);
         vec3 transformed = position + vec3(dir.y*local.x,local.y,-dir.x*local.x);
         outfit = vec2(step(.01,corner.y),step(-.32,sin(seed*5.3)));
@@ -281,6 +283,7 @@ function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, h
           diffuseColor.rgb = mix(pigment, dye, jersey*outfit.y*(1.-skin)*.89);
         ` : ''));
     };
+    surge.attach(material, 'position', 'corner.y', 'fract(seed)', movement.toFixed(2));
     const mesh = new Mesh(geometry, material);
     mesh.name = 'Spectators ' + sheet;
     group.add(mesh);
@@ -292,6 +295,7 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
   const hall = Object.hasOwn(hallColors,id);
   const shadows = createSilhouettes(id,homeColor,hall);
   const beat = new Vector3();
+  const surge = new CrowdSurge();
   const kit = homeColor ?? (hall ? hallColors[id as keyof typeof hallColors] : undefined);
   const home = kit == null ? undefined : new Color(kit);
   const indoor = hall || artByVenue[id] === bowl || id === 'retrogym' || id === 'underground';
@@ -327,7 +331,10 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
       } else silhouettes.push(f);
     });
     shadows.add(group,silhouettes,preview);
-    spectators(group,drawn,art,beat,hall,indoor && !hall,home);
+    for (const child of group.children) {
+      if (child instanceof Mesh && child.name === 'Spectators silhouettes') surge.attachSilhouettes(child.material);
+    }
+    spectators(group,drawn,art,beat,surge,hall,indoor && !hall,home);
     guests.delete(group);
   }
   if (id === 'underground') for (const section of sections) {
@@ -347,6 +354,7 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
       beat.set(reactions.tick, reactions.cheer, reactions.disappointment);
       shadows.update(reactions);
     }
+    surge.update(cam, state);
     const eye = cam.lens.position;
     const action = cam.getCameraMode() === '2k';
     // Z component of the lens's right vector. Leave both sides filled

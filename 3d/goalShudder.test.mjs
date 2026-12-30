@@ -1,0 +1,143 @@
+// Run from Web with Node 24 using node src/render/3d/goalShudder.test.mjs.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import { Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+globalThis.self = globalThis;
+const hooks = registerHooks({
+  resolve: (id, ctx, next) => next(id.startsWith('.') && !/\.\w+$/.test(id) ? id + '.ts' : id, ctx),
+  load(url, ctx, next) {
+    if (!url.endsWith('.ts')) return next(url, ctx);
+    return { format: 'module', shortCircuit: true,
+      source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) };
+  },
+});
+const { mountGoals, goalShudder, missFlex } = await import('./goalImpact.ts');
+const { rimHeight, rimHinge, rimPoint, rimPull } = await import('./rimPull.ts');
+const { CrowdSurge, surgeStrength, surgeTiming } = await import('./crowdSurge.ts');
+const { createSilhouettes } = await import('./fanSilhouettes.ts');
+hooks.deregister();
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+loader.register(() => ({ name: 'skipTextures', loadTexture: () => Promise.resolve(null) }));
+const read = async file => {
+  const bytes = readFileSync(new URL('../../../public/arenas/' + file, import.meta.url));
+  return (await loader.parseAsync(Uint8Array.from(bytes).buffer, '')).scene;
+};
+const out = new Vector3();
+const peak = hit => Math.max(...Array.from({ length: 64 }, (_, tick) =>
+  Math.abs(goalShudder({ ...hit, age: tick / 60 }, out).x)));
+
+const slam = { dunk: true, action: 42, poster: false }, power = { ...slam, action: 45 }, poster = { ...power, poster: true };
+assert.ok(peak(slam) < peak(power) && peak(power) < peak(poster));
+assert.ok(peak(slam) > .008 && peak(poster) < .06);
+for (const hit of [undefined, { age: .1, dunk: false, poster: false }, { ...slam, age: 0 }, { ...slam, age: 1.05 }])
+  assert.deepEqual(goalShudder(hit, out).toArray(), [0, 0, 0]);
+// Settled by 24 ticks after the hands leave, for every hold.
+for (const holdTicks of [2, 5, 9, 15, 18])
+  for (let tick = holdTicks + 24; tick < 64; tick++)
+    assert.ok(goalShudder({ ...poster, holdTicks, age: tick / 60 }, out).length() < .006, holdTicks + ' at ' + tick);
+
+for (const file of ['finals.glb', 'streetcourt.glb']) {
+  const scene = await read(file);
+  scene.updateMatrixWorld(true);
+  const update = mountGoals(scene), cam = { goalHits: [] };
+  const stand = [[], []], rims = [[], []], nets = [[], []];
+  scene.traverse(node => {
+    if (!node.isMesh) return;
+    const side = node.matrixWorld.elements[12] < 0 ? 1 : 0;
+    if (node.parent.name.startsWith('Goal_placed')) stand[side].push(node);
+    else if (node.name.startsWith('RimNet')) (node.material.name === 'RimOrange' ? rims : nets)[side].push(node);
+  });
+  const all = [...stand, ...rims, ...nets].flat();
+  const array = node => node.geometry.attributes.position.array;
+  const rest = new Map(all.map(node => [node, array(node).slice()]));
+  const versions = () => all.map(node => node.geometry.attributes.position.version);
+  assert.equal(stand[0].length, 8);
+
+  // Idle, ordinary makes and misses never write to the stand.
+  const quiet = versions();
+  for (let i = 0; i < 60; i++) update(cam);
+  assert.deepEqual(versions(), quiet);
+  missFlex.set(cam, [.1, .1]);
+  update(cam);
+  missFlex.delete(cam);
+  update(cam);
+  cam.goalHits[0] = { age: .15, dunk: false, poster: false };
+  update(cam);
+  cam.goalHits[0] = undefined;
+  update(cam);
+  for (const node of stand.flat()) assert.equal(node.geometry.attributes.position.version, 0);
+
+  for (const side of [0, 1]) {
+    let reach = 0, hem = 0;
+    for (let tick = 0; tick <= 62; tick++) {
+      const hit = cam.goalHits[side] = { ...poster, age: tick / 60 };
+      update(cam);
+      const tilt = rimPull(hit.age, 45, undefined, true);
+      for (const node of stand[side]) {
+        const from = rest.get(node), now = array(node);
+        for (let i = 0; i < now.length; i += 3) {
+          const move = Math.hypot(now[i]-from[i], now[i+1]-from[i+1], now[i+2]-from[i+2]);
+          assert.ok(Number.isFinite(move));
+          reach = Math.max(reach, move);
+          if (from[i+1] === 0) assert.ok(move < 1e-6, 'base left the floor');
+          if (Math.hypot(from[i]-rimHinge, from[i+1]-rimHeight) < .12) assert.ok(move < .03, 'bracket left the rim');
+        }
+      }
+      // The iron still follows the exact pin and curve sampled by the wrist.
+      for (const node of rims[side]) {
+        const from = rest.get(node), now = array(node);
+        for (let i = 0; i < now.length; i += 3) {
+          const lever = rimHinge-from[i], lift = from[i+1]-rimHeight;
+          assert.ok(Math.abs(now[i] - (rimHinge-lever*Math.cos(tilt)-lift*Math.sin(tilt))) < 1e-5);
+          assert.ok(Math.abs(now[i+1] - (rimHeight-lever*Math.sin(tilt)+lift*Math.cos(tilt))) < 1e-5);
+        }
+      }
+      const lip = rimPoint(side ? -10.5 : 10.5, 0, tilt);
+      assert.ok(Number.isFinite(lip.x+lip.y));
+      for (const node of nets[side]) {
+        const from = rest.get(node), now = array(node);
+        for (let i = 0; i < now.length; i += 3) if (from[i+1] < 2.52)
+          hem = Math.max(hem, Math.abs(now[i]-from[i]));
+      }
+      for (const node of stand[1-side]) assert.deepEqual(array(node), rest.get(node));
+    }
+    assert.ok(reach > .035 && reach < .11, file + ' board travel ' + reach);
+    assert.ok(hem > .05 && hem < .3, file + ' hem travel ' + hem);
+    console.log(file, 'side', side, 'stand', reach.toFixed(3), 'm, hem', hem.toFixed(3), 'm');
+    cam.goalHits[side] = undefined;
+    update(cam);
+    for (const node of all) assert.deepEqual(array(node), rest.get(node));
+    const settled = versions();
+    update(cam);
+    assert.deepEqual(versions(), settled);
+  }
+}
+
+// Crowd: silent for ordinary finishes, ordered near to far, gone with the hit.
+for (const hit of [undefined, { age: .2, dunk: false }, { ...slam, age: .2 }, { ...slam, action: 44, age: .2 }])
+  assert.equal(surgeStrength(hit), 0);
+assert.ok(surgeStrength(power) < surgeStrength(poster) && surgeStrength(poster) < surgeStrength({ ...slam, action: 64 }));
+const { start, travel, jitter, length } = surgeTiming;
+assert.ok(start + travel + jitter + length < 1.05);
+const crowd = new CrowdSurge(), cam = { courtLen: 24, goalHits: [undefined, { ...poster, age: .2 }] };
+const uniform = crowd.value;
+crowd.update(cam);
+assert.deepEqual(uniform.toArray(), [-10.5, 0, .2, .75]);
+cam.goalHits[0] = { ...power, age: .1 };
+crowd.update(cam);
+assert.deepEqual(uniform.toArray(), [10.5, 0, .1, .5]);
+cam.goalHits = [];
+crowd.update(cam);
+assert.equal(uniform.w, 0);
+assert.equal(crowd.value, uniform);
+
+// The seated figures live in another file. Fail here if its shader drifts.
+const silhouettes = readFileSync(new URL('./fanSilhouettes.ts', import.meta.url), 'utf8');
+assert.equal(typeof createSilhouettes, 'function');
+assert.ok(silhouettes.includes('crowd.y - delay') && silhouettes.includes('vec3 transformed = feet.xyz'));
+console.log('PASS shudder, rim contact, net recovery and crowd wave');

@@ -6,6 +6,8 @@ import { gold } from './2d/ink';
 import { arenaLoading, renderArena } from './3d/arenaScene';
 import { paintRebound } from './3d/floor';
 import { glassBurst, type GoalHit } from './3d/goalImpact';
+import { momentFor } from './play/moment';
+import { mobileBudget } from './mobileBudget';
 
 export interface ProjectedPoint {
   x: number;
@@ -54,6 +56,7 @@ export class CourtCamera {
   scoringTeam = 0;
   scorePulse = 0;
   arenaVisible = false;
+  venueId?: string;
   playerLight?: string;
   readonly lens = new PerspectiveCamera(30, 16 / 9, 5, 240);
   private readonly clip = new Vector4();
@@ -65,7 +68,11 @@ export class CourtCamera {
 
   ultimateFocus(state: MatchState, index: number, ageSeconds: number, counterAt?:number) {
     const active = !this.liveBroadcast && wantsUltZoom(index, ageSeconds);
-    if (!active && !this.focus) return;
+    if (!active && !this.focus) {
+      const m=momentFor(this);
+      if(m?.dunk&&m.hitAge>=0&&m.hitAge<=24&&!m.reduced)this.frameLens();
+      return;
+    }
     let from: CounterView | undefined;
     if(active && counterAt!==undefined){
       from=this.focus?.from;
@@ -91,6 +98,19 @@ export class CourtCamera {
       // Ultimate offsets are relative to the composition used to project the player.
       const v = this.lens.view!;
       this.lens.setViewOffset(width, height, crop + v.offsetX, v.offsetY, v.width, v.height);
+    }
+    // Always compose from the base lens. Repainting an Ultimate or a paused
+    // broadcast cannot accumulate shake, and the overlay stays stationary.
+    const hit=momentFor(this);
+    if(hit&&!hit.reduced&&hit.dunk&&hit.hitAge>=0&&hit.hitAge<24){
+      const v=this.lens.view!,t=hit.hitAge;
+      const strength=hit.strength*(mobileBudget()?.43:1);
+      const kick=strength*(1-t/24)**2*Math.cos(.30*t);
+      const rise=(1-t/24)**3*strength;
+      const w=v.width*(1-.021*rise),h=v.height*(1-.021*rise);
+      const side=hit.direction.x*this.lens.matrixWorld.elements[0]+hit.direction.z*this.lens.matrixWorld.elements[2];
+      this.lens.setViewOffset(width,height,v.offsetX+(v.width-w)/2+.005*v.height*side*kick,
+        v.offsetY+(v.height-h)/2-.015*v.height*kick,w,h);
     }
   }
 

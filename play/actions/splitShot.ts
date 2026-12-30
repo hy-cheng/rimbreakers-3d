@@ -2,6 +2,7 @@ import { EWebAction as A, WebActionFlags as F, PlayPhase as P, type MatchState, 
 import { ScoreStyle } from './scoringStyle';
 
 export const splitShotName='Between the Legs Stepback';
+export const splitShotRelease=124;
 
 // Kenzo between260, seed 1, 60 Hz. Align the split, catch, hop, release
 // and landing to the protected shot clock. The isolated shot starts at 295.
@@ -11,7 +12,7 @@ export function splitShot(s:MatchState,p:PlayerState){
      p.index!==s.owner||!(s.phase===P.Tell||s.phase===P.Shot&&s.ultimate)||s.rimHit)return;
   const tick=p.actionAge*60;
   const t=tick<20?tick*.3:tick<47?6+(tick-20)*29/27:tick-12;
-  const cross=t<18,shoot=t>=35,free=t>=112-1e-4;
+  const cross=t<18,shoot=t>=35,free=tick>=splitShotRelease-1e-4;
   const k=Math.max(0,Math.min(5,Math.floor(t/3)));
   const span=cross?.4:shoot?2.149333:.824;
   const age=cross?span*(crossPhase[k]+(crossPhase[k+1]-crossPhase[k])*(t/3-k)):

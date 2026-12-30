@@ -1,9 +1,9 @@
-import { BackSide, Color, CylinderGeometry, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { BackSide, BufferAttribute, Color, CylinderGeometry, Float32BufferAttribute, MathUtils, Matrix3, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
 import { trackGoalMesh } from './goalDepth';
-import { rimHeight as top, rimHinge as hinge, rimRadius as radius, rimPoint, rimPull } from './rimPull';
+import { defaultRimHold, rimHeight as top, rimHinge as hinge, rimRadius as radius, rimPoint, rimPull } from './rimPull';
 
 export interface GoalHit {
   age: number; dunk: boolean; poster: boolean; finish?: MatchState; landingDir?: number;
@@ -20,6 +20,76 @@ export function rimTilt(hit?: GoalHit) {
   if (!hit?.dunk) return 0;
   const action = hit.action ?? hit.finish?.players[hit.finish.owner]?.actionId ?? 42;
   return rimPull(hit.age, action, hit.holdTicks, hit.poster);
+}
+
+const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
+
+function goalPeak(hit: GoalHit) {
+  const action = hit.action ?? hit.finish?.players[hit.finish.owner]?.actionId ?? 42;
+  const hold = Math.max(2, Math.min(18, hit.holdTicks ?? defaultRimHold(action)));
+  return rimPull(hold / 60, action, hold, hit.poster);
+}
+
+// Board nod and twist in radians, then post sway in metres. Everything
+// follows the hit's own age, so pause, seek and replay need no history.
+// The jolt starts from rest and is spent about 24 ticks after contact.
+export function goalShudder(hit: GoalHit | undefined, out: Vector3) {
+  out.set(0, 0, 0);
+  if (!hit?.dunk || hit.age <= 0) return out;
+  const action = hit.action ?? hit.finish?.players[hit.finish.owner]?.actionId ?? 42;
+  const hold = Math.max(2, Math.min(18, hit.holdTicks ?? defaultRimHold(action))) / 60;
+  if (hit.age >= hold + .6) return out;
+  const peak = goalPeak(hit);
+  const jolt = Math.sin(54 * hit.age) * Math.exp(-9 * hit.age);
+  const free = Math.max(0, hit.age - hold);
+  const release = Math.sin(48 * free) * Math.exp(-11 * free);
+  const fade = Math.min(1, (hold + .6 - hit.age) * 10) * (reducedMotion?.matches ? .3 : 1);
+  const lane = (hit.finish?.players[hit.finish.owner]?.y ?? 0) < 0 ? -1 : 1;
+  out.x = fade * (.036 * rimTilt(hit) + peak * (.135 * jolt - .055 * release));
+  out.y = fade * lane * peak * (.065 * Math.sin(43 * hit.age) * Math.exp(-8 * hit.age) + .018 * release);
+  out.z = fade * peak * (.07 * jolt - .03 * release);
+  return out;
+}
+
+// Flex the exported stand around the rim's pin. The board turns there, the
+// arms take up the bend and the base stays bolted down. The iron never moves.
+function mountShudder(node: Mesh, side: number) {
+  const source = node.geometry.getAttribute('position'), count = source.count;
+  const rest = new Float32Array(count * 3), bend = new Float32Array(count * 9);
+  const p = new Vector3(), v = new Vector3(), inverse = new Matrix3().setFromMatrix4(node.matrix).invert();
+  let flexible = false;
+  for (let i = 0; i < count; i++) {
+    p.fromBufferAttribute(source, i).toArray(rest, i * 3);
+    p.applyMatrix4(node.matrix);
+    const arm = (1 - MathUtils.smoothstep(p.x, .5, 2.75)) * MathUtils.smoothstep(p.y, .5, 2.4);
+    const up = Math.min(1, Math.max(0, p.y / top));
+    const post = MathUtils.smoothstep(p.x, .5, 2.6) * up * up;
+    const lever = Math.min(p.x, .45) - hinge;
+    v.set((top - p.y) * arm, lever * arm, 0).applyMatrix3(inverse).toArray(bend, i * 9);
+    v.set(p.z * arm, 0, -lever * arm).applyMatrix3(inverse).toArray(bend, i * 9 + 3);
+    v.set(-.6 * post, 0, post).applyMatrix3(inverse).toArray(bend, i * 9 + 6);
+    flexible ||= arm > 0 || post > 0;
+  }
+  if (!flexible) return;
+  // Both ends share the imported buffers. Own only the moving positions.
+  const geometry = node.geometry = node.geometry.clone();
+  const pos = new BufferAttribute(rest.slice(), 3);
+  geometry.setAttribute('position', pos);
+  const live = pos.array, shake = new Vector3();
+  let moving = false;
+  return (cam: CourtCamera) => {
+    const hit = cam.goalHits[side];
+    if (!moving && !hit?.dunk) return;
+    const { x, y, z } = goalShudder(hit, shake);
+    const active = x !== 0 || y !== 0 || z !== 0;
+    if (!active && !moving) return;
+    for (let i = 0, j = 0; i < live.length; i++) {
+      live[i] = rest[i] + x * bend[j] + y * bend[j + 3] + z * bend[j + 6];
+      j += i % 3 === 2 ? 7 : 1;
+    }
+    pos.needsUpdate = true;
+    moving = active;
+  };
 }
 
 const drop = .575;
@@ -85,6 +155,10 @@ export function mountGoals(root: Object3D) {
   root.traverse(node => {
     if (!(node instanceof Mesh)) return;
     const side = node.matrixWorld.elements[12] < 0 ? 1 : 0;
+    if (node.parent?.name.startsWith('Goal_placed')) {
+      const shudder = mountShudder(node, side);
+      if (shudder) parts.push(shudder);
+    }
     if (node.name.startsWith('Goal') && node.material.name === 'SA_Glass') {
       parts.push(cam => {
         const hit = cam.goalHits[side];
@@ -130,6 +204,10 @@ export function mountGoals(root: Object3D) {
       const snap = Math.sin(18*t) * Math.exp(-5*t);
       const sway = Math.sin(14*t) * Math.exp(-4*t);
       const spread = .46 * snap + .32 * Math.max(0, sin);
+      // Once the ball is through, a slam throws the hem toward the board.
+      // It whips back below the knots, kicks up and settles before the hit ends.
+      const whip = net && hit?.dunk ? MathUtils.smoothstep(t, .09, .22) * (1 - MathUtils.smoothstep(t, .8, 1)) *
+        Math.exp(-3.4*t) * Math.min(1.25, .55 + .9 * goalPeak(hit)) * (reducedMotion?.matches ? .4 : 1) : 0;
       // On ordinary makes the ball drifts toward the board. Keep the lower
       // diamonds open around its actual descent, even on a late TV frame.
       let wrap = 0, across = 0, along = 0;
@@ -165,9 +243,12 @@ export function mountGoals(root: Object3D) {
           // Let the middle open around a centred ball, even when the
           // loaded front lip has swung back towards the board.
           const flare = 1 + hang * spread;
-          pos.setXYZ(i, x * flare + follow * follow * ((hinge - x) * (1 - cos) - lift * sin),
-            y - (hinge - x * follow) * sin + follow * lift * (cos - 1) - hang * snap * .19,
-            z * flare);
+          const phase = 15.5*t - 2.2*hang, loose = hang * hang * whip;
+          const swing = .22 * loose * Math.sin(phase), turn = .55 * loose * Math.sin(phase - .7);
+          const kick = .13 * loose * Math.max(0, Math.sin(phase - 1.1));
+          pos.setXYZ(i, x * flare + swing - z * turn + follow * follow * ((hinge - x) * (1 - cos) - lift * sin),
+            y - (hinge - x * follow) * sin + follow * lift * (cos - 1) - hang * snap * .19 + kick,
+            z * flare + x * turn + .3 * swing);
           continue;
         }
         const depth = Math.max(0,(top-y)/drop);

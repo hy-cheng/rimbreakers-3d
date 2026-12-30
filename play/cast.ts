@@ -21,13 +21,27 @@ import {gameBallRadius as radius} from './size';
 import {createPerformance,type Frame} from './performance';
 import {createRimRattle} from './rimRattle';
 import {liveRim} from './rim';
+import {momentFor} from './moment';
+import {createMomentClock} from './momentClock';
+import {createMomentActing} from './momentActing';
+import {createMomentFloor} from './momentFloor';
+import {createCastLight} from '../3d/momentLight';
+import {createMomentInk} from './momentInk';
 
 type Context=CanvasRenderingContext2D;
 
 function shadow(c:Context,camera:CourtCamera,s:Frame,unit:number) {
   // Project the actual limbs using the Foundry key light.
   const j=s.pose;
-  const floor=(p:T.Vector3)=>camera.project(p.x+.52*p.y,p.z-.4*p.y,0);
+  const m=momentFor(camera);
+  let dx=.52,dz=-.4;
+  if(m&&m.hitAge>=0&&m.hitAge<27&&!m.reduced){
+    const x=s.origin.x*unit-m.focus.x,z=s.origin.z*unit-m.focus.z;
+    const r=Math.hypot(x,z);
+    const kick=.24*m.power*clamp(1-r/6)*Math.pow(1-m.hitAge/27,2)/Math.max(.9,r);
+    dx+=x*kick;dz+=z*kick;
+  }
+  const floor=(p:T.Vector3)=>camera.project(p.x+dx*p.y,p.z+dz*p.y,0);
   const point=(n:number)=>floor(j[n].at.clone().add(s.origin).multiplyScalar(unit));
   // A turn can put the near end of a projected limb behind the eye while
   // its other end is still in front. Joining across w=0 shades the arena.
@@ -117,21 +131,31 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     return {model,detail:courtDetail(model.group)};
   },appearance?.fit);
   const {actors}=motion;
+  const moments=createMomentClock(),acting=createMomentActing(),marks=createMomentFloor();
+  const inkFX=createMomentInk(scene),light=createCastLight(scene);
   let last:MatchState|undefined;
+  let view:CourtCamera|undefined;
   // Advance support and secondary motion at 60 Hz, even when the display
   // presents fewer frames. A paused redraw never advances a second time.
   function sample(cam:CourtCamera,s:MatchState,time:number) {
-    if(s===last)return;
+    if(s===last&&cam===view)return;
+    if(view!==cam||last&&(s.live<last.live-.0001||s.live-last.live>.12))resetEffects();
+    view=cam;
     last=s;
     rim.sample(cam,s);
     motion.sample(cam,s,time,ball.position);
     rattle.sample(cam,s,ball.position);
     ball.quaternion.setFromAxisAngle(axis,spin.sample(time,actors,ball.position));
     appearance?.clearance?.(s,actors,ball.position);
+    const m=moments.sample(cam,s,actors,ball.position);
+    acting.apply(s,actors,m);
+    marks.sample(s,m);
+    inkFX.sample(m,actors);
   }
   const floor:CourtCast['floor']=(c,cam,s,time,names)=>{
     sample(cam,s,time);
     c.save();
+    marks.draw(c,cam);
     for(const a of actors)drawArchetypeDisc(c,cam,a.floor,s,names);
     for(const a of actors)shadow(c,cam,a.frame!,a.b.unit);
     ballShadow(c,cam,ball.position);
@@ -168,19 +192,28 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
       trackAlertHead(floor.index,head.x,head.y,head.scale);
     }
     trackAlertBall(cam.project(ball.position.x,ball.position.z,ball.position.y));
+    const m=momentFor(cam);
+    inkFX.draw(c,cam,m);
+    light.update(m);
     goalDepth.update(cam);
     renderer.render(scene,cam.lens);
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
     for(const p of s.players)if(p.index!==catchActor)
       drawHomeSpecialFront(c,cam,p,s,time);
   };
+  function resetEffects(){
+    moments.reset();acting.reset();marks.reset();inkFX.reset();light.update(undefined);
+    view=undefined;
+  }
   function reset(){
     last=undefined;
+    resetEffects();
     spin.reset();
     rim.reset();rattle.reset();
     motion.reset();
   }
   function dispose(){
+    resetEffects();inkFX.dispose();light.dispose();
     goalDepth.dispose();
     rim.reset();rattle.reset();
     for(const a of actors)a.model.dispose();

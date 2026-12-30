@@ -27,6 +27,8 @@ import { mountHomePaint } from './homePaint';
 import { mountCourtLines } from './courtLines';
 import { stabilizeBoundaries } from './courtBoundary';
 import { TakeoffWave } from './takeoffWave';
+import { createArenaLight } from './momentLight';
+import { momentFor } from '../play/moment';
 import type { mountCity } from './cityArenas';
 import { loadVenueArt, mountFans, type Artwork } from './arenaFans';
 
@@ -596,6 +598,8 @@ function selector() {
   return { label, select, caption, toggle };
 }
 
+const exposure = 1.05;
+
 class ArenaScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
@@ -603,6 +607,7 @@ class ArenaScene {
   private ink?: ReturnType<typeof createArenaInk>;
   private toonVenue?: 'rooftop' | 'streetcourt' | 'sakura' | 'boardwalk';
   private readonly takeoff = new TakeoffWave();
+  private readonly moment = createArenaLight();
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly controls = selector();
   private readonly key = new DirectionalLight();
@@ -633,7 +638,7 @@ class ArenaScene {
     const parent = overlay.parentElement!;
     this.renderer = new WebGLRenderer({ canvas, context, antialias: !mobileBudget() });
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = exposure;
     this.key.position.set(-13, 25, 10);
     // Only the sprites move. Cache the stage shadow map between arena swaps.
     this.renderer.shadowMap.enabled = true;
@@ -837,6 +842,7 @@ class ArenaScene {
         this.ink ??= createArenaInk(this.toon !== 'print');
         paintArena(scene, this.toon !== 'print');
       }
+      this.moment.mount(scene);
       this.renderer.shadowMap.needsUpdate = true;
       const lights = lighting[id] ?? standard;
       this.scene.background = new Color(lights.sky);
@@ -875,6 +881,7 @@ class ArenaScene {
   render(cam: CourtCamera, hype: number, state?: MatchState) {
     const { select, toggle } = this.controls;
     cam.setOpenPark(select.value === 'floodlightpark');
+    cam.venueId = select.value;
     const light = lighting[select.value] ?? standard;
     cam.playerLight = '#' + light.key.toString(16).padStart(6,'0');
     const mode = select.value ? cam.getCameraMode() : 'sideline';
@@ -934,6 +941,8 @@ class ArenaScene {
     }
     this.lastEye.copy(eye);
     this.takeoff.update(state);
+    // Dip the venue by exposure so its lights and shadow bands hold still.
+    this.renderer.toneMappingExposure = exposure * this.moment.update(momentFor(cam));
     this.renderer.render(this.scene, cam.lens);
     if (this.toonVenue) this.ink?.(this.renderer, this.toonVenue === 'sakura');
     return true;
