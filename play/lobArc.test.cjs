@@ -182,6 +182,43 @@ test('the last live stride is counted once, with no run past the plant or backwa
   }
 });
 
+test('a release without a live stride runs all the way to its own plant',async()=>{
+  const {P,createAlleySteps,rest,Joint}=await rig;
+  // Step per tick and leftover velocity at recorded releases. The cutter can
+  // still carry speed across the lane, away from it, or straight down it.
+  for(const [name,step,velocity] of [
+    ['Poster T15587',[.0798,-.0729],[1.276,-1.766]],
+    ['Dunk46 T2715',[.0646,.0884],[4.662,2.001]],
+    ['away from the run',[-.0382,.0730],[2.294,-2.516]],
+    ['straight down the run',[.0798,-.0729],[4.433,-4.050]],
+    ['standing',[.1308,-.0006],[0,0]]
+  ])for(const sign of [1,-1]){
+    const {s,runner,v}=await throwLob({team:sign<0?1:0});
+    const run=createAlleySteps(),b={height:2.1,unit:.021,hip:4.84,shoulder:10};
+    const actor={b},cast=[{},actor],rate=.0225,ticks=24;
+    runner.vx=sign*velocity[0];runner.vy=velocity[1];
+    s.dunkTakeoff=rate*(ticks-.4);
+    const from=v(sign*7.076,0,3.131);
+    let last;
+    for(let i=-1;i<=ticks+2;i++){
+      s.live=4+i/60;
+      s.phase=i<=0?P.Carry:P.Dunk;
+      s.owner=i<=0?0:1;
+      s.playElapsed=Math.max(0,i)*rate;
+      const at=i<=0?from.clone().add(v(runner.vx*i/60,0,runner.vy*i/60)):
+        from.clone().add(v(sign*step[0]*i,0,step[1]*i));
+      runner.x=at.x;runner.y=at.z;
+      actor.frame={pose:rest(b),origin:at.clone().multiplyScalar(1/b.unit)};
+      run.apply(s,cast);
+      run.remember(s,cast);
+      const hip=at.clone().addScaledVector(actor.frame.pose[Joint.Hip].at,b.unit).setY(0);
+      assert.ok(hip.distanceTo(at)<.18,name+' leaves the receiver at '+i);
+      if(last)assert.ok(hip.distanceTo(last)<.2,name+' jumps at '+i);
+      last=hip;
+    }
+  }
+});
+
 test('a loose rim feed clears a real head overlap and never seeks the receiver',async()=>{
   const {P,Joint,gameBallRadius}=await rig;
   const {arc,s,runner,actors,v,sample}=await throwLob({feed:3.152});

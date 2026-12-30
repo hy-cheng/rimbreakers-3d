@@ -8,15 +8,20 @@ import { type Actor, type Shoe, step, horizontal, wrap, world, fresh, shoes, leg
 // Load and launch the receiving runner from the last real cut or stationary stance.
 type RunIn={at:number;centre:Vector3;hip:Vector3;feet:Shoe[];motion:Vector3};
 
-function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live:number){
+function forecast(old:RunIn,player:PlayerState,elapsed:number,take:number,live:number){
   const axis=v(player.x,0,player.y).sub(old.centre),dt=live-old.at;
   if(elapsed<=0||elapsed>.074||dt<=0||dt>.068||axis.length()<.045)return;
-  // Release includes the cutter's last live stride, then the first sample
-  // of the timed run to the plant. Extrapolate only the latter. Projecting
-  // both sent the hips past the rim and snapped them back on liftoff.
-  const strideIn=v(player.vx,0,player.vy).multiplyScalar(dt);
-  axis.sub(strideIn).multiplyScalar(take/elapsed).add(strideIn);
-  const length=axis.length();
+  // A held lob moves the cutter one live stride at the rim before release,
+  // then adds the first sample of the timed run. Extrapolate only the latter.
+  // Other releases skip that stride and keep the velocity of the earlier
+  // route, so a stride across the run was never part of this step.
+  const strideIn=v(player.vx,0,player.vy).multiplyScalar(dt),along=strideIn.dot(axis)/axis.length();
+  if(along<=0||along>=axis.length()||strideIn.length()-along>.02*along)strideIn.set(0,0,0);
+  return axis.sub(strideIn).multiplyScalar(take/elapsed).add(strideIn).add(old.centre);
+}
+
+function alleySteps(old:RunIn,player:PlayerState,plant:Vector3,share:number){
+  const axis=plant.clone().sub(old.centre),length=axis.length();
   if(length<.045)return;
   const roll=length<.9;
   axis.normalize();
@@ -27,7 +32,7 @@ function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live
   if(Math.abs(wrap(heading-facing))>1.95)heading+=Math.PI;
   const yaw=facing+clamp(wrap(heading-facing),-.88,.88);
   const lateral=v(Math.cos(yaw),0,-Math.sin(yaw));
-  const delta=clamp(length*elapsed/take-old.motion.dot(axis),-.04,.04);
+  const delta=clamp(length*share-old.motion.dot(axis),-.04,.04);
   const count=clamp(Math.round(length/1.57),length>1.34?2:1,4);
   // On a direction change the front patch of tread can be only a
   // finger-width higher. Land it under the moving chest instead of
@@ -40,7 +45,7 @@ function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live
   // Allow the trailing shoe to complete its first swing on a short cut.
   const start=(n:number)=>point(n)-(n===1?Math.min(width,.25*stride):width);
   const end=(n:number)=>point(n)+width;
-  return {old,slot:player.index,axis,lateral,yaw,roll,delta,anchor,count,length,stride,start,end,point};
+  return {old,plant,slot:player.index,axis,lateral,yaw,roll,delta,anchor,count,length,stride,start,end,point};
 }
 
 // Before an alley catch the receiver can start from a cut or from rest.
@@ -49,9 +54,10 @@ function alleySteps(old:RunIn,player:PlayerState,elapsed:number,take:number,live
 export function createAlleySteps(){
   const waiting=new Map<number,RunIn>();
   let run:ReturnType<typeof alleySteps>;
+  let first:{at:Vector3;elapsed:number;live:number}|undefined;
   let launch:{feet:Shoe[];hip:Vector3;last:number}|undefined;
   let rising:{feet:Shoe[];hip:Vector3;time:number;slot:number;lift:number}|undefined;
-  function reset(){waiting.clear();run=launch=rising=undefined;}
+  function reset(){waiting.clear();run=launch=rising=first=undefined;}
   // Take the final planted support after the screener and off-ball passes.
   function remember(s:MatchState,actors:Actor[]){
     // A cut interrupted just as the toe leaves must receive the same
@@ -137,12 +143,26 @@ export function createAlleySteps(){
       return;
     }
     if(s.phase!==P.Dunk||!player||player.actionId!==A.Dunk_AlleyOop||s.blocked||s.stop||s.ultimate){
-      run=launch=undefined;
+      run=launch=first=undefined;
       return;
     }
     const age=s.playElapsed??player.actionAge,take=s.dunkTakeoff??0;
     const off=age-take,old=waiting.get(player.index);
-    if(!run&&old&&take>.15)run=alleySteps(old,player,age,take,s.live);
+    if(!run&&old&&take>.15){
+      const plant=forecast(old,player,age,take,s.live);
+      run=plant&&alleySteps(old,player,plant,age/take);
+      first=run&&{at:v(player.x,0,player.y),elapsed:age,live:s.live};
+    }else if(run&&first&&s.live>first.live&&age>first.elapsed){
+      // Both release paths look alike when the cutter was already heading
+      // to the plant. The second sample is purely the timed run, so it
+      // settles where that run ends before the first new step lands.
+      if(run.slot===player.index&&s.live-first.live<.068&&age<take){
+        const plant=v(player.x,0,player.y).sub(first.at)
+          .multiplyScalar((take-first.elapsed)/(age-first.elapsed)).add(first.at);
+        if(plant.distanceTo(run.plant)>.02)run=alleySteps(run.old,player,plant,first.elapsed/take)??run;
+      }
+      first=undefined;
+    }
     waiting.clear();
     const {frame:f,b}=actors[player.index];
     if(!f||!run||run.slot!==player.index||off>.62||player.stun||player.down)return;

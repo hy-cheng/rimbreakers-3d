@@ -115,13 +115,14 @@ export function createRimHands(b:Body){
     grip(pose,j,tip,v(0,-1).applyQuaternion(rotation),v(0,0,1).applyQuaternion(rotation),.14,.75);
   }
   function fit(pose:Pose,origin:Vector3,carrier:Side,pair:boolean,beat:number,rim:number,
-      action:number,hold:number,land:number,poster:boolean,socket:Vector3|undefined,radius:number,take:ReturnType<typeof rimTake>,feed?:ReturnFeed){
+      action:number,hold:number,land:number,poster:boolean,socket:Vector3|undefined,radius:number,take:ReturnType<typeof rimTake>,feed?:ReturnFeed,shielded=false){
     const draw=action===43&&!!take;
     if(beat<=(draw?-53:action===46?-17:-40)||beat>=40)return;
     // A track can end between ticks. The final held sample is one
     // interval before the first free sample, even on a fractional clip.
-    // A slowed lob spans several pictures per beat. Follow the fractional lift.
-    const approach=action===46?beat:-Math.ceil(-beat-.001);
+    // A slowed lob or shield spans several pictures per beat. Follow the
+    // fractional lift.
+    const approach=action===46||shielded?beat:-Math.ceil(-beat-.001);
     const t=socket?Math.min(-1,approach):beat;
     const end=Math.sign(rim),head=pose[Joint.Head].at;
     const across=pose[Joint.LArm].at.clone().sub(pose[Joint.RArm].at).setY(0).normalize();
@@ -222,6 +223,18 @@ export function createRimHands(b:Body){
         headToBall.x-=end*fold;
       }
       const space=.347/u;
+      if(shielded){
+        // A tall finisher carries the ball level with the brow. Lift it
+        // over the crown on the way to the rim. Pushing the body aside
+        // would throw it back as the ball passes from one side to the other.
+        const flat=Math.hypot(headToBall.x,headToBall.z);
+        const crown=Math.sqrt(Math.max(0,space*space-flat*flat))-headToBall.y;
+        // Ease on and off the crown so the ball can roll into the strike.
+        const ease=.20/u,near=Math.max(0,crown+ease);
+        const raise=(crown<ease?near*near/(4*ease):crown)*step(-18,-12);
+        socket.y+=raise;
+        headToBall.y+=raise;
+      }
       if(headToBall.length()<space){
         const dy=headToBall.y,flat=headToBall.setY(0),d=flat.length();
         const above=smooth((dy*u-.09)/.17);

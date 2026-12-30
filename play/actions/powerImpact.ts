@@ -19,7 +19,7 @@ export function createPowerImpact(b:Body){
   let socket:Vector3|undefined,radius=0,swingWeight=0,protectedLift=0;
   let extra=0,rim=0,hold=0,land=0,poster=false,pair=false;
   let score=0,dunks=0,last=-Infinity,scored=-Infinity;
-  let swingLift=0,serial=-1, action=0, beat=0, yaw=0, carrier:Side=1;
+  let shielded=false,swingLift=0,serial=-1, action=0, beat=0, yaw=0, carrier:Side=1;
   const ramp=(start:number,end:number)=>smooth((beat-start)/(end-start));
   function lift(s:MatchState,p:PlayerState,jump:number,unit:number,init:boolean){
     socket=feed=undefined;
@@ -37,6 +37,7 @@ export function createPowerImpact(b:Body){
         hold=rimHold(s,p);
         pair=p.actionId===43||!!(p.actionFlags&F.TwoHanded)||s.dunkClip==='UpAndUnder'||
           variant==='RG05'||variant==='RG07'||variant==='RG08';
+        shielded=!!s.ultimate&&s.dunkClip==='ProtectedDunk';
         action=p.actionId;
         serial=p.actionSerial;
         scored=-Infinity;
@@ -329,7 +330,7 @@ export function createPowerImpact(b:Body){
       return;
     }
     if(released?contact:!contact||!socket)return;
-    hands.fit(pose,origin,carrier,pair,beat,rim,action,hold,land,poster,socket,radius,variant,feed);
+    hands.fit(pose,origin,carrier,pair,beat,rim,action,hold,land,poster,socket,radius,variant,feed,shielded);
   }
   return {lift,whip,finish};
 }
