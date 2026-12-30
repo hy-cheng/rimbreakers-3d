@@ -6,7 +6,6 @@ import {splitShotName} from './actions/splitShot';
 import {createGuidedPostExit,createPostReturn} from './actions/postBounce';
 import {openingGrip} from './actions/openingGrip';
 import {createRollingTake} from './actions/rollingTake';
-import {createInboundPickup} from './actions/inboundPickup';
 import {createLobArc} from './actions/lobArc';
 import {createBounceLane} from './cutBounce';
 import {createSlamBall} from './slamBall';
@@ -27,14 +26,14 @@ export function outgoingBall(){
   const turnFlight=createTurnFlight();
   const finishFlight=createFinishFlight(gameBallRadius);
   const guidedExit=createGuidedPostExit(),postReturn=createPostReturn(),skipPress=createSkipPress(),runHandoff=createRunHandoff();
-  const pickup=createInboundPickup(),rolling=createRollingTake();
+  const rolling=createRollingTake();
   const bounceLane=createBounceLane(),slam=createSlamBall();
   const lob=createLobArc();
   const lane=createLaneGuard(),hands=createPeerGuard();
   const previous=new Vector3(),velocity=new Vector3(),offset=new Vector3(),step=new Vector3();
   const rim=3.05;
   const floorHand=new Vector3(),guideHand=new Vector3();
-  let retrieving=-1,recoveringRight=false,exitClearance=false;
+  let exitClearance=false;
   const unshifted=new Vector3(),unshiftedSpeed=new Vector3();
   let guarded=false;
   let rawHeight=0,riseScale=0,carryRise=0;
@@ -89,7 +88,7 @@ export function outgoingBall(){
     turnFlight.reset();
     finishFlight.reset();
     lob.reset();
-    pickup.reset();rolling.reset();skipPress.reset();
+    rolling.reset();skipPress.reset();
     lastPush=false;returnAt=-Infinity;
     quickAt=-Infinity;quickOrder=-1;
     redirect=-1;wasDribbling=turning=false;looseAt=-Infinity;
@@ -99,7 +98,7 @@ export function outgoingBall(){
     freeAt=-Infinity;sightGuard=-1;
     passFrom=passTo=-1;
     rawHeight=riseScale=sendHeight=carryRise=chestRise=0;
-    inboundAt=-Infinity;inboundSpan=0;retrieving=-1;exitClearance=false;
+    inboundAt=-Infinity;inboundSpan=0;exitClearance=false;
     diveAt=handoff=lostAt=outletTick=-Infinity;lastPhase=PlayPhase.Final;fastFeed=false;
     runHandoff.reset();bounceLane.reset();lane.release();hands.clear();rounding=false;
     held=guarded=false;swat=-1;intercept=false;postTarget=postDribbler=lastGrip=-1;last=-Infinity;span=0;velocity.setScalar(0);
@@ -368,8 +367,8 @@ export function outgoingBall(){
       }
     }
 
-    // Roll to the bracing hand before it rises, then turn toward the
-    // second palm during the last part of the stand.
+    // Keep the dead ball clear of a fallen server. Core supplies the
+    // two-hand hold once the server is standing behind the line.
     const baseline=.5*state.courtLen;
     const nearby=state.phase===PlayPhase.Inbound&&state.made&&!state.stop&&
       sender?.actionId===Action.Down&&sender.down>0&&
@@ -390,39 +389,6 @@ export function outgoingBall(){
       ball.x+=Math.sign(sender.x)*arc*(.337-.153*bend);
       ball.y=Math.max(gameBallRadius,ball.y);
     }else exitClearance=false;
-    const collecting=nearby&&sender.down<.62;
-    const closingGrip=valid&&retrieving===state.owner&&state.phase===PlayPhase.Inbound&&contact&&
-      sender?.actionId===Action.InboundPass&&sender.actionAge<.076;
-    if((collecting||closingGrip)&&actors?.[state.owner]?.frame){
-      const actor=actors[state.owner],{pose,origin}=actor.frame!;
-      floorHand.copy(pose[Joint.RFingers].at).add(origin).multiplyScalar(actor.b.unit);
-      guideHand.copy(pose[Joint.LFingers].at).add(origin).multiplyScalar(actor.b.unit);
-      if(retrieving!==state.owner){
-        recoveringRight=floorHand.distanceToSquared(ball)<guideHand.distanceToSquared(ball);
-        retrieving=state.owner;
-      }
-      const near=recoveringRight?floorHand:guideHand;
-      const far=recoveringRight?guideHand:floorHand;
-      const lift=smooth((.62-sender.down)/.305);
-      const join=smooth((.165-sender.down)/.165);
-      const span=guideHand.distanceTo(floorHand);
-      const depth=clamp(.5*span,.15,.207);
-      const opening=.119*smooth((.161-sender.down)/.101)*smooth((.76-span)/.4);
-      const fx=.5*(floorHand.x+guideHand.x)-sender.x;
-      const fz=.5*(floorHand.z+guideHand.z)-sender.y;
-      const scale=opening/Math.max(.24,Math.hypot(fx,fz));
-      far.sub(near).normalize();
-      step.set(sender.faceX,.91,sender.faceY).normalize().lerp(far,join)
-        .normalize().multiplyScalar(depth).add(near);
-      step.x+=fx*scale;
-      step.z+=fz*scale;
-      step.y=Math.max(gameBallRadius,step.y+.05*(1-smooth((near.y-.045)/.096)));
-      // Finish the forearm lift while both knees are still extending.
-      if(collecting)step.y+=.071*smooth((.072-sender.down)/.055);
-      else step.y=Math.max(step.y,previous.y+2.23*dt);
-      ball.lerp(step,lift);
-    }else retrieving=-1;
-
     // The opening snapshot already has ReleasePassed. TV can advance live
     // through the lineup while the actual pass stays at playElapsed zero.
     const inbound=state.phase===PlayPhase.Inbound && !contact && !state.stop &&
@@ -799,7 +765,6 @@ export function outgoingBall(){
       if(left<.19)ball.lerp(blindCatch(state,state.players[state.owner],actors?.[state.owner]?.b.unit),smooth(1-left/.19));
     }
     if(actors)hands.guard(state,actors,ball,dt);
-    pickup.apply(state,actors,ball,dt);
     rolling.apply(state,actors,ball,dt);
     if(opening?.frame)openingGrip(sender,opening.frame,opening.b.unit,ball,state.playElapsed??sender.actionAge);
     const across=sender?.pose==='Redirect_L_Drive'||sender?.pose==='Redirect_R';
