@@ -116,12 +116,15 @@ test('a floater and a missed block pass on separate shoulders without losing the
   });
 });
 
-function pair(){
+function pair(reverse=false){
   const pass=createBodyContact();
   const bodies=['mina_takahashi','malik'].map(gameAthlete);
+  if(reverse)bodies.reverse();
   return function step(i,gap,opts={}){
+
     const actors=bodies.map((b,index)=>({b,frame:{pose:rest(b),expression:{effort:0},
       origin:v(index*gap,0,0).divideScalar(b.unit)}}));
+    if(opts.inspect)actors[0].frame.guided=true;
     const original=actors.map(a=>a.frame);
     const players=bodies.map((_,index)=>({index,team:index,x:index*gap,y:0,z:0,vx:0,vy:0,faceX:index?-1:1,faceY:0,
       actionId:index?A.Contest:A.Dribble,actionPartner:-1,actionFlags:0}));
@@ -131,7 +134,8 @@ function pair(){
     const state=JSON.stringify(s),ball=v(0,1,-.3);
     pass.apply(s,actors,ball);
     assert.equal(JSON.stringify(s),state);
-    assert.ok(ball.equals(v(0,1,-.3)));
+    if(opts.inspect)opts.inspect(actors,original,ball);
+    else assert.ok(ball.equals(v(0,1,-.3)));
     for(const [slot,{frame}] of actors.entries()){
       const src=original[slot].pose,out=frame.pose;
       for(const j of [J.RFoot,J.LFoot]){
@@ -307,5 +311,31 @@ test('the pressure shoulder stays inside and reach advantage limits the lean',()
       }
     }
     assert.ok(release.y>low.y+.3);
+  }
+});
+
+test('drive recoil draws back one bounce and loads the smaller athlete on either side',()=>{
+  for(const reverse of [false,true]){
+    const step=pair(reverse),head=[0,0],hips=[0,0],nod=[0,0];
+    let pull=0;
+    for(let i=1;i<=26;i++){
+      step(i,i===1?.83:.62,{inspect(actors,before,ball){
+        assert.equal(ball.y,1);
+        assert.equal(ball.z,-.3);
+        pull=Math.max(pull,-ball.x);
+        if(i>=23)assert.equal(ball.x,0);
+        for(const [k,{frame,b}] of actors.entries()){
+          const at=j=>Math.abs(frame.pose[j].at.x-before[k].pose[j].at.x)*b.unit;
+          head[k]=Math.max(head[k],at(J.Head));
+          hips[k]=Math.max(hips[k],at(J.Hip));
+          nod[k]=Math.max(nod[k],frame.pose[J.Head].rotation.angleTo(before[k].pose[J.Head].rotation));
+        }
+      }});
+    }
+    const small=reverse?1:0;
+    assert.ok(head[small]>.2&&hips[small]>.1);
+    assert.ok(nod[small]>.1&&nod[small]<.4);
+    assert.ok(head[small]>head[1-small]);
+    assert.ok(reverse?pull<.12:pull>.22);
   }
 });
