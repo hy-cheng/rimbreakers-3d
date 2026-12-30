@@ -6,6 +6,7 @@ const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({
   stdin:{resolveDir:__dirname,contents:`
     export {createPerformance} from './performance';
+    export {createShieldFinish} from './contestedFinish';
     export {createBodyContact} from './bodyContact';
     export {gameAthlete} from './size';
     export {Joint as J,digitIndex,v} from '../toon/mesh';
@@ -240,8 +241,8 @@ test('a defender riding the hip carries pressure past the bump into the next gat
 // including a button release before the ball has left the hand.
 for(const [name,roster,take,start,cut,dy,x,y,shoot,button,first,release] of [
   ['reverse',[50,10,7,11,21,24],1,105,257,.45,.9483070766687368,-.31735420012975163,354,1,354,376],
-  ['hang',[8,10,7,11,50,24],2,111,241,.31,.9519896459468349,-.3061302239407603,358,1,358,380],
-  ['contact',[8,10,7,11,50,24],3,108,227,.27,.9870005475896796,.16071689101545183,284,17,294,317],
+  ['hang',[8,10,7,11,50,24],2,111,241,.29,.9519896459468349,-.3061302239407603,370,1,370,392],
+  ['contact',[50,10,7,11,8,24],3,105,257,.37,.920814856526544,-.39,351,1,351,374],
   ['scoop',[50,10,7,11,24,8],4,75,247,.38,.8919036273240003,-.45222551848197456,298,1,303,326]
 ]){
   test(name+' finish retains the chosen gather, eyes and release at 60 Hz',async()=>{
@@ -274,3 +275,37 @@ for(const [name,roster,take,start,cut,dy,x,y,shoot,button,first,release] of [
     });
   });
 }
+
+test('the pressure shoulder stays inside and reach advantage limits the lean',()=>{
+  for(const tall of [false,true])for(const open of [-1,1]){
+    const pass=mod.exports.createShieldFinish();
+    const bodies=(tall?['malik','mina_takahashi']:['mina_takahashi','malik']).map(gameAthlete);
+    const p={index:0,team:0,x:0,y:0,faceX:1,faceY:0,actionSerial:2,actionId:A.Layup_R,layContest:tall?3:2};
+    const guard={index:1,team:1,x:.54,y:-open*.32};
+    const s={players:[p,guard],owner:0,phase:P.Carry,courtLen:24,rimInset:1.5};
+    let low,release;
+    for(let tick=1;tick<=24;tick++){
+      s.live=tick/60;
+      p.layProgress=tick/25;
+      if(tick===13)guard.y*=-1; // crossing underneath must not switch the ball back
+      const actors=bodies.map(b=>({b,frame:{contact:true,pose:rest(b),origin:v()}}));
+      const ball=v(.28,1.4,0),before=actors[0].frame.pose,u=bodies[0].unit;
+      pass.apply(s,actors,ball);
+      const pose=actors[0].frame.pose;
+      for(const j of [J.RFoot,J.LFoot])assert.ok(pose[j].at.equals(before[j].at));
+      if(tick===17){
+        const trunk=pose[J.Head].at.clone().sub(pose[J.Hip].at);
+        const lean=trunk.angleTo(v(0,1,0))*180/Math.PI;
+        assert.ok(tall?lean<9:lean>31&&lean<=35.001);
+        assert.ok(open*trunk.z>0&&open*ball.z>.3);
+        low=ball;
+      }
+      if(tick>=17){
+        const hand=pose[open>0?J.RPalm:J.LPalm].at;
+        assert.ok(hand.clone().multiplyScalar(u).distanceTo(ball)<.19);
+        release=ball;
+      }
+    }
+    assert.ok(release.y>low.y+.3);
+  }
+});
