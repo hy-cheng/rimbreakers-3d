@@ -5,6 +5,7 @@ import {shotComboNames} from './actions/shotCombos';
 import {splitShotName} from './actions/splitShot';
 import {createGuidedPostExit,createPostReturn} from './actions/postBounce';
 import {openingGrip} from './actions/openingGrip';
+import {createInboundReturn} from './actions/inboundReturn';
 import {createRollingTake} from './actions/rollingTake';
 import {createLobArc} from './actions/lobArc';
 import {createBounceLane} from './cutBounce';
@@ -44,6 +45,7 @@ export function outgoingBall(){
   const lowPush=v();
   let outletTick=-Infinity;
   const inboundOffset=new Vector3(),inboundArch=new Vector3();
+  const inboundReturn=createInboundReturn();
   let inboundAt=-Infinity,inboundSpan=0;
   let lastGrip=-1,postDribbler=-1,postTarget=-1;
   let held=false,last=-Infinity,start=-Infinity,span=0;
@@ -99,6 +101,7 @@ export function outgoingBall(){
     passFrom=passTo=-1;
     rawHeight=riseScale=sendHeight=carryRise=chestRise=0;
     inboundAt=-Infinity;inboundSpan=0;exitClearance=false;
+    inboundReturn.reset();
     diveAt=handoff=lostAt=outletTick=-Infinity;lastPhase=PlayPhase.Final;fastFeed=false;
     runHandoff.reset();bounceLane.reset();lane.release();hands.clear();rounding=false;
     held=guarded=false;swat=-1;intercept=false;postTarget=postDribbler=lastGrip=-1;last=-Infinity;span=0;velocity.setScalar(0);
@@ -567,7 +570,11 @@ export function outgoingBall(){
       const taking=state.players[passTo]?.actionId;
       if(taking===Action.Layup_L||taking===Action.Layup_R)passTo=-1;
     }else if(!caught)passFrom=passTo=-1;
-    const closing=valid && contact && !caught && (passing||state.live-handoff<.05);
+    // #61 can release after just one held tick. A catch speed limit here
+    // would start the entire pass from the unfinished dead-ball return.
+    const serving=state.phase===PlayPhase.Inbound&&sender?.actionId===Action.InboundPass&&
+      !(sender.actionFlags&F.ReleasePassed)&&actors?.[state.owner]?.frame?.contact;
+    const closing=valid && contact && !caught && !serving && (passing||state.live-handoff<.05);
     // A player recovering their own deflection is still within reach.
     // Preserve the longer incoming path when a different player takes it.
     const recover=lastPhase===PlayPhase.Loose&&state.live-lostAt<.095&&lastGrip===state.owner;
@@ -767,6 +774,7 @@ export function outgoingBall(){
     if(actors)hands.guard(state,actors,ball,dt);
     rolling.apply(state,actors,ball,dt);
     if(opening?.frame)openingGrip(sender,opening.frame,opening.b.unit,ball,state.playElapsed??sender.actionAge);
+    else inboundReturn.apply(state,actors?.[state.owner],ball,valid);
     const across=sender?.pose==='Redirect_L_Drive'||sender?.pose==='Redirect_R';
     // The high redirect pocket can interrupt a free downward stroke.
     // Complete that bounce across the front and rise to the moving hand.
