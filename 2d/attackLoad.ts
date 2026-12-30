@@ -13,12 +13,11 @@ import { legContinuity } from './legContinuity'
 import { inMotion } from './anticipation'
 import { profiles } from '../../playerProfiles'
 
-// Exact inches match FPassRelease::Mismatch, including the 79/72 edge.
-// Court drawing scale and the coarse rig groups cannot resolve that pair.
+// Match the simulation's high outlet using known roster heights, never drawing scale.
 const inches = new Map(Object.entries(profiles).map(([key,[height,,simId]]) => [simId ?? key, height]))
 function highRead(height: number, opponent: PlayerState) {
   const other = inches.get(opponent.id)
-  return other != null && other > 0 && other <= 72 && height - other >= 8
+  return height > 0 && other != null && other > 0 && height - other >= 8
 }
 
 type Position = { id: string; x: number; y: number }
@@ -89,7 +88,7 @@ export function readPressure(p: PlayerState, s: MatchState, old?: AttackRead): A
     const ahead = -p.faceX * fx - p.faceY * fy
     const along = toward / Math.max(.01, speed)
     const lane = ramp(.14, .66, ahead + Math.min(0, along - ahead) * travel)
-    if (!lane || (height >= 79 && highRead(height, q))) continue
+    if (!lane || highRead(height, q)) continue
     const faces = ramp(.05, .84, q.faceX * fx + q.faceY * fy)
     const targeted = q.actionId === Action.Closeout && q.actionPartner === slot
     const tight = Math.max(ramp(1.64, .94, gap), faces * ramp(2.54, 1.68, gap))

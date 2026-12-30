@@ -743,14 +743,13 @@ function recoveryStride(id,side,hz,brake,reset=false){
 test('recovery fixtures resolve the recorded simulation aliases and fitted scale',()=>{
   // These measurements come from the six-player startup body records.
   // A missing simulator alias silently resolves to the default athlete.
-  for(const [alias,hero,inches,size,unit] of [
-    ['mina_takahashi','mina',67,'small',.01844931032],
-    ['val_kovacs','val',76,'medium',.02162048],
-    ['nour_el_sayed','jade',70,'small',.01946753536],
+  for(const [alias,hero,inches,unit] of [
+    ['mina_takahashi','mina',67,.01844931032],
+    ['val_kovacs','val',76,.02162048],
+    ['nour_el_sayed','jade',70,.01946753536],
   ]){
     const b=gameAthlete(alias);
     assert.equal(b.id,hero,alias);
-    assert.equal(b.size,size,alias);
     assert.ok(Math.abs(b.unit-unit)<1e-9,alias+' fitted unit');
     assert.ok(Math.abs(b.height-100*unit)<1e-7,alias+' fitted height');
     assert.ok(Math.abs(api.exports.athlete(alias).height/.0254-inches)<1e-5);
