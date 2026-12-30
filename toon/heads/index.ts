@@ -1,5 +1,5 @@
 import {atelierFace} from '../atelier/face';
-import { aimEyes } from '../atelier/women';
+import { aimEyes } from '../atelier/eyes';
 import { Bone, Group, ShaderMaterial, Vector2, type Material } from 'three';
 import { menHeads } from '../pro/men';
 import { womenHeads } from '../pro/women';
@@ -61,17 +61,11 @@ export function createHead(id:string, skin:string, material:Material) {
     return shape;
   };
 
-  let expression:((controls:Expression)=>void) | undefined;
   const label=title+' • face';
-  const hairpiece=new Sculpt();
+  const scalp=new Sculpt(),hairpiece=new Sculpt();
   if(pro) {
-    const scalp=new Sculpt();
     pro(scalp,hairpiece,anchor,skin,material);
-    const {mesh,act}=scalp.finish(material,label);
-    root.add(mesh);
-    expression=controls=>{aimEyes(material,controls);act?.(controls);};
   } else if(name==='val') {
-    const scalp=new Sculpt();
     let gaze:Vector2|undefined;
     if(material instanceof ShaderMaterial&&material.uniforms.portraitMask){
       gaze=new Vector2();
@@ -84,29 +78,14 @@ export function createHead(id:string, skin:string, material:Material) {
       [-5.53,5.72,1.81,.006]],'#BF2B39',[.18,0,.65]);
     hairpiece.tube([[-.82,6.76,2.43,.048],[1.3,7.55,1.45,.066],[3.75,6.44,.5,.032],
       [4.94,4.25,.26,.004]],'#DE4444',[.21,0,.68]);
-    const {mesh,act}=scalp.finish(material,label);
-    root.add(mesh);
-    expression=gaze?controls=>{
-      gaze.set(clamp(controls.gazeX??0,-1,1),clamp(controls.gazeY??0,-1,1));
-      act?.(controls);
-    }:act;
   } else if(isWoman(name)) {
-    const scalp=new Sculpt();
     liveWoman(name,scalp,hairpiece,anchor,skin,material);
-    const {mesh,act}=scalp.finish(material,label);
-    root.add(mesh);
-    expression=controls=>{
-      aimEyes(material,controls);
-      act?.(controls);
-    };
   } else {
-    const scalp=new Sculpt();
-    mensPortrait(name,scalp,skin);
-    const {mesh,act}=scalp.finish(material,label);
-    root.add(mesh);
-    expression=act;
+    mensPortrait(name,scalp,skin,material);
     mensHair[name](hairpiece,anchor);
   }
+  const {mesh,act}=scalp.finish(material,label);
+  root.add(mesh);
   for(const {length,shape} of parts){
     const {pivot,side}=length;
     const label=title+' • tied length';
@@ -123,7 +102,8 @@ export function createHead(id:string, skin:string, material:Material) {
   // cannot advance hair, and a replay seek cannot inherit the prior take.
   let then=NaN, pace=0, yaw=0, height=0;
   function update(time:number,speed:number,turn:number,lift:number,headRelativeYaw=0,headRelativePitch=0,acting:Expression={},pose?:Pose,air?:Air) {
-    expression?.(acting);
+    aimEyes(material,acting);
+    act?.(acting);
     const dt=time-then;
     if (!lengths.length) return;
     then=time;

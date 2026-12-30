@@ -5,7 +5,7 @@ import {type Hair,hoops,raven,roots,metal} from '../../heads/styles';
 import {shear} from '../central/blunt';
 import {color,copper,espresso,shade,honey,sides,cos,sin,PI,terry,type Kit} from './brush';
 
-const plum=color('#372032','#583648','#211523');
+const plum=color('#1A1726','#453853','#100F1D','#413856','#ADB3DB');
 const amber=color('#A6582C','#E69B47','#5E2B20','#FFC26B','#FFD895');
 const cinnamon=color('#8E3720','#D15B26','#582223');
 const brown=color('#493027','#67433A','#271518');
@@ -83,25 +83,27 @@ export const cue:Style=({head,loose})=>{
       [x*6.05+.61*t,-4.36,6.99*z-.91,.94,.71],[x*6.27+.35*t,-7.58,z*6.88-.61,.54,.39],
       [x*5.87+.44*t,-9.59+.71*t,6.69*z-.1,.04]],[x,.25,z],-.36,.39,.29);
   }
-  for(let i=-4;i<=4;i++){
-    const x=.87*i,z=5.72-.087*x*x;
-    shear(loose('fringe'),[[x*.43,6.84,2,.48],[x*.78,5.09,z-.78,1,.73],
-      [x,2.62,z+.13,.84,.61],[x+.38,.96+.21*sin(i*2.52),z+.28,.54,.29]],[x*.099,.07,1],plum,.17,.36+.04*sin(i),.045);
+  const sea=color('#086D8D','#1DCCE3','#123C5C','#78FAFF');
+  for(const side of sides){
+    for(let i=0;i<4;i++){
+      const x=side*(4.46+i*.56),z=3.17-i*.89;
+      tuft(loose('bob'),i<2?sea:plum,[[x,.1,z,.49],[x,-3,z,1,.55],
+        [x+.52,-5.92,z+.47,.85,.43],[x+1,-8.6+.57*i,z,.42,.26],
+        [x+1.66,-9.22+.61*i,z-.84,.01]],[side*.33,.16,1],.26,.59,.48);
+    }
+    for(let i=0;i<3;i++){
+      const x=side*(4.6+i*.62),z=4.31-.72*i;
+      tuft(loose('fringe'),plum,[[1.42,6.47,1.88,.43],[side*2,5.86,4.31,1.32,.84],
+        [x*.92,2.66+i*.44,z+.48,1.18,.57],[x,-.93+i*.6,z,.69,.38],
+        [x+side*.83,-3.19+i,z+.26,.29,.2],[x+side*1.32,-4.67+i,z+.63,.01]],
+        [side*.28,.31,1],side*.42,.34,.56);
+    }
   }
-  for(let i=-2;i<=2;i++){
-    const x=i*1.49,f=sin(i*2.33),z=6.52-.088*x*x;
-    tuft(loose('fringe'),i%2?plum:raven,[[x*.29,6.69,.96,.11],[x*.59,6.49,3.34,.97,.7],
-      [x*.91,4.26,z-.65,.89,.53],[x,2.53,z-.21,.61,.43],[x+.19,1.43+.26*f,z-.18,.38,.21],
-      [x+.56,.63+.36*f,z-.13,.011]],[.19,.51,1],-.29,.52,.34);
-  }
-  for(let i=0;i<8;i++){
-    const a=i*PI/4,x=cos(a),y=sin(a);
-    tuft(head,plum,[[-2.19,5.53,-3.51,.49],[-3.82+x,7.08+y,-4.38,1.26,.81],
-      [-5.39+x,7.66+1.37*y,-4.33+x,1.13,.89],[-6.53+1.4*x,7.16+y*1.47,-4+x,.71,.51],
-      [-7.03+x,6.08+1.7*y,-4.46+.83*x,.015]],[-.54,y,.38]);
-  }
-  for(const h of [2.5,3.44]){
-    head.tube([[-5.63,h+.52,1.54,.18],[-5.37,h+.25,2.68,.22],[-4.61,h,4.23,.17]],'#F45099',metal);
+  tuft(loose('fringe'),plum,[[1.1,6,3,.62],[2.48,4.04,5.1,1.02,.48],[2.21,2,5.77,.76,.36],
+    [1.33,.28,5.91,.42,.23],[.16,-1.2,5.85,.01]],[.2,.1,1],.42,.51,.51);
+  for(const h of [.34,1.22]){
+    head.tube([[-5.43,h+1,3.62,.12],[-4.74,h+.65,4.86,.21],[-3.47,h,5.8,.12]],'#FF398D',metal);
+    head.tube([[-5,h+.91,4.72,.02],[-4.64,h+.71,5.21,.065],[-3.5,h+.1,5.97,.02]],'#FFCAD9');
   }
 };
 
@@ -180,10 +182,37 @@ export const drew:Style=({head,loose})=>{
 };
 export const fader:Style=({head,loose})=>{
   roots(head,shade,c=>-.69+(c>0?3.29:3.91)*c,.48);
-  for(let i=0;i<51;i++) {
-    const a=2.39996*i,x=sin(a),z=cos(a),b=.27+.025*i+.21*z;
-    const u=x*5.13*cos(b),v=z*6.17*cos(b)-.61,y=6.57*sin(b);
-    tuft(loose('crop'),raven,[[u*.84,y-.29,v*.83,.28],[u,y+.1,v,1.05,.93],[u+x*.62+.66,y+1.05,v+z*.73,1.04,.84],
-      [u+x+.97,y+1.17,v+z*1.28,.78,.69],[u+x+1.42,y+.76,v+z*1.71,.38,.34]],[x,.43,z]);
+  // Backwards six-panel cap. The camera band crosses the crown above the snap.
+  const cap=(a:number,t:number):[number,number,number]=>{
+    const b=t*PI*.5,r=cos(b)*(1+.014*cos(6*a));
+    return [5.91*r*sin(a),1.21+6.42*sin(b),6.82*r*cos(a)-.47];
+  };
+  head.grid(72,18,(u,t)=>({p:cap(2*PI*u,t),c:t<.06?'#156580':'#17CEE4',art:metal}),true);
+  for(let i=0;i<6;i++){
+    const a=(i+.5)*PI/3;
+    head.tube(Array.from({length:15},(_,j):Knot=>[...cap(a,j/14),.062]),'#167896',metal,[1,0,0],2,6);
+    head.oval(cap(a+.45,.58),[.19,.18,.19],'#125475');
   }
+  head.oval([0,7.62,-.47],[.56,.24,.54],'#116883');
+  for(const y of [1.06,1.31]){
+    head.grid(32,6,(u,v)=>{
+      const x=2*u-1,r=Math.sqrt(1-x*x);
+      return {p:[x*5.92,y+.68*r,-.82-r*(5.58+v*5.36)],c:y<1.2?'#184266':'#15BDD8',art:metal};
+    },true);
+  }
+  head.oval([0,2,6.11],[3,2.03,.41],'#161629');
+  head.tube([[-3.17,1.64,5.43,.46],[0,1.62,6.64,.48],[3.17,1.64,5.43,.46]],'#FF368A');
+  for(let i=-3;i<=3;i++)head.oval([i*.56,1.61,7.1-.046*i*i],[.126,.126,.08],'#632040',metal,8,6);
+  for(const s of sides)for(let i=0;i<6;i++){
+    const a=.22+i*.29,x=s*sin(a),z=cos(a),end=-.44-i*.53+.72*sin(4*i+s);
+    tuft(loose('crop'),raven,[[x*4.77,1.48,z*5.74,.46],[x*5.82,.82,z*6.14,.63],
+      [x*6.04+s*.62,.23,z*6.55,.54],[x*6.11+s*.18,end+.81,z*6.77,.46],
+      [x*6.31+s*.67,end+.3,z*6.48,.44],[x*6.21+s*.43,end,z*6.71,.31]],[x,.4,z],.9,.56,.56);
+  }
+  for(let i=-5;i<=5;i++){
+    const x=.32*i,y=-5.93-.33*Math.abs(x)+.13*sin(i*3.7);
+    head.tube([[x,y,5.4-.18*x*x,.014],[x*.94,-6.89,5.39-.15*x*x,.29],
+      [x*.82,-7.84+.26*x*x,4.68,.04]],i%2?'#211925':'#30202B');
+  }
+  hoops(head,.42,.74);
 };

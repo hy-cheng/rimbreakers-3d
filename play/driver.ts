@@ -9,6 +9,7 @@ import {fadePickup,outsideThigh,returnSocket} from './actions/fadePickup';
 import {createSplitEntry} from './actions/splitEntry';
 import {ScoreStyle, scoringStyle} from './actions/scoringStyle';
 import { createFadeRise, movingFade } from './fadeRise';
+import { createFadeTravel } from './fadeTravel';
 import { createBetweenPickup } from './actions/betweenPickup';
 import { createGatherEntry } from './actions/gatherEntry';
 import { createLandingTransfer } from './actions/landingTransfer';
@@ -1360,6 +1361,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   const betweenRise=createBetweenRise();
   const betweenExit=createBetweenExit(blendPose,carryPalm);
   const fadeRise=createFadeRise();
+  const fadeTravel=createFadeTravel();
   const postKick=createPostKick();
   const postDeflection=createPostDeflection(unit,blendPose,carryPalm);
   let joinedInFlight=false;
@@ -1394,7 +1396,7 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
   let scanDelta=0;
   const strideClock=createStrideClock(b.height);
   let prev=-Infinity,id='',yaw=0,height=0,lean=0,twist=0,look=0,roll=0,base=0;
-  let scanActive=false,scanYaw=0,scanPitch=0;
+  let scanActive=false,scanYaw=0,scanPitch=0,scanChest=0,scanRate=0;
   let hand:Side=-1,receive=-Infinity;
   let strideEntry:ReturnType<typeof hookStride>|undefined;
   const hookWrist=new Quaternion();
@@ -1704,12 +1706,14 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     const speed=Math.hypot(response.vx,response.vy),run=smooth((speed-.14)/2.3);
     const pace=clamp(speed/7.4);
     const gaining=!init&&speed>frame.speed*7.4+dt;
-    const x=(p.x+fall.shiftX)/unit,z=(p.y+fall.shiftZ)/unit;
+    const lag=fadeTravel(s,p,dt,init);
+    const x=(p.x+fall.shiftX-lag.x)/unit,z=(p.y+fall.shiftZ-lag.y)/unit;
     const dist=init?0:fall.active||fall.shiftX||fall.shiftZ?fall.travel:Math.hypot(x-origin.x,z-origin.z);
     const pushDX=x-origin.x,pushDZ=z-origin.z;
     origin.set(x,0,z);
     const ordinary=spin&&holding?transferSpin(s,p,cue,init,dt,lastBounce,ball,priorPose,pushDX,pushDZ):undefined;
     if(sphere)ball.copy(sphere);else ball.set(s.ballX,s.ballZ,s.ballY);
+    if(holding&&(lag.x||lag.y)){ball.x-=lag.x;ball.z-=lag.y;}
     ball.multiplyScalar(1/unit);
     const local=ball.clone().sub(origin),r=radius/unit;
     const face=Math.atan2(p.faceX,p.faceY);
@@ -4646,6 +4650,47 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(strokeEligible&&player.strokeMeta?.completed===false){endpoint=chest;endpointRadius=radius;}
     const beat=gate.advance(player,state,dt,strokeEligible,seat,-hand);
     if(init||down||p.stun||s.stop||s.blocked||s.ultimate||s.oop||frame.contact||frame.guided||beat)spinLanding.reset();
+    // Once the running lean and the turn have settled, limit the scan
+    // in court space. Retain the authored neck link and the head roll.
+    // Rebound ownership can precede the visible grip by several ticks.
+    // Let the chin follow the descending ball through that handoff.
+    const followBoard=a===A.ReboundGrab&&!p.down&&!p.stun&&!s.stop;
+    // A pass or shot changes the game phase while a runner is still
+    // turning. Keep the same scan clock until locomotion itself ends.
+    const steadyScan=followBoard||(a<=A.Closeout&&!s.stop&&!s.ultimate&&!p.down&&!p.stun&&p.pose==='None');
+    if(steadyScan){
+      const neck=frame.pose[Joint.Neck],head=frame.pose[Joint.Head];
+      const forward=v(0,0,1).applyQuaternion(head.rotation);
+      const chestLine=v(0,0,1).applyQuaternion(frame.pose[Joint.Chest].rotation);
+      const shoulder=Math.atan2(chestLine.x,chestLine.z);
+      const wanted=Math.atan2(forward.x,forward.z),pitch=Math.asin(clamp(-forward.y,-1,1));
+      const active=scanActive&&!init&&dt<=.05;
+      // Leave room for the next few frames of a hard turn. Waiting until
+      // the neck reaches its stop would whip the face around with the ribs.
+      const turn=active&&dt>0?wrap(shoulder-scanChest)/dt:0;
+      scanChest=shoulder;
+      const limit=Math.PI/3;
+      const lead=clamp(turn*.16,-.82,.82);
+      const beltLine=v(0,0,1).applyQuaternion(frame.pose[Joint.Hip].rotation);
+      const belt=clamp(wrap(Math.atan2(beltLine.x,beltLine.z)-shoulder),-.88,.88);
+      // When the hips lead the turn, start tracking before the chest
+      // unwinds. Keep the eyes free to scan during an ordinary stride.
+      const target=shoulder+clamp(wrap(wanted-shoulder),
+        Math.max(-.82+Math.max(0,lead),belt-.9),Math.min(.82+Math.min(0,lead),belt+.9));
+      const speed=clamp(wrap(target-scanYaw)*26+clamp(turn*.45,-4,4),-6.35,6.35);
+      scanRate=active?mix(scanRate,speed,1-Math.exp(-32*dt)):0;
+      const next=active?scanYaw+dt*scanRate:target;
+      scanYaw=shoulder+clamp(wrap(next-shoulder),-limit,limit);
+      scanPitch=active?scanPitch+clamp(pitch-scanPitch,-dt*2.8,dt*2.8):pitch;
+      if(Math.abs(wrap(scanYaw-wanted))+Math.abs(scanPitch-pitch)>1e-6){
+        const delta=yawPitch(scanYaw,scanPitch).multiply(yawPitch(wanted,pitch).invert());
+        head.rotation.premultiply(delta);
+        const bend=new Quaternion().slerp(delta,.42);
+        neck.rotation.premultiply(bend);
+        head.at.sub(neck.at).applyQuaternion(bend).add(neck.at);
+      }
+    }
+    scanActive=steadyScan;
     if(beat)return presentStroke(s,p,radius,chest,beat);
     if(wrap39&&holding&&s.phase===P.Carry)fitSpinPickup(p,frame,hand,chest,r,unit,wrap39.curl);
     // Let the eyes follow the cross-body gather over the shielding
@@ -4684,30 +4729,6 @@ export function createDriver(b:Body,lineup?:readonly Body[]) {
     if(fitted!==frame.pose){sourcePose??=frame.pose;frame.pose=fitted;}
     const wrapped=euroWrap(s,p,frame,r,init||dt<=0||dt>.025,dribbleRoom,gripPressure);
     const display=approachSupport(wrapped,euro&&!init?p.actionSerial:-1,p.actionPhase,approachFoot,approachBeat,p.vx,p.vy);
-    // Once the running lean and the turn have settled, limit the scan
-    // in court space. Retain the authored neck link and the head roll.
-    // Rebound ownership can precede the visible grip by several ticks.
-    // Let the chin follow the descending ball through that handoff.
-    const followBoard=a===A.ReboundGrab&&!p.down&&!p.stun&&!s.stop;
-    if(offBall||followBoard){
-      const neck=display.pose[Joint.Neck],head=display.pose[Joint.Head];
-      const forward=v(0,0,1).applyQuaternion(head.rotation);
-      const chestLine=v(0,0,1).applyQuaternion(display.pose[Joint.Chest].rotation);
-      const shoulder=Math.atan2(chestLine.x,chestLine.z);
-      const wanted=Math.atan2(forward.x,forward.z),pitch=Math.asin(clamp(-forward.y,-1,1));
-      const target=shoulder+clamp(wrap(wanted-shoulder),-1.18,1.18);
-      const active=scanActive&&!init&&dt<=.05;
-      scanYaw=followBoard?wanted:active?scanYaw+clamp(wrap(target-scanYaw),-dt*8,dt*8):target;
-      scanPitch=active?scanPitch+clamp(pitch-scanPitch,-dt*2.8,dt*2.8):pitch;
-      if(Math.abs(wrap(scanYaw-wanted))+Math.abs(scanPitch-pitch)>1e-6){
-        const delta=yawPitch(scanYaw,scanPitch).multiply(yawPitch(wanted,pitch).invert());
-        head.rotation.premultiply(delta);
-        const bend=new Quaternion().slerp(delta,.42);
-        neck.rotation.premultiply(bend);
-        head.at.sub(neck.at).applyQuaternion(bend).add(neck.at);
-      }
-    }
-    scanActive=offBall||followBoard;
     if(comboShot){
       const tick=comboShot.tick;
       if(tick>6&&tick<30){

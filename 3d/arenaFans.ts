@@ -16,6 +16,7 @@ export type FanSheet = keyof typeof atlas;
 export type Illustration = FanSheet | 'summer-park' | 'uptown' | 'east-river' | 'park-west'
   | 'blocs-pieces' | 'blocs-tags' | 'lower-town' | 'coast-ridge' | 'coast-bay' | 'coast-walls' | 'undertow-mural' | 'alpine' | 'brick-row' | 'block-wall' | `${PreviewCourt}-backdrop`
   | 'floodlight-west' | 'floodlight-east'
+  | 'musclebeach-walk' | 'musclebeach-locals' | 'musclebeach-lifters'
   | 'platform-express' | 'platform-station' | 'waterfront-terminal' | 'waterfront-shops'
   | 'nightstore-stock' | 'nightstore-street' | 'nightstore-block' | 'dockyard-steel' | 'dockyard-terminal' | 'platform-concourse';
 export type Artwork = Map<Illustration, Texture>;
@@ -66,7 +67,7 @@ type Plane = { axis: 'x' | 'z'; offset: number };
 export type Fan = {
   sheet: FanSheet; index: number; x: number; y: number; z: number;
   yaw: number; height: number; shade: number; flip: boolean; tint?: number;
-  silhouette?: boolean; portrait?: boolean; tunnel?: boolean;
+  silhouette?: boolean; portrait?: boolean; tunnel?: boolean; bystander?: boolean;
 };
 const planes = new WeakMap<Object3D, Plane>();
 const guests = new WeakMap<Object3D, Fan[]>();
@@ -106,6 +107,12 @@ export function addFan(group: Object3D, sheet: FanSheet, index: number,
 export function addSilhouette(group: Object3D, sheet: FanSheet, index: number,
   x: number, y: number, z: number, yaw: number, height: number, shade = 1, flip = false, tint = 0xffffff) {
   place(group, {sheet,index,x,y,z,yaw,height,shade,flip,tint,silhouette:true});
+}
+
+// People talking away from the game keep their own facing and standing pose.
+export function addBystander(group: Object3D, x: number, y: number, z: number,
+  yaw: number, height: number, shade: number, flip: boolean) {
+  place(group,{sheet:'block-crowd',index:0,x,y,z,yaw,height,shade,flip,silhouette:true,bystander:true});
 }
 
 // Keep shoes in the local passage frame so the same cutaway hides the
@@ -312,7 +319,7 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
       const ahead = Math.atan2(x,z), offset = f.yaw-ahead;
       const angle = Math.atan2(Math.sin(offset),Math.cos(offset));
       const limit = Math.asin(Math.min(.52, 5.5/Math.hypot(x,z)));
-      if (!f.tunnel) f.yaw = ahead + Math.max(-limit,Math.min(limit,angle*.72));
+      if (!f.tunnel && !f.bystander) f.yaw = ahead + Math.max(-limit,Math.min(limit,angle*.72));
       if (group.name !== 'Players tunnel' && showPortrait(id,f,i)) {
         // Retain the DJs chosen for each sound desk.
         if (placed && !(id === 'underground' && Math.abs(f.x) < 2)) separateFaces(f,placed);

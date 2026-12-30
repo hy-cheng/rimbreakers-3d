@@ -1,34 +1,31 @@
-import { ribbonEye } from './ribbonEyes';
-import { clamp, mix, type Point } from '../../toon/heads/mesh';
-import { catchlight, cornea, lashEdge, pupil } from '../../toon/heads/iris';
+import type { Material } from 'three';
+import { mensEyes, type EyeProfile } from '../../toon/atelier/eyes';
+import { mix, type Point } from '../../toon/heads/mesh';
 import { curve, dye, smooth, type Sculpt, type Tint } from '../../toon/heads/sculpt';
 import type { Form } from '../../toon/heads/portrait';
 import type { LocalFaceId } from './faces';
 
 type Fit={
-  lid:[inner:number,outer:number,y:number,slope:number,height:number,iris:number,lash:number];
+  socket:EyeProfile;
   brow:[inner:number,peak:number,tail:number,width:number,lift:number];
   colour:[brow:string,iris:string,light:string];
 };
 
-// The width of the exposed iris and the span of the outer lash are
-// distinct from the rise of the upper lid. A watchful squint keeps the
-// entire glint on one side of the pupil through a hard diagonal look.
 const eyes:Record<LocalFaceId,Fit>={
-  mimic:{lid:[.811,3.713,-1.99,.657,.917,.563,.164],
+  mimic:{socket:[2.34,-2.09,.46,.5,1.31,.96],
     brow:[-1.087,-.442,-.683,.134,.077],colour:['#96849B','#6C36AA','#D6B2FF']},
-  specs:{lid:[.968,3.484,-1.93,.047,1.609,.531,.116],
+  specs:{socket:[2.25,-2.12,.035,-.68,.9,.78],
     brow:[.128,-.294,-.766,.183,.127],colour:['#341D1C','#773716','#FF9245']},
-  kahuna:{lid:[.932,3.539,-1.914,.368,.659,.401,.124],
+  kahuna:{socket:[2.19,-1.88,.295,.35,1.23,.91],
     brow:[-1.071,.106,-.376,.376,-.142],colour:['#2B1B1D','#71311A','#EB8C3D']},
-  landlord:{lid:[.934,3.521,-2.029,.214,.548,.353,.11],
+  landlord:{socket:[2.12,-2.1,.335,.65,1.26,.89],
     brow:[-1.076,.047,-.373,.331,-.318],colour:['#241A1A','#64351E','#D07034']},
 
-  'unc-brace':{lid:[1.032,3.546,-2.018,.24,.713,.399,.121],
+  'unc-brace':{socket:[2.32,-2.01,.475,.23,1.19,.84],
     brow:[-1.263,-.047,-.411,.391,.079],colour:['#F4ECE7','#63351F','#BD774A']},
-  'unc-afro':{lid:[.826,3.436,-2.031,.349,.714,.404,.145],
+  'unc-afro':{socket:[2.09,-2.13,.44,.13,1.15,.87],
     brow:[-1.286,-.163,-.596,.326,-.089],colour:['#F1EBE0','#713817','#EF9248']},
-  'unc-towel':{lid:[.913,3.511,-1.989,.383,.674,.384,.128],
+  'unc-towel':{socket:[2.29,-1.93,.34,.54,1.11,.83],
     brow:[-1.124,-.098,-.409,.304,.104],colour:['#48444B','#452A22','#CA7448']},
 };
 
@@ -86,126 +83,8 @@ function eyebrow(head:Sculpt,form:Form,id:LocalFaceId,skin:string,s:number,ribbo
   }
 }
 
-type Pose='rest'|'focus'|'effort'|'shut';
-type Draw=(pose:Pose)=>Point;
-
-function eye(head:Sculpt,form:Form,id:LocalFaceId,skin:string,s:number){
-  const {lid:[inner,outer,level,slope,height,radius,lash],colour:[,iris,spark]}=eyes[id];
-  const wing=lash>.153,wide=id==='specs',heavy=lash<.13;
-  const span=outer-inner;
-  const edge=(x:number,k:Pose)=>{
-    const t=clamp((x-inner)/span),mid=level+slope*(t-.5);
-    const arch=Math.sin(Math.PI*t);
-    if(k==='shut'){
-      const line=mid-.052+arch*(wide?.267:wing?-.221:-.157);
-      return [line,line];
-    }
-
-    const rise=(k==='focus'?.212:k==='effort'?.268:0)*(t-.5);
-    const open=height*(k==='focus'?.874:k==='effort'?1.178:1);
-    const h=arch**(wide?.744:heavy?.829:.787);
-    const high=.536+.286*(.413-t)-.097*t*t;
-    const low=.497+.169*(t-.37)+.131*t*t;
-    return [mid+rise+open*h*high,mid+rise-open*h*low];
-  };
-  const xy=(x:number,y:number,push:number)=>{
-    const lens=.143*bell((x-2.16)/1.106)*bell((y-level)/.912);
-    return form.at(.052+lens+push)(s*x,y);
-  };
-  const paint=(draw:Draw,c:Tint,art=orbit)=>({
-    p:draw('rest'),c,art,morph:{
-      attention:{p:draw('focus')},exert:{p:draw('effort')},blink:{p:draw('shut')}
-    }
-  });
-  const warm=dye(skin,'#581C23',.661);
-  head.grid(36,10,(u,v)=>{
-    const x=mix(inner,outer,u);
-    const shadow=.686*smooth(.593,.819,v)+.412*(2*u-1)**6;
-    return paint(k=>{
-      const [hi,lo]=edge(x,k);
-      return xy(x,mix(lo,hi,v),0);
-    },dye('#FFFEFC','#817488',shadow));
-  },false,s<0);
-
-  // Clip every chord at both gaze extremes. Store the common vertical
-  // travel so adding a diagonal look cannot lift an iris above its lid.
-  const centre=inner+span*(heavy?.48:.453);
-  function chord(rx:number,ry:number,ox:number,oy:number,depth:number,
-    pigment:(u:number,v:number)=>Tint,n=22,m=8) {
-    const columns=Array.from({length:n+1},(_,i)=>{
-      const q=Math.PI*i/n;
-      const x=centre+ox-rx*Math.cos(q);
-      const bound=(x:number)=>{
-        const [hi,lo]=edge(x,'rest'),[fh,fl]=edge(x,'focus');
-        const angle=.212*((x-inner)/span-.5);
-        return {x,hi:Math.min(hi,fh-angle)-.021,lo:Math.max(lo,fl-angle)+.014};
-      };
-      return {mid:bound(x),left:bound(x-.437*s),right:bound(x+.437*s),dy:ry*Math.sin(q)};
-    });
-
-    head.grid(n,m,(u,v,i)=>{
-      const {mid,left,right,dy}=columns[i];
-      const y=level+oy+dy*(2*v-1)-.062;
-      const limit=({x,hi,lo}:typeof mid)=>clamp(y+slope*(x-centre)/span,lo,hi);
-      const h=limit(mid),l=limit(left),r=limit(right);
-      const up=Math.min(height*.18,mid.hi-h,left.hi-l,right.hi-r);
-      const down=Math.min(height*.18,h-mid.lo,l-left.lo,r-right.lo);
-      const at=(y:number,x=mid.x)=>({p:xy(x,y,depth)});
-      const t=(mid.x-inner)/span-.5;
-      return {p:xy(mid.x,h,depth),c:pigment(u,v),art:orbit,morph:{
-        gazeX:at(r,right.x),left:at(l,left.x),gazeY:at(h+up),down:at(h-down),
-        attention:at(h+.212*t),exert:at(h+.268*t),blink:at(edge(mid.x,'shut')[0])
-      }};
-    },false,s<0);
-  }
-  const half=height*(heavy?.569:.633);
-  chord(radius,half,0,0,.022,()=>ink);
-  chord(radius-.068,half-.049,0,0,.042,cornea(s,(u,v)=>{
-    const fibre=Math.cos(42*u+1.537*Math.sin(6*u));
-    const pool=dye(iris,spark,smooth(.68,.139,v)+.229*fibre*(1-v));
-    const sheen=dye(pool,'#FFF8EB',.461*bell((v-.17)/.117)*(1-(2*u-1)**2));
-    return dye(sheen,ink,.914*smooth(.457,.983,v)+.374*(2*u-1)**4);
-  }),26,12);
-  chord(radius*(wide?.493:.386),half*.594,0,.065,.067,pupil,16,8);
-  chord(radius*.291,height*.092,-s*radius*.409,.149,.087,catchlight,14,5);
-  chord(radius*.116,height*.06,s*radius*.463,-.056,.089,()=>'#FFF7EE',9,4);
-  chord(radius*.379,height*.037,0,-height*.298,.077,()=>dye(spark,'#FFF0ED',.524),13,3);
-
-  // A deep upper lash, one soft crease and a thin lower lid all close
-  // toward the same shut arc. The outer wing stays attached on a blink.
-  for(const part of ['crease','lower','lash'] as const){
-    const top=part==='lash',fold=part==='crease';
-    head.grid(44,3,(u,v)=>{
-      const t=top?u*(wing?1.136:1.031):fold?.048+.821*u:u;
-      const x=inner+span*t,arch=Math.sin(Math.PI*u);
-      const stroke=top?(.025+lash*smooth(.022,.653,u))*smooth(1,.838,u)
-        :fold?(heavy?.073:.042)*arch:(heavy?.047:.027)*arch+.067*u**9;
-      return paint(k=>{
-        const [hi,lo]=edge(x,k);
-        const y=fold?hi+.114+.173*arch:top?hi+Math.max(t-1,0)*(wing?2.72:1.66):lo;
-        const dy=stroke*(2*v-(top?.49:1));
-        return xy(x,y+dy,fold?.085:.119);
-      },fold?warm:top?lashEdge(ink,u,v):dye(ink,skin,.064));
-    },false,s<0);
-  }
-  if(wing)for(let i=0;i<4;i++){
-    const a=2.588+i*.287;
-    head.grid(14,1,(u,v)=>{
-      const x=a+u*(.183+.045*i);
-      return paint(k=>{
-        const y=edge(a,k)[0]+.083+u*(.237+.051*i)+(2*v-1)*.069*(1-u);
-        return xy(x,y,.131);
-      },ink);
-    },false,s<0);
-  }
-}
-
-export function expressionEyes(head:Sculpt,form:Form,id:LocalFaceId,skin:string){
-  const ribbon=id==='mimic';
-  const {lid,colour}=eyes[id];
-  for(const s of [-1,1]){
-    eyebrow(head,form,id,skin,s,ribbon);
-    if(ribbon)ribbonEye(head,form,s,skin,{lid,colours:colour});
-    else eye(head,form,id,skin,s);
-  }
+export function expressionEyes(head:Sculpt,form:Form,id:LocalFaceId,skin:string,scale:number,material?:Material){
+  for(const s of [-1,1])eyebrow(head,form,id,skin,s,id==='mimic');
+  const {socket,colour}=eyes[id];
+  mensEyes(head,form,skin,socket,colour,material,scale);
 }

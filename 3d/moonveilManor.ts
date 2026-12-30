@@ -1,223 +1,204 @@
-import { AdditiveBlending, CanvasTexture, Sprite, SpriteMaterial, type Object3D } from 'three';
-import { scenicMap } from './scenicMap';
-import { Paint, type Point } from './platformMesh';
+import { Group, type Object3D } from 'three';
 import { fanBank, type Artwork } from './arenaFans';
+import { Garden, cap, iron, slate, stone } from './manorGarden';
+import { manorHouse } from './manorHouse';
+import { manorMaterials } from './manorMaterials';
+import { endWoods, moonlight, sideWoods } from './manorWoods';
+import { Paint, type Point, type Rand } from './platformMesh';
+import { staticVenueView } from './staticVenueView';
 
-const iron=0x17182d, slate=0x464369, stone=0x696589, gold=0xffc059;
-
-function lantern(p:Paint,x:number,z:number,y:number){
-  p.post(x,z,y,y+.1,.19,iron);
-  p.post(x,z,y+.1,y+.51,.12,0xffd77a,.18);
-  for(const u of [-1,1])for(const v of [-1,1]){
-    p.rod([x+.083*u,y+.1,z+.083*v],[x+.13*u,y+.53,z+.13*v],.014,iron);
+// Walk around the oriel instead of continuing the line of the veranda
+// straight through it. The steps and the fountain are on a lower terrace.
+function roseBed(g:Garden,rand:Rand) {
+  const p=g.solid;
+  const edge=(a:number,r:number,y:number):Point=>[-7.87+r*Math.sin(a),y,-17.61+r*Math.cos(a)];
+  for(let i=0;i<15;i++){
+    const a=-1.16+i*.14,b=a+.14;
+    p.quad(edge(a,3.95,-.4),edge(b,3.95,-.4),edge(b,3.95,.07),edge(a,3.95,.07),i%3?slate:stone);
+    p.quad(edge(a,3.85,.03),edge(b,3.85,.03),edge(b,2.6,.03),edge(a,2.6,.03),iron);
+    p.quad(edge(a,4.03,.13),edge(b,4.03,.13),edge(b,3.76,.13),edge(a,3.76,.13),i%4?cap:stone);
+    p.quad(edge(a,4.03,.026),edge(b,4.03,.026),edge(b,4.03,.13),edge(a,4.03,.13),stone);
+    const [x,y,z]=edge(a+.07,3.44,.045);
+    g.shrub(x,y,z-.16,.7,.43+rand()*.64,a,.81);
+    if(i%3!==0)g.flowersAt(x,y,z+.04,.51,.65+rand()*.43,-a,1.2,i%4);
   }
-  p.post(x,z,y+.51,y+.56,.24,iron);
-  p.post(x,z,y+.56,y+.74,.24,slate,.036);
-  p.post(x,z,y+.74,y+.84,.039,gold,.012);
+  g.shadow(-7.87,-.37,-14.4,4,1.48);
 }
 
-function stair(p:Paint,x:number,d:number){
-  for(let j=0;j<9;j++){
-    const z=-d-.24-.37*j, y=(j+1)*.158;
-    p.box(x,y/2,z,4.1,y,.4,slate);
-    p.box(x,y,z,4.12,.046,.42,stone);
-    p.box(x,y-.038,z+.21,4.1,.021,.032,iron);
-    for(const s of [-1,1])p.box(x+s*2.11,y*.5+.21,z,.37,y+.42,.38,slate);
+function fountain(bank:Object3D,g:Garden,x:number,z:number){
+  const p=g.solid,water=new Paint();
+  const ring=(a:number,r:number,y:number):Point=>[x+Math.cos(a)*r,y,z+Math.sin(a)*r];
+  const column=(low:number,high:number,r:number,top:number,color:number)=>
+    p.rod([x,low,z],[x,high,z],r,color,top,16);
+  column(-.51,-.17,1.83,1.82,stone);
+  column(-.17,.26,1.62,1.65,slate);
+  const tau=Math.PI*2;
+  for(let i=0;i<32;i++){
+    const a=i*tau/32,b=a+tau/32;
+    p.quad(ring(a,1.71,.21),ring(b,1.71,.21),ring(b,1.71,.36),ring(a,1.71,.36),i%4?stone:slate);
+    p.quad(ring(a,1.71,.36),ring(b,1.71,.36),ring(b,1.44,.36),ring(a,1.44,.36),i%3?cap:0x9c97ac);
+    p.quad(ring(a,1.44,.28),ring(b,1.44,.28),ring(b,1.44,.36),ring(a,1.44,.36),iron);
+    for(const [radius,y] of [[1.44,.29],[.74,1.334]]){
+      water.quad(ring(a,radius,y),ring(b,radius,y),[x,y,z],[x,y,z],0x41668d);
+    }
+    if(i%2===0)p.rod(ring(a,.23,.92),ring(a,.71,1.16),.058,stone,.104,6);
+    if(i%4!==0)continue;
+    const jet=(t:number)=>ring(a,.74+.44*t,1.34-1.05*t*t);
+    for(let j=0;j<6;j++){
+      water.rod(jet(j/6),jet((j+1)/6),.026,0x9dbfd9,.022,4);
+    }
   }
+  column(.29,.46,.57,.45,cap);
+  column(.46,.95,.34,.19,stone);
+  column(.95,1.21,.18,.84,slate);
+  column(1.21,1.29,.83,.82,cap);
+  column(1.29,1.32,.75,.75,0x7498c5);
+  column(1.32,1.6,.21,.11,stone);
+  column(1.6,1.71,.14,.21,0xa49580);
+  column(1.71,1.89,.21,.15,0xb29a78);
+  column(1.89,2.16,.15,.013,cap);
+  g.shadow(x,-.37,z,3.7,2.52);
+  // One small draw for all eight falling streams, including the ripples
+  // where each lands. The water shares no lights with the players.
+  water.mount(bank,'Garden fountain water',undefined,false,mat=>{
+    const time={value:0};
+    mat.onBeforeRender=()=>{time.value=performance.now()*.001;};
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.clock=time;
+      shader.uniforms.basin={value:[x,z]};
+      const header='varying vec3 stream;\n';
+      shader.vertexShader=header+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        stream=position;
+      `);
+      shader.fragmentShader=header+'uniform float clock; uniform vec2 basin;\n'+shader.fragmentShader.replace(
+        '#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 p=stream.xz-basin;
+        float t=clock*5.;
+        if(stream.y<.291 || (stream.y>1.331 && length(p)<.741)) {
+          float a=floor(.5+atan(p.y,p.x)*1.27324)*.785398;
+          float d=distance(p,1.18*vec2(cos(a),sin(a)));
+          float foam=(1.-smoothstep(.04,.29,d))*(.63+.37*cos(49.*d-t*1.7));
+          diffuseColor.rgb += vec3(.53,.72,.92)*foam + .056*sin(length(p)*37.+t);
+        } else {
+          diffuseColor.rgb *= .77+.39*cos(32.*stream.y+t*3.+p.x*9.);
+        }
+      `);
+    };
+  });
+}
+
+// A break in each bed keeps the paths visible below the HUD. The raised
+// borders are low enough to see a second garden and the drive beyond.
+function bed(g:Garden,rand:Rand,l:number,r:number,d:number,y:number,h:number,light:number){
+  const p=g.solid, n=Math.ceil((r-l)/.81),w=(r-l)/n;
+  const scale=d<0?.62:1;
+  p.box((l+r)/2,y+h*.5,-d,r-l,h,1.12,slate);
+  p.box((l+r)/2,y+h,-d,r-l,.06,1.08,iron);
+  for(let j=0;j<n;j++){
+    const x=l+w*(j+.5);
+    p.box(x,y+h-.07,-d+.51,w-.014,.153,.26,j%3?stone:cap);
+    p.box(x,y+h*.39,-d+.51,w-.026,h*.66,.12,j%2?slate:0x47465e);
+    g.shrub(x,y+h-.03,-d-.22,.64+rand()*.39,scale*(.39+rand()*.54),rand(),light*.75);
+    if(rand()<.91)g.flowersAt(x+.16*rand(),y+h-.01,-d+.14,.45+rand()*.26,
+      scale*(.54+rand()*.44),rand()*.86-.43,light*(.77+rand()*.5),Math.floor(rand()*4));
+  }
+}
+
+function veranda(bank:Object3D,g:Garden,rand:Rand) {
+  g.path(0,-11.64,30.6,3.88,-.029,-.37,.98);
+  g.path(0,-15.95,30.6,4.76,-.37,-.37,.8);
+  bed(g,rand,-13.83,-4.86,10.04,-.09,.36,.96);
+  bed(g,rand,1.53,13.83,10.04,-.09,.36,1.1);
+  for(const x of [-11.7,-4.83,1.48,10.91]){
+    g.lamp(x,-.06,-9.5,.73,true,false);
+    g.pool(x,-.027,-9.27,2.57,1.93,.6);
+  }
+  // The turn of the drive leaves a gap behind the first bed, opening
+  // sight lines to the steps and the projecting tower on the far side.
+  roseBed(g,rand);
+  fountain(bank,g,5.4,-14.26);
+  for(const x of [-13.24,11.38]){
+    bed(g,rand,x-1.51,x+1.51,14.88,-.37,.42,.83);
+    g.shadow(x,-.37,-14.88,3.28,2.08);
+    for(let j=0;j<4;j++)g.shrub(x-1.41+j,-.3,-16,1.12,.78+rand()*1.56,.7,.94);
+  }
+  for(const x of [-11.78,8.42])g.lamp(x,-.37,-14.08,1.47);
+  for(const x of [-3.82,.52]){
+    g.pool(x,-.37,-13.92,2.35,1.7,.72);
+    const u=x+(x<0?-1.06:1.06),z=-15.69;
+    g.solid.box(u,.05,z,.58,.84,.58,slate);
+    g.solid.box(u,.5,z,.71,.13,.71,cap);
+    g.solid.post(u,z,.55,.77,.34,stone,.19);
+    g.solid.post(u,z,.77,1.26,.2,0x635c7c,.54);
+    g.solid.post(u,z,1.25,1.34,.57,cap,.59);
+    g.shrub(u,1.19,z,.72,.84,.55,1.09);
+    g.flowersAt(u,1.19,z+.21,.57,.92,.3,1.23,1);
+    g.shadow(u,-.37,z,1,.85);
+  }
+}
+
+function endGarden(g:Garden,rand:Rand,stream:boolean) {
+  const gap=stream?-3.04:2.74;
+  bed(g,rand,-9.95,gap-2.62,15.52,-.046,.29,.95);
+  bed(g,rand,gap+2.62,9.95,15.52,-.046,.29,.87);
+  g.path(0,-15.55,20,1.56,-.034,-.034,.91);
+  for(const x of [-8.6,stream?-5.77:-1.82,stream?1.82:5.47,8.6]) {
+    g.lamp(x,-.03,-15.22,.73,true);
+  }
+  // Short lengths of iron rail recede into the planting on either side.
   for(const s of [-1,1]){
-    const u=x+s*2.11;
-    p.rod([u,.58,-d],[u,1.97,-d-3.28],.155,stone);
-    for(const j of [0,1]){
-      const z=-d-.28-3.04*j,y=1.38*j;
-      p.box(u,y+.52,z,.51,1.04,.55,slate);
-      for(const h of [.13,.87,1.02])p.box(u,y+h,z,.62,.09,.64,stone);
-      lantern(p,u,z,y+1.07);
+    const x=s*8.23,d=16.81;
+    for(const y of [.28,1.16,1.29])g.solid.box(x,y,-d,4.32,.057,.066,iron);
+    for(let i=-8;i<=8;i++){
+      const u=x+i*.248;
+      g.solid.post(u,-d,.02,1.39,.021,iron);
+      g.solid.post(u,-d,1.36,1.52,.061,stone,.004);
     }
   }
 }
 
-export function buildVenue(root:Object3D,art:Artwork){
+export function buildVenue(scene:Object3D,art:Artwork){
+  const root=new Group();
+  root.name='Moonveil Manor';
+  scene.add(root);
   let seed=2251;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=64;
-  const pen=canvas.getContext('2d')!;
-  const glow=pen.createRadialGradient(32,32,0,32,32,32);
-  glow.addColorStop(0,'#fff2ad');
-  glow.addColorStop(.23,'#ffb64d83');
-  glow.addColorStop(1,'#ff751000');
-  pen.fillStyle=glow;
-  pen.fillRect(0,0,64,64);
-  const material=new SpriteMaterial({map:new CanvasTexture(canvas),blending:AdditiveBlending,depthWrite:false});
-  const flowers=scenicMap(512,256,c=>{
-    for(let j=0;j<560;j++){
-      const x=rand()*512,y=256-rand()*160;
-      c.fillStyle=['#0d172a','#1c3b40','#192e42','#2f5860'][j%4];
-      c.beginPath();c.ellipse(x,y,6+rand()*11,19+rand()*15,rand()*3,0,6.29);c.fill();
-    }
-    for(let k=0;k<14;k++){
-      const x=36+rand()*440,y=56+rand()*137,size=25+rand()*32;
-      for(let j=0;j<83;j++){
-        const a=rand()*6.28,d=Math.sqrt(rand())*size;
-        const u=x+Math.cos(a)*d,v=y+Math.sin(a)*d*.8;
-        c.fillStyle=v>y+10?'#3a3270':k%3?'#705ec7':'#544fb6';
-        c.beginPath();c.arc(u,v,5+rand()*6,0,6.29);c.fill();
-        c.fillStyle=v<y?'#ada1ff':'#7863d1';
-        c.beginPath();c.arc(u+2,v-4,3.4,0,6.29);c.fill();
-      }
-    }
-  });
-  const border=new Paint();
-  for(const s of [-1,1]){
-    for(let j=0;j<5;j++)border.spray(s*(6+j*1.65),.46,9.98+.16*Math.cos(j),1.26,.58,.12*j,.18,.65);
+  const m=manorMaterials(rand);
+  moonlight(root);
 
-  }
-
-  const base=new Paint();
+  // The low near border can stay visible from above. Tall planting and
+  // each stand of trees follow the same cutaway as their court edge.
+  const court=new Garden();
+  court.path(0,0,30.6,19.4,-.03,-.03,.79);
+  court.path(0,15.85,30.6,12.3,-.03,-.03,.71);
   for(const side of [-1,1]){
-    for(let j=0;j<9;j++){
-      const x=side*(5.32+j);
-      base.box(x,.19,10.04,.99,.43,1.1,slate);
-      base.box(x,.39,10.04,.99,.08,1.18,stone);
-      border.spray(x,.68,10.36,.87,.53,-side*.18,.2,.87);
-    }
-    const x=side*4.7;
-    base.box(x,.35,10.05,.71,.7,.77,slate);
-    base.box(x,.71,10.05,.8,.09,.85,stone);
-    lantern(base,x,10.05,.76);
-    const lamp=new Sprite(material);
-    lamp.position.set(x,1.08,10.25);lamp.scale.setScalar(1.93);root.add(lamp);
+    bed(court,rand,side<0?-13.73:5.73,side<0?-5.73:13.73,-10.76,-.05,.24,.9);
+    court.lamp(5.29*side,-.03,10.71,.49,true);
   }
-  base.box(0,-.13,0,86,.21,86,0x171930);
-  border.mount(root,'Near garden border',flowers);
-  base.mount(root,'Slate drive');
+  court.mount(root,m,'Courtyard');
   for(let i=0;i<4;i++){
-    const end=i%2===1,d=end?14.8:9.28,width=end?11:15;
+    const end=i%2===1,d=end?14.8:9.28;
     const bank=fanBank(root,end?'x':'z',i<2?-d:d);
     bank.rotation.y=i*Math.PI/2;
-    const p=new Paint(), mural=new Paint(), garden=new Paint();
-    // Step the oriel out from the veranda and keep the view below the eaves open.
-    if(i===0){
-      const xs=[.137,.221,.249,.294,.319,.36,.484,.544,.68,.826];
-      const depths=[16,15.8,14.25,14.25,15.8,14.6,14.6,15.9,16.3,18];
-      for(let j=1;j<xs.length;j++){
-        const a=xs[j-1],b=xs[j],u=(a-.46)*52,v=(b-.46)*52;
-        const z=-depths[j-1],w=-depths[j];
-        mural.skin([u,-.15,z],[v,-.15,w],[v,12.1,w],[u,12.1,z],a,0,b,.604);
-      }
-      stair(p,-2,d);
-      const cellar=new Paint();
-      for(const side of [-1,1])for(let j=0;j<4;j++){
-        const x=-2+side*(3.54+j*2.27),z=-12.48;
-        cellar.skin([x-1,0,z],[x+1,0,z],[x+1,1.36,z],[x-1,1.36,z],.25,.343,.307,.488,.84);
-        p.box(x,1.36,z,2.28,.14,.37,stone);
-        p.box(x,.12,z,2.28,.18,.38,slate);
-        for(const u of [-1,1]){
-          p.box(x+u*1.08,.74,z,.19,1.46,.27,stone);
-          p.rod([x+u*1.08,2.77,z],[x+u*.32,3.52,z],.061,stone);
-        }
-      }
-      cellar.mount(bank,'Leaded glass below the porch',art.get('moonveilmanor-backdrop'));
-      p.box(-2,.68,-14,21,1.36,2.75,0x39365b);
-      for(let j=-5;j<=4;j++){
-        if(j===0)continue;
-        const x=-2+j*2.27;
-        p.post(x,-12.77,1.36,5.92,.115,stone,.081);
-        for(const y of [1.42,1.68,4.85,5.02,5.59])p.box(x,y,-12.77,.33,.13,.32,slate);
-        if(j===-1)continue;
-        for(const y of [1.51,2.19])p.box(x+1.13,y,-12.76,2.27,.089,.1,stone);
-        for(let k=1;k<11;k++)p.post(x+k*.21,-12.76,1.49,2.17,.033,slate);
-      }
-    }
-
+    const g=new Garden();
     if(end){
-      // The two gate lodges share the bay windows of the main house.
-      for(const s of [-1,1]){
-        const x=s*6.3,z=-d-4;
-        mural.skin([x-3.4,0,z],[x+3.4,0,z],[x+3.4,9,z],[x-3.4,9,z],.205,.014,.357,.593);
-        for(const side of [-1,1]){
-          const u=x+side*2.78;
-          p.box(u,2.56,z+.09,.16,5.1,.23,slate);
-          for(const y of [.5,2.9,4.98])p.box(u,y,z+.09,.26,.12,.33,stone);
+      endGarden(g,rand,i===3);
+      endWoods(bank,g,m,rand,i===3);
+    }else{
+      if(i===0){
+        veranda(bank,g,rand);
+        manorHouse(bank,g,art.get('moonveilmanor-backdrop')!,rand);
+      }else{
+        for(let n=0;n<54;n++){
+          const x=rand()*31-15.5,d=13+rand()*6,r=1+rand()*2;
+          g.shrub(x,-.16,-Math.max(d,11.45+1.22*r),r,1+rand()*2,rand()*3,.54);
         }
       }
+      sideWoods(bank,m,rand,i===0);
     }
-    // A separate wooded horizon sits behind the ironwork on the end lines.
-    for(let j=-2;j<2;j++){
-      const x=j*14, z=-d-10;
-      mural.skin([x,-.15,z],[x+14,-.15,z],[x+14,17,z],[x,17,z],
-        j%2?.828:.695,.004,j%2?.695:.828,.59,.8);
-    }
-    for(let x=-width;x<width;x+=1){
-      if(!i && Math.abs(x+1.5)<=2.5)continue;
-      p.box(x+.5,.12,-d-.72,.99,.26,1.46,slate);
-      p.box(x+.5,.27,-d-.72,.99,.09,1.49,stone);
-      if(i){
-        if(x%2===0){
-          const u=x+.5;
-          for(const s of [-1,1]){
-            const at=(a:number):Point=>[u+s*.49*(1-a*a),1.41+a*.94,-d-1.21];
-            for(let j=0;j<9;j++)p.rod(at(j/9),at((j+1)/9),.032,stone);
-          }
-          p.post(u,-d-1.21,2.26,2.51,.062,gold,0);
-        }
-        for(const y of [.66,1.87,2.04])p.box(x+.5,y,-d-1.35,1,.06,.065,slate);
-        for(let k=0;k<5;k++){
-          const u=x+.2*k;
-          p.post(u,-d-1.35,.22,2.21,.025,iron);
-          p.post(u,-d-1.35,2.21,2.38,.057,stone,0);
-        }
-      }
-      if(x%2===0){
-        garden.spray(x+.46,.76,-d-.32,1.26,.51+rand()*.24,rand()*.24-.12,.13,.88);
-        garden.spray(x+.87,1.07,-d-1.08,1.28,.82,-.15,.27,.57);
-      }
-      if(x%5===2||x%5===-3){
-        p.box(x,.61,-d-.32,.41,1.22,.42,slate);
-        p.box(x,1.24,-d-.32,.53,.09,.51,stone);
-        lantern(p,x,-d-.32,1.29);
-        const flare=new Sprite(material);
-        flare.position.set(x,1.68,-d-.12);
-        flare.scale.setScalar(2.15);
-        bank.add(flare);
-      }
-      for(let k=0;k<8;k++){
-        const u=x+rand(),v=-d-.34-rand(),y=.5+rand()*.45;
-        p.post(u,v,.28,y,.38,0x15293a,.13);
-        p.post(u,v,y,y+.13,.18,0x264345,.012);
-        if(rand()<.45)continue;
-        const col=[0x6462c1,0x6651ae,0x8b80e8,0x463e93][k%4];
-        for(let m=0;m<11;m++){
-          const a=m*2.4,r=.18*Math.sqrt(m/10);
-          const h=y+.22-.11*m/10;
-          p.post(u+r*Math.cos(a),v+r*Math.sin(a),h-.115,h,.089,col,.046);
-        }
-      }
-    }
-
-    for(let j=-2;j<=2;j++){
-      if((!i && Math.abs(j)<2) || (end && Math.abs(j)===1))continue;
-      const x=j*6+rand()*2,z=-d-3-rand()*3;
-      const fork:Point=[x+.65,3.19,z-.35];
-      p.rod([x,0,z],fork,.67,0x1c1a32,.42);
-      for(let k=0;k<7;k++){
-        const tip:Point=[x+rand()*8-4,5.4+rand()*3,z+rand()*4-2];
-        const crook:Point=[(tip[0]+x)/2,4+rand(),tip[2]];
-        p.rod(fork,crook,.32,0x191832,.17);
-        p.rod(crook,tip,.17,0x272641,.037);
-        for(let m=0;m<18;m++){
-          const u=tip[0]+rand()*3-1.5,v=tip[2]+rand()*3-1.5,h=tip[1]+rand()*1.3;
-          p.post(u,v,h-.84,h,.15,0x142039,.98);
-          p.post(u,v,h,h+.72,.98,0x1c3549,.12);
-        }
-      }
-    }
-    for(let k=0;k<80;k++){
-      const x=rand()*30-15,y=rand()*3+.51,z=-d-rand()*4;
-      p.box(x,y,z,.025,.032,.025,k%2?gold:0xffffc9);
-    }
-    garden.mount(bank,'Moonlit banks of hydrangeas',flowers);
-    mural.mount(bank,'Moonlit veranda and distant woods',art.get('moonveilmanor-backdrop'));
-    p.mount(bank,'Iron finials, hydrangeas and carriage lanterns');
+    g.mount(bank,m,['Manor terrace','Oak walk','South garden','Stream bank'][i]);
   }
+  return staticVenueView(root);
 }

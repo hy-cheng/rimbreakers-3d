@@ -1,18 +1,22 @@
-import { Mesh, PlaneGeometry, ShaderMaterial, type Object3D } from 'three';
+import { Mesh, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, type Object3D } from 'three';
 
 // Separate the short wind ripples from the long swell. The colour falls off
 // with depth near the quay and becomes hazier towards the painted shoreline.
 export function harbourWater(root:Object3D,level:number) {
   const time={value:0};
   const water=new Mesh(new PlaneGeometry(254,254).rotateX(-Math.PI/2),new ShaderMaterial({
-    toneMapped:false, uniforms:{time},
+    toneMapped:false, fog:true, uniforms:{...UniformsUtils.clone(UniformsLib.fog),time},
     vertexShader:`
+      #include <fog_pars_vertex>
       varying vec3 place;
       void main(){
         place=(modelMatrix*vec4(position,1.)).xyz;
-        gl_Position=projectionMatrix*viewMatrix*vec4(place,1.);
+        vec4 mvPosition=viewMatrix*vec4(place,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
       }`,
     fragmentShader:`
+      #include <fog_pars_fragment>
       varying vec3 place;
       uniform float time;
       float hash(vec2 p){
@@ -44,6 +48,7 @@ export function harbourWater(root:Object3D,level:number) {
         blue+=vec3(.87,.89,.81)*smoothstep(.78-.2*sun,.88-.15*sun,wave);
         blue=mix(blue,vec3(.25,.55,.8),.43*smoothstep(65.,125.,dist));
         gl_FragColor=vec4(blue,1.);
+        #include <fog_fragment>
       }`,
   }));
   water.position.y=level;

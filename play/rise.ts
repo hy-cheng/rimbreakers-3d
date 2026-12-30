@@ -1,4 +1,4 @@
-import type { Vector3 } from 'three';
+import { Matrix4, Quaternion, type Vector3 } from 'three';
 import { blendPose } from '../../../src/render/toon/bridge';
 import { along, grip, place, reach, rest, torso, yawPitch, type Pose } from '../../../src/render/toon/rig';
 import { ankleY, armJoint, armLength, clamp, digitIndex, foreLength, hipY, Joint, kneeY, legJoint, mix, shoulderY, smooth, v } from '../../../src/render/toon/mesh';
@@ -13,6 +13,14 @@ const keys=receipt.map(([t,...values])=>{
   const original=jumpKeys.find(k=>k[0]===t)??[t,...values.slice(10)];
   return [...original,...values.slice(0,10)];
 });
+
+// The loaded palm faces across the body and the follow-through faces
+// down. Interpolate the roll as a full palm frame to keep both axes
+// perpendicular through the turn.
+function palmFrame(fingers:Vector3,normal:Vector3){
+  const y=fingers.clone().normalize().negate(),x=v().crossVectors(y,normal).normalize();
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,v().crossVectors(x,y)));
+}
 
 // A hurried pull-up and an ordinary catch-and-shoot can share the same
 // nominal phase. Use the actual planned release when the clock is short.
@@ -47,7 +55,6 @@ function landmark(k:number[],t:number){
 export function riseTrack(b:Body){
   const pose=rest(b);
   const row=Array<number>(keys[0].length),watch=row.slice();
-  let high=0,early=0;
   return function apply(out:Pose,clock:number,weight:number,yaw:number,hand:Side,jump:number,
     center:Vector3,contact:number,radius:number,release?:number,
     avoid?:(ball:Vector3,clock:number)=>Vector3|undefined,
@@ -75,11 +82,6 @@ export function riseTrack(b:Body){
         u<.765?22+5.1*(u-.595)/.17:u<.84?27.1+3.3*(u-.765)/.075:clock;
       weight=mix(weight,smooth((u+.018)/.383),fast);
       clock=mix(clock,loaded,fast);
-    }
-    // On long rises, roll to the fingertips before the full wrist drop. Keep the wing catch clock.
-    if(contact>0){
-      high=smooth((jump*b.unit-.8)/.31)*(release||open?1:0);
-      early=open>0?clamp((span-open)*60):0;
     }
     landmark(row,clock);
     if(finish){
@@ -143,11 +145,15 @@ export function riseTrack(b:Body){
       target.addScaledVector(normal,-(radius-6.65)*seal);
       const wrist=reach(pose,j,shoulder,target,pole,armLength,foreLength,v(1,0,side*.16).applyQuaternion(chest));
       const fingers=axis(index+14);
-      if(lead&&clock>32&&clock<46){
-        const set=smooth((clock-32)/4);
-        const flick=mix(set,smooth((clock-36)/4),high*(.61-(contact>0?0:.12*early)))*(1-smooth((clock-41)/5));
-        fingers.lerp(v(-.08*hand,-.46,.89).applyQuaternion(turn),flick).normalize();
-        normal.lerp(v(-.09*hand,-.89,-.46).applyQuaternion(turn),flick).normalize();
+      if(lead&&clock>34&&clock<51){
+        // Roll off the fingertips at 36. Complete the wrist drop after
+        // separation, then relax into the captured follow-through.
+        const flick=smooth((clock-34)/11)*(1-smooth((clock-45)/6));
+        const tip=v(-.08*hand,-.46,.89).applyQuaternion(turn);
+        const pad=v(-.09*hand,-.89,-.46).applyQuaternion(turn);
+        const roll=palmFrame(fingers,normal).slerp(palmFrame(tip,pad),flick);
+        fingers.set(0,-1,0).applyQuaternion(roll);
+        normal.set(0,0,1).applyQuaternion(roll);
       }
       const rolling=lead?smooth((clock-27)/7):0;
       grip(pose,j,wrist,fingers,normal,.13,.94,contact>0?{center:ball,radius,roll:rolling}:undefined);

@@ -1,4 +1,4 @@
-import type {Sculpt} from '../../toon/heads/sculpt';
+import {dye,type Sculpt} from '../../toon/heads/sculpt';
 import type {Knot,Point} from '../../toon/heads/mesh';
 import {glasses} from './central/hardware';
 import {across,Detail,frame,leather,steps} from './gear/detail';
@@ -11,18 +11,25 @@ export function hood(head:Sculpt,wide:boolean){
   // Continuous stretch fabric, pulled over the jaw and bridge of the nose.
   const point=(u:number,t:number):Point=>{
     const a=u*Math.PI*2,b=(t-.5)*3.1414,h=Math.cos(b),f=Math.cos(a);
-    const w=(wide?5.68:5.17)*(1-.18*Math.max(0,-b));
+    const w=(wide?5.68:5.17)*(1-(wide?.19:.29)*Math.max(0,-b-.22));
     const nose=Math.exp(-43*(1-f)-((b+.42)**2)*23);
-    return [w*h*Math.sin(a),7.96*Math.sin(b)-.52,6.41*h*f-.26+.85*nose+Math.max(0,-b)*1.8];
+    return [w*h*Math.sin(a),7.78*Math.sin(b)-.52,6.41*h*f-.26+.39*nose+Math.max(0,-b)*2.48];
   };
-  head.grid(64,40,(u,t)=>({p:point(u,t),c:wide?'#56DE24':'#65EA28',art:[.12,.02,.04]}),true);
+  head.grid(80,48,(u,t)=>{
+    const a=u*2*Math.PI,side=Math.abs(Math.sin(a)),p=point(u,t);
+    const turn=Math.min(1,Math.max(0,(side-.68-.25*(t-.46))*5));
+    const jaw=Math.min(1,Math.max(0,(.245+.101*side-t)*27));
+    const sheen=Math.exp(-32*(t-.69)**2-12*(Math.sin(a)+.56)**2);
+    const base=dye(wide?'#51D32C':'#61E631','#136232',.41*turn+.49*jaw);
+    return {p,c:dye(base,'#DEFFA6',.36*sheen),art:[.18,.02,.06]};
+  },true);
   for(const u of [.34,.66]){
     const path:Knot[]=steps(30,t=>[...point(u,t),.065] as Knot);
     head.tube(path,'#379922',undefined,[1,0,0],2,6);
   }
 }
 export function actionCam(head:Sculpt,mod:boolean){
-  const strap:Knot[]=steps(48,t=>[(mod?6.34:5.89)*Math.sin(t*6.283),2.59,(mod?7.52:7.04)*Math.cos(t*6.283)-.42,.63] as Knot);
+  const strap:Knot[]=steps(48,t=>[(mod?6.12:5.74)*Math.sin(t*6.283),mod?2.93:3.16,(mod?7.21:6.93)*Math.cos(t*6.283)-.42,.55] as Knot);
   head.tube(strap,black,metal,[0,1,0],2,10);
   const box=(x:number,y:number,z:number,w:number,h:number,d:number,c:string)=>{
     const curve=(a:number)=>Math.sign(a)*Math.abs(a)**.29;
@@ -31,6 +38,12 @@ export function actionCam(head:Sculpt,mod:boolean){
       return {p:[x+w*k*curve(Math.sin(a)),y+h*curve(Math.sin(b)),z+d*k*curve(Math.cos(a))],c,art:metal};
     },true);
   };
+  for(const s of [-1,1]){
+    const edge=strap.map(([x,y,z]):Knot=>[x*1.046,y+s*.42,(z+.42)*1.046-.42,.073]);
+    head.tube(edge,rim,metal,[0,1,0],2,6);
+    box(s*2.98,3,mod?5.94:5.76,.38,.73,.62,rim);
+    box(s*2.98,3,mod?6.51:6.33,.21,.42,.12,black);
+  }
   box(0,3.12,7,1.28,1,.75,rim);
   box(0,4.52,7.66,2.35,1.54,1.06,black);
   box(-1.07,4.45,8.73,.85,.76,.08,rim);
@@ -40,7 +53,7 @@ export function actionCam(head:Sculpt,mod:boolean){
   head.oval([.75,5,9.44],[.22,.18,.07],blue);
   head.oval([-1.67,5.6,8.75],[.19,.17,.1],pink);
   if(!mod)return;
-  glasses(head,true);
+  glasses(head,false);
   for(const s of [-1,1]){
     head.oval([s*6.26,-1.71,.37],[1.45,2.5,2.04],black,metal);
     head.oval([s*7.23,-1.71,.37],[.67,1.96,1.62],blue,metal);

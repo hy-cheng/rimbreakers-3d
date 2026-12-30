@@ -42,9 +42,9 @@ export function ribbon(head:Sculpt,hair:Hair,path:Knot[],axis:Point=[0,0,1],roll
     head.grid(16,2,(u,v)=>{
       const h=-.78+u*1.36;
       const notch=.41+.21*sin(seed);
-      const w=.039*sin(PI*u)**.59*(1-.76*smooth(.08,.004,Math.abs(u-notch)));
+      const w=.084*sin(PI*u)**.59*(1-.76*smooth(.08,.004,Math.abs(u-notch)));
       const t=light+.054*sin(seed*3)+.081*h-.047*h*h+(v-.5)*w;
-      return {p:on(t,h,sign),c:dye(hair.light,hair.glint,power*sin(PI*u)),art:[.59,0,.08]};
+      return {p:on(t,h,sign),c:dye(hair.light,hair.glint,Math.min(.84,power*1.38)*sin(PI*u)**.65),art:[.59,0,.08]};
     });
   }
 }

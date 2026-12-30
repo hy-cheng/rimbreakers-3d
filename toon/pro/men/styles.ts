@@ -185,6 +185,13 @@ function curls(m:Sculpt,id:'keon'|'royce'|'quinn'|'mateo'|'elias'){
 // Continuous nose saddle, cheek and strap. Both shoulders share the bridge vertices.
 function protector(m:Sculpt,form:Form,id:'damon'|'des'|'darius'){
   if(id==='darius'){
+    for(const side of [-1,1]){
+      for(const a of [1.06,1.34]){
+        const y=a<1.2?-2.26:-1.87;
+        m.oval(shell(form,side*a,y,.32),[.25,.34,.21],'#191921',grain,12,8);
+        m.oval(shell(form,side*a,y,.51),[.115,.13,.106],'#A49BA6',grain,10,6);
+      }
+    }
     m.grid(144,10,(u,v)=>{
       const a=tau*(u-.5),t=Math.abs(a);
       const top=section([[0,-1.42],[.105,-1.52],[.214,-2.28],[.47,-2.56],
@@ -196,7 +203,7 @@ function protector(m:Sculpt,form:Form,id:'damon'|'des'|'darius'){
       const bridge=smooth(.37,.06,t);
       p[2]=mix(p[2],6.48-.51*v-.37*t,bridge);
       const edge=v===1||v===0;
-      return {p,c:edge?'#6B6167':dye('#18131D','#4C4250',.39+.145*Math.cos(118*a+v*31)+bridge*.12),art:grain};
+      return {p,c:edge?'#8C8790':dye('#131520','#545368',.39+.27*Math.cos(102*a+v*22)+bridge*.12),art:grain};
     },true);
     return;
   }
@@ -223,16 +230,17 @@ function protector(m:Sculpt,form:Form,id:'damon'|'des'|'darius'){
 // Turn the lower edge back under the chin instead of printing a flat patch.
 function beard(m:Sculpt,id:ProMan){
   const grey=id==='damon',thin=id==='ellis';
-  const width=thin?1.72:id==='isaiah'?3.99:4.13;
+  const width=thin?1.93:id==='isaiah'?3.99:4.13;
   m.grid(80,15,(u,v)=>{
     const a=(u-.5)*2.88,t=Math.abs(a),s=Math.sin(a);
-    const top=thin?-6.42+.38*Math.cos(a*3)+1.72*smooth(.72,1.36,t):
+    const top=thin?-6.24+.49*Math.cos(a*3)+.78*smooth(.72,1.36,t):
       -6.27+.29*Math.cos(a*3)+2.62*smooth(.29,.89,t)+1.14*smooth(1,1.44,t);
-    const bottom=thin?-7.71+1.13*t*t:-7.97+1.97*t*t;
+    const bottom=thin?-7.88+.71*t*t:-7.97+1.97*t*t;
     const y=mix(bottom,top,v),edge=smooth(.82,1,v);
     const w=width*(1-.17*(1-v)**2);
     const x=w*s;
-    const z=(thin?5.525:5.79)-(thin?1.04:4.96)*(1-Math.cos(a))-.47*edge-.6*(1-v)**5;
+    const z=(thin?5.525:5.79)-(thin?1.04:4.96)*(1-Math.cos(a))-.47*edge-.6*(1-v)**5-
+      (thin?.59*smooth(.88,1.44,t):0);
     const grain0=.33+.17*Math.cos(u*311+v*2.7)+.12*Math.sin(u*456-v*2.2);
     const base=dye('#1A141C','#442F30',grain0);
     const color=grey?dye(base,'#DACFD0',(.35+grain0)*smooth(1.13,.11,t)*smooth(.97,.47,v)):base;

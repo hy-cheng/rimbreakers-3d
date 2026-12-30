@@ -8,6 +8,7 @@ import { addFan, fanBank, type Artwork } from './arenaFans';
 import { dockPickup } from './dockPickup';
 import { dockShips } from './dockShips';
 import { Scenery } from './outdoorDetail';
+import { horizonFog } from './venueFog';
 
 const ink = 0x232036, red = 0xc73d32, blue = 0x315396, orange = 0xf58029;
 const gold = 0xfdd102, light = 0xffefd0, steel = 0x68617b, rust = 0x8d3835;
@@ -57,7 +58,7 @@ function seascape(root:Object3D, map:Texture, terminal:Texture) {
       vec4 quay = texture2D(terminal,vec2(mix(east,west,blend),v));
       vec4 sky = mix(sunset,quay,other);
       diffuseColor *= mix(sky,vec4(.138,.059,.278,1.),smoothstep(.84,1.,vMapUv.y));
-    `);
+    `).replace('#include <fog_fragment>',horizonFog(.385,.55));
   };
   const sky=new Mesh(backdrop,paint);
   sky.name='Dockyard · West terminal to east shipping lane';

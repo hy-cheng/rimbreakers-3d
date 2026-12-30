@@ -1,8 +1,9 @@
 import { Concrete, dryConcrete } from './coastConcrete';
 import { lowerTown } from './lowerTown';
 import { harbourWater } from './coastWater';
+import { horizonFog } from './venueFog';
 import { district } from './coastDistrict';
-import { CanvasTexture, SRGBColorSpace, type Object3D } from 'three';
+import { CanvasTexture, SRGBColorSpace, type MeshBasicMaterial, type Object3D } from 'three';
 import type { Artwork } from './arenaFans';
 import { Paint, type Point } from './platformMesh';
 import { quartier } from './quartier';
@@ -33,8 +34,13 @@ export function buildCoast(root:Object3D, art:Artwork, id:keyof typeof districts
     arc.skin(rim(i,50),rim(i+1,50),rim(i+1,129),rim(i,129),u(i),0,u(i+1),.012);
     arc.skin(rim(i,-1),rim(i+1,-1),rim(i+1,50),rim(i,50),u(i),.012,u(i+1),.786);
   }
-  ridge.mount(root,'Outer bay hills',art.get('coast-ridge')!);
-  horizon.mount(root,'Mediterranean skyline',art.get('coast-bay')!);
+  const shore=(mat:MeshBasicMaterial)=>{
+    if(id==='undertow') mat.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',horizonFog(.213,.44));
+    };
+  };
+  ridge.mount(root,'Outer bay hills',art.get('coast-ridge')!,false,shore);
+  horizon.mount(root,'Mediterranean skyline',art.get('coast-bay')!,false,shore);
   let seed=737;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   harbourWater(root,y);

@@ -1,7 +1,7 @@
 import {
   AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry,
   DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh,
-  MeshStandardMaterial, Object3D, PlaneGeometry, Points, Quaternion, ShaderMaterial, Vector3,
+  MeshStandardMaterial, Object3D, PlaneGeometry, Points, Quaternion, ShaderMaterial, UniformsLib, UniformsUtils, Vector3,
 } from 'three';
 import { detailPromenade } from './coastArtPier';
 import { townLanding } from './boardwalkLanding';
@@ -144,10 +144,12 @@ export class Scenery {
 
   finish(motion = '') {
     const material = new ShaderMaterial({
-      uniforms: { time: this.clock, haze: { value: new Color(this.haze) } },
+      fog: true,
+      uniforms: { ...UniformsUtils.clone(UniformsLib.fog), time: this.clock, haze: { value: new Color(this.haze) } },
       clipping: true,
       vertexShader: `
         #include <clipping_planes_pars_vertex>
+        #include <fog_pars_vertex>
         uniform float time;
         uniform vec3 haze;
         varying vec3 tint;
@@ -166,16 +168,23 @@ export class Scenery {
           float lit = smoothstep(.86, .99, instanceColor.r);
           vec3 surface = instanceColor * mix(shade, vec3(1.), lit);
           ${this.illumination}
-          float mist = .59 * smoothstep(20., 142., length(mvPosition.xyz));
-          tint = mix(surface, haze, mist * (1. - .75 * lit));
+          #include <fog_vertex>
+          #ifdef USE_FOG
+            tint = surface;
+          #else
+            float mist = .59 * smoothstep(20., 142., length(mvPosition.xyz));
+            tint = mix(surface, haze, mist * (1. - .75 * lit));
+          #endif
         }`,
       fragmentShader: `
         #include <clipping_planes_pars_fragment>
+        #include <fog_pars_fragment>
         varying vec3 tint;
         void main() {
           #include <clipping_planes_fragment>
           gl_FragColor = vec4(tint, 1.);
           #include <colorspace_fragment>
+          #include <fog_fragment>
         }`,
     });
     for (const [shape, parts] of this.parts) {
@@ -214,8 +223,8 @@ const noise = `
 // ridge in that band so it remains visible beneath the top of the frame.
 function sky(stage: Group, clock: Clock, id: string) {
   const sky = new Mesh(new BoxGeometry(), new ShaderMaterial({
-    side: BackSide, depthWrite: false,
-    uniforms: { time: clock },
+    side: BackSide, depthWrite: false, fog: id === 'boardwalk',
+    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), time: clock },
     vertexShader: `
       varying vec3 ray;
       void main() {
@@ -224,6 +233,7 @@ function sky(stage: Group, clock: Clock, id: string) {
         gl_Position = clip.xyww;
       }`,
     fragmentShader: `
+      #include <fog_pars_fragment>
       uniform float time;
       varying vec3 ray;
       ${noise}
@@ -242,6 +252,11 @@ function sky(stage: Group, clock: Clock, id: string) {
           float land = .004 + .028 * field(d.xz*7.) + .006*field(d.xz*49.);
           land *= smoothstep(.075,.34,sun);
           col = mix(vec3(.61,.43,.55),col,smoothstep(land-.001,land,a));
+          #ifdef USE_FOG
+            // Carry the marine layer up the ridge without veiling the sun.
+            float band = (1.-smoothstep(-.024,.064,a)) * smoothstep(.02,.25,sun);
+            col = mix(col,fogColor,band);
+          #endif
         ` : `
           vec3 col = mix(vec3(1.,.66,.64),vec3(.29,.23,.48),smoothstep(.0,.24,a));
           col += (clouds-.5)*.22;
@@ -265,9 +280,11 @@ function lamps(b: Scenery, centers: number[], radius: number) {
   geometry.setAttribute('position', new Float32BufferAttribute(centers, 3));
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending, clipping: true,
-    uniforms: { pixels: { value: 1 }, time: b.clock },
+    fog: true,
+    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), pixels: { value: 1 }, time: b.clock },
     vertexShader: `
       #include <clipping_planes_pars_vertex>
+      #include <fog_pars_vertex>
       uniform float pixels, time;
       varying float power;
       void main() {
@@ -276,15 +293,20 @@ function lamps(b: Scenery, centers: number[], radius: number) {
         mvPosition.xyz -= normalize(mvPosition.xyz)*.42;
         gl_Position = projectionMatrix * mvPosition;
         gl_PointSize = clamp(pixels * projectionMatrix[1][1] / gl_Position.w, 3., 160.);
+        #include <fog_vertex>
         power = .88+.07*sin(time*1.7+position.x);
       }`,
     fragmentShader: `
       #include <clipping_planes_pars_fragment>
+      #include <fog_pars_fragment>
       varying float power;
       void main() {
         #include <clipping_planes_fragment>
         float r = length(gl_PointCoord-.5)*2.;
         gl_FragColor = vec4(1.,.48,.17,power*max(0.,exp(-3.8*r)-.023));
+        #ifdef USE_FOG
+          gl_FragColor.a *= 1. - smoothstep(fogNear, fogFar, vFogDepth);
+        #endif
       }`,
   });
   const halos = new Points(geometry, material);
@@ -390,14 +412,19 @@ function waterfront(root: Object3D, b: Scenery) {
 
   // A single continuous sea replaces the seam between the two exported grids.
   const sea = new Mesh(new PlaneGeometry(350, 350), new ShaderMaterial({
-    uniforms: { time: b.clock },
+    fog: true,
+    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), time: b.clock },
     vertexShader: `
+      #include <fog_pars_vertex>
       varying vec3 world;
       void main(){
         world = (modelMatrix*vec4(position,1.)).xyz;
-        gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
+        vec4 mvPosition = viewMatrix * vec4(world,1.);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
       }`,
     fragmentShader: `
+      #include <fog_pars_fragment>
       varying vec3 world;
       uniform float time;
       ${noise}
@@ -463,6 +490,12 @@ function waterfront(root: Object3D, b: Scenery) {
         col = mix(col,vec3(.45,.9,.86),.42*(1.-smoothstep(.08,.45,wash)));
         col = mix(col,vec3(.9,1.,.97),(1.-smoothstep(.05,.09+feather,wash))*smoothstep(.12,.48,chop));
         gl_FragColor = vec4(col,1.);
+        #include <fog_fragment>
+        #ifdef USE_FOG
+          // Warm light scattered in the haze still follows the sunset and swell.
+          gl_FragColor.rgb += fogFactor * (vec3(.17,.11,.038)*exp(-sun*5.)
+            + vec3(.039,.054,.071)*(wave-.47));
+        #endif
       }`,
   }));
   sea.name = 'City ocean';
@@ -584,9 +617,11 @@ function launches(b:Scenery) {
   canvas.setAttribute('position',new Float32BufferAttribute(sails,3));
   canvas.setAttribute('color',new Float32BufferAttribute(colors,3));
   const rig = new Mesh(canvas,new ShaderMaterial({
-    uniforms: { time: b.clock }, side: DoubleSide, vertexColors: true, clipping: true,
+    fog: true, uniforms: { ...UniformsUtils.clone(UniformsLib.fog), time: b.clock },
+    side: DoubleSide, vertexColors: true, clipping: true,
     vertexShader: `
       #include <clipping_planes_pars_vertex>
+      #include <fog_pars_vertex>
       varying vec3 cloth;
       uniform float time;
       void main() {
@@ -594,16 +629,19 @@ function launches(b:Scenery) {
         vec3 p = position;
         ${bob}
         vec4 mvPosition = modelViewMatrix * vec4(p,1.);
+        #include <fog_vertex>
         #include <clipping_planes_vertex>
         gl_Position = projectionMatrix * mvPosition;
       }`,
     fragmentShader: `
       #include <clipping_planes_pars_fragment>
+      #include <fog_pars_fragment>
       varying vec3 cloth;
       void main() {
         #include <clipping_planes_fragment>
         gl_FragColor = vec4(cloth,1.);
         #include <colorspace_fragment>
+        #include <fog_fragment>
       }`,
   }));
   rig.name = 'City sails';

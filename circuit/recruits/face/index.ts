@@ -16,7 +16,7 @@ export function recruitFace(id:Recruit,head:Sculpt,skin:string,material?:Materia
   const form=complexion(head,skin,fit);
   details(head,form,fit,skin,id);
   beard(head,form,fit);
-  expressionEyes(head,form,fit,skin);
+  expressionEyes(head,form,fit,skin,material);
   lips(head,form,fit,skin);
   return form;
 }

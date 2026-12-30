@@ -12,7 +12,7 @@ import { armJoint, digitIndex, Joint, legJoint, smooth, Tailor } from './mesh';
 import { colors, sides, wears, type Body, type Side } from './roster';
 import { jersey, type Fitting } from './uniform';
 import { arm, leg } from './limbs';
-import { shoe } from './shoes';
+import { fitForefoot, shoe } from './shoes';
 import { wardrobe } from './fabric';
 import { equipment, kenzoSeam, tallSockTop, teoCalfInk } from './wardrobe';
 import type { Paint } from './rig';
@@ -445,6 +445,7 @@ export function athleteKit(b:Body,paint:Paint,kit:Uniform,fit:Fitting,print=ward
   };
   let rims!:Map<number,Vector3[]>;
   const shorts=part('Jersey and shorts',m=>{rims=jersey(m,b,c,fit);});
+  const forefeet:((pose:Pose,originY:number)=>void)[]=[];
   for(const side of sides){
     const label=side===1?'Left ':'Right ';
     const open=!val||side===-1;
@@ -462,7 +463,8 @@ export function athleteKit(b:Body,paint:Paint,kit:Uniform,fit:Fitting,print=ward
         join('knee join',kneeTop,35.98);
       }
     }
-    part(label+'shoe',m=>shoe(m,b,side,c));
+    const boot=part(label+'shoe',m=>shoe(m,b,side,c));
+    forefeet.push(fitForefoot(boot.get('shoe')!,side,b,base.joints,base.bind));
   }
   // Form the seams before redistributing the wrist twist. This includes
   // both copies of each edge as well as the low ends of long sleeves.
@@ -495,6 +497,7 @@ export function athleteKit(b:Body,paint:Paint,kit:Uniform,fit:Fitting,print=ward
   }
   function apply(pose:Pose,cloth?:Air){
     base.apply(pose);
+    for(const flex of forefeet)flex(pose,base.root.position.y);
     twist?.(pose);
     motion.apply(pose,cloth);
   }

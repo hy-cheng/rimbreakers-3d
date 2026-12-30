@@ -6,6 +6,27 @@ import { mock } from 'node:test';
 import { Box3, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, TextureLoader, Texture, SRGBColorSpace, Vector3 } from 'three';
 import { isPreviewCourt, previewCourts, tourCourts } from './previewCourts.ts';
 import { venues } from './venues.mjs';
+import { positionVenueFog, venueFog } from './venueFog.ts';
+
+// Compare the depth of the fog relative to the same world point across
+// both ends of an Action orbit and the two Broadcast lenses.
+for (const id of ['musclebeach','boardwalk','undertow','dockyard','moonveilmanor']) {
+  const fog = venueFog(id);
+  assert.ok(fog.isFog, id);
+  const lens = new PerspectiveCamera();
+  for (const eye of [[19.83,6.35,0],[-13.13,6.35,0],[1.74,6.35,14.34],[0,24.51,37.81],[1.35,13.16,39.43]]) {
+    lens.position.set(...eye);
+    lens.lookAt(-3,1,0);
+    lens.updateMatrixWorld();
+    positionVenueFog(fog,lens);
+    const centre = new Vector3().applyMatrix4(lens.matrixWorldInverse);
+    assert.ok(Math.abs(fog.near + centre.z - 31) < 1e-6, id);
+    assert.ok(Math.abs(fog.far + centre.z - 71) < 1e-6, id);
+  }
+}
+for (const id of ['quartier','palmcove','blocs','sakura','cage']) assert.equal(venueFog(id),null,id);
+assert.equal(venueFog('rooftop').density,.0052);
+assert.equal(venueFog('streetcourt').density,.0068);
 
 // Resolve Vite-style local imports and atlas JSON in Node 24.
 const hooks = registerHooks({
@@ -22,7 +43,7 @@ const expected = {
   firehouse: [],
   mallatrium: [],
   weightroom: [],
-  musclebeach: ['backdrop'],
+  musclebeach: ['walk', 'locals', 'lifters'],
   moonveilmanor: ['backdrop'],
   cinemasquare: [],
   highschooltrack: [],
@@ -60,6 +81,121 @@ mock.method(TextureLoader.prototype, 'loadAsync', async url => {
   return new Texture({ width, height });
 });
 
+function verifyIronTide(root,meshes,update) {
+  const bounds=name=>new Box3().setFromObject(root.getObjectByName(name));
+  assert.equal(previewCourts.musclebeach,'Iron Tide');
+  assert.equal(root.getObjectByName('Pacific sky at infinity').frustumCulled,false);
+  const surf=bounds('Pacific surf'), sand=bounds('Dry beach and wet sand');
+  assert.ok(sand.min.z>18 && surf.min.z>50 && sand.max.z>surf.min.z);
+  const path=root.getObjectByName('Continuous Ocean Walk paving');
+  for(const x of [-58,-21,21,58])for(const z of [-18,0,16]){
+    const down=new Raycaster(new Vector3(x,4,z),new Vector3(0,-1,0));
+    assert.ok(down.intersectObject(path).length,'Missing land behind a basket');
+  }
+  const gym=bounds('Squat racks, iron and rings');
+  assert.ok(gym.min.x < -12 && gym.max.x > 12 && gym.max.z < -9 && gym.max.y>2.5);
+  assert.ok(bounds('Ocean Walk shop windows').max.z<gym.min.z-4);
+  const pen=root.getObjectByName('Beach weight pen');
+  const rail=bounds('Pen chain link').max.z, sign=bounds('Iron Tide weight yard sign');
+  const courtside=[];
+  for(const mesh of pen.children.filter(o=>o.name.startsWith('Spectators '))){
+    const {position,corner}=mesh.geometry.attributes;
+    if(!corner)continue;
+    for(let i=0;i<position.count;i+=4){
+      const x=position.getX(i),z=position.getZ(i);
+      if(z<=rail)continue;
+      assert.ok(z < -8.25 && corner.getW(i) > 0,'Fans watch from outside the sideline');
+      assert.ok(corner.getY(i+2)>1.5,'Standing spectators only');
+      if(Math.abs(x)<2.7)assert.ok(position.getY(i)+corner.getY(i+2)<sign.min.y,'Iron Tide sign stays clear');
+      courtside.push(x);
+    }
+  }
+  assert.ok(courtside.some(x=>Math.abs(x)<.5),'Fans gather across the open gym entrance');
+  for(const side of [-1,1]){
+    assert.ok(courtside.some(x=>x*side>1 && x*side<2.5));
+    assert.ok(courtside.some(x=>x*side>4 && x*side<7));
+    assert.ok(courtside.some(x=>x*side>10));
+  }
+  const courts=meshes.filter(o=>o.name==='Pickup court');
+  const boxes=courts.map(o=>new Box3().setFromObject(o));
+  assert.equal(courts.length,3);
+  assert.ok(boxes.some(box=>box.max.x < -20) && boxes.some(box=>box.min.x > 20));
+  for(const {parent} of courts){
+    const people=parent.children.filter(o=>o.name==='Promenade locals'||o.name.startsWith('Spectators '));
+    assert.deepEqual(people.map(o=>o.name),['Spectators silhouettes']);
+    const {feet,facing,variety}=people[0].geometry.attributes;
+    let onCourt=0;
+    for(let i=0;i<feet.count;i++){
+      assert.equal(facing.getW(i),5,'Standing pose');
+      assert.ok(variety.getW(i)<0,'Bystanders stay still during cheers');
+      const spot=new Vector3().fromBufferAttribute(feet,i);
+      if(Math.abs(spot.x)<12 && Math.abs(spot.z)<6.7)onCourt++;
+      const {x,z}=parent.localToWorld(spot);
+      // Project the feet onto the backboard plane from the Action camera.
+      const offset=Math.abs(z)*(14.96+12)/(14.96+Math.abs(x));
+      assert.ok(offset>1.15,'Keep silhouettes clear of the glass and clock');
+    }
+    assert.ok(onCourt>0,'Standing group on each adjacent court');
+  }
+  const athletes=meshes.filter(o=>o.name==='Weightlifting sprites');
+  assert.ok(athletes.length>=2 && athletes.every(o=>o.geometry.attributes.across));
+  const lens=new PerspectiveCamera(43.5,16/9,5,240);
+  const backboards=root.getObjectsByProperty('name','Pickup goals');
+  assert.equal(backboards.length,courts.length);
+  for(const side of [-1,1]){
+    lens.position.set(-side*14.96,6.35,0);
+    lens.lookAt(0,0,0);lens.updateMatrixWorld();
+    update({lens,getCameraMode:()=>'2k'});
+    for(const goals of backboards)assert.equal(goals.visible,goals.parent.position.x*side>0);
+    assert.ok(athletes[0].visible);
+  }
+  for(const z of [39.43,-39.43]){
+    lens.position.set(0,13.16,z);
+    lens.lookAt(0,0,0);lens.updateMatrixWorld();
+    update({lens,getCameraMode:()=>'sideline'});
+    assert.equal(root.getObjectByName('Ocean Walk storefronts').visible,z>0);
+    assert.equal(root.getObjectByName('Beach weight pen').visible,z>0);
+    assert.equal(root.getObjectByName('Beach seating').visible,z<0);
+  }
+}
+
+function verifyManor(root,meshes,update) {
+  const bounds=name=>new Box3().setFromObject(root.getObjectByName(name));
+  const door=bounds('Moonveil door and oriel glass');
+  assert.ok(door.max.z < -16 && door.max.z-door.min.z > 4, 'Set the house beyond the garden');
+  assert.ok(door.min.x > -14 && door.max.x < 14, 'Keep both ends free of buildings');
+  assert.equal(root.getObjectByName('Moonveil sky at infinity').frustumCulled,false);
+  const walk=bounds('Meandering woodland path'),brook=bounds('Forest brook');
+  assert.ok(walk.max.x < -15.99 && walk.min.x < -46);
+  assert.ok(brook.min.x > 17.99 && brook.max.x > 46);
+  assert.ok(bounds('Oak walk shrubs').max.x < -14.4, 'Keep the end border behind the baseline');
+  assert.ok(bounds('Stream bank shrubs').min.x > 14.4, 'Keep leaves off the paving by the brook');
+  const forest=meshes.filter(m=>m.name==='Moonlit tree line').map(m=>new Box3().setFromObject(m));
+  assert.ok(forest.some(box=>box.min.x < -70 && box.max.x < -20));
+  assert.ok(forest.some(box=>box.max.x > 70 && box.min.x > 20));
+
+  // The lens can start behind the trees and move inside their footprint.
+  // Exercise the real cutaways and trace to both keys and all four corners.
+  const lens=new PerspectiveCamera();
+  for(const [x,y,z] of [[19.83,6.35,0],[-22,6.35,0],[-5.53,6.35,15.99],
+    [0,24.51,37.81],[1.35,13.16,39.43],[-1.35,13.16,39.43]]){
+    lens.position.set(x,y,z);
+    lens.lookAt(0,0,0);
+    lens.updateMatrixWorld();
+    update({lens,getCameraMode:()=>y>10?'sideline':'2k'});
+    const visible=[];
+    root.traverseVisible(o=>{if(o.isMesh&&o.frustumCulled)visible.push(o);});
+    for(const side of [-1,1]){
+      for(const target of [[12*side,3.05,0],[13*side,.15,7],[13*side,.15,-7]]){
+        const dir=new Vector3(...target).sub(lens.position),far=dir.length();
+        const ray=new Raycaster(lens.position,dir.normalize(),0,far);
+        const hit=ray.intersectObjects(visible,false)[0];
+        assert.ok(!hit,'Manor sightline to '+target+' blocked by '+hit?.object.name);
+      }
+    }
+  }
+}
+
 // The old flat backdrops passed the asset-list test. Verify the distance
 // between the playable space, modelled foreground and painted horizon too.
 function verifyScene(id, root, update) {
@@ -72,6 +208,8 @@ function verifyScene(id, root, update) {
     const box = new Box3().setFromObject(root);
     assert.ok(box.min.x < -15 && box.max.x > 15 && box.min.z < -10 && box.max.z > 10, id);
     assert.ok(box.max.y > 4 && meshes.length > 2, id);
+    if(id==='musclebeach')verifyIronTide(root,meshes,update);
+    if(id==='moonveilmanor')verifyManor(root,meshes,update);
     if(id==='weightroom'){
       const glazing=meshes.filter(m=>m.name.endsWith('Westhaven training room glazing'));
       assert.equal(glazing.length,1);
@@ -110,6 +248,7 @@ function verifyScene(id, root, update) {
     const sea = bounds('Inner harbour');
     assert.ok(sea.min.y < -1 && sea.min.z < -100 && sea.max.x > 100);
     assert.ok(bounds('Salt-stained paving').max.y < 0);
+    if (id === 'undertow') assert.ok(one('Inner harbour').material.fog);
     const dry = one('Quay foundation').material.map;
     assert.ok(dry?.isCanvasTexture);
     const key = {
@@ -310,14 +449,16 @@ try {
     const sheets = ['park-crowd', 'block-crowd', ...paintings.map(p => id + '-' + p)];
     if (!Object.hasOwn(tourCourts,id) && !paintings.includes('backdrop')) sheets.push('coast-ridge', 'coast-bay', 'coast-walls');
     if (id === 'blocs' || id === 'quartier' || id === 'palmcove') sheets.push('lower-town');
+    if (id === 'musclebeach') sheets.push('stoop-seats');
     if (id === 'blocs') sheets.push('stoop-seats', 'curbside');
     if (id === 'weightroom' || id === 'firehouse') sheets.push('brick-row');
     if (id === 'platform') sheets.push('summer-park');
     assert.deepEqual(new Set(art.keys()), new Set(sheets), id);
     for (const map of art.values()) assert.equal(map.colorSpace, SRGBColorSpace);
     const root = new Group();
-    buildVenue(root, art);
-    const update = mountFans(root, id, art);
+    const view = buildVenue(root, art);
+    const banks = mountFans(root, id, art);
+    const update = cam => { banks(cam); view?.(cam); };
     verifyScene(id, root, update);
   }
   for (const [id, key] of [['cage','brick-row'], ['projects','block-wall'], ['penthouse','uptown']]) {

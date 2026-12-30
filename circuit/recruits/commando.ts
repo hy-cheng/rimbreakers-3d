@@ -25,6 +25,18 @@ export const commando:Style=({head,id,loose})=>{
   };
   ring(0,.41,rubber);ring(.052,.17,rim);
   for(const s of [-1,1]){
+    // Webbing, rail and fasteners follow the helmet instead of hovering at the temples.
+    for(const a of [s*.87,s*2.32]){
+      head.grid(6,16,(u,t)=>({p:dome(a+(u-.5)*.26,t,.12),c:u===0||u===1?rim:rubber,art:steel}),true);
+    }
+    const rail=(t:number,r:number):Knot[]=>Array.from({length:19},(_,i)=>[...dome(s*(.72+i*.069),t,.16),r]);
+    head.tube(rail(.19,.49),rubber,steel,[0,1,0],2,8);
+    head.tube(rail(.21,.33),rim,steel,[0,1,0],2,8);
+    for(let i=0;i<7;i++){
+      const a=s*(.77+i*.19);
+      head.oval(dome(a,.19,.54),[.23,.21,.22],rubber,steel,8,6);
+      if(i%3===0)head.oval(dome(a,.19,.69),[.14,.14,.14],'#ACADAE',steel,8,6);
+    }
     for(const a of [.65,1.79,2.58]){
       const seam:Knot[]=Array.from({length:14},(_,i)=>[...dome(a*s,i/13,.025),heavy?.105:.069]);
       head.tube(seam,rubber,steel,[s,0,0],2,7);
@@ -36,6 +48,7 @@ export const commando:Style=({head,id,loose})=>{
     if(heavy)head.tube([[5*s,-1.89,.45,.29],[4.55*s,-4.46,1.75,.32],[2.63*s,-6.56,2.89,.36],[0,-7.22,3.47,.39]],rubber);
   }
   if(!heavy){
+    head.oval([-5.12,-3.91,1.68],[.21,.67,.22],'#D6A34A',steel);
     const tails=loose('crop');
     for(let i=-3;i<=3;i++){
       const x=i*.87;
@@ -50,6 +63,12 @@ export const commando:Style=({head,id,loose})=>{
     },true);
     for(let i=0;i<2;i++)head.tube([[-3.51,-3.86-i,4.65,.06],[0,-4.87-i,6.27-i*.23,.11],[3.51,-3.86-i,4.65,.06]],shell);
   }
+  for(const s of [-1,1]){
+    head.tube([[s*.56,1.2,6.48,.23],[s*.71,2.83,6.34,.27],[s*.78,4.24,5.73,.2]],rubber);
+    head.oval([s*.59,1.45,6.92],[.13,.13,.11],'#A9ABBE',steel,8,6);
+  }
+  head.tube([[0,2.21,6.42,.62],[0,3.63,6.13,.6],[0,4.32,5.61,.48]],shell,steel);
+  for(let i=0;i<3;i++)head.tube([[-.53,2.6+i*.47,7-i*.1,.095],[.53,2.6+i*.47,7-i*.1,.095]],rubber);
   head.oval([0,1.06,6.03],[1.42,1.55,.66],rubber,steel);
   head.oval([0,.98,6.49],[.91,1.22,.48],rim,steel);
   head.tube([[0,1.37,6.81,.45],[0,-.78,6.85,.43],[0,-1.8,6.74,.44]],rubber);
@@ -63,8 +82,11 @@ export const commando:Style=({head,id,loose})=>{
     const lens=(offset:number,radius:number,depth:number,color:string)=>
       head.oval([x,y,z+offset],[r*radius,r*radius,depth],color,steel,20,10);
     head.tube([[x*.83,y,4.9,r*1.12],[x,y,z-1.52,r*1.32],[x,y,z-.33,r*1.23]],shell,steel,[0,1,0],4,20);
+    for(const offset of [-1.85,-1.42])lens(offset,1.38,.12,rubber);
     lens(-.83,1.34,.31,rubber);lens(-.48,1.26,.24,rim);lens(-.24,1.2,.22,rubber);
+    lens(-.16,1.04,.16,'#417284');
     lens(-.1,.97,.16,'#11778A');lens(.01,.79,.15,'#27CDDE');
+    head.oval([x+.41*r,y-.43*r,z+.13],[.12*r,.1*r,.05],'#9BFFFF',steel,8,6);
     head.oval([x-.23*r,y+.25*r,z+.15],[.28*r,.21*r,.06],'#C6FCFF',steel,12,6);
   }
 };

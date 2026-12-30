@@ -1,6 +1,6 @@
 import {
   ACESFilmicToneMapping, AdditiveBlending, BackSide, Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight,
-  Float32BufferAttribute, FogExp2, Group, HemisphereLight, InstancedMesh, Material, Matrix4,
+  Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Material, Matrix4,
   Mesh, MeshDepthMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, Plane, PointLight,
   Points, Scene, ShaderMaterial, Texture, Vector3, WebGLRenderer,
 } from 'three';
@@ -9,6 +9,7 @@ import { gamePixelRatio, mobileBudget } from '../mobileBudget';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { CameraMode, CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
+import { positionVenueFog, venueFog } from './venueFog';
 import { mountGoalClocks } from './goalClock';
 import { mountHomeSign, homeForVenue } from './homeCourt';
 import { mountGoals } from './goalImpact';
@@ -839,8 +840,7 @@ class ArenaScene {
       this.renderer.shadowMap.needsUpdate = true;
       const lights = lighting[id] ?? standard;
       this.scene.background = new Color(lights.sky);
-      this.scene.fog = id === 'rooftop' ? new FogExp2(0x8598bd, .0052) : null;
-      if (id === 'streetcourt') this.scene.fog = new FogExp2(0xc8dcdf, .0068);
+      this.scene.fog = venueFog(id);
       // Include the intersection and park in the sun's footprint. A 20 m
       // shadow frustum bisects the far curb and the playground canopy.
       const street = id === 'streetcourt';
@@ -905,6 +905,7 @@ class ArenaScene {
     this.fill.intensity = 1 + .45 * Math.max(hype, cam.scorePulse);
     const eye = cam.lens.position;
     const broadcast = mode === 'sideline';
+    positionVenueFog(this.scene.fog, cam.lens);
     const switched = this.lastMode !== mode;
     if (switched) {
       this.lastMode = mode;

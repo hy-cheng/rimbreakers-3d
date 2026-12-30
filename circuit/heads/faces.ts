@@ -13,15 +13,15 @@ type Jaw=[cheek:number,jaw:number,chin:number,floor:number,depth:number,nose:num
 type Fit=Lips&{jaw:Jaw};
 // The sisters share a face and eye colour. Rin wears the asymmetric grin.
 const twin:WomanFit={
-  size:.99,brow:'#20151B',iris:'#AB4610',light:'#FF9326',lash:'#311A29',lip:'#B4503C',
+  size:.99,socket:[2.21,-1.94,.395,.49,1.12,.93],brows:[.29,.184,.057],brow:'#20151B',iris:'#AB4610',light:'#FF9326',lash:'#311A29',lip:'#B4503C',
 };
 const women={
   ren:twin,
-  rin:{...twin,mood:'smirk'},
-  streamer:{size:.975,brow:'#9C244B',iris:'#A90E52',light:'#FF61AC',lash:'#311A29',lip:'#AC4546',mood:'call'},
-  blackout:{size:1.025,brow:'#24181C',iris:'#02BBD9',light:'#67FFFF',lash:'#311A29',lip:'#9E333F'},
+  rin:{...twin,socket:[2.21,-1.94,.35,.42,1.08,.93],brows:[.31,.181,-.077],mood:'smirk'},
+  streamer:{size:.975,socket:[2.38,-2.12,.36,.18,1.26,.96],brows:[.34,.205,.138],brow:'#9C244B',iris:'#A90E52',light:'#FF61AC',lash:'#311A29',lip:'#AC4546',mood:'call'},
+  blackout:{size:1.025,socket:[2.32,-1.84,.485,.64,1.21],brows:[.19,.25,-.078],brow:'#24181C',iris:'#02BBD9',light:'#67FFFF',lash:'#311A29',lip:'#9E333F'},
 } satisfies Partial<Record<OpponentId,WomanFit>>;
-export const blackoutEyeScale=women.blackout.size;
+export const blackoutEyes=women.blackout;
 export const isWoman=(id:OpponentId):id is keyof typeof women=>Object.hasOwn(women,id);
 export type LocalFaceId=Exclude<OpponentId,keyof typeof women>;
 
@@ -143,6 +143,10 @@ function age(id:LocalFaceId,head:Sculpt,form:Form,skin:string){
   }
 }
 
+export function headScale(id:OpponentId){
+  return id==='kahuna'?1.2:id==='landlord'?1.18:1;
+}
+
 export function portrait(id:OpponentId,head:Sculpt,skin:string,material?:Material):Form {
   if(isWoman(id)){
     const fit=women[id],form=sculptWoman(head,skin,fit,material);
@@ -159,7 +163,7 @@ export function portrait(id:OpponentId,head:Sculpt,skin:string,material?:Materia
   const fit=faces[id],form=features(id,fit.jaw);
   complexion(id,head,form,skin);
   age(id,head,form,skin);
-  expressionEyes(head,form,id,skin);
+  expressionEyes(head,form,id,skin,headScale(id),material);
   expressionLips(head,id,skin,form,fit);
   return form;
 }

@@ -38,7 +38,7 @@ export const studio=`{
     vec3 plane=paper*mix(vec3(.82,.57,.61),vec3(1.01,.975,.99),mask);
     plane*=1.-.22*fringe;
     vec2 tip=(vLocal.xy-vec2(.105*sign(vSunLocal.x),noseY))/vec2(.21,.32);
-    #ifdef AMBER_EYES
+    #if defined(AMBER_EYES) && !defined(MENS_EYE_HEIGHT)
       // A small tapered accent rolls off the actual nasal ridge.
       float glint=.72*(1.-smoothstep(.23,.91,length(vec2(1.28*tip.x+.36*tip.y,tip.y))));
     #else

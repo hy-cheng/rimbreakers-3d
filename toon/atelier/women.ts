@@ -1,21 +1,17 @@
-import {Color,ShaderMaterial,Vector2,type Material} from 'three';
-import {clamp,mix,type Point} from '../heads/mesh';
-import type {Form} from '../heads/portrait';
-import {section,smooth,type Expression,type Sculpt} from '../heads/sculpt';
-import {atelierFace} from './face';
-import {valSurface} from './valSurface';
+import type { Material } from 'three';
+import { clamp, mix, type Point } from '../heads/mesh';
+import type { Form } from '../heads/portrait';
+import { section, smooth, type Sculpt } from '../heads/sculpt';
+import { eyeOffset, paintEyes, type EyeFit } from './eyes';
+import { atelierFace } from './face';
+import { valSurface } from './valSurface';
 
-type Iris={iris:string;light:string};
-export type WomanFit=Iris & {
+export type WomanFit=EyeFit & {
   size:number;
-  brow:string;
-  lash?:string;
-  lashes?:{thickness?:number;wing?:number;lowerFlick?:boolean};
+  brows?:[arch:number,weight:number,lift:number];
   lip?:string;
-  right?:Iris;
-  star?:boolean;
-  wink?:1|-1;
   mood?:'call'|'smirk';
+  grin?:number;
 };
 
 // The head and its eyelids use a single uniform scale. Return the same
@@ -41,24 +37,10 @@ function sockets(size:number):Form{
 }
 
 export function sculptWoman(head:Sculpt,skin:string,fit:WomanFit,material?:Material):Form {
-  const {size,iris,light,right}=fit;
-  const painted=material instanceof ShaderMaterial&&!!material.uniforms.portraitMask;
-  if(painted){
-    material.defines.AMBER_EYES=1;
-    material.defines.CAST_EYES=1;
-    Object.assign(material.uniforms,{
-      gaze:{value:new Vector2()},eyeSize:{value:size},starLight:{value:fit.star?1:0},
-      leftDye:{value:new Color(iris)},leftLight:{value:new Color(light)},
-      rightDye:{value:new Color(right?.iris??iris)},rightLight:{value:new Color(right?.light??light)},
-    });
-  }
+  const {size}=fit;
+  const offset=eyeOffset(fit.socket);
+  const painted=paintEyes(material,fit,size,offset);
   head.lobe=side=>[side*4.25*size,-3.93*size,.29*size];
-  head.fit(size,()=>atelierFace(head,skin,painted,fit));
+  head.fit(size,()=>atelierFace(head,skin,painted,fit,offset));
   return sockets(size);
-}
-
-export function aimEyes(material:Material,acting:Expression){
-  if(material instanceof ShaderMaterial){
-    material.uniforms.gaze?.value.set(clamp(acting.gazeX??0,-1,1),clamp(acting.gazeY??0,-1,1));
-  }
 }

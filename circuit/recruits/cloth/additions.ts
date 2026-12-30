@@ -99,6 +99,7 @@ export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
     return;
   }
   if(id==='fader'||id==='cue'){
+      line(c,'#89F7F8',.2,'M-7 63L4.4 75M-1 62L3 66L6 64');
       fill(c,edge,'M-7 62L5 75L7 68L3 70Z');
       fill(c,id==='cue'?shirt:accent,'M-4 62L3 70L6 66L3 68Z');
   }
@@ -131,6 +132,7 @@ export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
   }
   both(c,()=>weave(c,'M6.12 73Q4.47 67 5.18 60H12V73Z',id==='flip'||id==='facet'?'shell':'mesh'));
   if(id==='flip'||id==='facet'){
+    c.save();if(id==='facet')c.scale(-1,1);
     fill(c,white,'M-10 60L10 78L5 68L9 69L-8 60Z');
     for(let i=0;i<9;i++){
       const x=-8+2*i,y=61.8+1.8*i;
@@ -139,9 +141,15 @@ export function warmup(c:Ctx,id:string,b:Body,back:boolean,p:Pattern){
     fill(c,accent,'M-7 68L-3 74L-2 71ZM2 63L9 67L6 62Z');
     line(c,white,.41,'M-10 60L10 78');
     line(c,'#8FDDEA',.19,'M-6 61L9 71.7');
+    fill(c,'#FFFFFFAD','M-6 62L4 71L2 68ZM2 69L6 73L4 69Z');
+    fill(c,'#97B4FF','M-6 69L-3 74L-4 70ZM2 63L6 64L6 62Z');
+    c.restore();
   }
   if(id==='trip'||id==='relay')both(c,()=>{
     const trace='M9 80L5.2 73L8.9 70L5.7 65L7.2 60';
+    fill(c,'#070A1F80','M4 72L8 70L5 66L3.7 68L.4 67L4.8 70Z');
+    line(c,'#53627A',.14,'M6 75L4 73L1.1 72M4.9 65L1 64L.4 62');
+    for(let i=0;i<3;i++)line(c,accent,.13,`M${2.4+i*.62} 69.4l.35 .6`);
     line(c,'#102239',1.14,trace);line(c,accent,.65,trace);
   });
   if(id==='reef')both(c,()=>line(c,'#88CFC1',.3,'M4 81Q9 77 10 71'));

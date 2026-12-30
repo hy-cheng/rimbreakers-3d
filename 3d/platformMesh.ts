@@ -117,7 +117,7 @@ export class Paint {
     this.uv.push(l,1-u,r,1-u,r,1-rightTop,l,1-t);
   }
 
-  mount(root: Object3D, name: string, map?: Texture, shadow=false) {
+  mount(root: Object3D, name: string, map?: Texture, shadow=false, configure?: (mat: MeshBasicMaterial) => void) {
     if (!this.xyz.length) return;
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.xyz,3));
@@ -129,6 +129,7 @@ export class Paint {
       alphaTest: map && !shadow ? .27 : 0, alphaToCoverage: !!map && !shadow,
       transparent:shadow,depthWrite:!shadow,
     });
+    configure?.(mat);
     const mesh = new Mesh(g,mat);
     mesh.name = name;
     root.add(mesh);
