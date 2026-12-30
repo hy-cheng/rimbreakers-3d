@@ -171,7 +171,9 @@ test('a stationary defender, distant closeout, screen, teammate or scripted coll
 
 for(const [name,roster,start,gather,dx,dy,minLean,maxLean] of [
   ['Mina',[8,10,7,11,50,24],120,246,.995,.10,17,20],
-  ['Malik',[50,10,7,11,24,8],80,245,1,0,3,7]
+  // The straight sprint now meets Mina after takeoff. Angle into her
+  // lane so this remains a grounded contact test.
+  ['Malik',[50,10,7,11,24,8],80,215,Math.sqrt(.99),-.10,3,7]
 ]){
   test(name+' braces through the gather, releases on balance and absorbs the return',async()=>{
     const sim=new WasmSimClient();
@@ -225,3 +227,50 @@ test('a grounded pickup inside a finish carries the bump, a clean lane stays cle
     }
   }
 });
+
+test('a defender riding the hip carries pressure past the bump into the next gather',()=>{
+  const step=pair();
+  step(1,.83);
+  for(let i=2;i<=37;i++)assert.deepEqual(step(i,.62),[true,true]);
+  for(let i=38;i<=53;i++)assert.deepEqual(step(i,.62,{offense:{actionId:A.ShotGather}}),[true,true]);
+  assert.deepEqual(step(54,.62,{game:{blocked:true}}),[false,false]);
+});
+
+// Six live slots, human ballhandler. Use the actual moving shot clock,
+// including a button release before the ball has left the hand.
+for(const [name,roster,take,start,cut,dy,x,y,shoot,button,first,release] of [
+  ['reverse',[50,10,7,11,21,24],1,105,257,.45,.9483070766687368,-.31735420012975163,354,1,354,376],
+  ['hang',[8,10,7,11,50,24],2,111,241,.31,.9519896459468349,-.3061302239407603,358,1,358,380],
+  ['contact',[8,10,7,11,50,24],3,108,227,.27,.9870005475896796,.16071689101545183,284,17,294,317],
+  ['scoop',[50,10,7,11,24,8],4,75,247,.38,.8919036273240003,-.45222551848197456,298,1,303,326]
+]){
+  test(name+' finish retains the chosen gather, eyes and release at 60 Hz',async()=>{
+    const sim=new WasmSimClient();
+    sim.mod=await (await import('../../../public/sim/rimbreakers_sim.mjs')).default();
+    assert.ok(sim.mod._sim_init());
+    sim.startMatch(1,false,300,3,false,roster);
+    sim.setFirstStep(true);
+    let last=0,progress=-1,head;
+    run(1,release+3,i=>{
+      const held=i<=start||i>=shoot+30?0:i<shoot?16:button;
+      const pressed=held&~last,released=last&~held;
+      last=held;
+      return sim.stepRaw({moveX:held?(i<=cut?1:x):0,moveY:held?(i<=cut?dy:y):0,held,pressed,released,
+        rsX:0,rsY:0,fwdX:0,fwdY:-1,rightX:1,rightY:0,chord:0,analog:true,keyboard:false,teamSize:3,dt:1/60});
+    },(i,s,at,ball,cast)=>{
+      if(i<first)return;
+      const p=s.players[0],f=cast.actors[0].frame;
+      if(i<release){
+        assert.equal(p.layContest,take);
+        assert.ok(p.layProgress>progress&&p.layProgress<=1);
+        progress=p.layProgress;
+        if(i>first+3)assert.ok(Math.min(at(0,J.RPalm).distanceTo(ball),at(0,J.LPalm).distanceTo(ball))<.28);
+      }else{
+        assert.equal(p.layContest,undefined);
+        if(i===release)assert.equal(s.phase,P.Shot);
+      }
+      if(head)assert.ok(head.angleTo(f.pose[J.Head].rotation)<.11,'head turn T'+i);
+      head=f.pose[J.Head].rotation.clone();
+    });
+  });
+}
