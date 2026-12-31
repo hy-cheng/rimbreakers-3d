@@ -47,7 +47,7 @@ function diadem(m:Sculpt){
     const band=dye(source,'#FFF3C3',.31*smooth(.32,.049,Math.abs(x-.11))+.28*v);
     const light=dye(band,'#FFFFFC',beam+bounce+.65*bevel);
     const tint=dye(ink,light,smooth(.051,.095,border));
-    return {p:[(5.723*r+fold+.069*(1-c))*x,y,-.52+(6.718*r+fold+.079*(1-c))*c],c:tint,art:[.629,0,.14]};
+    return {p:[(5.723*r+fold+.069*(1-c))*x,y,-.52+(6.718*r+fold+.079*(1-c))*c],c:tint,art:[.629,0,.43]};
   },true);
 }
 

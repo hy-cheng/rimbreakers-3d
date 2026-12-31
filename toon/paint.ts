@@ -2,7 +2,8 @@ import { amber } from './atelier/amber';
 import {studio} from './atelier/lighting';
 import {clothFinish,textile} from './atelier/textile';
 import { gouache } from './looks';
-import { hairDepth, hairPigment } from './hairDepth';
+import { hairDepth } from './hairDepth';
+import { hairPalette } from './hairPalette';
 import { bakeFaceLight } from './faceLight';
 import { BackSide, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, Vector2, type Texture } from 'three';
 
@@ -139,7 +140,8 @@ const fragmentShader = /* glsl */`
   #include <common>
   uniform float illustration;
   #ifndef PRINT
-    uniform float portraitMask,noseY,pigment;
+    uniform float portraitMask,noseY;
+    uniform vec3 palette[8];
   #endif
   #ifndef CONTOUR
     #include <shadowmap_pars_fragment>
@@ -208,16 +210,25 @@ const fragmentShader = /* glsl */`
       }
     #endif
     #ifndef PRINT
-      // Braids, coils and locs carry hand-painted ramps. Snap those to flat
-      // steps around the haircut's main pigment, which itself never shifts.
-      float strand=smoothstep(.035,.11,hair)*(1.-smoothstep(.61,.87,hair))*(1.-step(.5,vHead.y));
-      if(strand>0.) {
-        float value=dot(paper,vec3(.3,.59,.11))+.012;
-        float stops=1.5*log2(value/pigment)+.5;
-        float level=floor(stops),part=stops-level;
-        float soft=clamp(fwidth(stops),.02,.5);
-        level+=smoothstep(1.-soft,1.,part);
-        paper*=mix(1.,exp2(level/1.5)*pigment/value,strand);
+      // Hair and headwear carry hand-painted ramps. Snap every pixel to the
+      // nearest flat pigment chosen for this head, so no ramp survives.
+      // The same weighted cube root space as hairPalette.ts.
+      vec3 tone=pow(max(paper,0.),vec3(1./3.));
+      tone=mix(vec3(dot(tone,vec3(1./3.))),tone,1.8);
+      float spread=max(.0005,length(fwidth(tone)));
+      if(hair>.002 && hair<.42 && vHead.y<.5) {
+        vec3 first=palette[0],second=palette[0];
+        float near=9.,next=9.;
+        for(int i=0;i<8;i++) {
+          float d=distance(tone,palette[i]);
+          if(d<near) {next=near;second=first;near=d;first=palette[i];}
+          else if(d<next) {next=d;second=palette[i];}
+        }
+        // Blend only across the one pixel where two pigments meet.
+        float gap=next-near;
+        vec3 flatTone=mix(first,second,.5-.5*smoothstep(0.,spread,gap));
+        flatTone=max(mix(vec3(dot(flatTone,vec3(1./3.))),flatTone,1./1.8),0.);
+        paper=flatTone*flatTone*flatTone;
       }
     #endif
     #ifdef AMBER_EYES
@@ -393,14 +404,14 @@ export function createPaint() {
   function portrait() {
     const material = new ShaderMaterial({...base,lights:true,side:DoubleSide,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
-        illustration:{value:1},portraitMask:{value:.93},noseY:{value:-3.79},pigment:{value:.2},
+        illustration:{value:1},portraitMask:{value:.93},noseY:{value:-3.79},palette:{value:hairPalette()},
         faceMask:{value:mask},fringeDepth:{value:null}}});
     Object.assign(material.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1]});
     return material;
   }
   function fitHair(material:ShaderMaterial,root:Parameters<typeof hairDepth>[0]){
     const texture=hairDepth(root);
-    material.uniforms.pigment.value=hairPigment(root);
+    material.uniforms.palette.value=hairPalette(root);
     const facial=bakeFaceLight(root);
     material.uniforms.faceMask.value=facial;
     material.addEventListener('dispose',()=>facial.dispose());

@@ -17,25 +17,11 @@ export function plait(head:Sculpt,path:Knot[],axis:Point,hair:Hair,turns:number,
       const out=.39*d+.62*c;
       const centre=add(p,add(scale(w,across*width),scale(n,out*depth)));
       const side=Math.abs(c);
-      const gloss=smooth(.32,.91,side)*(.52+.37*Math.cos(2*a-.82));
       const fibre=.26+.59*Math.sin(b*3+.45*h);
       const lit=dye(hair.base,hair.light,.27+.19*d+.27*fibre);
       const dark=dye(hair.return,hair.edge,.69*smooth(.59,.05,Math.abs(c)));
       const tint=dye(dark,lit,smooth(-.08,.74,side)*(c>0?1:.72));
-      return {p:centre,c:dye(tint,hair.glint,gloss*(c>0?.33:.19)),art:[.26,0,hair.gloss]};
+      return {p:centre,c:tint,art:[.26,0,hair.gloss]};
     },true);
-    if(!fine&&Math.abs(turns)>2){
-      for(const side of [-1,1]){
-        head.grid(1,rows,(u,v,_i,j)=>{
-          const {p,w,n,width,depth}=frames[j],a=phase+tau*(v*turns+k/3);
-          const h=Math.sin(a),b=.39+.16*Math.sin(3*a)+.076*(u-.5);
-          const across=.57*h+.518*Math.sin(b);
-          const out=.39*Math.sin(2*a)+side*(.62*Math.cos(b)+.018);
-          const pos=add(p,add(scale(w,width*across),scale(n,depth*out)));
-          const c=dye(hair.light,hair.glint,.23+.15*Math.cos(2*a-.31));
-          return {p:pos,c,art:[.53,0,.16]};
-        },false,side<0);
-      }
-    }
   }
 }

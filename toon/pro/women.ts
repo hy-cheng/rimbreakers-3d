@@ -26,7 +26,7 @@ function roots(m:Sculpt,h:Ink){
     const comb=Math.cos(31*a+2.2*t+Math.sin(a*5));
     const r=Math.cos(b)*(1+.007*comb);
     return {p:[5.14*s*r,7.15*Math.sin(b),-.68+6.65*c*r],
-      c:dye(h.return,h.base,.44+.22*comb+.26*t),art:[.18,0,.14]};
+      c:dye(h.return,h.base,.72),art:[.18,0,.14]};
   },true);
   for(const s of sides)for(let i=0;i<6;i++){
     const a=i*.4+.51,x=s*Math.sin(a),z=Math.cos(a);

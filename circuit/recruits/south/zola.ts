@@ -70,7 +70,6 @@ function coil(part:Sculpt,p:Point,n:Point,length:number,r:number,phase:number,or
     const key=smooth(-.733,.741,direction+.191*ridge);
     const base=dye(burnt.return,burnt.light,.831*key);
     const c=dye(base,dye('#92280F',flame,.184+.934*key),warm);
-    const light=.629*warm*smooth(.723,.994,direction)*smooth(.171,.951,ridge);
-    return {p:pointOn(f,a,mix(.029,.079,t)*ridge),c:dye(c,burnt.glint,light),art:[.223,0,.137]};
+    return {p:pointOn(f,a,mix(.029,.079,t)*ridge),c,art:[.223,0,.137]};
   },true);
 }

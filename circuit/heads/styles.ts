@@ -27,9 +27,8 @@ export const frost:Hair={
 export const steel:Hair={...frost,base:'#B6A9AB',light:'#E3DADB',return:'#837581'};
 export const metal:Point=[.43,0,.65];
 
-// Keep the shine on the actual loft through a turn. Large locks carry
-// a separately tapered ridge, occasionally breaking free at a split end.
-// A few broad sweeps carry the crown reflection across adjacent locks.
+// Large locks carry a separately tapered ridge in the shadow pigment,
+// occasionally breaking free at a split end. The shader adds the highlight.
 export function lock(head:Sculpt,path:Knot[],hair:Hair,finish:Finish={}){
   const phase=path[1][0]*2.04+1.227*path[1][1]+.643*path[2][2];
   const turn=Math.sin(phase),drift=Math.cos(3.337*phase);
@@ -53,9 +52,8 @@ export function lock(head:Sculpt,path:Knot[],hair:Hair,finish:Finish={}){
     const radius=Math.max(.003,(.089*width+.039)*Math.sin(Math.PI*t));
     return [...pos,radius,radius*.658];
   });
-  const shine=dye(hair.light,hair.glint,.173);
   const half=dye(hair.base,hair.return,.571);
-  head.tube(ridge,split?shine:half,[.364,0,.131],finish.axis,1,7);
+  head.tube(ridge,half,[.364,0,.131],finish.axis,1,7);
 }
 
 // Fit the short roots over the temple, leaving the lobe and sideburn free.
