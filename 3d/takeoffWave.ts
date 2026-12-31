@@ -274,7 +274,9 @@ export class TakeoffWave {
       this.start = -Infinity;
       this.launch.show(m.launch, m.launchAge, force, m.reduced);
       this.dust.show(m.launch, m.launchAge, force, m.reduced);
-      if (m.dunk) this.slam.show(m.rim, m.hitAge, force, m.reduced);
+      // A board break is a maximum slam, even for a regular poster.
+      // Keep the approach, takeoff, athlete and ball on their original clocks.
+      if (m.dunk) this.slam.show(m.rim, m.hitAge, s.boardBreak && s.boardBreak.side === m.team ? 1 : force, m.reduced);
     } else if (!m) {
       // Legacy snapshots without a cast clock have no reliable shoe position.
       this.watch(s);

@@ -1,6 +1,9 @@
 import type { Body } from '../toon/roster';
 
 export const gameScale=1.12;
+// Shared with the score and audio clocks. They must use the radius of
+// the drawn leather without loading any of the player artwork.
+export const gameBallRadius=.121*1.10*gameScale;
 
 // Fixed animation reference heights in metres, independent of roster listings.
 const low=66*.0254, middle=76*.0254, high=84*.0254;

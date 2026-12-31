@@ -248,3 +248,136 @@ test('Ultimate exposure builds over the first four moving samples',()=>{
   for(let i=3;i<=5;i++)assert.ok(gain[i]>gain[i-1]);
   assert.ok(Math.abs(gain[5]-gain[7])<.00001);
 });
+
+function dash(count=2){
+  const r=rig(),models=[r.actors[0]];
+  while(models.length<count){
+    const s=stage();r.scene.add(s.actors[0].model.group);models.push(s.actors[0]);
+  }
+  const drawn=[];
+  r.renderer.render=scene=>{
+    const seen=scene.children.filter(o=>o.visible&&o!==r.light);
+    assert.equal(seen.length,1,'only one athlete in the blur');
+    drawn.push(models.findIndex(a=>a.model.group===seen[0]));
+  };
+  function tick(t,x,m,state={}){
+    for(const a of models)a.frame.origin.x=x/a.b.unit;
+    r.pass.sample(m,models,{live:t/60,phase:P.Carry,players:[],...state});
+    r.pass.prepare(r.renderer,r.camera,m,models);
+    return r.blur.visible;
+  }
+  return {...r,models,drawn,tick,gain:()=>r.blur.material.uniforms.gain.value};
+}
+const moment=(age,opts={})=>({age,id:1,owner:0,kind:'death',dunk:true,strength:1,power:1,launchAge:age,hitAge:-1,landAge:-1,...opts});
+
+test('a Blow-By trails only the cued player for .4 seconds on either team',()=>{
+  for(const player of [0,4]){
+    const r=dash(6),run=t=>r.tick(t,(t-30)*.1);
+    for(let t=0;t<20;t++)assert.equal(run(t),false,'uncued sprint');
+    // A second success after the first must start with a clean history.
+    for(const start of [20,46]){
+      r.drawn.length=0;
+      r.pass.blowBy(player);
+      const gains=[];
+      for(let t=start;t<start+26;t++)gains.push(run(t)?r.gain():0);
+      const on=gains.map((g,i)=>g>0?i+1:0).filter(Boolean);
+      assert.equal(on[0],3);assert.equal(on.at(-1),23);assert.equal(on.length,21);
+      assert.ok(r.drawn.length===21&&r.drawn.every(i=>i===player));
+      const peak=Math.max(...gains),top=gains.indexOf(peak);
+      assert.ok(peak>.2&&peak<=.3+1e-9,`${peak}`);
+      assert.ok(gains[2]<peak*.3&&gains[22]<peak*.1,'soft ends');
+      for(let i=3;i<23;i++)assert.ok(i<=top?gains[i]>=gains[i-1]:gains[i]<=gains[i-1]+1e-9);
+      assert.ok(r.blur.material.depthTest);
+    }
+  }
+});
+
+test('a Blow-By needs body travel and ignores camera pans and dribbling hands',()=>{
+  const r=dash();
+  r.tick(0,0);r.pass.blowBy(0);
+  for(let t=1;t<24;t++){
+    r.camera.position.x=t*.1;r.camera.updateMatrixWorld(true);
+    r.frame.pose[J.RPalm].at.x=t%2*20;
+    assert.equal(r.tick(t,0),false);
+  }
+});
+
+test('redraws and pauses hold a Blow-By without spending it',()=>{
+  const r=dash();
+  r.tick(0,0);r.pass.blowBy(1);
+  for(let t=1;t<=8;t++)r.tick(t,t*.1);
+  const gain=r.gain();
+  for(let i=0;i<40;i++){
+    assert.equal(r.tick(8,.8),true);
+    assert.equal(r.tick(8,.8,undefined,{paused:true}),true);
+    assert.equal(r.gain(),gain);
+  }
+  for(let t=9;t<=23;t++)assert.equal(r.tick(t,t*.1),true);
+  assert.equal(r.tick(24,2.4),false);
+});
+
+test('reset, rewind, seek, teleport and dead play end a Blow-By for good',()=>{
+  for(const [name,cut] of Object.entries({
+    reset:r=>{r.pass.reset();return 9;},rewind:r=>{r.tick(4,.9);return 5;},
+    seek:r=>{r.tick(20,.9);return 21;},teleport:r=>{r.tick(9,3);return 10;},
+    inbound:r=>{r.tick(9,.9,undefined,{phase:P.Inbound});return 10;},
+    final:r=>{r.tick(8,.8,undefined,{phase:P.Final});return 9;},
+  })){
+    const r=dash();
+    r.tick(0,0);r.pass.blowBy(0);
+    for(let t=1;t<=8;t++)r.tick(t,t*.1);
+    assert.ok(r.blur.visible,name);
+    const next=cut(r);
+    assert.equal(r.blur.visible,false,name);
+    for(let i=0;i<30;i++)assert.equal(r.tick(next+i,1+i*.1),false,name);
+  }
+  const r=dash();
+  r.tick(40,0);r.pass.blowBy(0);
+  for(let t=10;t<30;t++)assert.equal(r.tick(t,t*.1),false,'rewind before the first sample');
+});
+
+test('reduced motion ignores the Blow-By cue',t=>{
+  const original=globalThis.matchMedia;
+  t.after(()=>{if(original)globalThis.matchMedia=original;else delete globalThis.matchMedia;});
+  globalThis.matchMedia=()=>({matches:true});
+  const r=dash();
+  r.pass.blowBy(0);
+  for(let t=0;t<24;t++)assert.equal(r.tick(t,t*.1),false);
+  assert.equal(r.drawn.length,0);
+});
+
+test('an Ultimate or drawn dunk replaces a Blow-By with its unchanged trail',()=>{
+  for(const kind of ['death','dunk']){
+    const base=dash(),cued=dash();
+    for(const r of [base,cued]){
+      r.tick(0,0);
+      if(r===cued)r.pass.blowBy(1);
+      for(let t=1;t<=8;t++)r.tick(t,t*.1);
+    }
+    assert.ok(cued.blur.visible);
+    for(let t=9;t<=30;t++){
+      const m=moment(t-9,{kind,power:t<18?1:0});
+      const a=base.tick(t,t*.1,m),b=cued.tick(t,t*.1,m);
+      // The Blow-By holds until an ordinary dunk has a trail to draw.
+      if(kind==='dunk'&&t<11)continue;
+      assert.equal(b,a);
+      assert.equal(a,t>=11&&t<18);
+      if(a){
+        assert.equal(cued.drawn.at(-1),0);
+        const p=base.blur.material.uniforms,q=cued.blur.material.uniforms;
+        for(const key of ['gain','taps','track','rect'])assert.deepEqual(q[key].value,p[key].value);
+      }
+    }
+  }
+  const r=dash();
+  r.tick(0,0,moment(0));r.pass.blowBy(1);
+  for(let t=1;t<24;t++)r.tick(t,t*.1,moment(t));
+  assert.ok(r.drawn.length&&r.drawn.every(i=>i===0),'cue during an Ultimate');
+});
+
+test('a weak layup moment leaves the Blow-By trail alone',()=>{
+  const r=dash();
+  r.tick(0,0);r.pass.blowBy(1);
+  for(let t=1;t<=23;t++)assert.equal(r.tick(t,t*.1,moment(t,{kind:'layup',dunk:false,strength:.05})),t>=3);
+  assert.ok(r.drawn.every(i=>i===1));
+});

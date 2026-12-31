@@ -1,5 +1,6 @@
 import { type Object3D } from 'three';
 import { addFan, fanBank as courtsideSection, mountFans, type Artwork } from './arenaFans';
+import { penthouseFans } from './penthouseFans';
 export { courtsideSection };
 export type { Artwork, Illustration } from './arenaFans';
 
@@ -43,7 +44,7 @@ function stands(root: Object3D, id: 'cage' | 'projects') {
 }
 
 export function mountCourtside(root: Object3D, id: CityVenue, art: Artwork) {
-  // Penthouse uses the camera cutaways for its walls, without spectator banks.
-  if (id !== 'penthouse') stands(root, id);
+  if (id === 'penthouse') penthouseFans(root);
+  else stands(root, id);
   return mountFans(root,id,art);
 }

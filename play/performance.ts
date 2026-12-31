@@ -32,6 +32,7 @@ import type {Body} from '../../../src/render/toon/roster';
 import {v} from '../../../src/render/toon/mesh';
 import {gameBallRadius as radius,gameAthlete} from './size';
 import {createDriver} from './driver';
+import {createFinishLanding} from './finishLanding';
 import {createFinishClock} from './finishClock';
 import {createRimExit} from './rimExit';
 import {createPassArrival} from './actions/passArrival';
@@ -335,7 +336,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
   const expiry=createExpiry();
   const runGather=createRunningGather();
   const flight=outgoingBall(),catchLane=createCatchLane(),swat=createSwat(),leather=v();
-  const finishClock=createFinishClock();
+  const finishClock=createFinishClock(),finishLanding=createFinishLanding();
   const exitArms=createRimExit();
   const pressure=createPressure();
   const turnGuard=createTurnGuard();
@@ -378,7 +379,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
       leatherWorld.copy(shown);
       return;
     }
-    const s=finishClock.sample(state);
+    const s=finishLanding.sample(finishClock.sample(state));
     if(s!==state)time+=s.live-state.live;
     leather.set(s.ballX,s.ballZ,s.ballY);
     leatherWorld.copy(leather);
@@ -452,6 +453,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     bodyContact.apply(s,actors,leatherWorld);
     shield.apply(s,actors,leatherWorld);
     finishGaze.apply(s,actors);
+    finishLanding.settle(s,actors);
     dreamShake.apply(s,actors,leatherWorld,radius);
     expiry.apply(state,actors,leatherWorld);
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
@@ -462,7 +464,7 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     finishLoad.reset();landing.reset();pushOff.reset();
     press.reset();
     expiry.reset();
-    finishClock.reset();sampled=-Infinity;paused=false;
+    finishClock.reset();finishLanding.reset();sampled=-Infinity;paused=false;
     exitArms.reset();
     passArrival.reset();
     passArc.reset();

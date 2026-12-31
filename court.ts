@@ -316,6 +316,7 @@ export class CourtCamera {
   private possessionTeam = 0;
   private controlTime = 0;
   private previousLive = -Infinity;
+  private period = 0;
 
   private attackDirection(s: MatchState, dt: number) {
     if (!this.tracking || s.live < this.previousLive) {
@@ -344,6 +345,15 @@ export class CourtCamera {
   }
 
   update(state: MatchState, dt: number, displayDt = dt) {
+    // A period cut can put the inbound at the opposite end. Frame it
+    // immediately, just as we do on the opening possession.
+    if (state.ot !== this.period) {
+      this.period = state.ot;
+      this.tracking = false;
+      this.edge = this.focus = undefined;
+      this.edgeSpeed = 0;
+      this.resetSideline();
+    }
     this.courtLen = state.courtLen || 24;
     this.courtWid = state.courtWid || 14;
     const step = Math.max(0, Math.min(dt, .1));

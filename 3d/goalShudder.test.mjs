@@ -176,6 +176,8 @@ for (const file of ['finals.glb', 'streetcourt.glb']) {
 for (const hit of [undefined, { age: .2, dunk: false }, { ...slam, age: .2 }, { ...slam, action: 44, age: .2 }])
   assert.equal(surgeStrength(hit), 0);
 assert.ok(surgeStrength(power) < surgeStrength(poster) && surgeStrength(poster) < surgeStrength({ ...slam, action: 64 }));
+assert.equal(surgeStrength({ ...poster, action:46, broken:true }),surgeStrength(special),'regular glass break gets the fullest crowd');
+assert.equal(surgeStrength({ ...poster, dunk:false, broken:true }),0,'a miss cannot throw the crowd');
 const { start, travel, jitter, length } = surgeTiming;
 assert.ok(start + travel + jitter + length < 1.05);
 const crowd = new CrowdSurge(), cam = { courtLen: 24, goalHits: [undefined, { ...poster, age: .2 }] };

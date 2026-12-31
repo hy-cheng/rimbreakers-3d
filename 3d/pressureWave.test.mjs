@@ -103,6 +103,24 @@ const values = mesh => Object.fromEntries(['radius', 'width', 'bend', 'quiet']
   assert.ok(travel(true) < .2 * travel(false));
 }
 
+{ // The board breaks on contact. The push still belongs to the original jumper.
+  for (const team of [0, 1]) for (const reduced of [false, true]) {
+    const top = new TakeoffWave(), glass = new TakeoffWave(), intact = new TakeoffWave();
+    for (let t = -3; t <= 27; t++) {
+      const now = 3+t*tick, remaining = 1.8-t*tick;
+      const hit = moment({team,reduced,hitAge:t,launchAge:t+4,strength:.75});
+      top.update(state(now),{...hit,strength:1});
+      glass.update(state(now,{boardBreak:t<0?undefined:{side:team,remaining}}),hit);
+      intact.update(state(now,{boardBreak:{side:1-team,remaining}}),hit);
+      assert.deepEqual(values(parts(glass).launch),values(parts(intact).launch));
+      const a = parts(glass).slam, b = parts(top).slam;
+      assert.equal(a.visible,t>=0&&t<26);
+      if(a.visible)assert.deepEqual(values(a),values(b));
+      if(t===6)assert.ok(values(a).bend>values(parts(intact).slam).bend);
+    }
+  }
+}
+
 for (const live of [3, 9]) { // Seeks back and forward.
   const wave = new TakeoffWave(), { launch, slam } = parts(wave), old = moment({ launchAge: 9, hitAge: 2 });
   wave.update(state(6), old);

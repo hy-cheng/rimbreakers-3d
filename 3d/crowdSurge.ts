@@ -9,7 +9,7 @@ const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-re
 export function surgeStrength(hit?: GoalHit) {
   if (!hit?.dunk) return 0;
   const action = hit.action ?? hit.finish?.players[hit.finish.owner]?.actionId;
-  if (action === 64 || hit.finish?.ultimate) return 1;
+  if (hit.broken || action === 64 || hit.finish?.ultimate) return 1;
   if (hit.poster) return .75;
   return action === 43 || action === 45 || action === 46 ? .5 : 0;
 }

@@ -3,10 +3,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
 import { trackGoalMesh } from './goalDepth';
+import { mountBackboardGlass } from './backboardGlass';
 import { defaultRimHold, rimHeight as top, rimHinge as hinge, rimRadius as radius, rimPoint, rimPull } from './rimPull';
 
 export interface GoalHit {
-  age: number; dunk: boolean; poster: boolean; finish?: MatchState; landingDir?: number;
+  age: number; dunk: boolean; poster: boolean; broken?: boolean; finish?: MatchState; landingDir?: number;
   action?: number; holdTicks?: number; atHorn?: boolean;
 }
 
@@ -160,7 +161,6 @@ export function mountGoals(root: Object3D) {
       const shudder = mountShudder(node, side);
       if (shudder) parts.push(shudder);
     }
-    // Glass remains on its flexing support through the entire impact.
     if (!node.name.startsWith('RimNet')) return;
     const net = node.material.name !== 'RimOrange';
     let source = meshes.get(net);
@@ -257,5 +257,10 @@ export function mountGoals(root: Object3D) {
       moving = !!hit || !!flex;
     });
   });
-  return (cam: CourtCamera, state?: MatchState) => { for (const update of parts) update(cam, state); };
+  // Mount after traversal so each goal has its own writable trim and pane.
+  const glass = mountBackboardGlass(root);
+  return (cam: CourtCamera, state?: MatchState) => {
+    for (const update of parts) update(cam, state);
+    glass(cam, state, !!reducedMotion?.matches);
+  };
 }

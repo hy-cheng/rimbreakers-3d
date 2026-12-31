@@ -10,7 +10,7 @@ import { createGoalDepth } from './goalDepth.ts';
 globalThis.self = globalThis;
 const hooks = registerHooks({
   resolve(id, ctx, next) {
-    return next(['./goalDepth','./rimPull','../3d/rimPull','../3d/goalImpact','../../sim/types'].includes(id) ? id + '.ts' : id, ctx);
+    return next(['./goalDepth','./rimPull','./backboardGlass','../3d/rimPull','../3d/goalImpact','../../sim/types'].includes(id) ? id + '.ts' : id, ctx);
   },
   load(url,ctx,next) {
     if (url.endsWith('/sim/types.ts')) return {format:'module',shortCircuit:true,
@@ -66,6 +66,50 @@ for (const file of files) {
       assert.ok(mask?.visible && mask.material.depthWrite && !mask.material.colorWrite, file);
       assert.deepEqual(mask.matrixWorld.elements, source.matrixWorld.elements);
     }
+  }
+
+  // The two panes share an asset. A break must be local to the scored
+  // end and stay on Core's repair clock through a pause or a replay seek.
+  const panes = [];
+  scene.traverse(node => {
+    if (node.material?.name === 'SA_Glass') panes[node.matrixWorld.elements[12] < 0 ? 1 : 0] = node;
+  });
+  assert.equal(panes.length,2,file);
+  for (const side of [0,1]) {
+    const pane=panes[side], opposite=panes[1-side], normal=pane.material.opacity;
+    const chips=pane.parent.getObjectByName('Broken glass');
+    const target=pane.parent.getObjectByName('Replacement target');
+    const sample = (t, finishAge) => {
+      const state={boardBreak:{side,remaining:1.8-t/60},finishAge};
+      update(cam,state);
+      assert.ok(opposite.visible && opposite.material.opacity===normal,file+' other end');
+      assert.equal(Math.sign(chips.matrixWorld.elements[12]),side?-1:1,file);
+    };
+    cam.goalHits[side]={age:0,dunk:true,action:46,poster:true};
+    update(cam,{});
+    assert.ok(pane.visible&&!chips.visible,'poster without a break');
+    cam.goalHits[side].broken=true;
+    sample(0);
+    assert.ok(!pane.visible&&chips.visible&&!target.visible,file);
+    assert.ok(target.parent.geometry.drawRange.count<target.parent.geometry.index.count);
+    assert.ok(chips.material.depthTest&&!chips.material.depthWrite);
+    sample(12);sample(12);
+    assert.ok(Math.abs(chips.material.uniforms.age.value-.2)<1e-6);
+    cam.goalHits[side]=undefined;
+    sample(70);
+    assert.ok(!pane.visible&&!chips.visible,file+' hold until repair');
+    sample(96);
+    assert.ok(pane.visible&&!chips.visible&&target.visible);
+    assert.ok(target.material.opacity>0&&target.material.opacity<1);
+    assert.ok(Math.abs(target.material.opacity-pane.material.opacity/normal)<1e-6);
+    sample(0,1.2);
+    assert.ok(!chips.visible,'do not restart on a held final');
+    sample(20);
+    assert.ok(chips.visible&&!pane.visible,'seek into impact');
+    update(cam,{});
+    assert.ok(!chips.visible&&pane.visible&&!target.visible);
+    assert.equal(pane.material.opacity,normal);
+    assert.equal(target.parent.geometry.drawRange.count,target.parent.geometry.index.count);
   }
 
   // Visible before the score and during a miss, even with no dunk or goal hit.

@@ -22,6 +22,9 @@ import {createRimRattle} from './rimRattle';
 import {liveRim} from './rim';
 import {momentFor} from './moment';
 import {createMomentClock} from './momentClock';
+import {createFinishStride} from './finishStride';
+import {createFinishFollow} from './finishFollow';
+import {createFinishReaction} from './finishReaction';
 import {createMomentActing} from './momentActing';
 import {createSoloClearance} from './soloClearance';
 import {createPlayerMotion} from './playerMotion';
@@ -122,6 +125,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     return {model,detail:courtDetail(model.group)};
   },appearance?.fit);
   const {actors}=motion;
+  const finishReaction=createFinishReaction(),stride=createFinishStride(),follow=createFinishFollow();
   const moments=createMomentClock(),acting=createMomentActing(),clearance=createSoloClearance();
   const motionFX=createPlayerMotion(scene),dust=createFootDust(scene);
   let last:MatchState|undefined;
@@ -130,18 +134,22 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
   // presents fewer frames. A paused redraw never advances a second time.
   function sample(cam:CourtCamera,s:MatchState,time:number) {
     if(s===last&&cam===view)return;
-    if(view!==cam||last&&(s.live<last.live-.0001||s.live-last.live>.12))resetEffects();
+    if(last&&s.ot>last.ot)reset();
+    else if(view!==cam||last&&(s.live<last.live-.0001||s.live-last.live>.12))resetEffects();
     view=cam;
     last=s;
     rim.sample(cam,s);
     motion.sample(cam,s,time,ball.position);
     rattle.sample(cam,s,ball.position);
+    follow.sample(s,ball.position);
     ball.quaternion.setFromAxisAngle(axis,spin.sample(time,actors,ball.position));
     appearance?.clearance?.(s,actors,ball.position);
     const m=moments.sample(cam,s,actors,ball.position);
     clearance.apply(s,actors,m);
     acting.apply(s,actors,m);
-    motionFX.sample(m,actors);
+    stride.apply(s,actors);
+    finishReaction.apply(s,actors,ball.position);
+    motionFX.sample(m,actors,s);
     dust.sample(s,actors);
   }
   const floor:CourtCast['floor']=(c,cam,s,time,names)=>{
@@ -180,7 +188,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
   };
   function resetEffects(){
-    moments.reset();acting.reset();clearance.reset();motionFX.reset();dust.reset();
+    moments.reset();acting.reset();finishReaction.reset();stride.reset();follow.reset();clearance.reset();motionFX.reset();dust.reset();
     view=undefined;
   }
   function reset(){
@@ -199,5 +207,5 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     ball.traverse(obj=>{if(obj instanceof T.Mesh){obj.geometry.dispose();obj.material.dispose();}});
     renderer.dispose();
   }
-  return {floor,draw,sample,reset,dispose,actors,ball,renderer,scene};
+  return {floor,draw,sample,reset,dispose,actors,ball,renderer,scene,blowBy:motionFX.blowBy};
 }
