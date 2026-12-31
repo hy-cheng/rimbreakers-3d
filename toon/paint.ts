@@ -2,7 +2,7 @@ import { amber } from './atelier/amber';
 import {studio} from './atelier/lighting';
 import {clothFinish,textile} from './atelier/textile';
 import { gouache } from './looks';
-import { hairDepth } from './hairDepth';
+import { hairDepth, hairPigment } from './hairDepth';
 import { bakeFaceLight } from './faceLight';
 import { BackSide, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, Vector2, type Texture } from 'three';
 
@@ -13,8 +13,7 @@ import { BackSide, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, Vecto
 // response stays on the existing skin and cloth surfaces, including in replays.
 const surfaceFinish = /* glsl */`
   {
-    float grazing=1.-smoothstep(.06,.42,facing);
-    float rim=grazing*smoothstep(-.28,.68,world.y+.31*world.x);
+    float rim=(1.-cut(facing,.2,.008))*cut(world.y+.31*world.x,.34,.012);
     #ifdef SHORTS
       rim*=smoothstep(.95,2.44,abs(vLocal.x));
     #endif
@@ -23,24 +22,25 @@ const surfaceFinish = /* glsl */`
       // Hardware and hair share a mesh but use different paint tags.
       float metal=smoothstep(.61,.87,hair);
       float locks=smoothstep(.035,.11,hair)*(1.-metal);
-      float sweep=smoothstep(-.52,.79,dot(normalize(vLocal+vec3(0.,1.,.44)),vSunLocal));
-      // Group locks by the crown's light direction. The individual
-      // facet only steers the edge of the large painted shadow.
-      float mass=.88*sweep+.12*smoothstep(-.32,.59,key);
-      float plane=cut(mass,.44,.024);
-      vec3 fibre=paper*mix(vec3(.46,.37,.61),vec3(1.06,1.01,1.02),plane);
-      fibre*=.75+.25*cut(mass,.16,.024);
-      fibre+=vec3(.004,.002,.01)*(1.-plane);
-      vec3 glint=vec3(.046,.042,.072)+paper*.43;
-      float split=1.-smoothstep(.06,.17,abs(band+.26));
-      // A dark lock has less diffuse return. Let its authored edge
-      // carry the shape instead of painting a pale stripe across it.
-      float reflection=mix(.39,1.,smoothstep(.025,.30,max(paper.r,max(paper.g,paper.b))));
-      float breakUp=cut(sheen+.18*sin(phase*1.7),.39,.065);
-      fibre+=glint*(reflection*(ribbon*(.32+.68*breakUp)*(.66+.34*plane)
-        +.22*split*closeUp*breakUp)+.63*rim);
-      base=mix(base,fibre,locks*.94);
-      base+=metal*(vec3(.38,.34,.26)*cut(sheen,.913,.033)+rim*paper*.4);
+      // Light the whole haircut as one rounded volume in head space. Loose
+      // lengths share those bind coordinates, so a tail continues the crown.
+      // Below the ears the volume is a column and only its heading counts.
+      vec3 volume=vec3(vLocal.x,max(vLocal.y+1.,.08*vLocal.y),vLocal.z+.44);
+      float mass=dot(normalize(volume),vSunLocal);
+      // A lock only nudges the shared terminator into points.
+      float plane=cut(mass+.3*key+.16*(teeth-.5),.2,.006);
+      // Locks folded well away from the light become drawn gaps.
+      float gap=1.-cut(key,-.36,.006);
+      vec3 fibre=paper*mix(vec3(.56,.46,.68),vec3(1.05,1.01,1.01),plane);
+      fibre*=1.-gap*mix(vec3(.30,.32,.22),vec3(.40,.44,.30),plane);
+      // Dark hair returns less light. Its accent is a brighter version of
+      // the same hue rather than a grey veil.
+      float peak=max(paper.r,max(paper.g,paper.b));
+      float reflection=smoothstep(.025,.40,peak);
+      vec3 glint=paper*mix(1.9,.6,reflection)+vec3(.13,.115,.15)*mix(.1,1.,reflection);
+      fibre+=glint*max(ribbon*plane*(1.-gap),.22*rim*plane);
+      base=mix(base,fibre,locks);
+      base+=metal*(vec3(.38,.34,.26)*cut(sheen,.913,.008)+rim*paper*.4);
       float skinArea=skin;
     #else
       float skinArea=skin*(1.-mark.a);
@@ -49,19 +49,16 @@ const surfaceFinish = /* glsl */`
         #ifdef FOOTWEAR
           // A soft leather upper, matte outsole and waxed piping.
           float upper=smoothstep(1.48,2.68,vLocal.y);
-          float reflection=smoothstep(.79,.99,sheen);
-          base+=upper*lit*(.034*reflection+.084*shine*cut(sheen,.966,.012));
+          base+=upper*lit*.084*shine*cut(sheen,.966,.006);
           base*=.93+.07*upper;
         #else
           // Painted transfer ink and fabric stay separate at a fold.
-          float thread=closeUp*shine*cut(sheen,.916,.038);
-          float hem=smoothstep(.12,.32,shine)*smoothstep(.18,.95,lit);
+          float thread=closeUp*shine*cut(sheen,.916,.01);
+          float hem=smoothstep(.12,.32,shine)*cut(lit,.58,.012);
           base+=fabric*(1.-.78*mark.a)*(paper+.092)*(.32*thread+.18*hem+.14*rim);
         #endif
       #endif
     #endif
-    float scatter=skinArea*(1.-smoothstep(.02,.32,abs(lit-.47)));
-    base+=scatter*vec3(.043,.008,.004);
     base+=skinArea*(1.-.84*face)*rim*(paper+.16)*vec3(.15,.136,.17);
   }
 `;
@@ -142,7 +139,7 @@ const fragmentShader = /* glsl */`
   #include <common>
   uniform float illustration;
   #ifndef PRINT
-    uniform float portraitMask,noseY;
+    uniform float portraitMask,noseY,pigment;
   #endif
   #ifndef CONTOUR
     #include <shadowmap_pars_fragment>
@@ -210,6 +207,19 @@ const fragmentShader = /* glsl */`
         paper = mix(vec3(.038,.009,.018),paper,enamel);
       }
     #endif
+    #ifndef PRINT
+      // Braids, coils and locs carry hand-painted ramps. Snap those to flat
+      // steps around the haircut's main pigment, which itself never shifts.
+      float strand=smoothstep(.035,.11,hair)*(1.-smoothstep(.61,.87,hair))*(1.-step(.5,vHead.y));
+      if(strand>0.) {
+        float value=dot(paper,vec3(.3,.59,.11))+.012;
+        float stops=1.5*log2(value/pigment)+.5;
+        float level=floor(stops),part=stops-level;
+        float soft=clamp(fwidth(stops),.02,.5);
+        level+=smoothstep(1.-soft,1.,part);
+        paper*=mix(1.,exp2(level/1.5)*pigment/value,strand);
+      }
+    #endif
     #ifdef AMBER_EYES
       vec2 eyePixel=fwidth(vLocal.xy);
       if(vHead.z < -4.5)paper=iris(paper,vLocal.xy,eyePixel);
@@ -223,7 +233,13 @@ const fragmentShader = /* glsl */`
       vec3 world = n * mat3(viewMatrix);
       vec3 eye = isOrthographic ? vec3(0.,0.,1.) : normalize(vEye);
       float facing = clamp(dot(n, eye),0.,1.);
-      float ndl = dot(world,light);
+      #ifdef JERSEY
+        // The vest tucks under the chest across a single row of vertices.
+        // Limit that tilt so its side shadow stays one continuous shape.
+        float ndl = dot(normalize(vec3(world.x,max(world.y,-.06),world.z)),light);
+      #else
+        float ndl = dot(world,light);
+      #endif
       #ifdef PRINT
         #ifdef BODY
           float y=vLocal.y;
@@ -248,8 +264,8 @@ const fragmentShader = /* glsl */`
       float key = ndl + .092*facing + .045 - .86*occ;
       // Smooth skin gets a broad lit cheek. Protect lashes and pupils.
       key += skin*.075 + face*(.21+.085*facing);
-      float direct = cut(key,.108,.027+skin*.031+face*.038);
-      float exposure = mix(cut(shadow,.40,.145),1.,.48*face);
+      float direct = cut(key,.108,.006);
+      float exposure = mix(cut(shadow,.40,.03),1.,.48*face);
       float lit = direct * ((.27 + .73*exposure)+.19*(1.-exposure)*(1.-skin));
       float deep = (1. - cut(key,-.28,.035)) * (1.-face*.92);
       float satin = cut(key,.76,.017+.025*skin);
@@ -297,7 +313,6 @@ const fragmentShader = /* glsl */`
       wash = mix(wash,vec3(.82,.565,.525),skin);
       vec3 base = paper*mix(wash,vec3(1.0,.992,.987),lit);
       base *= 1. - deep * mix(.39,.20,skin);
-      base *= 1. + clamp(key-.47,-.5,.5)*(.035+.084*skin);
       base *= 1. - occ * vec3(.34,.48,.46);
       base += vec3(.014,.002,.005)*(1.-lit)*(.18+skin);
       // A narrow hard glint over a larger light plane distinguishes
@@ -326,7 +341,7 @@ const fragmentShader = /* glsl */`
       // before they start to crawl in the broadcast camera.
       float footprint=max(length(dFdx(vLocal)),length(dFdy(vLocal)));
       float closeUp=1.-smoothstep(.065,.39,footprint);
-      float ribbon=0.;
+      float ribbon=0.,teeth=0.;
       #ifdef PRINT
         float muscle = (cut(sheen,.928,.009) - .47*cut(sheen,.973,.014));
         base += skin * (.068*muscle + .086*fleck)*lit*vec3(.88,.64,.58);
@@ -336,14 +351,23 @@ const fragmentShader = /* glsl */`
         // Sweep across the crown in head space. Strand normals break
         // the reflection locally without sliding it as the camera orbits.
         float phase=vLocal.x*.91+vLocal.z*.54;
-        float band=vLocal.y+.064*vLocal.x*vLocal.x+.24*sin(phase)-2.04
+        float band=vLocal.y+.064*vLocal.x*vLocal.x+.24*sin(phase)-4.1
           +.038*vLocal.z*(vLocal.z-4.);
-        ribbon=(1.-cut(abs(band),.32,.065))*smoothstep(.05,.74,facing);
+        // One halo with a zigzag edge, broken into a few long shards. The
+        // teeth follow the head, never the profile of an individual tube.
+        float around=atan(vLocal.x,vLocal.z+.44);
+        // Uneven spacing keeps neighbouring shards from repeating.
+        float drift=around+.21*sin(3.1*around+.8)+.09*sin(7.3*around);
+        teeth=abs(fract(drift*2.3+.2)-.5)*2.;
+        float fine=abs(fract(drift*7.1)-.5)*2.;
+        float height=.78*smoothstep(.12,.62,teeth)*(.42+.58*fine);
+        ribbon=1.-cut(abs(band+.34*fine-.3*teeth),height,.012);
+        ribbon*=step(.02,height);
       #endif
     ${gouache}
     ${surfaceFinish}
       #ifndef PRINT
-        base*=1.-cut(fringe,.45,.08)*vec3(.22,.39,.34)*(.66+.34*lit);
+        base*=1.-cut(fringe,.45,.02)*vec3(.22,.39,.34)*(.66+.34*lit);
       #endif
       ${studio}
       ${textile}
@@ -351,8 +375,8 @@ const fragmentShader = /* glsl */`
         // Split the reflection into gold, a dark return and a white glint.
         float brass=smoothstep(.36,.68,gloss)*smoothstep(.09,.38,paper.r-paper.b);
         float facet=dot(world,normalize(vec3(-.28,.82,.56)));
-        float flash=cut(facet,.69,.052);
-        vec3 metal=paper*mix(vec3(.54,.32,.26),vec3(1.18,.99,.64),cut(facet,.02,.053));
+        float flash=cut(facet,.69,.012);
+        vec3 metal=paper*mix(vec3(.54,.32,.26),vec3(1.18,.99,.64),cut(facet,.02,.012));
         metal+=vec3(.88,.71,.46)*(flash*.72+.47*cut(facing,.96,.018));
         base=mix(base,metal,brass*.88);
       #endif
@@ -369,13 +393,14 @@ export function createPaint() {
   function portrait() {
     const material = new ShaderMaterial({...base,lights:true,side:DoubleSide,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
-        illustration:{value:.52},portraitMask:{value:.93},noseY:{value:-3.79},
+        illustration:{value:1},portraitMask:{value:.93},noseY:{value:-3.79},pigment:{value:.2},
         faceMask:{value:mask},fringeDepth:{value:null}}});
     Object.assign(material.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1]});
     return material;
   }
   function fitHair(material:ShaderMaterial,root:Parameters<typeof hairDepth>[0]){
     const texture=hairDepth(root);
+    material.uniforms.pigment.value=hairPigment(root);
     const facial=bakeFaceLight(root);
     material.uniforms.faceMask.value=facial;
     material.addEventListener('dispose',()=>facial.dispose());
@@ -397,7 +422,7 @@ export function createPaint() {
     if(finish)defines.TEXTILE=finish;
     const mat=new ShaderMaterial({...base,lights:true,side:DoubleSide,defines,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
-        illustration:{value:.52},lettering:{value:texture},armPaint:{value:arms},sockets:{value:offset}}});
+        illustration:{value:1},lettering:{value:texture},armPaint:{value:arms},sockets:{value:offset}}});
     mat.name=label;
     return mat;
   }

@@ -22,7 +22,7 @@ export function clothFinish(panel:string,sheet=''){
 
 // Project in bind space so yarn moves with the skinned garment, including
 // across atlas splits. Fade the fine return first, then the larger loops.
-// At court distance retain only the broad, view-dependent cloth lustre.
+// The weave is a faint print over the flat tone. It never adds a sheen.
 export const textile = /* glsl */`
   #ifdef TEXTILE
   {
@@ -35,12 +35,10 @@ export const textile = /* glsl */`
     float illumination=.28+.72*lit;
     float detail=1.-smoothstep(.144,.327,footprint);
     float fine=1.-smoothstep(.067,.146,footprint);
-    float nap=(1.-facing)*(1.-facing)*(.26+.74*lit);
     float returnLight=smoothstep(.58,.96,sheen)*illumination;
     float grain=0.;
     #if TEXTILE == 1
       // Jersey: staggered vent holes with a raised loop on the sunward lip.
-      float lustre=.07*nap+.048*returnLight;
       if(detail>0.){
         vec2 u=vLocal.xz*8.9;
         float v=vLocal.y*9.7;
@@ -53,7 +51,6 @@ export const textile = /* glsl */`
       }
     #elif TEXTILE == 2 || TEXTILE == 5
       // Twill: broad bias with the return thread picked out in close-up.
-      float lustre=.104*nap+.024*returnLight;
       if(detail>0.){
         vec2 bias=vLocal.xz*8.6+vLocal.y*6.7;
         vec2 ridges=sin(bias);
@@ -65,7 +62,6 @@ export const textile = /* glsl */`
       }
     #elif TEXTILE == 3
       // Rib knit: rounded vertical wales over finer crosswise stitches.
-      float lustre=.125*nap+.018*returnLight;
       if(detail>0.){
         vec2 wale=cos(vLocal.xz*10.9);
         float rib=mix(wale.x,wale.y,vSideWeave);
@@ -73,7 +69,6 @@ export const textile = /* glsl */`
       }
     #else
       // Stretch shell: low relief with a rolling satin highlight.
-      float lustre=.067*nap+.137*returnLight;
       if(detail>0.){
         vec2 knit=cos(vLocal.xz*12.1);
         grain=.126*mix(knit.x,knit.y,vSideWeave)*cos(vLocal.y*8.2);
@@ -86,7 +81,7 @@ export const textile = /* glsl */`
       // Cutouts and open jackets carry opaque skin in the printed sheet.
       finish*=1.-smoothstep(.94,1.,mark.a);
     #endif
-    base+=finish*((paper+.058)*lustre+(base+.014)*detail*grain);
+    base+=finish*(base+.014)*detail*grain*.45;
     base=max(base,vec3(0.));
   }
   #endif

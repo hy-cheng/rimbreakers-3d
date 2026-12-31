@@ -48,3 +48,23 @@ export function hairDepth(head:Group){
   t.needsUpdate=true;
   return t;
 }
+
+// The luminance that covers most of the haircut. Painted ramps are stepped
+// around it, so a character's main hair colour keeps its exact value.
+export function hairPigment(head:Group){
+  const bins=new Float32Array(64),sums=new Float32Array(64);
+  for(const piece of head.children)piece.traverse(o=>{
+    if(!(o instanceof Mesh))return;
+    const c=o.geometry.getAttribute('color'),art=o.geometry.getAttribute('headArt');
+    if(!c||!art)return;
+    for(let i=0;i<c.count;i++){
+      const tag=art.getZ(i);
+      if(tag<.05||tag>.42||art.getX(i)>.4||art.getY(i)>=.5)continue;
+      const y=.3*c.getX(i)+.59*c.getY(i)+.11*c.getZ(i)+.012;
+      const k=Math.max(0,Math.min(63,Math.round(56+8*Math.log2(y))));
+      bins[k]++;sums[k]+=y;
+    }
+  });
+  const main=bins.indexOf(Math.max(...bins));
+  return bins[main]?sums[main]/bins[main]:.2;
+}

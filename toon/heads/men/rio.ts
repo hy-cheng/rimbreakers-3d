@@ -1,5 +1,5 @@
 import { lock, reflect, type Fasten } from '../mane';
-import { add, dot, lerp, mix, scale, tau, tint, unit, type Knot, type Point } from '../mesh';
+import { add, dot, mix, scale, tau, tint, unit, type Knot, type Point } from '../mesh';
 import { faceForm } from '../portrait';
 import { dye, gold, loft, section, smooth, type Sculpt } from '../sculpt';
 
@@ -46,7 +46,7 @@ function wrap(head:Sculpt) {
 
 // Each path starts in the darker roots. A raised centre plane and a
 // narrowing return turn a lock in depth as well as around its curl.
-function curl(m:Sculpt,path:Knot[],axis:Point,shade=honey,at=0,thin=true) {
+function curl(m:Sculpt,path:Knot[],axis:Point,shade=honey,_at=0,thin=true) {
   if(shade===root){
     lock(m,path,shade,{axis,thin,part:.32,edge:.75});
     return;
@@ -69,28 +69,13 @@ function curl(m:Sculpt,path:Knot[],axis:Point,shade=honey,at=0,thin=true) {
     const n=add(scale(f.w,h),scale(f.n,d));
     const radial=dot(n,outward[j]);
     const high=.61*radial+.74*n[1]-.24*n[0]+.26*flute-.22;
-    const mid=dye(shade.base,shade.light,.79*smooth(.31,.88,high));
-    const base=dye(shade.return,mid,.08+.92*smooth(-.26,.17,high));
+    // Two flat pigments per coil. The shared halo supplies the highlight.
+    const base=dye(shade.return,dye(shade.base,shade.light,.45),smooth(-.1,-.02,high));
     const rim=.68*smooth(.84,1,Math.abs(Math.sin(q)))+.83*smooth(.46,.095,t)
       +.64*smooth(.39,.04,Math.abs(radial));
-    const light=at+.043*Math.sin(3*q+seed)+.035*Math.cos(q);
-    const shine=at?smooth(.063,.01,Math.abs(t-light))*smooth(.21,.74,high):0;
-    const highlight=dye(base,shade.glint,.94*shine);
-    const pigment=dye(highlight,shade.edge,rim*(1-.68*smooth(.46,.96,high)));
-    return {p,c:pigment,art:[.24+.42*shine,0,shade.gloss]};
+    const pigment=dye(base,shade.edge,rim*(1-.68*smooth(.46,.96,high)));
+    return {p,c:pigment,art:[.24,0,shade.gloss]};
   },true);
-  if(!at)return;
-  // A broken brushstroke stays on the ridge as the ring turns under.
-  const j=Math.round(at*rows),f=frames[j],lamp=add(outward[j],[-.26,.53,.04]);
-  const centre=Math.atan2(dot(lamp,f.w),dot(lamp,f.n));
-  const marks=[0,.27,.35,.89,.17,.31,.32,.58,.16,.07,0];
-  m.grid(marks.length-1,1,(u,v,i)=>{
-    const a=centre+1.31*(u-.52),w=marks[i];
-    const h=rows*(at+.034*Math.sin(4.6*u+seed)+.104*(v-.42)*w);
-    const lo=Math.floor(h);
-    const p=lerp(paint(lo,a,.021).p,paint(lo+1,a,.021).p,h-lo);
-    return {p,c:dye(shade.light,shade.glint,.79*Math.sin(u*Math.PI)),art:[.78,0,.09]};
-  });
 }
 
 const hook:Knot[]=[

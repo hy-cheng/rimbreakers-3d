@@ -17,7 +17,7 @@ export function valStudy(body:Body,paint:Paint){
   });
   function light(mode:'natural'|'hybrid'|'anime'|'portrait'){
     for(const mat of seen){
-      mat.uniforms.illustration.value=mode==='natural'?0:mode==='anime'?1:.52;
+      mat.uniforms.illustration.value=mode==='natural'?0:mode==='hybrid'?.52:1;
       if(mat.uniforms.portraitMask)mat.uniforms.portraitMask.value=mode==='portrait'?.93:0;
     }
     for(const edge of lines)edge.visible=mode!=='natural';
