@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
 
 let mobile = false;
 globalThis.pressureBudget = () => mobile;
@@ -10,13 +10,13 @@ const hooks = registerHooks({
   resolve(id, ctx, next) {
     if (id === '../abilities') return { url: 'stub:abilities', shortCircuit: true };
     if (id === '../mobileBudget') return { url: 'stub:budget', shortCircuit: true };
-    return next(id === '../../sim/types' ? id + '.ts' : id, ctx);
+    return next(id === '../../sim/types' || id === './takeoffDust' ? id + '.ts' : id, ctx);
   },
   load(url, ctx, next) {
     const module = source => ({ format: 'module', shortCircuit: true, source });
     if (url === 'stub:abilities') return module('export const orbitalShot = s => !!s.orbital;');
     if (url === 'stub:budget') return module('export const mobileBudget = () => globalThis.pressureBudget();');
-    if (url.endsWith('/sim/types.ts') || url.endsWith('/takeoffWave.ts'))
+    if (url.endsWith('/sim/types.ts') || url.endsWith('/takeoffWave.ts') || url.endsWith('/takeoffDust.ts'))
       return module(stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' }));
     return next(url, ctx);
   },
@@ -34,7 +34,7 @@ const moment = (more = {}) => ({
   launch: new Vector3(9, 0, 1), rim: new Vector3(12.5, 3.05, 0), ...more,
 });
 const parts = wave => ({ launch: wave.mesh.children[0], slam: wave.mesh.children[1] });
-const values = mesh => Object.fromEntries(['radius', 'width', 'bend', 'power', 'quiet']
+const values = mesh => Object.fromEntries(['radius', 'width', 'bend', 'quiet']
   .map(key => [key, mesh.material.uniforms[key].value]));
 
 { // Idle, windup, launch, miss and make.
@@ -136,10 +136,9 @@ for (const live of [3, 9]) { // Seeks back and forward.
 
   const orbital = new TakeoffWave(), shot = parts(orbital).launch;
   const three = (live, ballZ) => state(live, { phase: P.Shot, orbital: true, playElapsed: live - 5, ballZ });
-  const cast = moment({ dunk: false, launchAge: -1 });
-  orbital.update(three(5, 2), cast);
+  orbital.update(three(5, 2));
   assert.ok(!shot.visible);
-  orbital.update(three(5.1, 2.3), cast);
+  orbital.update(three(5.1, 2.3));
   assert.ok(shot.visible, 'an orbital three keeps its takeoff');
   const jumper = new TakeoffWave();
   jumper.update(state(5, { phase: P.Shot, ballZ: 3 }));
@@ -180,7 +179,79 @@ for (const live of [3, 9]) { // Seeks back and forward.
   copies.at(-1).texture.addEventListener('dispose', () => freed++);
   wave.reset();
   assert.equal(freed, 1);
+  mobile = false;
   assert.equal(slam.material.uniforms.scenery.value, null);
   assert.ok(slam.material.depthTest && !slam.material.depthWrite && !slam.material.toneMapped);
+}
+
+{ // A pressure front is tied to one shoe. No guessed prints on late joins.
+  for (const [name,kind,dunk,strength,force] of [
+    ['Orbital Three','ultimate',false,1,.85], ['High Arc','ultimate',false,1,.75],
+    ['Dunk of Death','death',true,1,1], ['Power_Drop_Step','dunk',true,.5,.5],
+    ['Dunk_Tomahawk','dunk',true,.30,.30], ['Fade to Black','ultimate',false,1,0],
+    ['Between the Legs Stepback','stepback',false,1,0], ['Layup','layup',false,.15,0],
+  ]) {
+    const wave = new TakeoffWave(), {launch, slam} = parts(wave);
+    const arena = new Scene();
+    arena.add(wave.mesh);
+    arena.updateMatrixWorld(true);
+    arena.matrixWorldAutoUpdate=false;
+    const dust = wave.mesh.getObjectByName('Takeoff dust');
+    assert.ok(dust.material.depthTest && !dust.material.depthWrite && dust.material.transparent);
+    const init = {name,kind,dunk,strength,launch:new Vector3(-6.185,0,-2.513)};
+    const ans = state(4,{phase:dunk?P.Dunk:P.Shot,orbital:name==='Orbital Three',ballZ:2.5});
+    wave.update(ans,moment(init));
+    assert.ok(!dust.visible && !launch.visible,'no sole was seen yet');
+    for(let i=0;i<=32;i++){
+      const s={...ans,live:4+i*tick},m=moment({...init,launchAge:i,hitAge:i-16});
+      wave.update(s,m);
+      assert.equal(dust.visible,!!force && i<30,name);
+      assert.equal(launch.visible,!!force && i<22,name);
+      assert.equal(slam.visible,dunk && i>=16,name);
+      if(!dust.visible)continue;
+      const uniforms=dust.material.uniforms;
+      // The installed venue stops updating world matrices after loading.
+      // Check where the GPU really draws the plume, including the first tick.
+      assert.deepEqual(dust.matrixWorld.elements.slice(12,15),init.launch.toArray());
+      if(launch.visible)assert.deepEqual(launch.matrixWorld.elements.slice(12,15),launch.position.toArray());
+      assert.equal(uniforms.age.value,i);
+      assert.equal(uniforms.force.value,force);
+      wave.update({...s,paused:true},m);
+      assert.equal(uniforms.age.value,i);
+    }
+    wave.update({...ans,live:4+33*tick},moment({...init,launchAge:1,reduced:true}));
+    assert.ok(!dust.visible);
+    wave.reset();
+    const stale=moment({...init,launchAge:8});
+    wave.update(ans,stale);
+    assert.equal(dust.visible,!!force);
+    wave.update({...ans,live:1},stale);
+    assert.ok(!dust.visible && !launch.visible);
+    wave.reset();
+    assert.ok(!dust.visible && !slam.visible);
+  }
+}
+{ // A camera may open during the tell. Still follow the NEW cast through launch.
+  const wave = new TakeoffWave(), dust = wave.mesh.getObjectByName('Takeoff dust');
+  wave.update(state(60), moment({ launchAge: 5 }));
+  const fresh = moment({ name:'Orbital Three', kind:'ultimate', dunk:false });
+  wave.update(state(3,{phase:P.Tell}),fresh);
+  assert.ok(!dust.visible);
+  fresh.launchAge = 0;
+  wave.update(state(3+tick,{phase:P.Shot,orbital:true}),fresh);
+  assert.ok(dust.visible && parts(wave).launch.visible);
+  assert.deepEqual(dust.matrixWorld.elements.slice(12,15),fresh.launch.toArray());
+}
+{ // Disabled or idle fronts do not add an extra render or reflection pass.
+  const wave = new TakeoffWave(), {launch,slam} = parts(wave);
+  for(const front of [launch,slam]){
+    assert.doesNotMatch(front.material.fragmentShader,/reflected|mirror|momentGlow/);
+    assert.match(front.material.fragmentShader,/fresnel/);
+  }
+  const desktop = wave.mesh.getObjectByName('Takeoff dust');
+  mobile=true;
+  const phone = new TakeoffWave().mesh.getObjectByName('Takeoff dust');
+  assert.ok(phone.geometry.instanceCount < desktop.geometry.instanceCount);
+  mobile=false;
 }
 console.log('Pressure wave checks passed');

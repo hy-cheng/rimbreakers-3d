@@ -50,7 +50,6 @@ const vertexShader=/* glsl */`
   attribute vec4 slip, wear; // start and stop, then born, life, opacity, seed
   uniform float now;
   varying vec2 along;
-  varying vec3 toEye;
   varying float reach, amount, grain;
   void main() {
     vec2 run=slip.zw-slip.xy;
@@ -62,14 +61,12 @@ const vertexShader=/* glsl */`
     float age=max(0.,now-wear.x)/wear.y;
     amount=wear.z*(1.-smoothstep(.3,1.,age));
     grain=wear.w;
-    toEye=cameraPosition-vec3(at.x,${height},at.y);
     gl_Position=projectionMatrix*viewMatrix*vec4(at.x,${height},at.y,1.);
   }
 `;
 const fragmentShader=/* glsl */`
   uniform float dry;
   varying vec2 along;
-  varying vec3 toEye;
   varying float reach, amount, grain;
   float hash(vec2 p) {
     vec3 q=fract(vec3(p.xyx)*.1031);
@@ -94,9 +91,7 @@ const fragmentShader=/* glsl */`
     float body=1.-smoothstep(half_*.3,half_+.012,away);
     float a=amount*body*(.72+.56*(broad-.5))*mix(.5+fine,.25+1.5*fine,dry);
     a=clamp(a,0.,.6)*mix(1.,.8,dry);
-    // Polished boards give a little of the room back at a shallow angle.
-    float shallow=pow(1.-clamp(normalize(toEye).y,0.,1.),3.);
-    vec3 left=mix(vec3(.36,.35,.35)+.45*shallow,vec3(.55,.54,.53),dry);
+    vec3 left=mix(vec3(.43,.42,.42),vec3(.55,.54,.53),dry);
     gl_FragColor=vec4(left*a,a);
   }
 `;

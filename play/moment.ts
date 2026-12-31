@@ -12,9 +12,7 @@ export interface Moment {
   team:number;
   name:string;
   strength:number;
-  color:string;
   dunk:boolean;
-  activated:boolean; // observed the beginning, rather than landing in a replay mid-move
   poster:boolean;
   reduced:boolean;
   age:number;
@@ -26,7 +24,7 @@ export interface Moment {
   origin:Vector3;
   direction:Vector3;
   ball:Vector3;
-  focus:Vector3; // current source of light, hand to rim
+  focus:Vector3; // where nearby players look, hand to rim
   power:number; // 0..1, includes tier and envelope
   rim:Vector3;
   feet:readonly Vector3[]; // actual left and right sole locations

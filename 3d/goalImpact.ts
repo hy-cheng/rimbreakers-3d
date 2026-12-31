@@ -30,11 +30,17 @@ function goalPeak(hit: GoalHit) {
   return rimPull(hold / 60, action, hold, hit.poster);
 }
 
+// The upright rings like one struck post. Every swing is smaller than the
+// last, and it stands still for the final ticks of the 1.05 s goal hit.
+const ring = 22, damping = 3.2, still = .95;
+const crest = Math.atan(ring / damping) / ring;
+const unit = 1 / (Math.sin(ring * crest) * Math.exp(-damping * crest));
+
 // The breakaway iron takes ordinary dunks. Only a power finish or
 // poster also loads the upright. Return vertical displacement in metres.
+// The first pull is the deepest, just under six inches on a poster.
 export function goalShudder(hit: GoalHit | undefined) {
   if (!hit?.dunk || hit.age <= 0) return 0;
-  const action = hit.action ?? hit.finish?.players[hit.finish.owner]?.actionId ?? 42;
   const s = hit.finish;
   // The finish clip distinguishes a forceful pull from a finesse exchange.
   // Neither a full meter nor a long hang alone should rock the support.
@@ -42,18 +48,15 @@ export function goalShudder(hit: GoalHit | undefined) {
     s?.dunkClip === 'ProtectedDunk' && s.players[s.owner]?.ultName === 'Dunk of Death';
   const hammer = s?.dunkClip === 'Power_Crowd_Hammer' || s?.dunkClip === 'Power_Drop_Step';
   if (!hit.poster && !special && !hammer) return 0;
-  const hold = Math.max(2, Math.min(18, hit.holdTicks ?? defaultRimHold(action))) / 60;
-  const free = Math.max(0, hit.age - hold);
-  if (free >= .45) return 0;
-  const load = hit.poster ? .09 : special ? .079 : .056;
-  const pull = Math.sin(36 * hit.age) * Math.exp(-8 * hit.age);
-  const rebound = Math.sin(35 * free) * Math.exp(-10 * free);
-  const fade = 1 - MathUtils.smoothstep(free, .31, .45);
-  return load * fade * (-pull + .42 * rebound) * (reducedMotion?.matches ? .3 : 1);
+  if (hit.age >= still) return 0;
+  const load = hit.poster ? .15 : special ? .132 : .093;
+  const fade = 1 - MathUtils.smoothstep(hit.age, .5, still);
+  return -load * unit * fade * Math.sin(ring * hit.age) * Math.exp(-damping * hit.age) *
+    (reducedMotion?.matches ? .3 : 1);
 }
 
 // Keep the footplate bolted down. The top of the post and the board move
-// together while the short bracket takes up the gap to the gripped iron.
+// together while the short bracket hinges between the gripped iron and glass.
 function mountShudder(node: Mesh, side: number) {
   const source = node.geometry.getAttribute('position'), count = source.count;
   const rest = new Float32Array(count * 3), bend = new Float32Array(count * 3);
@@ -64,8 +67,10 @@ function mountShudder(node: Mesh, side: number) {
     p.fromBufferAttribute(source, i).toArray(rest, i * 3);
     p.applyMatrix4(node.matrix);
     const arm = MathUtils.smoothstep(p.y, .55, 2.5);
-    const bracket = MathUtils.smoothstep(Math.hypot(p.x-hinge, p.y-top), .095, .195);
-    const flex = arm * bracket;
+    // Only the narrow plate from the pin to the board may lag. The pads,
+    // trim and glass beside it must travel as one piece.
+    const plate = Math.abs(p.z) < .1 && Math.abs(p.y-top) < .05;
+    const flex = arm * (plate ? MathUtils.clamp((p.x-.226) / .158, 0, 1) : 1);
     bend[3*i] = up.x * flex;
     bend[3*i+1] = up.y * flex;
     bend[3*i+2] = up.z * flex;
@@ -75,6 +80,9 @@ function mountShudder(node: Mesh, side: number) {
   const geometry = node.geometry = node.geometry.clone();
   const pos = new BufferAttribute(rest.slice(), 3);
   geometry.setAttribute('position', pos);
+  // Keep the moving parts from being culled at the edge of the frame.
+  geometry.computeBoundingSphere();
+  geometry.boundingSphere!.radius += .16;
   let previous = 0;
   return (cam: CourtCamera) => {
     const y = goalShudder(cam.goalHits[side]);

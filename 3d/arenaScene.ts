@@ -27,7 +27,6 @@ import { mountHomePaint } from './homePaint';
 import { mountCourtLines } from './courtLines';
 import { stabilizeBoundaries } from './courtBoundary';
 import { TakeoffWave } from './takeoffWave';
-import { createArenaLight } from './momentLight';
 import { momentFor } from '../play/moment';
 import { createMomentFloor } from '../play/momentFloor';
 import type { mountCity } from './cityArenas';
@@ -609,7 +608,6 @@ class ArenaScene {
   private toonVenue?: 'rooftop' | 'streetcourt' | 'sakura' | 'boardwalk';
   private readonly takeoff = new TakeoffWave();
   private readonly shoeMarks = createMomentFloor();
-  private readonly moment = createArenaLight();
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly controls = selector();
   private readonly key = new DirectionalLight();
@@ -845,7 +843,6 @@ class ArenaScene {
         this.ink ??= createArenaInk(this.toon !== 'print');
         paintArena(scene, this.toon !== 'print');
       }
-      this.moment.mount(scene);
       this.shoeMarks.surface(id);
       this.renderer.shadowMap.needsUpdate = true;
       const lights = lighting[id] ?? standard;
@@ -946,8 +943,6 @@ class ArenaScene {
     const moment = momentFor(cam);
     this.shoeMarks.update(state, moment);
     this.takeoff.update(state, moment);
-    // Dip the venue by exposure so its lights and shadow bands hold still.
-    this.renderer.toneMappingExposure = exposure * this.moment.update(moment);
     this.renderer.render(this.scene, cam.lens);
     if (this.toonVenue) this.ink?.(this.renderer, this.toonVenue === 'sakura');
     return true;

@@ -10,11 +10,15 @@ globalThis.self = globalThis;
 const hooks = registerHooks({
   resolve: (id, ctx, next) => next(id.startsWith('.') && !/\.\w+$/.test(id) ? id + '.ts' : id, ctx),
   load(url, ctx, next) {
-    if (!url.endsWith('.ts')) return next(url, ctx);
+    if (!url.replace(/\?.*/, '').endsWith('.ts')) return next(url, ctx);
     return { format: 'module', shortCircuit: true,
       source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) };
   },
 });
+// Load the module as a viewer who asked for less motion would.
+globalThis.matchMedia = () => ({ matches: true });
+const calm = await import('./goalImpact.ts?calm');
+delete globalThis.matchMedia;
 const { mountGoals, goalShudder, missFlex } = await import('./goalImpact.ts');
 const { rimHeight, rimHinge, rimPoint, rimPull } = await import('./rimPull.ts');
 const { CrowdSurge, surgeStrength, surgeTiming } = await import('./crowdSurge.ts');
@@ -47,14 +51,36 @@ assert.ok(peak(power) > .026 && peak(power)<peak(special) && peak(special)<peak(
 assert.ok(wave(poster)[2]<0 && Math.max(...wave(poster))>.01);
 for (const hit of [undefined, { ...poster, age: .1, dunk: false }, { ...poster, age: 0 }, { ...poster, age: 1.05 }])
   assert.equal(goalShudder(hit),0);
-for (const holdTicks of [2,5,9,15,18])
-  for (let tick=holdTicks+24;tick<64;tick++)
-    assert.ok(Math.abs(goalShudder({...poster,holdTicks,age:tick/60}))<.006);
+// One strike rings down. Read the turning points off the 60 Hz ticks and
+// require alternating swings that each fall well short of the last.
+const inches = .0254;
+for (const hit of [poster, special, power]) {
+  const y = wave(hit), turns = [];
+  for (let t = 1; t < 63; t++)
+    if (Math.abs(y[t]) > .001 && (y[t]-y[t-1]) * (y[t+1]-y[t]) < 0) turns.push(y[t]);
+  assert.ok(turns.length >= 6, 'too few swings');
+  assert.equal(peak(hit), -turns[0], 'the first pull is the deepest');
+  for (let i = 1; i < turns.length; i++) {
+    assert.ok(turns[i] * turns[i-1] < 0, 'extra hit in the ring');
+    assert.ok(Math.abs(turns[i]) < .75 * Math.abs(turns[i-1]), 'swing did not shrink');
+  }
+  // Still for the last ticks on screen, with no snap when the hit expires.
+  for (let t = 57; t < 64; t++) assert.equal(Math.abs(y[t]), 0);
+  for (let t = 48; t < 57; t++) assert.ok(Math.abs(y[t]) < .004);
+  // Letting go of the rim is not a second hit.
+  for (const holdTicks of [2,5,9,15,18]) assert.deepEqual(wave({...hit,holdTicks}), y);
+  // A TV replay samples between ticks. Six inches holds there too.
+  for (let age = 0; age < 1.05; age += .001)
+    assert.ok(Math.abs(goalShudder({...hit,age})) <= 6 * inches);
+  for (let t = 0; t < 63; t++)
+    assert.ok(Math.abs(calm.goalShudder({...hit,age:t/60}) - .3 * y[t]) < 1e-9, 'reduced motion');
+}
+assert.ok(peak(poster) > 5.8 * inches);
 
 for (const file of ['finals.glb', 'streetcourt.glb']) {
   const scene = await read(file);
   scene.updateMatrixWorld(true);
-  const update = mountGoals(scene), cam = { goalHits: [] };
+  const update = mountGoals(scene), cam = { goalHits: [] }, at = new Vector3();
   const stand = [[], []], rims = [[], []], nets = [[], []];
   scene.traverse(node => {
     if (!node.isMesh) return;
@@ -93,7 +119,7 @@ for (const file of ['finals.glb', 'streetcourt.glb']) {
     for (let tick = 0; tick <= 62; tick++) {
       const hit = cam.goalHits[side] = { ...poster, age: tick / 60 };
       update(cam);
-      const tilt = rimPull(hit.age, 45, undefined, true);
+      const tilt = rimPull(hit.age, 45, undefined, true), drop = goalShudder(hit);
       for (const node of stand[side]) {
         const from = rest.get(node), now = array(node);
         for (let i = 0; i < now.length; i += 3) {
@@ -105,7 +131,12 @@ for (const file of ['finals.glb', 'streetcourt.glb']) {
           assert.ok(Math.abs(delta.x)+Math.abs(delta.z)<1e-5,'stand swayed sideways');
           if(node.material.name==='SA_Glass')assert.ok(node.visible,'the glass stays attached');
           if (from[i+1] === 0) assert.ok(move < 1e-6, 'base left the floor');
-          if (Math.hypot(from[i]-rimHinge, from[i+1]-rimHeight) < .12) assert.ok(move < .03, 'bracket left the rim');
+          at.fromArray(from, i).applyMatrix4(node.matrix);
+          const plate = Math.abs(at.z) < .1 && Math.abs(at.y-rimHeight) < .05 && at.x < .4;
+          // One end of the plate stays on the pin, the other in the board.
+          // Everything else up there travels as one rigid piece.
+          if (plate && at.x < rimHinge) assert.ok(move < 1e-6, 'bracket left the rim');
+          else if (at.y > 2.5) assert.ok(Math.abs(delta.y-drop) < 1e-5, 'board came apart');
         }
       }
       // The iron still follows the exact pin and curve sampled by the wrist.
@@ -121,12 +152,15 @@ for (const file of ['finals.glb', 'streetcourt.glb']) {
       assert.ok(Number.isFinite(lip.x+lip.y));
       for (const node of nets[side]) {
         const from = rest.get(node), now = array(node);
-        for (let i = 0; i < now.length; i += 3) if (from[i+1] < 2.52)
-          hem = Math.max(hem, Math.abs(now[i]-from[i]));
+        for (let i = 0; i < now.length; i += 3) {
+          if (from[i+1] < 2.52) hem = Math.max(hem, Math.abs(now[i]-from[i]));
+          // The lowered board must not pass through the cords.
+          if (now[i+1] > 2.93 + drop) assert.ok(now[i] < .36, 'net crossed the board');
+        }
       }
       for (const node of stand[1-side]) assert.deepEqual(array(node), rest.get(node));
     }
-    assert.ok(reach > .035 && reach < .11, file + ' board travel ' + reach);
+    assert.ok(reach > .147 && reach <= .1524, file + ' board travel ' + reach);
     assert.ok(hem > .05 && hem < .3, file + ' hem travel ' + hem);
     console.log(file, 'side', side, 'stand', reach.toFixed(3), 'm, hem', hem.toFixed(3), 'm');
     cam.goalHits[side] = undefined;

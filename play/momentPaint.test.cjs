@@ -2,65 +2,26 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({stdin:{resolveDir:__dirname,contents:`
-  export {createArenaLight,createCastLight,momentUniforms} from '../3d/momentLight';
-  export {Mesh,MeshStandardMaterial,Scene,ShaderMaterial,PerspectiveCamera,Vector3} from 'three';
+  export {createPaint} from '../toon/paint';
+  export {paintedBall} from './leather';
 `},bundle:true,platform:'node',write:false});
 const mod={};
 new Function('module','require',outputFiles[0].text)(mod,require);
-const {createArenaLight,createCastLight,momentUniforms,Mesh,MeshStandardMaterial,
-  Scene,ShaderMaterial,PerspectiveCamera,Vector3}=mod.exports;
-const m={id:7,kind:'death',strength:1,power:1,age:66,progress:.65,focus:new Vector3(10,3.05,0),
-  hitAge:-1,landAge:-1,launchAge:23,dunk:true,charge:1,reduced:false,color:'#ff4825'};
+const {createPaint,paintedBall}=mod.exports;
 
-function panel(root,name,material){
-  const mesh=new Mesh(undefined,material);
-  mesh.name=name;root.add(mesh);
-  return material;
-}
-function uniforms(material){
-  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <opaque_fragment>'};
-  material.onBeforeCompile(shader);
-  return shader.uniforms;
-}
-test('the shoe and ball can light the floor while the glass waits for the made dunk',()=>{
-  const arena=createArenaLight(),scene=new Scene();
-  const glass=panel(scene,'Goal_placed',new MeshStandardMaterial());
-  glass.name='SA_Glass';
-  const deck=panel(scene,'Hardwood',new MeshStandardMaterial());
-  arena.mount(scene);
-  const pane=uniforms(glass),wood=uniforms(deck);
-  const value=u=>u.momentGlow.value.w;
-  assert.ok(arena.update(m)<1);
-  assert.ok(value(wood)>0);
-  assert.equal(value(pane),0);
-  const after=hitAge=>{arena.update({...m,hitAge});return value(pane);};
-  assert.ok(after(0)>after(2));
-  assert.equal(after(1),after(0));
-  assert.ok(after(6)>after(10));
-  assert.equal(after(12),0);
-  assert.equal(after(27),0);
-  assert.ok(value(wood)>0);
-  assert.equal(arena.update(undefined),1);
-  assert.equal(value(wood),0);assert.equal(value(pane),0);
-  arena.update({...m,dunk:false,hitAge:0});
-  assert.equal(value(pane),0);
-});
-
-test('cast light is local, shared by clones, and clears when the cast resets',()=>{
-  const root=new Scene(),material=panel(root,'jersey',new ShaderMaterial({uniforms:momentUniforms()}));
-  const second=panel(root,'shoes',material.clone());
-  const light=createCastLight(root);
-  const snap=reduced=>[0,1,2].map(hitAge=>{
-    light.update({...m,reduced,hitAge});
-    const a=material.uniforms,b=second.uniforms;
-    assert.ok(a.momentGlow.value.equals(b.momentGlow.value));
-    assert.deepEqual(a.momentAt.value.toArray().slice(0,3),m.focus.toArray());
-    return a.momentGlow.value.w;
-  });
-  const normal=snap(false),quiet=snap(true);
-  assert.equal(normal[0],normal[1]);assert.ok(normal[1]>normal[2]);
-  assert.equal(quiet[0],quiet[2]);assert.ok(quiet[0]<normal[0]);
-  light.dispose();
-  assert.equal(material.uniforms.momentGlow.value.w,0);
-  assert.equal(second.uniforms.momentDip.value,0);
+test('player and ball materials keep only their normal lighting during a highlight',()=>{
+  const paint=createPaint(),shirt=paint.cloth('vest'),ball=paintedBall();
+  try{
+    assert.ok(paint.fill.lights&&shirt.lights);
+    const materials=[paint.fill,shirt,paint.ink,paint.bodyInk,...ball.children.map(q=>q.material)];
+    assert.ok(materials.length>=6);
+    for(const mat of materials){
+      assert.ok(!Object.keys(mat.uniforms).some(name=>name.startsWith('moment')));
+      assert.doesNotMatch(mat.fragmentShader,/momentGlow|momentDip|momentAt/);
+    }
+    assert.equal(ball.children[0].material.uniforms.base.value.getHexString(),'df7435');
+  }finally{
+    paint.dispose();shirt.dispose();
+    for(const q of ball.children){q.geometry.dispose();q.material.dispose();}
+  }
 });

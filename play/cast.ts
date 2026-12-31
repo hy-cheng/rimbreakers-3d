@@ -24,7 +24,6 @@ import {momentFor} from './moment';
 import {createMomentClock} from './momentClock';
 import {createMomentActing} from './momentActing';
 import {createSoloClearance} from './soloClearance';
-import {createCastLight} from '../3d/momentLight';
 import {createPlayerMotion} from './playerMotion';
 import {createFootDust} from './footDust';
 
@@ -33,15 +32,7 @@ type Context=CanvasRenderingContext2D;
 function shadow(c:Context,camera:CourtCamera,s:Frame,unit:number) {
   // Project the actual limbs using the Foundry key light.
   const j=s.pose;
-  const m=momentFor(camera);
-  let dx=.52,dz=-.4;
-  if(m&&m.hitAge>=0&&m.hitAge<27&&!m.reduced){
-    const x=s.origin.x*unit-m.focus.x,z=s.origin.z*unit-m.focus.z;
-    const r=Math.hypot(x,z);
-    const kick=.24*m.power*clamp(1-r/6)*Math.pow(1-m.hitAge/27,2)/Math.max(.9,r);
-    dx+=x*kick;dz+=z*kick;
-  }
-  const floor=(p:T.Vector3)=>camera.project(p.x+dx*p.y,p.z+dz*p.y,0);
+  const floor=(p:T.Vector3)=>camera.project(p.x+.52*p.y,p.z-.4*p.y,0);
   const point=(n:number)=>floor(j[n].at.clone().add(s.origin).multiplyScalar(unit));
   // A turn can put the near end of a projected limb behind the eye while
   // its other end is still in front. Joining across w=0 shades the arena.
@@ -132,7 +123,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
   },appearance?.fit);
   const {actors}=motion;
   const moments=createMomentClock(),acting=createMomentActing(),clearance=createSoloClearance();
-  const motionFX=createPlayerMotion(scene),dust=createFootDust(scene),light=createCastLight(scene);
+  const motionFX=createPlayerMotion(scene),dust=createFootDust(scene);
   let last:MatchState|undefined;
   let view:CourtCamera|undefined;
   // Advance support and secondary motion at 60 Hz, even when the display
@@ -183,14 +174,13 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     }
     trackAlertBall(cam.project(ball.position.x,ball.position.z,ball.position.y));
     const m=momentFor(cam);
-    light.update(m);
     goalDepth.update(cam);
     motionFX.prepare(renderer,cam.lens,m,actors);
     renderer.render(scene,cam.lens);
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
   };
   function resetEffects(){
-    moments.reset();acting.reset();clearance.reset();motionFX.reset();dust.reset();light.update(undefined);
+    moments.reset();acting.reset();clearance.reset();motionFX.reset();dust.reset();
     view=undefined;
   }
   function reset(){
@@ -201,7 +191,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     motion.reset();
   }
   function dispose(){
-    resetEffects();motionFX.dispose();dust.dispose();light.dispose();
+    resetEffects();motionFX.dispose();dust.dispose();
     goalDepth.dispose();
     rim.reset();rattle.reset();
     for(const a of actors)a.model.dispose();

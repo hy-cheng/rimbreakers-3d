@@ -1,6 +1,7 @@
 import type {Vector3} from 'three';
 import {EWebAction as A,PlayPhase as P,WebActionFlags as F,type MatchState,type PlayerState} from '../../sim/types';
 import type {CourtCamera} from '../court';
+import {orbitalShot} from '../abilities';
 import {clamp,Joint,smooth,v} from '../toon/mesh';
 import {soleHeight} from '../toon/shoes';
 import {momentFor,setMoment,type Moment,type Signature} from './moment';
@@ -9,25 +10,12 @@ import {splitShotRelease} from './actions/splitShot';
 import {shotComboNames} from './actions/shotCombos';
 
 type Actor={b:{unit:number};frame?:Frame};
-const gold='#FDD102';
-const accents:Record<string,[Signature,string]>={
-  'Dunk of Death':['death','#ff4825'],
-  'Between the Legs Dunk':['between','#20dbff'],
-  'Under Both Legs':['under','#b574ff'],
-  'Between the Legs Stepback':['stepback','#489dff'],
-  'BBQ Chicken':['shake',gold],
-  'Running Skyhook':['ultimate','#73dfff'],
-  'Skyhook':['ultimate','#ffa44b'],
-  'High Arc':['ultimate','#ac94ff'],
-  'Fade to Black':['ultimate','#ab79ff'],
-  'Overdrive':['ultimate','#ff693c'],
-  'Second Wind':['ultimate','#56e1ff'],
-  'Nightmare':['ultimate','#fe5840'],
-  'Spin Out':['ultimate','#b574ff'],
-  'Shammgod':['ultimate','#20dbff'],
-  'Disappear':['ultimate','#a09fff'],
-  'Wrong Way':['ultimate','#ff9256'],
-  'False Start':['ultimate','#42cfed'],
+const signatures:Partial<Record<string,Signature>>={
+  'Dunk of Death':'death',
+  'Between the Legs Dunk':'between',
+  'Under Both Legs':'under',
+  'Between the Legs Stepback':'stepback',
+  'BBQ Chicken':'shake',
 };
 
 function isPost(s:MatchState,p:PlayerState){
@@ -49,7 +37,7 @@ function cue(s:MatchState,prev?:MatchState,current?:Moment){
     if(s.phase===P.Tell||s.ultimate||post){
       const caller=post?owner:s.players[s.caller??-1]??owner;
       const p=s.phase===P.Dunk?owner:caller;
-      return {p,name:caller.ultName,kind:accents[caller.ultName]?.[0]??'ultimate'};
+      return {p,name:caller.ultName,kind:signatures[caller.ultName]??'ultimate'};
     }
     if(s.phase===P.Dunk)return {p:owner,kind:'dunk' as const,name:s.dunkClip??'Dunk'};
     // Product shots have their own setup clocks and don't set s.ultimate.
@@ -81,10 +69,9 @@ function newMoment(id:number,p:PlayerState,kind:Signature,name:string,s:MatchSta
   const origin=v(p.x,0,p.y),direction=v(p.vx,0,p.vy);
   if(direction.lengthSq()<.2)direction.set(rim.x-p.x,0,-p.y);
   direction.normalize();
-  const color=kind==='layup'||kind==='dunk'?gold:accents[name]?.[1]??gold;
   const dunk=!s.stop&&(s.phase===P.Dunk||kind==='death'||kind==='under'||kind==='between');
   return {id,owner:p.index,team:p.team,kind,name,partner:-1,age:0,charge:0,progress:0,
-    dunk,activated:false,poster:false,strength:kind==='layup'?.05:kind==='dunk'?.30:1,color,reduced,
+    dunk,poster:false,strength:kind==='layup'?.05:kind==='dunk'?.30:1,reduced,
     hitAge:-1,landAge:-1,launchAge:-1,origin,direction,ball:v(),focus:v(),power:0,rim,
     feet:[v(),v()],launch:origin.clone(),landing:origin.clone()};
 }
@@ -137,8 +124,6 @@ export function createMomentClock(reduced=!!globalThis.matchMedia?.('(prefers-re
     if(c?.p&&(!m||m.owner!==c.p.index||m.kind!==c.kind||m.name!==c.name||defense!==!!c.stop||
         end>=0&&m.age>end+1)){
       m=newMoment(++sequence,c.p,c.kind,c.name,s,reduced);
-      const elapsed=s.stop?.age??(s.phase===P.Tell?s.playElapsed:c.p.actionAge);
-      m.activated=m.strength===1&&!!old&&(!!c.instant||(elapsed??1)<.055);
       support=-Infinity;peak=0;end=-1;defense=!!c.stop;
     }
     if(!m){setMoment(camera);return;}
@@ -166,7 +151,11 @@ export function createMomentClock(reduced=!!globalThis.matchMedia?.('(prefers-re
       m.progress=clamp(s.stop?s.stop.age/Math.max(.01,s.stop.duration):
         combo?age/splitShotRelease:post?p.actionPhase:tell?0:elapsed/span);
       if(!m.dunk&&m.kind!=='layup'){
-        const release=combo?age>=splitShotRelease-1e-4:
+        // Orbital enters Shot while the ball is still in the shooter's hand.
+        // Its optional retreat and its entire rise precede the release.
+        const apex=s.playApex??0;
+        const release=orbitalShot(s)&&apex>0?elapsed>=apex:
+          combo?age>=splitShotRelease-1e-4:
           m.name==='Nightmare'?!!s.players[p.actionPartner]?.down:
           s.phase===P.Shot&&(old?.phase!==P.Shot||!!(p.actionFlags&F.ReleasePassed));
         if(c.instant||(s.stop?s.stop.age+.0001>=s.stop.hit:release))m.hitAge=0;
@@ -185,7 +174,9 @@ export function createMomentClock(reduced=!!globalThis.matchMedia?.('(prefers-re
         }
         // The stepback has an earlier horizontal hop. Its brakes are
         // separate scuffs. Reserve the launch and landing for the shot.
-        const rising=m.kind==='stepback'?p.actionAge*60>=99:
+        const rising=m.name==='Orbital Three'?
+          orbitalShot(s)&&(s.playElapsed??0)>=(s.playTakeoff??0)&&p.z>.025:
+          m.kind==='stepback'?p.actionAge*60>=99:
           m.kind==='shake'?m.progress>.84:!!(p.actionFlags&F.Airborne)||p.z>.025;
         if(active&&rising&&foot.y>=.045&&m.age-support<=9)m.launchAge=0;
       }

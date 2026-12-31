@@ -33,7 +33,7 @@ function rig(){
   const s=stage(),{scene,actors,frame,light}=s;
   const camera=new PerspectiveCamera(45,16/9,.1,100);
   camera.position.set(0,1,6);camera.updateMatrixWorld(true);
-  const pass=createPlayerMotion(scene),blur=scene.getObjectByName('Player motion blur'),heat=scene.getObjectByName('Activation heat');
+  const pass=createPlayerMotion(scene),blur=scene.getObjectByName('Player motion blur');
   const original={};
   const renderer={
     draws:0,target:original,getRenderTarget(){return this.target;},setRenderTarget(t){this.target=t;},
@@ -47,16 +47,16 @@ function rig(){
     }
   };
   function sample(age,x,opts={}){
-    const m={age,id:1,owner:0,dunk:true,strength:1,power:1,launchAge:age,hitAge:-1,landAge:-1,...opts};
+    const m={age,id:1,owner:0,kind:'dunk',dunk:true,strength:1,power:1,launchAge:age,hitAge:-1,landAge:-1,...opts};
     frame.origin.x=x/actors[0].b.unit;
     pass.sample(m,actors);pass.prepare(renderer,camera,m,actors);
     return blur.visible;
   }
-  return {...s,pass,blur,heat,renderer,original,sample,camera};
+  return {...s,pass,blur,renderer,original,sample,camera};
 }
 
 test('only the moving player is rendered into the blur, behind solid figures',()=>{
-  const {blur,pass,heat,renderer,original,other,hidden,sample,scene}=rig();
+  const {blur,pass,renderer,original,other,hidden,sample,scene}=rig();
   assert.equal(sample(0,0),false);assert.equal(sample(1,.1),false);
   assert.equal(sample(2,.2),true);
   assert.equal(renderer.draws,1);
@@ -68,9 +68,8 @@ test('only the moving player is rendered into the blur, behind solid figures',()
   for(let n=0;n<5;n++)assert.equal(sample(2,.2),true);
   assert.equal(blur.material.uniforms.gain.value,gain);
   assert.equal(sample(3,.3,{hitAge:0}),false);
-  assert.equal(heat.visible,false);
   pass.dispose();
-  assert.ok(!scene.getObjectByName('Player motion blur')&&!scene.getObjectByName('Activation heat'));
+  assert.ok(!scene.getObjectByName('Player motion blur'));
 });
 
 test('the player pass restores visibility and the framebuffer on a render failure',()=>{
@@ -102,22 +101,80 @@ test('camera pans, seeks and cuts never generate a body trail',()=>{
   assert.equal(blur.visible,false);
 });
 
-test('heat is brief and rooted on the back of a newly activated Ultimate',()=>{
-  const {sample,heat,pass}=rig();
-  const start={activated:true,launchAge:-1};
-  for(let i=0;i<=14;i++){
-    assert.equal(sample(i,.04*i,start),false);
-    assert.equal(heat.visible,i>0&&i<12);
-    if(heat.visible){
-      assert.ok(heat.position.z<0);
-      assert.ok(Math.abs(heat.position.x-.04*i)<1e-7);
-      assert.ok(heat.material.uniforms.heat.value>0&&heat.material.uniforms.heat.value<=1);
+// Run at 6 m/s and measure the exposed chest travel in metres.
+function run(kind,ticks,opts={},r=rig()){
+  let seen=false;
+  for(let i=0;i<=ticks;i++)seen=r.sample(i,i*.1,{kind,...opts});
+  const {rect,track,gain,taps}=r.blur.material.uniforms;
+  const q=track.value[1],sx=r.camera.projectionMatrix.elements[0]/6;
+  return {...r,seen,travel:q.z*2*rect.value.z/sx,gain:gain.value,taps:taps.value,rect:rect.value,sx,q};
+}
+test('an Ultimate doubles the trail and an ordinary dunk keeps its original one',()=>{
+  const near=(a,b,e)=>assert.ok(Math.abs(a-b)<e,`${a} != ${b}`);
+  const dunk=run('dunk',12),ult=run('death',12);
+  assert.ok(dunk.seen&&ult.seen);
+  near(dunk.travel,.4*.92,.015);near(ult.travel,.8*.92,.03);
+  near(dunk.gain,.4,1e-6);assert.equal(dunk.taps,10);
+  assert.equal(ult.taps,20);assert.ok(ult.gain>dunk.gain&&ult.gain<.6);
+  // Spacing between blur taps must not grow, or the body repeats.
+  assert.ok(ult.travel/ult.taps<=dunk.travel/dunk.taps*1.01);
+  // The whole tail stays inside the crop with room for the body.
+  assert.ok((ult.q.x+.4*ult.q.z-ult.q.z)*2*ult.rect.z/ult.sx>.45);
+  assert.equal(ult.renderer.draws,11,'one small player render per drawn tick');
+  for(const kind of ['between','under','shake','stepback','ultimate'])
+    assert.equal(run(kind,12,{dunk:false}).taps,20,kind);
+});
+
+test('Ultimate trails span takeoff and rebuild after a cut without streaking',()=>{
+  const r=run('death',10,{launchAge:-1});
+  assert.ok(r.seen);
+  assert.ok(r.sample(11,1.1,{kind:'death',launchAge:0}));
+  r.pass.reset();
+  assert.equal(r.sample(12,-1,{kind:'death'}),false,'camera cut');
+  assert.equal(r.sample(13,-.9,{kind:'death'}),false);
+  assert.equal(r.sample(14,-.8,{kind:'death'}),true);
+  assert.equal(r.sample(3,-.7,{kind:'death'}),false,'rewind');
+  assert.equal(run('dunk',10,{launchAge:-1}).seen,false);
+  assert.equal(run('death',10,{reduced:true}).seen,false);
+});
+
+test('a still Ultimate has no trail and a whipping hand cannot streak past the body',()=>{
+  const r=rig();
+  for(let i=0;i<12;i++)assert.equal(r.sample(i,0,{kind:'shake'}),false);
+  for(let i=0;i<12;i++){
+    r.frame.pose[J.RPalm].at.x=i*10;
+    r.sample(12+i,0,{kind:'shake'});
+  }
+  const {track,rect}=r.blur.material.uniforms,sx=r.camera.projectionMatrix.elements[0]/6;
+  assert.ok(r.blur.visible);
+  assert.ok(track.value[3].z*2*rect.value.z/sx<=.5501);
+});
+
+test('the Ultimate trail eases out after contact, landing or a lost play',()=>{
+  for(const ending of [i=>({hitAge:i}),i=>({landAge:i}),i=>({power:1-i/6})]){
+    const r=run('death',12);
+    let gain=r.gain+1e-9;
+    for(let i=0;i<6;i++){
+      assert.equal(r.sample(13+i,1.3+i*.1,{kind:'death',...ending(i)}),true);
+      assert.ok(r.blur.material.uniforms.gain.value<=gain);
+      gain=r.blur.material.uniforms.gain.value;
     }
+    assert.ok(gain<.11);
+    assert.equal(r.sample(19,1.9,{kind:'death',...ending(6)}),false);
   }
-  for(const flags of [{activated:false},{reduced:true},{launchAge:0}]){
-    pass.reset();sample(3,0,{...start,...flags});assert.equal(heat.visible,false);
-  }
-  pass.reset();assert.equal(heat.visible,false);
+});
+
+test('joining after a strike never flashes a trail',()=>{
+  const r=rig();
+  for(let i=0;i<9;i++)assert.equal(r.sample(i,i*.1,{kind:'ultimate',dunk:false,hitAge:i}),false);
+  assert.equal(r.renderer.draws,0);
+});
+
+test('playback has no activation flame or heat object',()=>{
+  const {scene,sample}=rig(),before=scene.children.length;
+  for(let i=0;i<=14;i++)sample(i,.04*i,{kind:'death',launchAge:-1});
+  assert.equal(scene.children.length,before);
+  assert.ok(!scene.getObjectByName('Activation heat'));
 });
 
 function skid(reduced=false){
@@ -166,4 +223,27 @@ test('no dust on coasting, braking, air, discontinuities or reduced motion',()=>
   const {tick}=skid();
   for(let i=0;i<=4;i++)tick(i,1+i*.4);
   assert.equal(tick(60,4),false);
+});
+
+test('a moving boost can trail the first stride, idle or sustained buffs stay clear',()=>{
+  for(const name of ['Overdrive','Second Wind']){
+    const r=rig(),still=rig();
+    for(let i=0;i<=25;i++){
+      const m={kind:'ultimate',dunk:false,name,hitAge:i};
+      assert.equal(still.sample(i,0,m),false);
+      assert.equal(r.sample(i,.1*i,m),i>=2&&i<24);
+    }
+  }
+});
+
+test('Ultimate exposure builds over the first four moving samples',()=>{
+  const r=rig();
+  const gain=[];
+  for(let i=0;i<8;i++){
+    const drew=r.sample(i,i*.14,{kind:'death'});
+    gain.push(drew?r.blur.material.uniforms.gain.value:0);
+  }
+  assert.ok(gain[2]>0&&gain[2]<.15);
+  for(let i=3;i<=5;i++)assert.ok(gain[i]>gain[i-1]);
+  assert.ok(Math.abs(gain[5]-gain[7])<.00001);
 });

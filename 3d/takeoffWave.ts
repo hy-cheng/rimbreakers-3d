@@ -6,6 +6,7 @@ import { PlayPhase, type MatchState } from '../../sim/types';
 import { orbitalShot } from '../abilities';
 import { mobileBudget } from '../mobileBudget';
 import type { Moment } from '../play/moment';
+import { createTakeoffDust } from './takeoffDust';
 
 // Lengths are world metres and ages are 60 Hz ticks.
 interface Shell {
@@ -32,14 +33,14 @@ const vertexShader = /* glsl */`
 // A ray bends toward denser air. Add up the density gradient of a spherical
 // pressure front along each view ray, stopping where it meets the floor, and
 // look up the finished arena where the bent ray lands. The middle stays clear
-// because the front is crossed head on there. Nothing is painted on top: both
-// the refraction and the grazing reflection are pixels of the venue.
+// because the front is crossed head on there. The displaced sample keeps
+// the original venue color and exposure.
 const fragmentShader = /* glsl */`
   uniform sampler2D scenery;
   uniform mat4 lens;
   uniform vec3 center;
   uniform vec2 origin, size, viewport, floorHalf;
-  uniform float radius, width, bend, quiet, power, basket;
+  uniform float radius, width, bend, quiet, basket;
   varying vec3 at;
 
   vec2 pixelOf(vec3 p) {
@@ -70,7 +71,7 @@ const fragmentShader = /* glsl */`
     float last = sqrt(outer * outer - b * b), first = -last;
     if (ray.y < -.0001) last = min(last, -near.y / ray.y);
     if (last <= first) discard;
-    float stride = (last - first) / 14., slope = 0., column = 0.;
+    float stride = (last - first) / 14., slope = 0.;
     for (int i = 0; i < 14; i++) {
       float s = first + (float(i) + .5) * stride;
       float r = sqrt(b * b + s * s);
@@ -78,11 +79,9 @@ const fragmentShader = /* glsl */`
       // Compressed front with a softer rarefaction behind it.
       float front = exp(-q * q), wake = .4 * exp(-tail * tail);
       slope -= 2. * (q * front - tail * wake) / width * b / max(r, .001);
-      column += front;
     }
     float scale = stride * sqrt(width / (2. * radius));
     slope *= scale;
-    column *= stride / sqrt(2. * radius * width);
 
     vec2 pixel = gl_FragCoord.xy - origin;
     vec2 border = min(pixel, size - pixel) / (.10 * size);
@@ -103,33 +102,20 @@ const fragmentShader = /* glsl */`
       if (open <= .0001) discard;
     }
     // Both fronts cross painted lines and the edge of the apron. Keep
-    // that substrate fixed and let the reflection travel over it.
+    // every line fixed. Dust supplies the ground response.
     if (ray.y < -.0001) {
       vec2 floorGap = abs(cameraPosition.xz - ray.xz * (cameraPosition.y / ray.y)) - floorHalf;
       air = smoothstep(1.1,2.3,max(floorGap.x, floorGap.y));
     }
-    float shift = bend * slope / (1. + abs(slope)) * open * air;
-    // Never pull the iron out into the air around it.
-    float room = .75 * max(b - quiet, 0.) + .001;
-    if (shift < 0.) shift = -room * (1. - exp(shift / room));
-
-    // Schlick's curve for the angle to the front, rounded off at the limb.
+    // Strongest deflection at a grazing angle. Only bend the air.
     float facing = 1. - b * b / (radius * radius);
     facing = sqrt(.5 * (facing + sqrt(facing * facing + .03)));
-    float fresnel = .02 + .98 * pow(1. - min(facing, 1.), 5.);
-    float grazing = power * open * fresnel * min(column, 1.);
-    float mirror = .26 * grazing * air;
-    if (abs(shift) < .0005 && grazing < .008 && abs(slope * power * open) < .025) discard;
-
-    vec3 color = look(pixelOf(near + radial * shift));
-    // Overhead light gathers or thins with the vertical part of the bend.
-    color *= 1. + .115 * power * open * clamp(slope, -1., 1.) * radial.y;
-    // A grazing ray catches diffuse overhead light on the polished
-    // floor. Only the view beyond the apron refracts a displaced sample.
-    color += (1. - air) * .096 * grazing * (1. - color);
-    vec3 reflected = look(pixelOf(near + radial * (.3 + .35 * radius)));
-    color = mix(color, reflected * 1.12 + .025, mirror);
-    gl_FragColor = vec4(color, 1.);
+    float fresnel = pow(1. - min(facing, 1.), 5.);
+    float shift = bend * slope / (1. + abs(slope)) * open * air * (.8 + .2 * fresnel);
+    if (abs(shift) < .0005) discard;
+    float room = .75 * max(b - quiet, 0.) + .001;
+    if (shift < 0.) shift = -room * (1. - exp(shift / room));
+    gl_FragColor = vec4(look(pixelOf(near + radial * shift)), 1.);
   }`;
 
 const ease = (t: number) => t * (2 - t);
@@ -148,7 +134,6 @@ class PressureLens {
     width: { value: 1 },
     bend: { value: 0 },
     quiet: { value: 0 },
-    power: { value: 0 },
   };
   readonly mesh: Mesh<SphereGeometry, ShaderMaterial>;
 
@@ -183,7 +168,6 @@ class PressureLens {
     u.quiet.value = shell.quiet;
     // A tight young front would fold the background over itself.
     u.bend.value = shell.bend * power * (.55 + .45 * spread);
-    u.power.value = power;
     mesh.position.copy(at);
     mesh.position.y += shell.rise * spread;
     u.center.value.copy(mesh.position);
@@ -197,6 +181,7 @@ class PressureLens {
 export class TakeoffWave {
   readonly mesh = new Group();
   private texture?: FramebufferTexture;
+  private readonly dust = createTakeoffDust(mobileBudget());
   private readonly launch: PressureLens;
   private readonly slam: PressureLens;
   private readonly calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -208,6 +193,7 @@ export class TakeoffWave {
   private playTime = -1;
   private lastLive = -1;
   private start = -Infinity;
+  private previous?: Moment;
   private stale?: Moment;
 
   constructor() {
@@ -218,7 +204,7 @@ export class TakeoffWave {
     this.launch.mesh.renderOrder = 10000;
     this.slam.mesh.renderOrder = 10001;
     this.mesh.name = 'Pressure waves';
-    this.mesh.add(this.launch.mesh, this.slam.mesh);
+    this.mesh.add(this.launch.mesh, this.slam.mesh, this.dust.mesh);
   }
 
   private capture(lens: PressureLens, renderer: WebGLRenderer, camera: Camera) {
@@ -251,10 +237,10 @@ export class TakeoffWave {
   }
 
   private clear() {
-    this.launch.mesh.visible = this.slam.mesh.visible = this.fired = false;
+    this.dust.mesh.visible = this.launch.mesh.visible = this.slam.mesh.visible = this.fired = false;
     this.owner = this.playTime = this.lastLive = -1;
     this.start = -Infinity;
-    this.stale = undefined;
+    this.previous = this.stale = undefined;
   }
 
   reset() {
@@ -265,26 +251,34 @@ export class TakeoffWave {
   }
 
   update(s?: MatchState, m?: Moment) {
-    this.launch.mesh.visible = this.slam.mesh.visible = false;
+    this.dust.mesh.visible = this.launch.mesh.visible = this.slam.mesh.visible = false;
     if (!s?.players) return;
-    // The arena paints before the cast resets its clock after a seek. Ignore
-    // the moment left over from the old spot until the cast replaces it.
+    // A seek can deliver either the old moment or the new cast's first
+    // observation. Only suppress a moment carried across the discontinuity.
     if (this.lastLive >= 0 && (s.live < this.lastLive - .0001 || s.live - this.lastLive > .12)) {
+      const old = this.previous;
       this.clear();
-      this.stale = m;
+      if (m === old) this.stale = m;
     }
+    this.previous = m;
     this.lastLive = s.live;
     if (m !== this.stale) this.stale = undefined;
-    this.watch(s);
     const half = this.launch.uniforms.floorHalf.value.set((s.courtLen || 24) / 2, (s.courtWid || 15) / 2);
     this.slam.uniforms.floorHalf.value.copy(half);
     this.launch.uniforms.basket.value = this.slam.uniforms.basket.value = half.x - (s.rimInset || 1.5);
-    if (m?.dunk && !this.stale) {
-      this.launch.show(m.launch, m.launchAge, m.strength, m.reduced);
-      this.slam.show(m.rim, m.hitAge, m.strength, m.reduced);
-    } else if (!m?.dunk) {
-      // Orbital threes and snapshots without a cast clock.
-      this.launch.show(this.launchAt, (s.live - this.start) * 60, this.launchStrength, this.calm || !!m?.reduced);
+    if (this.stale) return;
+    if (m && (m.dunk || m.kind === 'ultimate' && (m.name === 'Orbital Three' || m.name === 'High Arc'))) {
+      // A high jumper displaces air at the shoe, never at the basket.
+      // Separate the physical impulse from the Ultimate's longer trail.
+      const force = m.dunk ? m.strength : m.name === 'Orbital Three' ? .85 : .75;
+      this.start = -Infinity;
+      this.launch.show(m.launch, m.launchAge, force, m.reduced);
+      this.dust.show(m.launch, m.launchAge, force, m.reduced);
+      if (m.dunk) this.slam.show(m.rim, m.hitAge, force, m.reduced);
+    } else if (!m) {
+      // Legacy snapshots without a cast clock have no reliable shoe position.
+      this.watch(s);
+      this.launch.show(this.launchAt, (s.live - this.start) * 60, this.launchStrength, this.calm);
     }
   }
 
@@ -295,7 +289,8 @@ export class TakeoffWave {
     const dunk = s.phase === PlayPhase.Dunk;
     const shot = orbitalShot(s);
     const elapsed = s.playElapsed ?? 0;
-    if (!p || (!dunk && !shot)) {
+    if (!p || s.blocked || s.stop || s.rimHit || (!dunk && !shot)) {
+      if (s.blocked || s.stop || s.rimHit) this.start = -Infinity;
       this.fired = false;
       this.owner = -1;
       return;

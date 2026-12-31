@@ -1,5 +1,4 @@
 import {BackSide,Color,Group,Mesh,ShaderMaterial,SphereGeometry} from 'three';
-import {momentBall,momentHead,momentUniforms} from '../3d/momentLight';
 
 // The color planes and twin white edge come from the original Live
 // basketball. Seams follow the rotating leather. The light stays in
@@ -17,13 +16,12 @@ export function paintedBall(){
       gl_Position=projectionMatrix*p;
     }`;
   const leather=new ShaderMaterial({toneMapped:false,vertexShader,
-    uniforms:{...momentUniforms(),base:{value:new Color('#DF7435')},shadow:{value:new Color('#A74625')},
+    uniforms:{base:{value:new Color('#DF7435')},shadow:{value:new Color('#A74625')},
       shine:{value:new Color('#FA9D51')},glint:{value:new Color('#FFE6BC')},
       ink:{value:new Color('#411D1D')}},
     fragmentShader:`
       varying vec3 surface,eye,local;
       uniform vec3 base,shadow,shine,glint,ink;
-      ${momentHead}
       float cut(float d,float t){
         float a=max(.003,.58*fwidth(d));
         return smoothstep(t-a,t+a,d);
@@ -44,7 +42,6 @@ export function paintedBall(){
         float aa=max(.001,fwidth(d)*.62);
         float seam=1.-smoothstep(.031-aa,.031+aa,d);
         color=mix(color,ink,max(seam,1.-cut(front,.276)));
-        ${momentBall}
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`});

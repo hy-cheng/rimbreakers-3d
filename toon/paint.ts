@@ -4,7 +4,6 @@ import {clothFinish,textile} from './atelier/textile';
 import { gouache } from './looks';
 import { hairDepth } from './hairDepth';
 import { bakeFaceLight } from './faceLight';
-import { momentCast, momentHead, momentUniforms } from '../3d/momentLight';
 import { BackSide, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, Vector2, type Texture } from 'three';
 
 // The only passes are an opaque material and a recessed back hull on each
@@ -149,7 +148,6 @@ const fragmentShader = /* glsl */`
     #include <shadowmap_pars_fragment>
     uniform bool receiveShadow;
     #include <shadowmask_pars_fragment>
-    ${momentHead}
   #endif
   #ifdef PRINT
     uniform sampler2D lettering;
@@ -358,7 +356,6 @@ const fragmentShader = /* glsl */`
         metal+=vec3(.88,.71,.46)*(flash*.72+.47*cut(facing,.96,.018));
         base=mix(base,metal,brass*.88);
       #endif
-      ${momentCast}
       gl_FragColor = vec4(mix(base,paper,protectedInk),1.);
     #endif
     #include <colorspace_fragment>
@@ -369,12 +366,10 @@ export function createPaint() {
   const pixel = new Vector2(1.7/1600,1.7/900);
   const base = {vertexShader,fragmentShader,vertexColors:true,toneMapped:false};
   const mask = bakeFaceLight();
-  // One light for the whole cast.
-  const moment = momentUniforms();
   function portrait() {
     const material = new ShaderMaterial({...base,lights:true,side:DoubleSide,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
-        ...moment,illustration:{value:.52},portraitMask:{value:.93},noseY:{value:-3.79},
+        illustration:{value:.52},portraitMask:{value:.93},noseY:{value:-3.79},
         faceMask:{value:mask},fringeDepth:{value:null}}});
     Object.assign(material.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1]});
     return material;
@@ -402,7 +397,7 @@ export function createPaint() {
     if(finish)defines.TEXTILE=finish;
     const mat=new ShaderMaterial({...base,lights:true,side:DoubleSide,defines,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
-        ...moment,illustration:{value:.52},lettering:{value:texture},armPaint:{value:arms},sockets:{value:offset}}});
+        illustration:{value:.52},lettering:{value:texture},armPaint:{value:arms},sockets:{value:offset}}});
     mat.name=label;
     return mat;
   }

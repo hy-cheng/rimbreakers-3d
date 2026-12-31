@@ -114,16 +114,13 @@ test('the tier belongs to this attempt, including a poster awarded after takeoff
   assert.equal(step(6,dunk).strength,1);
 });
 
-test('signature names have distinct accents, no invented defender and mirrored rims',()=>{
-  const palette=new Set();
+test('signature kinds have no invented defender and mirror the rim',()=>{
   for(const [name,kind] of [['Dunk of Death','death'],['Between the Legs Dunk','between'],['Under Both Legs','under']]){
     const {step}=court(true,3);
     const m=step(1,{...dunk,caller:3},{ultName:name});
     assert.equal(m.kind,kind);assert.equal(m.reduced,true);
     assert.equal(m.rim.x,-10.5);assert.equal(m.partner,-1);
-    palette.add(m.color);
   }
-  assert.equal(palette.size,3);
 });
 
 test('the post fake is not a shot. The up-and-under and retreat use their own release ticks',()=>{
@@ -141,7 +138,7 @@ test('the post fake is not a shot. The up-and-under and retreat use their own re
   }
 });
 
-test('a counter owns the accent at contact. A buff requires an observed spend',()=>{
+test('a counter owns the reaction at contact. A buff requires an observed spend',()=>{
   const {step}=court();
   step(8,dunk,leap);
   const stop={actor:3,victim:0,age:.14,hit:.15,duration:.6,contactX:7,contactY:-1,contactZ:2};
@@ -168,4 +165,33 @@ test('camera kick is local, redraw-safe, finished at +24 and disabled for reduce
     for(let t=3;t<=26;t++)step(t,inbound,{dunks:1});
     assert.ok(frame().equals(base));
   }
+});
+
+test('Orbital holds its trail until the apex and ignores the short retreat hop',()=>{
+  const {step}=court();
+  const p={ultName:'Orbital Three',actionId:A.UltimateExec,actionFlags:F.Ultimate|F.Airborne};
+  const shot={phase:P.Shot,ultimate:true,playTakeoff:4/60,playApex:18/60,playDuration:1.25};
+  const id=step(0,tell,p).id;
+  for(let i=1;i<=19;i++){
+    const z=i===2?.11:i<5?0:.12*(i-4);
+    const m=step(i,{...shot,playElapsed:i/60},{...p,z},z,z);
+    assert.equal(m.id,id);
+    assert.equal(m.launchAge,i<5?-1:i-5);
+    assert.equal(m.hitAge,i<18?-1:i-18);
+    assert.equal(m.dunk,false);
+  }
+});
+
+test('High Arc follows a paid elevated fade, never a regular fade with the same loadout',()=>{
+  const {step}=court();
+  const actor={ultName:'High Arc',actionId:A.Fadeaway,ultReady:true,meter:100};
+  assert.equal(step(0,{},actor),undefined);
+  assert.equal(step(1,{},actor),undefined);
+  const paid={...actor,ultReady:false,meter:0};
+  assert.equal(step(2,{},paid).launchAge,-1);
+  const m=step(3,{},{...paid,z:.08},.15,.09);
+  assert.equal(m.name,'High Arc');assert.equal(m.launchAge,0);
+  assert.deepEqual(m.launch.toArray(),[7.84,0,0]);
+  assert.equal(m.hitAge,-1);
+  assert.equal(step(4,{phase:P.Shot},paid,.45,.42).hitAge,0);
 });
