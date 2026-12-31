@@ -12,6 +12,7 @@ export interface Moment {
   team:number;
   name:string;
   strength:number;
+  defense:boolean; // defensive stop, retained through the follow-through
   dunk:boolean;
   poster:boolean;
   reduced:boolean;

@@ -71,7 +71,7 @@ function newMoment(id:number,p:PlayerState,kind:Signature,name:string,s:MatchSta
   direction.normalize();
   const dunk=!s.stop&&(s.phase===P.Dunk||kind==='death'||kind==='under'||kind==='between');
   return {id,owner:p.index,team:p.team,kind,name,partner:-1,age:0,charge:0,progress:0,
-    dunk,poster:false,strength:kind==='layup'?.05:kind==='dunk'?.30:1,reduced,
+    defense:!!s.stop,dunk,poster:false,strength:kind==='layup'?.05:kind==='dunk'?.30:1,reduced,
     hitAge:-1,landAge:-1,launchAge:-1,origin,direction,ball:v(),focus:v(),power:0,rim,
     feet:[v(),v()],launch:origin.clone(),landing:origin.clone()};
 }
@@ -95,7 +95,7 @@ function soles(m:Moment,a:Actor){
 // The rendered player can still be hanging when Core has reset z to zero.
 export function createMomentClock(reduced=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
   let cam:CourtCamera|undefined,prev:MatchState|undefined,m:Moment|undefined;
-  let sequence=0,support=-Infinity,peak=0,end=-1,defense=false;
+  let sequence=0,support=-Infinity,peak=0,end=-1;
   const shown=v();
   function reset(){
     if(cam&&momentFor(cam)===m)setMoment(cam);
@@ -121,10 +121,10 @@ export function createMomentClock(reduced=!!globalThis.matchMedia?.('(prefers-re
       if(m.landAge>=0)m.landAge+=advance;
       if(made)m.hitAge=0;
     }
-    if(c?.p&&(!m||m.owner!==c.p.index||m.kind!==c.kind||m.name!==c.name||defense!==!!c.stop||
+    if(c?.p&&(!m||m.owner!==c.p.index||m.kind!==c.kind||m.name!==c.name||m.defense!==!!c.stop||
         end>=0&&m.age>end+1)){
       m=newMoment(++sequence,c.p,c.kind,c.name,s,reduced);
-      support=-Infinity;peak=0;end=-1;defense=!!c.stop;
+      support=-Infinity;peak=0;end=-1;
     }
     if(!m){setMoment(camera);return;}
     const p=s.players[m.owner],active=c?.p?.index===m.owner;
@@ -132,7 +132,7 @@ export function createMomentClock(reduced=!!globalThis.matchMedia?.('(prefers-re
       m=undefined;setMoment(camera);return;
     }
     if(active&&m.hitAge<0){
-      m.dunk||=s.phase===P.Dunk&&!defense;
+      m.dunk||=s.phase===P.Dunk&&!m.defense;
       m.poster||=m.dunk&&!!(s.dunkPoster||p.actionFlags&F.Poster);
       if(m.kind==='dunk')m.strength=m.poster?.75:s.dunkClip?.startsWith('Power_')?.5:.3;
       if(m.kind==='layup'&&(p.layContest||p.shotCoverage>=2))m.strength=.15;

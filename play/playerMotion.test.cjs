@@ -109,20 +109,21 @@ function run(kind,ticks,opts={},r=rig()){
   const q=track.value[1],sx=r.camera.projectionMatrix.elements[0]/6;
   return {...r,seen,travel:q.z*2*rect.value.z/sx,gain:gain.value,taps:taps.value,rect:rect.value,sx,q};
 }
-test('an Ultimate doubles the trail and an ordinary dunk keeps its original one',()=>{
+test('defensive Ultimates trail farther and stronger than offense while ordinary dunks stay unchanged',()=>{
   const near=(a,b,e)=>assert.ok(Math.abs(a-b)<e,`${a} != ${b}`);
-  const dunk=run('dunk',12),ult=run('death',12);
-  assert.ok(dunk.seen&&ult.seen);
-  near(dunk.travel,.4*.92,.015);near(ult.travel,.8*.92,.03);
+  const dunk=run('dunk',12),ult=run('death',12),stop=run('ultimate',12,{defense:true,dunk:false});
+  assert.ok(dunk.seen&&ult.seen&&stop.seen);
+  near(dunk.travel,.4*.92,.015);near(ult.travel,.6*.92,.03);near(stop.travel,1*.92,.03);
   near(dunk.gain,.4,1e-6);assert.equal(dunk.taps,10);
-  assert.equal(ult.taps,20);assert.ok(ult.gain>dunk.gain&&ult.gain<.6);
+  assert.equal(ult.taps,15);near(ult.gain,.42,1e-6);
+  assert.equal(stop.taps,25);near(stop.gain,.70,1e-6);
   // Spacing between blur taps must not grow, or the body repeats.
-  assert.ok(ult.travel/ult.taps<=dunk.travel/dunk.taps*1.01);
+  for(const trail of [ult,stop])assert.ok(trail.travel/trail.taps<=dunk.travel/dunk.taps*1.01);
   // The whole tail stays inside the crop with room for the body.
   assert.ok((ult.q.x+.4*ult.q.z-ult.q.z)*2*ult.rect.z/ult.sx>.45);
   assert.equal(ult.renderer.draws,11,'one small player render per drawn tick');
   for(const kind of ['between','under','shake','stepback','ultimate'])
-    assert.equal(run(kind,12,{dunk:false}).taps,20,kind);
+    assert.equal(run(kind,12,{dunk:false}).taps,15,kind);
 });
 
 test('Ultimate trails span takeoff and rebuild after a cut without streaking',()=>{

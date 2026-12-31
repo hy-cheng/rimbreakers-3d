@@ -143,6 +143,7 @@ test('a counter owns the reaction at contact. A buff requires an observed spend'
   step(8,dunk,leap);
   const stop={actor:3,victim:0,age:.14,hit:.15,duration:.6,contactX:7,contactY:-1,contactZ:2};
   const counter=step(9,{phase:P.Dunk,blocked:true,stop});
+  assert.equal(counter.defense,true);
   assert.equal(counter.owner,3);assert.equal(counter.partner,0);assert.equal(counter.dunk,false);
   assert.equal(counter.hitAge,-1);
   const hit=step(10,{blocked:true,stop:{...stop,age:.16}});

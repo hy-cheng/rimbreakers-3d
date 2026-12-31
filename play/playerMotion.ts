@@ -10,14 +10,12 @@ import type {Moment} from './moment';
 type Actor={b:{unit:number};frame?:Frame;model:{group:Object3D}};
 const joints=[J.Hip,J.Chest,J.Head,J.RPalm,J.LPalm,J.RFoot,J.LFoot];
 
-// Exposure behind the solid player. An Ultimate keeps twice the history and
-// travel, with twice the blur taps so the longer trail cannot band into copies.
+// Keep tap spacing constant as the shutter opens farther for a defensive stop.
 const plain={samples:5,reach:.55,taps:10,gain:1,still:.10,ramp:.22};
-const ultimate={samples:9,reach:1.10,taps:20,gain:1.4,still:.15,ramp:.33};
-const capacity=ultimate.samples;
-// A replay can join an Ultimate mid-move. Its kind still sets the exposure.
-const exposure=(m:Moment)=>m.kind==='dunk'||m.kind==='layup'?plain:ultimate;
-// Ease a long trail out at contact, landing or a lost play instead of popping it.
+const offense={samples:7,reach:.825,taps:15,gain:1.05,still:.15,ramp:.33};
+const defense={samples:11,reach:1.375,taps:25,gain:1.75,still:.15,ramp:.33};
+const capacity=defense.samples;
+const exposure=(m:Moment)=>m.kind==='dunk'||m.kind==='layup'?plain:m.defense?defense:offense;
 // A buff has no separate flight. Give the first moving stride a short
 // exposure after the meter spend. Stationary activations still draw nothing.
 const boost=(m:Moment)=>m.kind==='ultimate'&&(m.name==='Overdrive'||m.name==='Second Wind');
@@ -75,7 +73,7 @@ export function createPlayerMotion(scene:Scene){
         // the trail. Keep the same leading edge and soften the tail.
         float longTrail=step(15.,taps);
         vec4 total=vec4(0.);
-        for(int i=0;i<20;i++){
+        for(int i=0;i<${defense.taps};i++){
           if(float(i)>=taps)break;
           float t=(float(i)+.5)/taps;
           vec2 offset=normal*(mod(float(i),3.)-1.)*texel*(1.5+2.7*t);
@@ -84,7 +82,7 @@ export function createPlayerMotion(scene:Scene){
           total+=pixel*mix(1.-t,sqrt(1.-t),longTrail);
         }
         float opacity=mix(2.,1.8,longTrail)/taps*total.a*gain*smoothstep(.018,.115,speed);
-        opacity=min(opacity,.56);
+        opacity=min(opacity,max(.56,gain));
         if(opacity<.004)discard;
         gl_FragColor=vec4(total.rgb/max(.001,total.a),opacity);
         #include <colorspace_fragment>
@@ -137,7 +135,7 @@ export function createPlayerMotion(scene:Scene){
     const ex=camera.projectionMatrix.elements;
     const sx=ex[0]/distance,sy=ex[5]/distance;
     let speed=0,reach=look.reach,pad=.85;
-    if(look===ultimate){
+    if(look!==plain){
       // A whipping hand may lead the torso a little, never draw its own streak.
       reach=Math.min(reach,Math.max(plain.reach,Math.hypot(xy[1].z/sx,xy[1].w/sy)+.3));
       // Grow the crop toward the tail only. Even padding would waste its pixels.
@@ -159,7 +157,7 @@ export function createPlayerMotion(scene:Scene){
     }
     if(speed<look.still)return;
     taps.value=look.taps;
-    const rise=look===ultimate?smooth((count-2)/4):1;
+    const rise=look!==plain?smooth((count-2)/4):1;
     gain.value=(.15+.25*m.strength)*look.gain*left*rise*smooth((speed-look.still)/look.ramp);
     rect.set(x,y,w,h);
     lens.copy(camera);
