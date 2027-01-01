@@ -1,3 +1,4 @@
+import type { GearFactory } from '../circuit/gearTypes';
 import * as T from 'three';
 import {createGoalDepth} from '../../../src/render/3d/goalDepth';
 import {mobileBudget} from '../../../src/render/mobileBudget';
@@ -100,6 +101,7 @@ function passTarget(c:Context,cam:CourtCamera,s:MatchState,p:PlayerState|undefin
 // Optional lineup artwork uses the same fitted body for motion and paint.
 // The ordinary game has no dependency on alternate costumes.
 export interface CastAppearance {
+  gear?: GearFactory;
   fit: (player:PlayerState) => Body | undefined;
   dress: (body:Body, player:PlayerState, paint:ReturnType<typeof createPaint>) => ReturnType<typeof makeModel> | undefined;
   clearance?: (state:MatchState,actors:readonly {b:Body;frame?:Frame}[],ball:T.Vector3) => void;
@@ -125,6 +127,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     return {model,detail:courtDetail(model.group)};
   },appearance?.fit);
   const {actors}=motion;
+  const gear=appearance?.gear?.(scene);
   const finishReaction=createFinishReaction(),stride=createFinishStride(),follow=createFinishFollow();
   const moments=createMomentClock(),acting=createMomentActing(),clearance=createSoloClearance();
   const motionFX=createPlayerMotion(scene),dust=createFootDust(scene);
@@ -149,6 +152,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     acting.apply(s,actors,m);
     stride.apply(s,actors);
     finishReaction.apply(s,actors,ball.position);
+    gear?.sample(s,actors,ball.position);
     motionFX.sample(m,actors,s);
     dust.sample(s,actors);
   }
@@ -169,13 +173,17 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
       renderer.setSize(w,h,false);
       paint.resize(w,h);
     }
-    for(const {b,model,frame,floor,detail} of actors){
+    for(const actor of actors){
+      const {b,model,frame,floor,detail}=actor;
+      // Skinning can change the visible head without changing the game pose.
+      const shown=gear?.paint(actor);
       if(!frame)continue;
       model.group.position.copy(frame.origin).multiplyScalar(b.unit);
       model.apply(frame.pose,s.live,frame.speed,frame.turn,frame.lift,frame.expression,frame.inertia);
       // Use the same pose and camera as the painted figure, including bends
       // and jumps. The court position alone cannot locate a face in 3D.
-      const h=frame.pose[Joint.Head].at,o=frame.origin;
+      const visible=shown??frame;
+      const h=visible.pose[Joint.Head].at,o=visible.origin;
       const head=cam.project((o.x+h.x)*b.unit,(o.z+h.z)*b.unit,(o.y+h.y)*b.unit);
       detail(42*head.scale*b.height*c.canvas.height/cam.height);
       trackAlertHead(floor.index,head.x,head.y,head.scale);
@@ -188,6 +196,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
   };
   function resetEffects(){
+    gear?.reset();
     moments.reset();acting.reset();finishReaction.reset();stride.reset();follow.reset();clearance.reset();motionFX.reset();dust.reset();
     view=undefined;
   }
@@ -199,7 +208,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     motion.reset();
   }
   function dispose(){
-    resetEffects();motionFX.dispose();dust.dispose();
+    resetEffects();gear?.dispose();motionFX.dispose();dust.dispose();
     goalDepth.dispose();
     rim.reset();rattle.reset();
     for(const a of actors)a.model.dispose();
