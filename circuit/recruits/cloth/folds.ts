@@ -1,5 +1,4 @@
 import {is,type Pattern} from './design';
-import {greenhouse} from '../../../greenhouse/active';
 import {bar,both,fill,line,type Ctx} from './ink';
 
 function shading(base:string){
@@ -105,7 +104,7 @@ export function trouserFolds(c:Ctx,id:string,back:boolean,p:Pattern){
 }
 
 export function elastic(c:Ctx){
-  if(!greenhouse)for(let x=-11;x<11;x+=.42){
+  for(let x=-11;x<11;x+=.42){
     bar(c,'#1C152C38',x,58,.108,6);bar(c,'#FFF8E42B',x+.115,58,.064,6);
   }
   line(c,'#100F2672',.14,'M-12 60.2H12M-12 61.98H12');

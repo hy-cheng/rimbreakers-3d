@@ -1,5 +1,4 @@
-import type { GearFactory, GearView } from '../circuit/gearTypes';
-import {greenhouse} from '../greenhouse/active';
+import type { GearFactory } from '../circuit/gearTypes';
 import * as T from 'three';
 import {createGoalDepth} from '../../../src/render/3d/goalDepth';
 import {mobileBudget} from '../../../src/render/mobileBudget';
@@ -103,7 +102,6 @@ function passTarget(c:Context,cam:CourtCamera,s:MatchState,p:PlayerState|undefin
 // Optional lineup artwork uses the same fitted body for motion and paint.
 // The ordinary game has no dependency on alternate costumes.
 export interface CastAppearance {
-  gearView?:GearView;
   gear?: GearFactory;
   fit: (player:PlayerState) => Body | undefined;
   dress: (body:Body, player:PlayerState, paint:ReturnType<typeof createPaint>) => ReturnType<typeof makeModel> | undefined;
@@ -113,7 +111,6 @@ export interface CastAppearance {
 export function createCast(state:MatchState,appearance?:CastAppearance) {
   if(state.teamSize!==3 || state.players.length!==6)throw Error('Expected the Live starting six');
   const paint=createPaint(), scene=new T.Scene();
-  if(greenhouse)scene.userData.greenhouse={light:paint.flare,gear:appearance?.gearView};
   const rim=liveRim(),rattle=createRimRattle();
   const goalDepth=createGoalDepth(scene);
   const renderer=new T.WebGLRenderer({alpha:true,antialias:!mobileBudget(),powerPreference:'high-performance'});
@@ -160,7 +157,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     gear?.sample(s,actors,ball.position,cam);
     const carrier=actors[s.owner];
     exposure.sample(cam,s,ball.position,carrier?.frame,carrier?.b.unit??1);
-    motionFX.sample(m,actors,s,ball.position);
+    motionFX.sample(m,actors,s);
     dust.sample(s,actors);
   }
   const floor:CourtCast['floor']=(c,cam,s,time,names)=>{

@@ -1,6 +1,4 @@
 import {applyProDetails} from './pro/kits';
-import {greenhouse} from '../greenhouse/active';
-import {faceContour} from '../greenhouse/contour';
 import {gearMotion} from './atelier/gear';
 import {jewelry,noseHeight} from './atelier/jewelry';
 import {tailor} from './atelier/tailor';
@@ -99,8 +97,7 @@ export function assembleModel(assembled:ReturnType<typeof athleteKit>,head:Retur
   const pieces:Mesh[]=[];
   head.root.traverse(o=>{if(o instanceof Mesh)pieces.push(o);});
   for (const piece of pieces) {
-    const g=greenhouse&&piece.name.endsWith(' • face')?faceContour(piece.geometry):piece.geometry;
-    const edge=piece instanceof SkinnedMesh?new SkinnedMesh(g,paint.ink):new Mesh(g,paint.ink);
+    const edge=piece instanceof SkinnedMesh?new SkinnedMesh(piece.geometry,paint.ink):new Mesh(piece.geometry,paint.ink);
     if(edge instanceof SkinnedMesh && piece instanceof SkinnedMesh){
       edge.bind(piece.skeleton,piece.bindMatrix);edge.frustumCulled=false;
     }

@@ -1,5 +1,4 @@
 import {Color,type BufferGeometry} from 'three';
-import {greenhouse} from '../../../greenhouse/active';
 import type {athleteKit} from '../../../toon/kit';
 import type {Paint} from '../../../toon/rig';
 import {bell,clamp,legJoint,mix,smooth} from '../../../toon/mesh';
@@ -200,9 +199,6 @@ function legCut(g:BufferGeometry,id:string,b:Body,sock:boolean){
           const crease=(paz?1:.43)*(.31*bell(h-22.24-.71*dx,1.24)-.17*bell(h-19+.7*dx,.8)+.18*lift);
           if(!paz)slack-=.16*turn+.08*bell(h-34.72+dx*.62,.72);
           slack+=smooth((47.54-h)/6.21)*smooth((h-10.42)/3.12)*(extra+crease);
-          // Let the side tape hang away from the knee. Add the sweep to
-          // the long trouser panel so the seat can meet it without a lip.
-          if(greenhouse&&!paz)slack+=.84*smooth((41.7-h)/7.3)*smooth((h-11.7)/6.2)*smooth((dx+.5)/2.75);
           slack*=(1-.78*open*inside)*(1-.54*inner);
           if(paz&&s<0){
             const skin=smooth((dx-.44)/1.07)*smooth((z+2.43)/1.8);

@@ -1,5 +1,4 @@
 import {BufferAttribute, type BufferGeometry, Mesh, type Object3D} from 'three';
-import {greenhouse} from '../greenhouse/active';
 
 // Address the two original triangles by their corners, even where a seam
 // duplicates a vertex, the atlas wraps, or a fitted panel reordered its IDs.
@@ -18,15 +17,13 @@ const corners={
 
 function courtIndex(g:BufferGeometry,patches:Patch[],shoe:boolean) {
   const input=g.index!.array, out=input.slice();
-  const {position,normal,color,uv,skinWeight,skinIndex,headArt,lockFlow}=g.attributes;
+  const {position,normal,color,uv,skinWeight,skinIndex,headArt}=g.attributes;
   const p=position.array,n=normal.array,c=color.array;
   const tex=uv?.array,w=skinWeight?.array,b=skinIndex?.array;
   const hair=!!headArt;
   // Bind space is 100 units high. At the nearest switching distance
   // an error of .06 units is less than a fifth of a pixel.
-  // The study's coarser weave has a maximum bind-space error of .068
-  // on locks and fabric, just over .2 px at the 310 px switch.
-  const tolerance=shoe?.065:greenhouse?.068:hair?.048:.044;
+  const tolerance=hair?.048:shoe?.065:.044;
   const limit=tolerance*tolerance;
   function smooth(i:number,j:number,k:number) {
     const a=i*3,m=j*3,z=k*3;
@@ -45,13 +42,6 @@ function courtIndex(g:BufferGeometry,patches:Patch[],shoe:boolean) {
     if(headArt)for(let l=0;l<3;l++){
       const art=headArt.array;
       if(Math.abs(art[m+l]-art[a+l]-(art[z+l]-art[a+l])*t)>.22)return false;
-    }
-    if(lockFlow)for(let l=0;l<4;l++){
-      const flow=lockFlow.array;
-      // Allow a narrow change of gloss in the lower detail index. Lock
-      // identity and per-braid pigment must remain exact.
-      const gloss=l===2&&flow[4*j+3]>0;
-      if(Math.abs(flow[4*j+l]-flow[4*i+l]-(flow[4*k+l]-flow[4*i+l])*t)>(gloss?43:12))return false;
     }
     if(tex)for(let l=0;l<2;l++)
       if(Math.abs(tex[2*j+l]-tex[2*i+l]-(tex[2*k+l]-tex[2*i+l])*t)>.004)return false;

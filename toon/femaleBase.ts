@@ -7,7 +7,6 @@ import { Joint, bindPoints, digitIndex, armJoint, legJoint, bell, smooth, v } fr
 import { isPro, type Body, type Side } from './roster';
 import type { Pose } from './rig';
 import source from './female.json';
-import { greenhouse } from '../greenhouse/active';
 
 type Zone='torso'|'leg'|'arm'|'hand'|'skull';
 const zones:Zone[]=['torso','leg','arm','hand','skull'];
@@ -423,16 +422,13 @@ function shapeWristband(g:BufferGeometry,b:Body,s:Side){
   const finish=g.getAttribute('tailoring');
   for(let i=0;i<p.count;i++){
     const dy=Math.min(p.getY(i)-50.82,54.29-p.getY(i));
-    const roll=greenhouse?Math.exp(-(((dy-.30)/.18)**2))*smooth(dy/.18):0;
-    const groove=greenhouse?Math.exp(-(((dy-.63)/.14)**2)):0;
-    const lift=.194*smooth(dy/.21)+.041*Math.exp(-(((dy-.165)/.092)**2))*smooth(dy/.08)
-      +.09*roll-.036*groove;
+    const lift=.194*smooth(dy/.21)+.041*Math.exp(-(((dy-.165)/.092)**2))*smooth(dy/.08);
     const x=p.getX(i)-s*b.shoulder,z=p.getZ(i)-.041;
     const radius=Math.max(.1,Math.hypot(x,z));
     p.setX(i,p.getX(i)+lift*x/radius);
     p.setZ(i,p.getZ(i)+lift*z/radius);
     uv.setXY(i,.5+.452*x/radius,(9+366*(p.getY(i)-48.8)/8)/384);
-    finish.setXYZW(i,0,.078*(1-smooth(dy/.263))+.12*groove,.07+.116*roll,.64);
+    finish.setXYZW(i,0,.078*(1-smooth(dy/.263)),.07,.64);
   }
   g.computeVertexNormals();
 }

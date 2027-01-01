@@ -1,5 +1,4 @@
 import type { Cut } from './mesh';
-import { greenhouse } from '../greenhouse/active';
 import type { Patch } from './courtDetail';
 import { tailorMotion } from './clothMotion';
 import { fitThigh } from './thigh';
@@ -368,7 +367,7 @@ export function athleteKit(b:Body,paint:Paint,kit:Uniform,fit:Fitting,print=ward
       const ridge=bell(y-30.69-.89*a*a,.47)*bell(a,.64);
       const plane=(.14*inner+.078*outer)*patella+.17*ridge;
       const shin=.056*bell(y-24.1,5.31)*bell(a+.32-.051*(y-25),.16);
-      const tone=(greenhouse?.52:1)*(front*(plane+shin)+(1-front)*(.122*bell(y-32.39-.23*a,1.6)+.05*bell(y-22.6,5.43)));
+      const tone=front*(plane+shin)+(1-front)*(.122*bell(y-32.39-.23*a,1.6)+.05*bell(y-22.6,5.43));
       color.setY(i,color.getY(i)*(1-tone));
       color.setZ(i,color.getZ(i)*(1-tone*.97));
       finish.setY(i,tone+.07*bell(y-31.59,2.57)+.031*bell(y-21,4));

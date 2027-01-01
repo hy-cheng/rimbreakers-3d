@@ -1,7 +1,6 @@
 import { add, clamp, front, lerp, mix, scale, tau, type Knot, type Point } from './mesh';
 import { Sculpt, dye, loft, smooth, type Frame, type Tint } from './sculpt';
 import type { Mount } from './strands';
-import { greenhouse } from '../../greenhouse/active';
 
 type Dye = {
   base:string; light:string; return:string; edge:string;
@@ -25,7 +24,8 @@ export const coffee:Dye={
 };
 export interface Finish {
   axis?:Point;
-  // The study uses the authored light positions as a second, tilted ridge.
+  // light, satin and gleam record each design's authored accent. The shared
+  // halo in paint.ts draws the highlight, so lock() no longer paints them.
   light?:[at:number,length:number,lean?:number];
   fire?:number|((t:number,h:number)=>number);
   edge?:number;
@@ -64,7 +64,6 @@ export function lock(head:Sculpt,path:Knot[],colour:Dye,finish:Finish={}) {
     const mark=fire-.11*h+.064*Math.cos((h+.19)*6);
     return smooth(mark-.021,mark+.041,t);
   };
-  if(greenhouse)head.ribbon(cols,rows,path[path.length-1][0]+path[path.length>>1][1]*2.3+part,undefined,finish.light);
   head.grid(cols,rows,(u,t,_i,j)=>{
     const a=tau*u,h=Math.sin(a),d=Math.cos(a);
     // Flat pigment only. The shader lights the haircut as one volume, so a

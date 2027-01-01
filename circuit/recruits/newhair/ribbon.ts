@@ -1,5 +1,4 @@
 import { type Knot,type Point,add,scale,tau } from '../../../toon/heads/mesh';
-import { greenhouse } from '../../../greenhouse/active';
 import { dye,loft,smooth,type Sculpt } from '../../../toon/heads/sculpt';
 import type { Hair } from '../../heads/styles';
 import {sin,cos} from './brush';
@@ -20,7 +19,6 @@ export function ribbon(head:Sculpt,hair:Hair,path:Knot[],axis:Point=[0,0,1],roll
     const f=frames[i],lean=.041*sin(h*5.2+seed+i/rows);
     return add(f.p,add(scale(f.w,h*f.width),scale(f.n,d*(f.depth*(1-.32*h*h+lean)+push))));
   };
-  if(greenhouse)head.ribbon(fine?10:16,rows,seed);
   head.grid(fine?10:16,rows,(u,t,_i,i)=>{
     const a=u*tau,h=sin(a),d=cos(a),b=h+.27*sin(t*3.79+seed);
     const dim=.29+.43*smooth(.12,.22,b)+.22*smooth(.75,.93,t);

@@ -1,7 +1,6 @@
 import { add, dot, scale, sub, tau, unit, type Knot, type Point } from '../../../toon/heads/mesh';
 import { dye, gold, line, loft, pointOn, smooth, type Sculpt, type Tint } from '../../../toon/heads/sculpt';
 import { lock, type Hair } from '../../heads/styles';
-import { greenhouse } from '../../../greenhouse/active';
 
 // Three lengths pass alternately above and below each other. Transport the
 // section through the shoulder bend so the weave survives a side view.
@@ -20,7 +19,6 @@ export function braid(part:Sculpt,spine:Knot[],axis:Point,colors:Hair[],crossing
     });
     const frames=loft(path,axis,rows);
     const outward=frames.map(({p},j)=>unit(sub(p,core[j].p),core[j].n));
-    if(greenhouse)part.ribbon(16,rows,phase);
     part.grid(16,rows,(u,t,_i,j)=>{
       const f=frames[j],a=u*tau,h=Math.sin(a),d=Math.cos(a);
       const normal=add(scale(f.w,h),scale(f.n,d));

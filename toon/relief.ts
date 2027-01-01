@@ -1,6 +1,5 @@
 import type { BufferGeometry } from 'three';
 import type { athleteKit } from './kit';
-import { greenhouse } from '../greenhouse/active';
 import { armJoint, digitIndex, elbowY, kneeY, legJoint, shoulderY, smooth, wristY } from './mesh';
 import { isPro } from './roster';
 
@@ -38,8 +37,7 @@ function relief(g:BufferGeometry,body:boolean){
     const recess=amount*valleys[i],roll=amount*ridges[i]*(1-valleys[i]);
     const light=1+.145*roll-.135*recess;
     c.setXYZ(i,c.getX(i)*light,c.getY(i)*light,c.getZ(i)*light);
-    const cavity=greenhouse&&!body?1-.68*smooth(f.getY(i)/.165):1;
-    f.setY(i,f.getY(i)+.119*recess*cavity);
+    f.setY(i,f.getY(i)+.119*recess);
     f.setZ(i,f.getZ(i)+.094*roll);
   }
 }

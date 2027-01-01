@@ -1,9 +1,8 @@
 import { bindings } from './bindings';
 import {shellFold} from './captain';
-import { greenhouse } from '../../greenhouse/active';
 import { Vector3, type BufferGeometry } from 'three';
 import type { athleteKit } from '../kit';
-import { Tailor, type Cut } from '../mesh';
+import { Tailor } from '../mesh';
 
 type Kit = ReturnType<typeof athleteKit>;
 type Relief = (x:number,y:number,z:number,a:number) => number;
@@ -17,7 +16,6 @@ const tuck = (d:number,w:number) => peak(d,w)-.49*peak(d+w*1.18,w*.66);
 // original smooth normal through the same warp instead of averaging across UVs.
 function sculpt(g:BufferGeometry,axis:number,low:number,high:number,relief:Relief,paired=false){
   const p=g.getAttribute('position'),n=g.getAttribute('normal');
-  const finish=greenhouse?g.getAttribute('tailoring'):undefined;
   const q=new Vector3(),normal=new Vector3(),u=new Vector3(),v=new Vector3(),sample=new Vector3();
   function warp(out:Vector3){
     const {x,y,z}=out, dx=x-(paired?Math.sign(x)*axis:axis),a=Math.atan2(dx,z);
@@ -41,15 +39,7 @@ function sculpt(g:BufferGeometry,axis:number,low:number,high:number,relief:Relie
     v.crossVectors(normal,u);
     tangent(u);tangent(v);
     normal.crossVectors(u,v).normalize();
-    // Only the sunken half of each tuck receives contact shade. Retain
-    // stronger seam masks and untouched skin on shared sleeve pieces.
-    const dx=q.x-(paired?Math.sign(q.x)*axis:axis);
-    const radius=finish?Math.hypot(dx,q.z):0;
     warp(q);
-    if(finish&&finish.getX(i)<.05){
-      const shrink=radius-Math.hypot(q.x-(paired?Math.sign(q.x)*axis:axis),q.z);
-      if(shrink>0)finish.setY(i,Math.max(finish.getY(i),.165*rise(shrink/.155)));
-    }
     p.setXYZ(i,q.x,q.y,q.z);
     n.setXYZ(i,normal.x,normal.y,normal.z);
   }
@@ -153,28 +143,6 @@ function rawHem(kit:Kit){
 // Use the material channels so the rolled thread inherits the local dye.
 function binding(g:BufferGeometry,spacing:number){
   const {position:p,tailoring:f}=g.attributes;
-  const rib=greenhouse&&(g.userData.cuts as Cut[]|undefined)?.find(c=>c.name==='rib');
-  if(rib&&g.index){
-    // The two stitches are two rows in from each edge, as in bindings().
-    // Use the pattern rows even where the belt slopes or folds beneath a buckle.
-    const {start,width,height}=rib;
-    for(let row=1;row<height;row++){
-      const distance=Math.abs(Math.min(row,height-row)-2);
-      if(distance>1)continue;
-      const first=start+6*width*row;
-      // A print splits the back vertex into u=0 and u=1. Plain material
-      // shares that vertex and must only get one coat.
-      for(let x=0;x<=width;x++){
-        const i=g.index.getX(first+(x===width?6*(width-1)+1:6*x));
-        if(x===width&&i===g.index.getX(first))continue;
-        if(f.getX(i)>.5)continue;
-        if(distance===0)f.setZ(i,f.getZ(i)+.108);
-        else f.setY(i,f.getY(i)+.068);
-      }
-    }
-    f.needsUpdate=true;
-    return;
-  }
   const edge=bottom(g);
   for(let i=0;i<p.count;i++){
     const h=p.getY(i)-edge;
@@ -353,7 +321,6 @@ export function tailor(kit:Kit){
       sculpt(g,leg,2.65,4.8,(x,y,z)=>zone(y,2.65,4.8,.66)*zone(z,5.3,9.25,.74)*
         (.065*tuck(z-6.29+.15*x,.33)+.046*tuck(z-7.13+.21*x,.31)));
     }
-    if(greenhouse&&panel==='belt')binding(g,1.44);
     if(panel==='jacket'||panel==='vest'||panel==='belt')topstitch(g,panel);
   }
 }

@@ -1,6 +1,5 @@
 import { add, mix, lerp, sub, scale, dot, tau, unit, type Knot, type Point } from './mesh';
 import { cap, carmine, crimson, lock, reflect, type Fasten, type Finish } from './mane';
-import { greenhouse } from '../../greenhouse/active';
 import { Sculpt, curve, dye, loft, pointOn, gold, line, smooth } from './sculpt';
 
 const rear:Point=[0,0,-1];
@@ -274,7 +273,6 @@ function plait(head:Sculpt,softWeave:boolean) {
       const [x,y,z]=curve(spine,i/rows);
       return unit(sub(row.p,[x,y,z-tuck(y)]));
     });
-    if(greenhouse)head.ribbon(24,rows,phase+strand);
     head.grid(24,rows,(u,_t,_i,j)=>{
       const row=frames[j],a=u*tau;
       const d=Math.cos(a),h=Math.sin(a);
