@@ -11,7 +11,7 @@ type Balance={air:boolean;land:number;weight:number};
 type Hit={
   contest?:{start:number;release:number;driver:Balance;guard:Balance;freedom:number[]};
   driver:number;guard:number;time:number;away:Vector3;
-  strength:number;twist:number;crossing:number;guide:number;fold:number[];
+  drive:number;pull:number;pressure:number;ride:number;strength:number;twist:number;crossing:number;guide:number;fold:number[];
 };
 const up=v(0,1,0);
 const world=(a:Actor,j:J)=>a.frame!.pose[j].at.clone().add(a.frame!.origin).multiplyScalar(a.b.unit);
@@ -57,7 +57,7 @@ function foldArm(out:Frame['pose'],j:number,away:Vector3,p:PlayerState,weight:nu
 // Keep a hand on its socket through a gather, release or block. An open
 // dribbling arm can still fold around the near side of the defender.
 function arms(a:Actor,f:Frame,out:Frame['pose'],other:Actor,ball:Vector3,away:Vector3,
-              turn:Quaternion,amount:number,p:PlayerState,hit:Hit,dt:number,elapsed:number){
+              turn:Quaternion,amount:number,p:PlayerState,hit:Hit,dt:number,elapsed:number,pull:number){
   const u=a.b.unit,src=f.pose,old=src[J.Chest].at,chest=out[J.Chest].at;
   const hip=world(other,J.Hip),neck=world(other,J.Neck);
   const c=hit.contest;
@@ -82,6 +82,7 @@ function arms(a:Actor,f:Frame,out:Frame['pose'],other:Actor,ball:Vector3,away:Ve
     root.sub(old).applyQuaternion(turn).add(chest);
     const shift=before.clone().sub(old).applyQuaternion(turn).add(chest).sub(before);
     wrist.addScaledVector(shift,free*.85);
+    if(pull)wrist.addScaledVector(away,pull*(1-free)/u);
     const rotate=new Quaternion().slerp(turn,free*.7);
     if(!hit.crossing){
       const hand=wrist.clone().add(f.origin).multiplyScalar(u);
@@ -158,10 +159,17 @@ function brace(hit:Hit,p:PlayerState,q:PlayerState,t:number,dt:number){
   // Some finishes have their pickup inside the layup or hook clip.
   const gathering=p.actionId===A.ShotGather||
     (p.actionId>=A.Layup_L&&p.actionId<=A.HookShot&&!(p.actionFlags&F.ReleasePassed));
-  if(!hit.contest&&gathering&&p.z===0&&d<.81&&!hit.crossing)
+  if(!hit.contest&&gathering&&(p.z===0||p.layContest)&&d<.81&&!hit.crossing)
     hit.contest={start:t,release:Infinity,driver:balance(),guard:balance(),freedom:[0,0]};
   const c=hit.contest;
-  if(!c)return;
+  // Track continuous shoulder pressure once per approach. A later gather
+  // inherits the load without replaying the initial jolt.
+  const sustain=!c&&driving(p)&&!q.stun&&p.z===0&&q.z===0?smooth((.84-d)/.19):0;
+  hit.pressure+=clamp(sustain-hit.pressure,-dt*6,dt*5);
+  if(!c){
+    if(sustain&&d>.15)hit.away.lerp(v(x/d,0,z/d),1-Math.exp(-10*dt)).normalize();
+    return;
+  }
   if(!c.driver.air&&d>.1&&d<.92)
     hit.away.lerp(v(x/d,0,z/d),1-Math.exp(-16*dt)).normalize();
   if(!gathering||d>1.04||t-c.start>1.15)
@@ -175,7 +183,7 @@ function brace(hit:Hit,p:PlayerState,q:PlayerState,t:number,dt:number){
   support(c.driver,p);support(c.guard,q);
 }
 
-function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:number,attacking:boolean,dt:number){
+function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:number,attacking:boolean,dt:number,owns=false){
   if(!a.frame||p.stun||p.actionId===A.Stun)return;
   const f=a.frame,src=f.pose,u=a.b.unit;
   const away=hit.away.clone().multiplyScalar(attacking?-1:1);
@@ -197,7 +205,28 @@ function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:nu
   const extend=c?Math.max(smooth((elapsed-c.start-.17)/.25),smooth(p.z/.36)):0;
   const air=smooth(p.z/.74);
   const catchLoad=smooth(landing/.105)*(1-smooth((landing-.105)/.22));
-  const body=load*blend(.082,.327),seat=load*blend(.111,.36);
+  // A trailing guard rides the hip. A square collision recoils through
+  // the ribs, then loads the knees before the pair presses back.
+  const delay=attacking||hit.crossing?0:.012;
+  const clock=elapsed-delay;
+  const jolt=smooth(clock/.082)*(1-smooth((clock-.082)/.245));
+  const give=hit.crossing?blend(.111,.36):smooth((clock-.025)/.096)*(1-smooth((clock-.121)/.239));
+  const resistance=hit.pressure*smooth((elapsed-.10)/.13)*load;
+  const ride=resistance*hit.ride;
+  // Only the first grounded drive collision gets a recoil. Keep the
+  // shoulder ride separate, and hand back to the gather without a second hit.
+  const recoil=hit.drive*(.72+.42*mismatch)*(c?1-smooth((elapsed-c.start)/.10):1);
+  const body=load*jolt*(1+.62*recoil)+.47*resistance;
+  const seat=load*give*(1+.44*recoil)+.48*resistance;
+  const retreat=recoil*blend(.151,.36)*(1-smooth(p.z/.12));
+  const step=(attacking?.09:.109)*retreat;
+  // Draw the existing bounce behind the collision. Preserve its height
+  // and floor beat, then meet it on the way up with the same palm.
+  if(attacking){
+    const target=owns&&p.actionId===A.Dribble&&!c ? .235*recoil*blend(.16,.355):0;
+    hit.pull=Math.max(target,hit.pull-dt*3.2);
+  }
+  const pull=owns&&(f.guided||f.contact)?hit.pull:0;
   const fly=hit.crossing*smooth(elapsed/.112)*(1-smooth((elapsed-.17)/.182))*smooth(p.z/.24);
   const ground=1-smooth(p.z/.22);
   if(body+seat+fly+push<.00001)return;
@@ -207,18 +236,19 @@ function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:nu
   // counterbalance the tilted chest with the pelvis during flight.
   const post=push*((1-extend)*.05+.035*catchLoad);
   const counter=air*push*(attacking?.052*evade:.03);
-  const slide=away.clone().multiplyScalar((.033*seat*ground+carry+post-counter)/u);
-  const sink=seat*ground*(attacking?2.45:3.1)+push*((1-extend)*3.2+catchLoad*1.45);
+  const slide=away.clone().multiplyScalar(((hit.crossing?.033:.045)*seat*ground+step+carry+post-counter)/u);
+  const sink=seat*ground*(hit.crossing?(attacking?2.45:3.1):(attacking?2.85:3.65))+push*((1-extend)*3.2+catchLoad*1.45);
   slide.y=-sink;
   // Do not drag either planted shoe. Keep an airborne leg following
   // the translated pelvis, then hand it back before the tread lands.
   for(const side of sides){
     const j=legJoint(side);
     const hip=out[j].at.add(slide);
-    if(carry||counter){
+    if(carry||counter||step){
       const shoe=out[j+2],pitch=-Math.asin(clamp(v(0,0,1).applyQuaternion(shoe.rotation).y,-1,1));
-      const clear=smooth((u*(shoe.at.y+f.origin.y-soleHeight(pitch))-.02)/.14);
-      shoe.at.addScaledVector(away,(carry-counter*1.55*clear)/u);
+      const height=u*(shoe.at.y+f.origin.y-soleHeight(pitch))-.02;
+      const clear=smooth(height/.14);
+      shoe.at.addScaledVector(away,((carry-counter*1.55)*clear+step*smooth(height/.08))/u);
     }
     const max=src[j].at.distanceTo(src[j+1].at)+src[j+1].at.distanceTo(src[j+2].at);
     if(hip.distanceTo(out[j+2].at)>max)hip.sub(out[j+2].at).setLength(max).add(out[j+2].at);
@@ -226,10 +256,12 @@ function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:nu
   }
   out[J.Hip].at.add(slide);
   const axis=v(away.z,0,-away.x);
-  const bank=(attacking?.098:.166)*body+.054*fly+
+  const bank=(hit.crossing?(attacking?.098:.166):(attacking?.126:.20))*body+.054*fly+
+    (attacking?-.07:.04)*resistance+
     push*((1-extend)*.16*Math.min(1,evade)+air*(attacking?.28*evade:.165)+
       .19*catchLoad*(attacking?1+.36*mismatch:1));
-  const twist=hit.twist*(attacking?-1:1)*(.24*body+
+  const winding=load*jolt*(1+.20*recoil)+.47*resistance;
+  const twist=hit.twist*(attacking?-1:1)*((hit.crossing?.24:.30)*winding+.15*ride+
     push*(.39-.18*extend+.1*air)*Math.min(1,evade));
   const lean=new Quaternion().setFromAxisAngle(axis,bank);
   const turn=lean.clone().multiply(new Quaternion().setFromAxisAngle(up,twist));
@@ -243,8 +275,12 @@ function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:nu
   follow(J.Spine,low);out[J.Spine].rotation.premultiply(low);
   follow(J.Chest,turn);out[J.Chest].rotation.premultiply(turn);
   follow(J.Neck,turn);out[J.Neck].rotation.premultiply(neck);
-  follow(J.Head,neck);out[J.Head].rotation.premultiply(new Quaternion().slerp(turn,.26));
-  if(c&&attacking&&push){
+  // The head follows the chest a beat late, then settles before the hips.
+  const nod=new Quaternion().setFromAxisAngle(axis,.125*recoil*
+    smooth((clock-.023)/.08)*(1-smooth((clock-.103)/.134)));
+  neck.premultiply(nod);
+  follow(J.Head,neck);out[J.Head].rotation.premultiply(new Quaternion().slerp(turn,.26)).premultiply(nod);
+  if(attacking&&(push||body||fly)){
     // Limit the actual hip-to-head line, not the angle at a single
     // vertebra. Preserve any deeper crouch already in the base pose.
     const trunk=out[J.Head].at.clone().sub(out[J.Hip].at);
@@ -260,8 +296,9 @@ function react(a:Actor,other:Actor,p:PlayerState,ball:Vector3,hit:Hit,elapsed:nu
       turn.premultiply(correction);
     }
   }
-  arms(a,f,out,other,ball,away,turn,clamp(load*blend(.04,.25)*2.55),p,hit,dt,elapsed);
-  a.frame={...f,pose:out,expression:{...f.expression,effort:Math.max(f.expression.effort,clamp(.78*body+.8*push))}};
+  arms(a,f,out,other,ball,away,turn,clamp(load*blend(.04,.25)*2.55),p,hit,dt,elapsed,pull);
+  if(pull)ball.addScaledVector(away,pull);
+  a.frame={...f,pose:out,...(pull?{ball:ball.clone().divideScalar(u)}:{}),expression:{...f.expression,effort:Math.max(f.expression.effort,clamp(.78*body+.8*push))}};
 }
 
 // One impact per approach, independent of action serials. The dribble,
@@ -287,7 +324,8 @@ export function createBodyContact(){
       const end=c?Math.min(c.release+.83,Math.max(c.driver.land,c.guard.air?c.guard.land:0)+.33):.36;
       // A cancelled gather must hand the dribble back immediately.
       const cancelled=c&&!c.driver.air&&!shooting(p);
-      if(cancelled||age>=end||scripted(p)||scripted(q)||
+      const pressing=!c&&hit.pressure>0&&s.owner===p.index&&(driving(p)||shooting(p));
+      if(cancelled||(age>=end&&!pressing)||scripted(p)||scripted(q)||
          !(running(p)||driving(p)||shooting(p))||
          !(running(q)||q.actionId===A.Contest||q.actionId===A.Block||q.actionId===A.Stun)){
         active.splice(i,1);continue;
@@ -327,7 +365,8 @@ export function createBodyContact(){
         const stop=p.z===0&&q.z===0&&d<.665&&speed>1.25&&Math.min(residual,closing)<speed*.64&&gap<.32;
         const jersey=gap<.058&&speed>(handler?.8:2.2);
         const squeeze=shot&&gap<.15&&d<.715&&speed>.52;
-        if(!crossing&&!jersey&&!squeeze&&!(handler&&stop))continue;
+        const loaded=shot&&p.layContest&&d<.69&&gap<(p.layContest===3?.23:.15)&&!(p.actionFlags&F.ReleasePassed);
+        if(!crossing&&!jersey&&!squeeze&&!loaded&&!(handler&&stop))continue;
         if(!handler&&(!jersey||d>.655||p.actionPartner>=0||q.actionPartner>=0))continue;
         const away=v(x/d,0,z/d);
         if(crossing){
@@ -338,11 +377,13 @@ export function createBodyContact(){
         }
         const flank=(p.faceX*z-p.faceY*x)/d;
         const twist=Math.abs(flank)>.12?Math.sign(flank):Math.sign(miss)||1;
-        const depth=jersey||crossing?1:squeeze?.78:.53;
+        const depth=jersey||crossing?1:squeeze||loaded?.78:.53;
         const strength=clamp(.30+speed*.12)*depth;
         const guide=crossing?(world(a,J.LPalm).distanceTo(ball)>world(a,J.RPalm).distanceTo(ball)?J.LArm:J.RArm):-1;
         options.push({driver:p.index,guard:q.index,time:s.live-Math.min(dt,1/60),
-          away,strength,twist,crossing,guide,fold:[0,0,0,0,0,0]});
+          away,drive:handler&&p.actionId===A.Dribble&&!p.z&&!q.z?
+            smooth((speed-.9)/2.9)*(.55+.45*smooth((p.faceX*x+p.faceY*z)/d)):0,
+          pull:0,pressure:0,ride:smooth((Math.abs(flank)-.32)/.53),strength,twist,crossing,guide,fold:[0,0,0,0,0,0]});
       }
     }
     previous=s.live;
@@ -358,7 +399,7 @@ export function createBodyContact(){
       const t=s.live-hit.time;
       brace(hit,s.players[hit.driver],s.players[hit.guard],t,Math.min(dt,1/60));
       const incoming={b:a.b,frame:a.frame};
-      react(a,b,s.players[hit.driver],ball,hit,t,true,Math.min(dt,1/60));
+      react(a,b,s.players[hit.driver],ball,hit,t,true,Math.min(dt,1/60),s.owner===hit.driver&&s.phase===P.Carry);
       react(b,incoming,s.players[hit.guard],ball,hit,t,false,Math.min(dt,1/60));
     }
   }

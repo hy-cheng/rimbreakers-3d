@@ -154,8 +154,7 @@ function afro(head:Sculpt,fringe:Sculpt,crown:Sculpt){
       const fire=smooth(heat-.27,heat+.047,t)*smooth(-.31,.641,flow);
       const wave=dye(body,hair.tip,.617*fire);
       const c=dye(dark,wave,smooth(-.304,.472,flow)*smooth(.061,.441,t));
-      const streak=.396*smooth(.887,1,flow)*smooth(.217,.637,t);
-      return {p:pos,c:dye(c,hair.glint,streak),art:[.226,0,.123]};
+      return {p:pos,c,art:[.226,0,.123]};
     },true);
   };
   const bands=[

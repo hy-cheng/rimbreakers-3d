@@ -1,5 +1,5 @@
 import { mix, type Knot, type Point } from '../../../toon/heads/mesh';
-import { curve, dye, line, smooth, type Sculpt } from '../../../toon/heads/sculpt';
+import { dye, line, smooth, type Sculpt } from '../../../toon/heads/sculpt';
 import { lock, roots, type Hair } from '../../heads/styles';
 import type { Style } from '../style';
 
@@ -117,13 +117,4 @@ function blade(part:Sculpt,a:number,b:number,i:number,cheek=false) {
     part.grid(2,rows,(u,t)=>({p:surface(edge,t,-.263*u),c:jet.edge,art:line}),false,mirror!==!!edge);
   }
   part.grid(cols,3,(u,v)=>({p:surface(u,1,-.263*v),c:jet.edge,art:line}),false,!mirror);
-  // Broken lavender reflection follows a single arc across the dark fringe.
-  const peak=[[0,.01],[.19,.047],[.26,.123],[.43,.038],[.641,.057],[.8,-.015],[1,.038]];
-  part.grid(20,4,(u,v)=>{
-    const sheen=curve(peak,u)[1];
-    const f=cheek?.599:1;
-    const t=(.483+.044*Math.abs(mix(a,b,u))+.021*d+.033*u+(sheen+.031)*v)*f;
-    const c=dye(silk.light,jet.glint,(.426+.135*d)*Math.sin(Math.PI*u)**.24);
-    return {p:surface(u,t,.026),c,art:[.56,0,.117]};
-  },false,!mirror);
 }

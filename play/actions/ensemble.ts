@@ -2,6 +2,7 @@ import {EWebAction as A,PlayPhase as P,WebActionFlags as F,type MatchState,type 
 import {clamp,mix,smooth,tau} from '../../../../src/render/toon/mesh';
 import type {Side} from '../../../../src/render/toon/roster';
 import type {Approach} from '../../../../src/render/2d/anticipation';
+import {basketDelayTicks} from '../basketTiming';
 import {dunkAPhase} from '../dunkArc';
 import type {Phrase,Phrases} from './score';
 import {actionLayer} from './curves';
@@ -40,6 +41,7 @@ export function createEnsemble(){
   const layer=actionLayer(),off=createOffballCue(),stagger=createStaggerCue();
   let prior=-1,serial=-1,side:Side=1,lastHand:Side=1,airStart=0,atFloor=false;
   let longA=false,goalTime=-Infinity,signalAt=-Infinity;
+  let outgoing:MatchState|undefined, clearAt=-Infinity;
   let finish:Phrase|undefined;
   let oldSpeed=0,driveAt=-Infinity,driving=false,previousBounce=0,settled=false,settledAt=-Infinity;
   let priorX=0,priorY=0,hipSpeed=0,turn=0,tilt=0,nod=0;
@@ -49,6 +51,13 @@ export function createEnsemble(){
   function sample(s:MatchState,p:PlayerState,cue:Approach|undefined,response:Response,hand:Side,
     held:boolean,both:boolean,anticipate:boolean,prePass:number,passed:number,sendSide:Side,
     left:boolean,right:boolean,phase:number,ballY:number,tAngle:number,dt:number,init:boolean,openStep=false){
+    // Core may already report CelebrateScore during the two rim contacts.
+    // Wait for both the planted support and the visible drop through the net.
+    if(init){outgoing=undefined;clearAt=-Infinity;}
+    if(outgoing && s.phase===P.Inbound && s.score[p.team]>outgoing.score[p.team])
+      clearAt=s.live+basketDelayTicks(outgoing)/60;
+    else if(s.phase!==P.Inbound)clearAt=-Infinity;
+    outgoing=s.owner===p.index&&(s.phase===P.Shot||s.phase===P.Dunk)?s:undefined;
     const a=p.actionId,t=clamp(p.actionPhase);
     const changed=init||prior!==a;
     const entry=changed||serial!==p.actionSerial;
@@ -165,7 +174,7 @@ export function createEnsemble(){
       }
     }else if(cheering(a)){
       if(p.z>.001||p.air>0)goalTime=-Infinity;
-      else if(goalTime===-Infinity)goalTime=s.live;
+      else if(goalTime===-Infinity)goalTime=Math.max(s.live,clearAt);
       weight=celebrationWeight(s,p,goalTime===-Infinity?0:s.live-goalTime,
         cue?.next!==undefined&&!cheering(cue.next)?cue.until:undefined,hipSpeed);
     }

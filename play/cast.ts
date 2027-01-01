@@ -1,13 +1,13 @@
+import type { GearFactory } from '../circuit/gearTypes';
 import * as T from 'three';
 import {createGoalDepth} from '../../../src/render/3d/goalDepth';
 import {mobileBudget} from '../../../src/render/mobileBudget';
 import type {CourtCast} from '../../../src/renderMatch';
 import {drawArchetypeDisc} from '../../../src/render/2d/archetypeDisc';
 import {clamp,ink} from '../../../src/render/2d/ink';
-import {drawHomeSpecialBehind,drawHomeSpecialFront} from '../../../src/render/2d/moves/homeSpecials';
 import {classifyBasketballMove,drawBasketballMoveFloor} from '../../../src/render/2d/moves/basketballMoves';
 import {trackAlertBall,trackAlertHead} from '../../../src/render/2d/actionAlerts';
-import {drawHoop,type CourtCamera} from '../../../src/render/court';
+import type {CourtCamera} from '../../../src/render/court';
 import {PlayPhase,type MatchState,type PlayerState} from '../../../src/sim/types';
 import {createPaint} from '../../../src/render/toon/paint';
 import {courtDetail} from '../../../src/render/toon/courtDetail';
@@ -17,10 +17,20 @@ import {armJoint,Joint,legJoint,v,tau as TAU} from '../../../src/render/toon/mes
 import fit from '../../../src/render/toon/cuts.json';
 import {paintedBall} from './leather';
 import {createBallSpin} from './ballSpin';
+import {createBallSmear} from './ballSmear';
 import {gameBallRadius as radius} from './size';
 import {createPerformance,type Frame} from './performance';
 import {createRimRattle} from './rimRattle';
 import {liveRim} from './rim';
+import {momentFor} from './moment';
+import {createMomentClock} from './momentClock';
+import {createFinishStride} from './finishStride';
+import {createFinishFollow} from './finishFollow';
+import {createFinishReaction} from './finishReaction';
+import {createMomentActing} from './momentActing';
+import {createSoloClearance} from './soloClearance';
+import {createPlayerMotion} from './playerMotion';
+import {createFootDust} from './footDust';
 
 type Context=CanvasRenderingContext2D;
 
@@ -92,6 +102,7 @@ function passTarget(c:Context,cam:CourtCamera,s:MatchState,p:PlayerState|undefin
 // Optional lineup artwork uses the same fitted body for motion and paint.
 // The ordinary game has no dependency on alternate costumes.
 export interface CastAppearance {
+  gear?: GearFactory;
   fit: (player:PlayerState) => Body | undefined;
   dress: (body:Body, player:PlayerState, paint:ReturnType<typeof createPaint>) => ReturnType<typeof makeModel> | undefined;
   clearance?: (state:MatchState,actors:readonly {b:Body;frame?:Frame}[],ball:T.Vector3) => void;
@@ -117,17 +128,37 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     return {model,detail:courtDetail(model.group)};
   },appearance?.fit);
   const {actors}=motion;
+  const gear=appearance?.gear?.(scene);
+  const finishReaction=createFinishReaction(),stride=createFinishStride(),follow=createFinishFollow();
+  const moments=createMomentClock(),acting=createMomentActing(),clearance=createSoloClearance();
+  const motionFX=createPlayerMotion(scene),dust=createFootDust(scene);
+  const exposure=createBallSmear(scene);
   let last:MatchState|undefined;
+  let view:CourtCamera|undefined;
   // Advance support and secondary motion at 60 Hz, even when the display
   // presents fewer frames. A paused redraw never advances a second time.
   function sample(cam:CourtCamera,s:MatchState,time:number) {
-    if(s===last)return;
+    if(s===last&&cam===view)return;
+    if(last&&s.ot>last.ot)reset();
+    else if(view!==cam||last&&(s.live<last.live-.0001||s.live-last.live>.12))resetEffects();
+    view=cam;
     last=s;
     rim.sample(cam,s);
     motion.sample(cam,s,time,ball.position);
     rattle.sample(cam,s,ball.position);
+    follow.sample(s,ball.position);
     ball.quaternion.setFromAxisAngle(axis,spin.sample(time,actors,ball.position));
     appearance?.clearance?.(s,actors,ball.position);
+    const m=moments.sample(cam,s,actors,ball.position);
+    clearance.apply(s,actors,m);
+    acting.apply(s,actors,m);
+    stride.apply(s,actors);
+    finishReaction.apply(s,actors,ball.position);
+    gear?.sample(s,actors,ball.position,cam);
+    const carrier=actors[s.owner];
+    exposure.sample(cam,s,ball.position,carrier?.frame,carrier?.b.unit??1);
+    motionFX.sample(m,actors,s);
+    dust.sample(s,actors);
   }
   const floor:CourtCast['floor']=(c,cam,s,time,names)=>{
     sample(cam,s,time);
@@ -138,49 +169,51 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     if(names && s.passTarget!=null)passTarget(c,cam,s,actors[s.passTarget]?.floor);
     c.restore();
   };
-  const draw:CourtCast['draw']=(c,cam,s,time,vfx)=>{
-    for(const side of [0,1] as const)
-      if(cam.getCameraMode()!=='2k' || cam.isGoalVisible(side?-1:1))
-        drawHoop(c,cam,side,s,vfx.netSwish[side]);
-    // The catch burst is anchored to the rim. On a high catch its
-    // gloves would hide both palms and the ball as possession changes.
-    // Keep the original beat and paint the effect behind the whole cast.
-    const catchActor=s.stop?.kind==='catch'?s.stop.actor:-1;
-    for(const p of s.players){
+  const draw:CourtCast['draw']=(c,cam,s)=>{
+    for(const p of s.players)
       drawBasketballMoveFloor(c,cam,p,s,classifyBasketballMove(p,s));
-      drawHomeSpecialBehind(c,cam,p,s,time);
-      if(p.index===catchActor)drawHomeSpecialFront(c,cam,p,s,time);
-    }
     const {width:w,height:h}=c.canvas;
     if(w!==renderer.domElement.width||h!==renderer.domElement.height){
       renderer.setSize(w,h,false);
       paint.resize(w,h);
     }
-    for(const {b,model,frame,floor,detail} of actors){
+    for(const actor of actors){
+      const {b,model,frame,floor,detail}=actor;
+      // Skinning can change the visible head without changing the game pose.
+      const shown=gear?.paint(actor);
       if(!frame)continue;
       model.group.position.copy(frame.origin).multiplyScalar(b.unit);
       model.apply(frame.pose,s.live,frame.speed,frame.turn,frame.lift,frame.expression,frame.inertia);
       // Use the same pose and camera as the painted figure, including bends
       // and jumps. The court position alone cannot locate a face in 3D.
-      const h=frame.pose[Joint.Head].at,o=frame.origin;
+      const visible=shown??frame;
+      const h=visible.pose[Joint.Head].at,o=visible.origin;
       const head=cam.project((o.x+h.x)*b.unit,(o.z+h.z)*b.unit,(o.y+h.y)*b.unit);
       detail(42*head.scale*b.height*c.canvas.height/cam.height);
       trackAlertHead(floor.index,head.x,head.y,head.scale);
     }
     trackAlertBall(cam.project(ball.position.x,ball.position.z,ball.position.y));
+    const m=momentFor(cam);
     goalDepth.update(cam);
+    ball.edgeOpacity.value=exposure.prepare(cam,1-(gear?.shroud??0),ball.shutter);
+    motionFX.prepare(renderer,cam.lens,m,actors);
     renderer.render(scene,cam.lens);
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
-    for(const p of s.players)if(p.index!==catchActor)
-      drawHomeSpecialFront(c,cam,p,s,time);
   };
+  function resetEffects(){
+    gear?.reset();exposure.reset();ball.edgeOpacity.value=1;ball.shutter?.set(0,0);
+    moments.reset();acting.reset();finishReaction.reset();stride.reset();follow.reset();clearance.reset();motionFX.reset();dust.reset();
+    view=undefined;
+  }
   function reset(){
     last=undefined;
+    resetEffects();
     spin.reset();
     rim.reset();rattle.reset();
     motion.reset();
   }
   function dispose(){
+    resetEffects();gear?.dispose();exposure.dispose();motionFX.dispose();dust.dispose();
     goalDepth.dispose();
     rim.reset();rattle.reset();
     for(const a of actors)a.model.dispose();
@@ -188,5 +221,5 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     ball.traverse(obj=>{if(obj instanceof T.Mesh){obj.geometry.dispose();obj.material.dispose();}});
     renderer.dispose();
   }
-  return {floor,draw,sample,reset,dispose,actors,ball,renderer,scene};
+  return {floor,draw,sample,reset,dispose,actors,ball,renderer,scene,blowBy:motionFX.blowBy};
 }

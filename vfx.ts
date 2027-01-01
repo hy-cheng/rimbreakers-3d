@@ -315,7 +315,7 @@ export class VfxManager {
     return Math.min(depth, cam.getDepth(q.x, q.y, q.z) - .001);
   }
 
-  update(s: MatchState & { finishAge?: number }, cam: CourtCamera, dt: number) {
+  update(s: MatchState & { finishAge?: number }, cam: CourtCamera, dt: number, hudState: MatchState = s) {
     // Joining, switching cameras or seeking to a score establishes a
     // baseline. A displayed total alone is never a new basket.
     const continuous = this.prevDunks.length > 0 && (!this.camera || cam === this.camera) &&
@@ -447,7 +447,7 @@ export class VfxManager {
     }
     if (this.flight?.grip && (s.live < this.flight.start || !stillPassing(this.flight.grip, cam, s)))
       this.flight.grip = undefined;
-    if (this.trackAlerts) updateActionAlerts(s, cam, dt);
+    if (this.trackAlerts) updateActionAlerts(hudState, cam, dt);
     // The passer can return to idle before the receiver starts catching.
     const receipt = this.flight?.receipt;
     if (this.flight && receipt) {
@@ -534,9 +534,10 @@ export class VfxManager {
         const action = finish?.players[scorer.index].actionId ?? scorer.actionId;
         const poster = !!finish?.dunkPoster || !!(scorer.actionFlags & WebActionFlags.Poster) ||
           scorer.actionId === EWebAction.CelebratePoster || /^(POSTER|POSTERIZED!)$/.test(message);
-          const age = finishAge ?? (grip?.ageTicks ?? 0) / 60;
-          cam.goalHits[team] = age >= 1.05 ? undefined :
-            { age, dunk: true, poster, finish, action, holdTicks: grip?.holdTicks, atHorn };
+        const age = finishAge ?? (grip?.ageTicks ?? 0) / 60;
+        const broken = s.boardBreak?.side === team;
+        cam.goalHits[team] = age >= 1.05 ? undefined :
+          { age, dunk: true, poster, broken, finish, action, holdTicks: grip?.holdTicks, atHorn };
       } else cam.goalHits[team] = { age: 0, dunk: false, poster: false };
       this.netSwish[team] = 1;
       this.crowdHype = 1;

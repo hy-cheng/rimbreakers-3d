@@ -6,6 +6,7 @@ import { blendPose } from '../../toon/bridge';
 import { soleHeight } from '../../toon/shoes';
 import { sides, type Body, type Side } from '../../toon/roster';
 import { riseTrack } from '../rise';
+import {splitShotRelease} from './splitShot';
 
 export const shotComboNames=['Spin Out','Shammgod','Disappear','False Start','Wrong Way'] as const;
 type Frame={pose:Pose;origin:Vector3;ball:Vector3;contact:boolean;guided:boolean};
@@ -87,7 +88,7 @@ export function createShotCombos(b:Body){
     previous=f;
     const keys=tracks[index],shot=keys[keys.length-1][10];
     const {origin}=frame,center=frame.ball.clone().sub(origin);
-    const held=f<62-.0001;
+    const held=f<splitShotRelease/2-.0001;
     if(f<51){
       let j=1;
       while(j<keys.length-1&&keys[j][0]<f)j++;

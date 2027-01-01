@@ -4,6 +4,7 @@ import {Joint,armJoint,armLength,foreLength,legJoint,hipY,ankleY,shoulderY,v,cla
 import {blendPose} from '../../toon/bridge';
 import {along,grip,reach,torso,yawPitch} from '../../toon/rig';
 import {sides} from '../../toon/roster';
+import {soleHeight} from '../../toon/shoes';
 import {gameBallRadius} from '../size';
 import {type Actor,step,wrap,fresh,world,local,shoes,legs} from './dunkPose';
 
@@ -15,11 +16,19 @@ const plants=new WeakMap<Actor,{live:number;age:number;feet:ReturnType<typeof sh
 // spine over the hips and draw both elbows against the ribs.
 function braceGuard(actor:Actor,forward:Vector3,age:number,live:number){
   const {frame:f,b}=actor;
-  const weight=step(0,.18,age)*(1-step(.82,1,age));
-  if(!f)return;
+  // Let the normal defensive shuffle finish before anchoring both feet.
+  if(!f||age<.25)return;
+  const weight=step(.25,.41,age)*(1-step(.82,1,age));
   let plant=plants.get(actor);
   if(!plant||age<plant.age||live<plant.live||live-plant.live>.1){
     plant={live,age,feet:shoes(b,f),hip:world(f.pose[0].at,f,b)};
+    // The trailing shoe may still be airborne when the shuffle ends.
+    // Ease both soles flat while the guard sinks into the brace.
+    for(const foot of plant.feet){
+      foot.pitch=0;
+      foot.lift=0;
+      foot.at.y=soleHeight(0)*b.unit;
+    }
     plants.set(actor,plant);
   }
   plant.age=age;
@@ -28,7 +37,7 @@ function braceGuard(actor:Actor,forward:Vector3,age:number,live:number){
   const raw=f.pose,pose=fresh(raw);
   f.pose=pose;
   const yaw=Math.atan2(forward.x,forward.z),lat=v(forward.z,0,-forward.x);
-  const flinch=step(.24,.49,age)*(1-step(.61,.85,age));
+  const flinch=step(.34,.49,age)*(1-step(.61,.85,age));
   const pelvis=yawPitch(yaw),chest=yawPitch(yaw-.11*flinch,-.045-.085*flinch);
   const hip=local(plant.hip,f,b).setY(50-f.origin.y);
   // Preserve both soles even when entering from a long lateral stride.

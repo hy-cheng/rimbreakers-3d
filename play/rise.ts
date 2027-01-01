@@ -58,7 +58,14 @@ export function riseTrack(b:Body){
   return function apply(out:Pose,clock:number,weight:number,yaw:number,hand:Side,jump:number,
     center:Vector3,contact:number,radius:number,release?:number,
     avoid?:(ball:Vector3,clock:number)=>Vector3|undefined,
-    open=0,hold=0,span=0){
+    open=0,hold=0,span=0,driving=false,heldAim=0){
+    // Time the leg drive to full extension just before leaving the court.
+    // While the button remains down, save the lockout for actual release.
+    const stride=clock;
+    if(driving&&contact&&span>.35&&clock>31.6&&!release){
+      const extra=Math.max(0,1+36*hold/span-31.6);
+      clock=Math.min(clock,31.6+3.25*(1-Math.exp(-extra/3.25)));
+    }
     const finish=open>0 && clock>54;
     const follow=finish?1-smooth((clock-66)/17):weight;
     if(weight<=0&&follow<=0)return;
@@ -84,6 +91,14 @@ export function riseTrack(b:Body){
       clock=mix(clock,loaded,fast);
     }
     landmark(row,clock);
+    // Keep the guide moving down and away after it leaves the leather.
+    // Pay the difference back into its normal descent through follow-through.
+    const drift=heldAim*(1-smooth((clock-36)/18));
+    if(drift){
+      row[28]-=6.3*drift;
+      row[29]-=2.6*drift;
+      row[25]-=2.1*drift;
+    }
     if(finish){
       // Maintain the shot arm through compression while the other elbow returns first.
       const delay=smooth((clock-54)/12);
@@ -96,7 +111,9 @@ export function riseTrack(b:Body){
     const axis=(i:number)=>v(hand*row[i],row[i+1],row[i+2]).applyQuaternion(turn);
     const basis=(i:number)=>yawPitch(yaw+hand*row[i],row[i+1],hand*row[i+2]);
     const hip=axis(1);
-    hip.y+=jump;
+    // Roll to the forefoot before the flight clock takes over.
+    const drive=driving&&contact?smooth((stride-20.95)/2.55)*(1-smooth((stride-23.58)/4.7)):0;
+    hip.y+=jump+9.4*drive;
     // Step off the high catch. Once the bare sole settles, take the
     // weight up over both feet before compressing for the shot.
     const recover=smooth((clock+18)/9)*(1-smooth((clock-4)/9));
@@ -107,7 +124,7 @@ export function riseTrack(b:Body){
     const chest=basis(7);
     const ankle=(index:number)=>{
       const alt=index===16?56:61;
-      const pitch=row[(hand===1?index:alt)+4];
+      const pitch=row[(hand===1?index:alt)+4]+.89*drive**4;
       // Close the free foot under the pelvis before that sole bears weight.
       const close=index===16?smooth((clock+21)/8)*(1-smooth((clock-3)/7)):0;
       const depth=mix(row[alt+2],row[38],.88*close);
@@ -117,11 +134,15 @@ export function riseTrack(b:Body){
       return {sole,pitch,heading};
     };
     const gear=[ankle(16),ankle(36)];
+    // Acceleration should come from the leg extending across several
+    // samples. Reserve the last few degrees for the end of toe-off.
+    const extension=driving&&contact&&stride>18&&stride<24.5?
+      1-.274*(1-smooth((stride-19.71)/4.46)):1;
     for(const side of sides){
       const {sole}=gear[side===hand?1:0];
       const socket=v(side*b.hip,0).applyQuaternion(pelvis);
       const dx=hip.x+socket.x-sole.x,dz=hip.z+socket.z-sole.z;
-      const top=sole.y-socket.y+Math.sqrt(Math.max(0,(hipY-ankleY-.014)**2-dx*dx-dz*dz));
+      const top=sole.y-socket.y+Math.sqrt(Math.max(0,((hipY-ankleY-.014)*extension)**2-dx*dx-dz*dz));
       if(top<hip.y){ball.y+=top-hip.y;hip.y=top;}
     }
     torso(pose,hip,pelvis,chest,basis(10));

@@ -66,8 +66,7 @@ function loc(head:Sculpt,path:Knot[],axis:Point,phase:number,free=false){
     const light=dot(source,n)+.09*ripple;
     const body=dye(coal,bark,smooth(-.62,.24,light));
     const plane=dye(body,warm,smooth(.27,.93,light)*(.63+.17*Math.sin(phase+4*t)));
-    const hit=smooth(.82,.96,light)*smooth(.41,1.12,ripple)*(.51+.39*Math.cos(phase+16*t));
-    return {p,n,c:dye(plane,'#B98B73',hit*.64),art:[.61,0,.093]};
+    return {p,n,c:plane,art:[.2,0,.12]};
   },true);
 }
 

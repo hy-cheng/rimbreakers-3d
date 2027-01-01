@@ -6,6 +6,7 @@ const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({
   stdin:{resolveDir:__dirname,contents:`
     export {createPerformance} from './performance';
+    export {createShieldFinish} from './contestedFinish';
     export {createBodyContact} from './bodyContact';
     export {gameAthlete} from './size';
     export {Joint as J,digitIndex,v} from '../toon/mesh';
@@ -115,12 +116,15 @@ test('a floater and a missed block pass on separate shoulders without losing the
   });
 });
 
-function pair(){
+function pair(reverse=false){
   const pass=createBodyContact();
   const bodies=['mina_takahashi','malik'].map(gameAthlete);
+  if(reverse)bodies.reverse();
   return function step(i,gap,opts={}){
+
     const actors=bodies.map((b,index)=>({b,frame:{pose:rest(b),expression:{effort:0},
       origin:v(index*gap,0,0).divideScalar(b.unit)}}));
+    if(opts.inspect)actors[0].frame.guided=true;
     const original=actors.map(a=>a.frame);
     const players=bodies.map((_,index)=>({index,team:index,x:index*gap,y:0,z:0,vx:0,vy:0,faceX:index?-1:1,faceY:0,
       actionId:index?A.Contest:A.Dribble,actionPartner:-1,actionFlags:0}));
@@ -130,7 +134,8 @@ function pair(){
     const state=JSON.stringify(s),ball=v(0,1,-.3);
     pass.apply(s,actors,ball);
     assert.equal(JSON.stringify(s),state);
-    assert.ok(ball.equals(v(0,1,-.3)));
+    if(opts.inspect)opts.inspect(actors,original,ball);
+    else assert.ok(ball.equals(v(0,1,-.3)));
     for(const [slot,{frame}] of actors.entries()){
       const src=original[slot].pose,out=frame.pose;
       for(const j of [J.RFoot,J.LFoot]){
@@ -171,7 +176,9 @@ test('a stationary defender, distant closeout, screen, teammate or scripted coll
 
 for(const [name,roster,start,gather,dx,dy,minLean,maxLean] of [
   ['Mina',[8,10,7,11,50,24],120,246,.995,.10,17,20],
-  ['Malik',[50,10,7,11,24,8],80,245,1,0,3,7]
+  // The straight sprint now meets Mina after takeoff. Angle into her
+  // lane so this remains a grounded contact test.
+  ['Malik',[50,10,7,11,24,8],80,215,Math.sqrt(.99),-.10,3,7]
 ]){
   test(name+' braces through the gather, releases on balance and absorbs the return',async()=>{
     const sim=new WasmSimClient();
@@ -223,5 +230,112 @@ test('a grounded pickup inside a finish carries the bump, a clean lane stays cle
       if(i===28)assert.deepEqual(contact,[true,true]);
       assert.deepEqual(open(i,i===1?1.24:1.1,opts),[false,false]);
     }
+  }
+});
+
+test('a defender riding the hip carries pressure past the bump into the next gather',()=>{
+  const step=pair();
+  step(1,.83);
+  for(let i=2;i<=37;i++)assert.deepEqual(step(i,.62),[true,true]);
+  for(let i=38;i<=53;i++)assert.deepEqual(step(i,.62,{offense:{actionId:A.ShotGather}}),[true,true]);
+  assert.deepEqual(step(54,.62,{game:{blocked:true}}),[false,false]);
+});
+
+// Six live slots, human ballhandler. Use the actual moving shot clock,
+// including a button release before the ball has left the hand.
+for(const [name,roster,take,start,cut,dy,x,y,shoot,button,first,release] of [
+  ['reverse',[50,10,7,11,21,24],1,105,257,.45,.9483070766687368,-.31735420012975163,354,1,354,376],
+  ['hang',[8,10,7,11,50,24],2,111,241,.29,.9519896459468349,-.3061302239407603,370,1,370,392],
+  ['contact',[50,10,7,11,8,24],3,105,257,.37,.920814856526544,-.39,351,1,351,374],
+  ['scoop',[50,10,7,11,24,8],4,75,247,.38,.8919036273240003,-.45222551848197456,298,1,303,326]
+]){
+  test(name+' finish retains the chosen gather, eyes and release at 60 Hz',async()=>{
+    const sim=new WasmSimClient();
+    sim.mod=await (await import('../../../public/sim/rimbreakers_sim.mjs')).default();
+    assert.ok(sim.mod._sim_init());
+    sim.startMatch(1,false,300,3,false,roster);
+    sim.setFirstStep(true);
+    let last=0,progress=-1,head;
+    run(1,release+3,i=>{
+      const held=i<=start||i>=shoot+30?0:i<shoot?16:button;
+      const pressed=held&~last,released=last&~held;
+      last=held;
+      return sim.stepRaw({moveX:held?(i<=cut?1:x):0,moveY:held?(i<=cut?dy:y):0,held,pressed,released,
+        rsX:0,rsY:0,fwdX:0,fwdY:-1,rightX:1,rightY:0,chord:0,analog:true,keyboard:false,teamSize:3,dt:1/60});
+    },(i,s,at,ball,cast)=>{
+      if(i<first)return;
+      const p=s.players[0],f=cast.actors[0].frame;
+      if(i<release){
+        assert.equal(p.layContest,take);
+        assert.ok(p.layProgress>progress&&p.layProgress<=1);
+        progress=p.layProgress;
+        if(i>first+3)assert.ok(Math.min(at(0,J.RPalm).distanceTo(ball),at(0,J.LPalm).distanceTo(ball))<.28);
+      }else{
+        assert.equal(p.layContest,undefined);
+        if(i===release)assert.equal(s.phase,P.Shot);
+      }
+      if(head)assert.ok(head.angleTo(f.pose[J.Head].rotation)<.11,'head turn T'+i);
+      head=f.pose[J.Head].rotation.clone();
+    });
+  });
+}
+
+test('the pressure shoulder stays inside and reach advantage limits the lean',()=>{
+  for(const tall of [false,true])for(const open of [-1,1]){
+    const pass=mod.exports.createShieldFinish();
+    const bodies=(tall?['malik','mina_takahashi']:['mina_takahashi','malik']).map(gameAthlete);
+    const p={index:0,team:0,x:0,y:0,faceX:1,faceY:0,actionSerial:2,actionId:A.Layup_R,layContest:tall?3:2};
+    const guard={index:1,team:1,x:.54,y:-open*.32};
+    const s={players:[p,guard],owner:0,phase:P.Carry,courtLen:24,rimInset:1.5};
+    let low,release;
+    for(let tick=1;tick<=24;tick++){
+      s.live=tick/60;
+      p.layProgress=tick/25;
+      if(tick===13)guard.y*=-1; // crossing underneath must not switch the ball back
+      const actors=bodies.map(b=>({b,frame:{contact:true,pose:rest(b),origin:v()}}));
+      const ball=v(.28,1.4,0),before=actors[0].frame.pose,u=bodies[0].unit;
+      pass.apply(s,actors,ball);
+      const pose=actors[0].frame.pose;
+      for(const j of [J.RFoot,J.LFoot])assert.ok(pose[j].at.equals(before[j].at));
+      if(tick===17){
+        const trunk=pose[J.Head].at.clone().sub(pose[J.Hip].at);
+        const lean=trunk.angleTo(v(0,1,0))*180/Math.PI;
+        assert.ok(tall?lean<9:lean>31&&lean<=35.001);
+        assert.ok(open*trunk.z>0&&open*ball.z>.3);
+        low=ball;
+      }
+      if(tick>=17){
+        const hand=pose[open>0?J.RPalm:J.LPalm].at;
+        assert.ok(hand.clone().multiplyScalar(u).distanceTo(ball)<.19);
+        release=ball;
+      }
+    }
+    assert.ok(release.y>low.y+.3);
+  }
+});
+
+test('drive recoil draws back one bounce and loads the smaller athlete on either side',()=>{
+  for(const reverse of [false,true]){
+    const step=pair(reverse),head=[0,0],hips=[0,0],nod=[0,0];
+    let pull=0;
+    for(let i=1;i<=26;i++){
+      step(i,i===1?.83:.62,{inspect(actors,before,ball){
+        assert.equal(ball.y,1);
+        assert.equal(ball.z,-.3);
+        pull=Math.max(pull,-ball.x);
+        if(i>=23)assert.equal(ball.x,0);
+        for(const [k,{frame,b}] of actors.entries()){
+          const at=j=>Math.abs(frame.pose[j].at.x-before[k].pose[j].at.x)*b.unit;
+          head[k]=Math.max(head[k],at(J.Head));
+          hips[k]=Math.max(hips[k],at(J.Hip));
+          nod[k]=Math.max(nod[k],frame.pose[J.Head].rotation.angleTo(before[k].pose[J.Head].rotation));
+        }
+      }});
+    }
+    const small=reverse?1:0;
+    assert.ok(head[small]>.2&&hips[small]>.1);
+    assert.ok(nod[small]>.1&&nod[small]<.4);
+    assert.ok(head[small]>head[1-small]);
+    assert.ok(reverse?pull<.12:pull>.22);
   }
 });

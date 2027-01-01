@@ -2,6 +2,8 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {outputFiles}=require('esbuild').buildSync({
   stdin:{resolveDir:__dirname,contents:`
+    export {createDreamShake} from './actions/dreamShake';
+    export {EWebAction as A,PlayPhase as P,WebActionFlags as F} from '../../sim/types';
     export {dreamShakeUltimate,dreamShakeDefender,shakeTiming} from './actions/dreamShakeUltimate';
     export {gameAthlete,gameBallRadius} from './size';
     export {Joint,legJoint,armJoint,v} from '../toon/mesh';
@@ -115,3 +117,89 @@ for(const id of ['mina_takahashi','malik'])for(const hand of [-1,1]){
     }
   });
 }
+
+const {createDreamShake,A,P,F}=mod.exports;
+for(const [span,name] of [[124,''],[122,'Skyhook'],[122,'Fade to Black'],[159,'BBQ Chicken']])
+for(const side of [-1,1]){
+  test('post motion 60 Hz '+(name||'crossover')+' side '+side,()=>{
+    const a=gameAthlete(side<0?'mina_takahashi':'malik'),d=gameAthlete(side>0?'mina_takahashi':'malik');
+    const take=createDreamShake(),anchor=v(10.5,0,-2);
+    const p={index:0,team:0,x:anchor.x,y:anchor.z,actionId:A.PumpFake,actionPartner:1,
+      actionSide:side,actionSpan:span/60,actionFlags:F.Signature,ultName:name};
+    const state={owner:0,phase:P.Carry,players:[p,{team:1}],courtLen:24,rimInset:1.5};
+    let previous,peak=0,step=0;
+    for(let tick=0;tick<=(span===159?207:span);tick++){
+      const start=dreamShakeUltimate(a,-32,side);
+      const actors=[{b:a,frame:{pose:start.pose,origin:anchor.clone().multiplyScalar(1/a.unit)}},
+        {b:d,frame:{pose:dreamShakeDefender(d,-32,side),origin:anchor.clone().multiplyScalar(1/d.unit)}}];
+      // The simulation moves the mark onto the landing point.
+      if(span===159&&tick>=143){
+        actors[1].frame.origin.add(v(side*.71,0,.44).multiplyScalar(1/d.unit));
+      }
+      const ball=start.ball.multiplyScalar(a.unit).add(anchor);
+      if(tick>span){
+        state.phase=P.Shot;state.rimHit=tick>=span+17;
+        ball.copy(dreamShakeUltimate(a,111,side).ball).multiplyScalar(a.unit).add(anchor);
+        ball.y+=(tick-span)*.05;
+      }
+      state.live=p.actionAge=tick/60;
+      take.apply(state,actors,ball,gameBallRadius);
+      const pose=actors[0].frame.pose;
+      for(const {at,rotation} of pose)assert.ok(Number.isFinite(at.length()+rotation.length()));
+      const source=tick*143/159-32;
+      if(source>=-20&&source<=65){
+        const sign=span===122?-side:side;
+        const ref=dreamShakeUltimate(a,source,sign);
+        assert.ok(ball.distanceTo(ref.ball.multiplyScalar(a.unit).add(anchor))<1e-5);
+        for(const [j,q] of ref.pose.entries()){
+          assert.ok(pose[j].at.distanceTo(q.at)<1e-5,'joint '+j+' at '+tick);
+          assert.ok(pose[j].rotation.angleTo(q.rotation)<1e-5);
+        }
+      }
+      if(span===159&&tick===125)assert.ok(actors[1].frame.pose[Joint.Hip].at.y*d.unit>1.1);
+      if(span===159&&tick>=143){
+        const guard=actors[1].frame;
+        const world=(f,j,u)=>f.pose[j].at.clone().add(f.origin).multiplyScalar(u);
+        for(const j of [Joint.Hip,Joint.Chest,Joint.Head])
+          assert.ok(world(actors[0].frame,j,a.unit).distanceTo(world(guard,j,d.unit))>.4);
+      }
+      if(tick===span&&span!==159)assert.equal(pose,start.pose);
+      const wrists=[-1,1].map(s=>pose[armJoint(s)+2].at.clone().multiplyScalar(a.unit));
+      if(previous)for(let j=0;j<2;j++)step=Math.max(step,previous[j].distanceTo(wrists[j]));
+      previous=wrists;
+      if(tick<=span)peak=Math.max(peak,ball.y);
+    }
+    assert.ok(peak>1.35);
+    assert.ok(step<.30,'wrist step '+step);
+  });
+}
+
+// Seed 119, both ends of the range. Carry position survives the first Shot
+// snapshot, then the bridge caps the change in ball height at 16 m/s.
+for(const range of [.8,1.8,3.5])for(const side of [-1,1])test('BBQ scoop clears the palm continuously at 60 Hz, side '+side+' range '+range,()=>{
+  const a=gameAthlete(side<0?'mina_takahashi':'malik'),take=createDreamShake();
+  const p={index:0,team:0,x:10.5,y:-range,actionId:A.PumpFake,actionPartner:1,
+    actionSide:side,actionSpan:159/60,actionFlags:F.Signature,ultName:'BBQ Chicken'};
+  const state={owner:0,players:[p],courtLen:24,rimInset:1.5,playDuration:.58};
+  const base=v(p.x,0,p.y),samples=[];
+  let height=1;
+  for(let tick=148;tick<=193;tick++){
+    const n=Math.max(0,tick-159);
+    state.phase=tick<159?P.Carry:P.Shot;
+    state.live=p.actionAge=tick/60;
+    state.playElapsed=n/60;
+    const progress=n/60/state.playDuration;
+    const rise=progress<.52;
+    const parabola=3.5-(rise?1.25:.45)*((progress-.52)/(rise?.52:.48))**2;
+    height=n?Math.min(height+16/60,parabola):1;
+    const ball=n?v(10.5,height,-range*(1-progress)):v(10.19,1,-range-.36);
+    const initial=ball.clone();
+    const actor={b:a,frame:{pose:dreamShakeUltimate(a,-32,side).pose,origin:base.clone().multiplyScalar(1/a.unit)}};
+    take.apply(state,[actor],ball,gameBallRadius);
+    if(tick===159)assert.ok(ball.distanceTo(dreamShakeUltimate(a,111,side).ball.multiplyScalar(a.unit).add(base))<1e-5);
+    if(n>=27)assert.ok(ball.distanceTo(initial)<1e-5);
+    samples.push(ball);
+  }
+  const steps=samples.slice(1).map((b,i)=>b.distanceTo(samples[i]));
+  assert.ok(Math.max(...steps)<.14,'peak step '+Math.max(...steps));
+});

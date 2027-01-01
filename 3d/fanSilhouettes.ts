@@ -1,6 +1,6 @@
 import {
   Box3, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute,
-  InstancedBufferGeometry, Mesh, MeshBasicMaterial, type Object3D, Sphere, SRGBColorSpace, Vector4,
+  InstancedBufferGeometry, Mesh, MeshBasicMaterial, type Object3D, Sphere, SRGBColorSpace, Vector2, Vector4,
 } from 'three';
 import type { Fan } from './arenaFans';
 
@@ -223,7 +223,7 @@ function drawSheet() {
 // Only the neutral artwork is common to venues. The scene still owns and
 // disposes its own texture, material and home-colour instance attributes.
 let artwork: HTMLCanvasElement | undefined;
-function crowdMaterial(state: Vector4, map: CanvasTexture) {
+function crowdMaterial(state: Vector4, map: CanvasTexture, response: Vector2) {
   map.colorSpace = SRGBColorSpace;
   const material = new MeshBasicMaterial({
     map, side: DoubleSide, alphaTest: .38, toneMapped: false, vertexColors: true,
@@ -231,10 +231,12 @@ function crowdMaterial(state: Vector4, map: CanvasTexture) {
   material.customProgramCacheKey = () => 'fan-silhouettes-inward';
   material.onBeforeCompile = shader => {
     shader.uniforms.crowd = {value: state};
+    shader.uniforms.response = {value: response};
     const view = 'varying vec3 nextView;\n';
     shader.vertexShader = `
       ${view}
       uniform vec4 crowd;
+      uniform vec2 response;
       attribute vec4 feet, facing, variety;
       const float sides[9] = float[9](0.,.707107,1.,.707107,0.,-.707107,-1.,-.707107,0.);
       vec2 tile(vec2 base, float angle, vec2 pixel) {
@@ -256,7 +258,19 @@ function crowdMaterial(state: Vector4, map: CanvasTexture) {
       // backwards as the cheer fades, landing back in the original seat.
       float delay = fract(variety.w + crowd.w*.618);
       float drive = crowd.y - delay*.74;
-      if (drive > .16 && delay < .94) {
+      // A three gets a scattered standing clap. Late ties and lead changes
+      // bring the entire section up, including fans of the visiting side.
+      if (response.x > 0.) {
+        float seat = fract(variety.w + response.y);
+        bool allUp = response.x == 1.;
+        float lift = crowd.y / (allUp ? 1. : .30) - .24*fract(7.*seat);
+        if (seat < response.x && lift > .14) {
+          if (lift < .47 && facing.w == 0.) pose = 10.;
+          else if (!allUp) pose = 7. + mod(phase,2.);
+          else if (lift < .61) pose = 11.;
+          else pose = 12. + mod(floor((crowd.x+variety.x)*.5),2.);
+        }
+      } else if (drive > .16 && delay < .94) {
         if (crowd.y < .48 || drive < .31) pose = facing.w == 0. ? 10. : 7.;
         else if (drive < .48) pose = 11.;
         else pose = 12. + mod(floor((crowd.x+variety.x)*.5),2.);
@@ -324,7 +338,7 @@ const spill: Record<string,number> = {
   boardwalk: 0x77b9c7, streetcourt: 0x789daf, cage: 0x75b7db, projects: 0x9aabce,
 };
 
-export function createSilhouettes(id: string, homeColor?: number, singleTier = false) {
+export function createSilhouettes(id: string, homeColor?: number, singleTier = false, response = new Vector2()) {
   const state = new Vector4(0,0,0,0);
   const light = new Color(spill[id] ?? 0x7792c8);
   const home = new Color(homeColor ?? spill[id] ?? 0x7792c8);
@@ -383,7 +397,7 @@ export function createSilhouettes(id: string, homeColor?: number, singleTier = f
     // needs its own camera clipping plane.
     if (!material || independentCut) {
       atlas ??= new CanvasTexture(artwork ??= drawSheet());
-      material = crowdMaterial(state, atlas);
+      material = crowdMaterial(state, atlas, response);
     }
     const mesh = new Mesh(geometry,material);
     mesh.name = 'Spectators silhouettes';

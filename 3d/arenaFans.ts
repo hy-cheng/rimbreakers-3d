@@ -1,11 +1,13 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, type Matrix4, Mesh, MeshBasicMaterial,
-  Object3D, Plane as CutPlane, SRGBColorSpace, TextureLoader, type Texture, Vector3,
+  Object3D, Plane as CutPlane, SRGBColorSpace, TextureLoader, type Texture, Vector2, Vector3,
 } from 'three';
 import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
 import { createSilhouettes } from './fanSilhouettes';
 import { FanReactions } from './fanReactions';
+import { CrowdSurge } from './crowdSurge';
+import { canRise, risenPortraits, riseShader } from './portraitRise';
 import { undergroundSightline } from './undergroundCrowd';
 import { isPreviewCourt, type PreviewCourt } from './previewCourts';
 import city from './fanAtlas.json';
@@ -181,7 +183,7 @@ function separateFaces(f: Fan, placed: Map<FanSheet, Fan[]>) {
   placed.set(f.sheet,seats);
 }
 
-function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, hall: boolean, fixedFront: boolean, home?: Color) {
+function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, response: Vector2, surge: CrowdSurge, hall: boolean, fixedFront: boolean, home?: Color) {
   for (const sheet of new Set(fans.map(f => f.sheet))) {
     const { w, h, boxes, profile, rear } = atlas[sheet];
     const map = art.get(sheet);
@@ -190,15 +192,16 @@ function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, h
     const positions: number[] = [], uv: number[] = [], corners: number[] = [];
     const profiles: number[] = [], backs: number[] = [];
     const colors: number[] = [], indices: number[] = [];
-    for (const f of fans) {
-      if (f.sheet !== sheet) continue;
+    const row = fans.filter(f => f.sheet === sheet), rises = canRise(sheet);
+    const isFixed = (f: Fan) => fixedFront || (hall && f.z < -8.6 && Math.abs(f.x) < 3.2);
+    for (const f of row) {
       const [left, top, right, bottom] = boxes[f.index];
       const [pl, pt, pr, pb] = profile[f.index], [bl, bt, br, bb] = rear[f.index];
       tint.setHex(f.tint ?? 0xffffff).multiplyScalar(f.shade);
       const width = (right - left) * f.height / (bottom - top);
       // On a pan through a bank, blending an asymmetric pose with its
       // mirror gives one fan two heads. Keep a fixed front per chair.
-      const fixed = fixedFront || (hall && f.z < -8.6 && Math.abs(f.x) < 3.2);
+      const fixed = isFixed(f);
       const base = positions.length / 3;
       for (const [i, j] of [[0,0], [1,0], [1,1], [0,1]]) {
         positions.push(f.x, f.y, f.z);
@@ -230,11 +233,22 @@ function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, h
     });
     const club = home && sheet !== 'press' && sheet !== 'lounge';
     const movement = sheet === 'lounge' ? .26 : sheet === 'press' ? .18 : 1;
-    material.customProgramCacheKey = () => 'spectator-' + movement + (club ? '-club' : '');
+    material.customProgramCacheKey = () => 'spectator-' + movement + (club ? '-club' : '') + (rises ? '-rises' : '');
+    const dye = club ? `
+          // Club dye on the shirt, preserving skin, faces and shoes.
+          vec3 pigment = diffuseColor.rgb;
+          float jersey = smoothstep(.34,.44,outfit.x) * (1.-smoothstep(.64,.755,outfit.x));
+          float skin = smoothstep(.012,.085,pigment.r-pigment.g)*smoothstep(.008,.06,pigment.g-pigment.b);
+          float luma = dot(pigment, vec3(.32,.52,.16));
+          vec3 dye = clubTint * min(1.,1.9*luma) + vec3(.16*luma*luma);
+          diffuseColor.rgb = mix(pigment, dye, jersey*outfit.y*(1.-skin)*.89);
+        ` : '';
     material.onBeforeCompile = shader => {
       shader.uniforms.beat = { value: beat };
+      shader.uniforms.response = { value: response };
       const views = 'varying vec3 nextView; varying vec2 outfit;\n';
-      shader.vertexShader = views + 'attribute vec4 corner, profileCell, rearCell; uniform vec3 beat;\n'
+      shader.vertexShader = views + 'attribute vec4 corner, profileCell, rearCell; uniform vec3 beat; uniform vec2 response;\n'
+        + (rises ? riseShader : '')
         + shader.vertexShader.replace('#include <begin_vertex>', `
         vec3 eye = (cameraPosition - modelMatrix[3].xyz) * mat3(modelMatrix);
         vec2 ray = eye.xz - position.xz;
@@ -254,12 +268,22 @@ function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, h
         }
         float seed = dot(position, vec3(5.32, 8.91, 3.21));
         float phase = seed + beat.x * (.29 + .08*sin(seed));
-        float lean = .024 * sin(phase) + .053 * beat.y * sin(phase * 1.84);
-        float bounce = (.03 + .026*cos(phase*1.92))*beat.y - .034*beat.z;
+        float cheer = beat.y * surgeGate(position,fract(seed));
+        // Standing artwork keeps one pose. Let the same fraction answer
+        // a three without moving every seat. Keep the shoes on the floor.
+        if (response.x > 0.) {
+          float chosen = fract(seed + response.y);
+          cheer *= chosen < response.x ? (response.x == 1. ? 1.8 : 2.) : 0.;
+        }
+        float lean = .024 * sin(phase) + .053 * cheer * sin(phase * 1.84);
+        float bounce = (.03 + .026*cos(phase*1.92))*cheer - .034*beat.z;
         vec2 local = vec2(width,corner.y) + ${movement.toFixed(2)} * corner.y * vec2(lean, bounce);
         vec3 transformed = position + vec3(dir.y*local.x,local.y,-dir.x*local.x);
         outfit = vec2(step(.01,corner.y),step(-.32,sin(seed*5.3)));
-      `);
+      ` + (rises ? `
+        // The risen drawing takes over in this chair until the cheer fades.
+        if (riseAmount(beat.y*surgeGate(position,fract(seed)),response,seed) > 0.) transformed = position;
+      ` : ''));
       // Give the entire figure the depth of its feet. The four vertices
       // fan out in the shader and must never be cut one arm at a time.
       if (material.clippingPlanes) shader.vertexShader = shader.vertexShader.replace(
@@ -271,27 +295,27 @@ function spectators(group: Object3D, fans: Fan[], art: Artwork, beat: Vector3, h
           vec4 second = texture2D(map,nextView.xy);
           float a = first.a * (1. - nextView.z), b = second.a * nextView.z;
           diffuseColor *= vec4((first.rgb*a + second.rgb*b) / max(.001,a+b),a+b);
-        ` + (club ? `
-          // Club dye on the shirt, preserving skin, faces and shoes.
-          vec3 pigment = diffuseColor.rgb;
-          float jersey = smoothstep(.34,.44,outfit.x) * (1.-smoothstep(.64,.755,outfit.x));
-          float skin = smoothstep(.012,.085,pigment.r-pigment.g)*smoothstep(.008,.06,pigment.g-pigment.b);
-          float luma = dot(pigment, vec3(.32,.52,.16));
-          vec3 dye = clubTint * min(1.,1.9*luma) + vec3(.16*luma*luma);
-          diffuseColor.rgb = mix(pigment, dye, jersey*outfit.y*(1.-skin)*.89);
-        ` : ''));
+        ` + dye);
     };
+    surge.attach(material, 'position', 'corner.y', 'fract(seed)', movement.toFixed(2));
     const mesh = new Mesh(geometry, material);
     mesh.name = 'Spectators ' + sheet;
     group.add(mesh);
+    if (rises) {
+      const risen = risenPortraits(sheet,row,map,beat,response,surge,isFixed,home,dye);
+      row.forEach((f,i) => risen.tint(i,tint.setHex(f.tint ?? 0xffffff).multiplyScalar(f.shade)));
+      group.add(risen.mesh);
+    }
   }
 }
 
 export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: number) {
   const reactions = new FanReactions();
   const hall = Object.hasOwn(hallColors,id);
-  const shadows = createSilhouettes(id,homeColor,hall);
+  const response = new Vector2();
+  const shadows = createSilhouettes(id,homeColor,hall,response);
   const beat = new Vector3();
+  const surge = new CrowdSurge();
   const kit = homeColor ?? (hall ? hallColors[id as keyof typeof hallColors] : undefined);
   const home = kit == null ? undefined : new Color(kit);
   const indoor = hall || artByVenue[id] === bowl || id === 'retrogym' || id === 'underground';
@@ -327,7 +351,10 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
       } else silhouettes.push(f);
     });
     shadows.add(group,silhouettes,preview);
-    spectators(group,drawn,art,beat,hall,indoor && !hall,home);
+    for (const child of group.children) {
+      if (child instanceof Mesh && child.name === 'Spectators silhouettes') surge.attachSilhouettes(child.material);
+    }
+    spectators(group,drawn,art,beat,response,surge,hall,indoor && !hall,home);
     guests.delete(group);
   }
   if (id === 'underground') for (const section of sections) {
@@ -345,8 +372,10 @@ export function mountFans(root: Object3D, id: string, art: Artwork, homeColor?: 
   return (cam: CourtCamera, state?: MatchState) => {
     if (state && reactions.update(state)) {
       beat.set(reactions.tick, reactions.cheer, reactions.disappointment);
+      response.set(reactions.share, reactions.selection);
       shadows.update(reactions);
     }
+    surge.update(cam, state);
     const eye = cam.lens.position;
     const action = cam.getCameraMode() === '2k';
     // Z component of the lens's right vector. Leave both sides filled

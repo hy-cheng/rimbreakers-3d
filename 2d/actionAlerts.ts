@@ -1,5 +1,6 @@
 import { EWebAction as Action, MatchState, PlayPhase, WebActionFlags } from '../../sim/types';
 import type { CourtCamera, ProjectedPoint } from '../court';
+import { momentFor } from '../play/moment';
 import { actorScale } from './ball';
 import { clamp, Ctx, feedbackAlpha, feedbackLifetime as lifetime, feedbackText, gold, lime, paper, red, ink as navy, teamColor } from './ink';
 import type { Charge } from '../ultimateBurn';
@@ -556,8 +557,10 @@ export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, not
     c.stroke();
     c.restore();
   }
-  // Keep boundary and fatigue indicators independent of comic lettering.
-  if (!showCallouts) {
+  // Let the physical finish carry the action. Keep official rulings, the
+  // boundary and stamina indicators visible on top of it.
+  const moment = momentFor(cam);
+  if (!showCallouts || moment?.dunk || moment?.strength === 1) {
     if (alerts.winded.size) drawExhaustion(c, w, h, s, notices);
     return;
   }
@@ -586,7 +589,11 @@ export function drawActionAlert(c: Ctx, w: number, h: number, s: MatchState, not
   const r = alerts.reaction;
   if (r && (all || r.label === 'LAID OUT!')) over(r.defender, r.label, r.age, red);
   const call = alerts.active;
-  if (call && (all || call.title === 'ANKLE BREAKER!' || call.title === 'SLAM  +2' ||
+  // A call lives longer than the finish and can also arrive just before
+  // it. Keep the entire label out of the 3D view, including those tails.
+  const physical = cam.arenaVisible && (call?.title === 'SLAM  +2' || call?.title === 'POSTERIZED!' ||
+    call?.title === 'ALLEY-OOP!' || call?.title === 'REJECTED!');
+  if (call && !physical && (all || call.title === 'ANKLE BREAKER!' || call.title === 'SLAM  +2' ||
       call.title === 'ALLEY-OOP!' || call.title === 'POSTERIZED!')) {
     // Ankle breakers go over the beaten defender, blocks over the blocker.
     const color = call.title === 'ANKLE BREAKER!' ? red : lime;

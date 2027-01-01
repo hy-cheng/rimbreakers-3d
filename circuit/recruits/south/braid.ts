@@ -51,9 +51,7 @@ export function braid(part:Sculpt,spine:Knot[],axis:Point,colors:Hair[],crossing
         });
       };
       mark(-6,11,.692+.126*amp,.083,tint.return);
-      mark(-4,8,-.334+.18*amp,.19,dye(tint.light,tint.glint,.36+.12*amp));
-      // The outside of a crossing catches the key even when the spine
-      // turns away from the eye. Paint that diagonal on the exposed flank.
+      // A dark diagonal separates the exposed flank of each crossing.
       const accent=(offset:number,width:number,paint:Tint)=>{
         const fleck:Knot[]=Array.from({length:9},(_,q)=>{
           const k=j-1+q,f=frames[k],v=q/8;
@@ -64,9 +62,7 @@ export function braid(part:Sculpt,spine:Knot[],axis:Point,colors:Hair[],crossing
         });
         part.tube(fleck,paint,[.646,0,.11],axis,1,6);
       };
-      accent(-.214,.111,dye(tint.light,tint.glint,.438+.143*amp));
       accent(.482,.059,tint.return);
-      if(amp>-.21)mark(-3,3,-.089,.094,dye(tint.light,tint.glint,.66));
     }
   }
 }

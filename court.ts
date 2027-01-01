@@ -5,7 +5,9 @@ import { EWebAction, PlayPhase, type MatchState } from '../sim/types';
 import { gold } from './2d/ink';
 import { arenaLoading, renderArena } from './3d/arenaScene';
 import { paintRebound } from './3d/floor';
-import { glassBurst, type GoalHit } from './3d/goalImpact';
+import { type GoalHit } from './3d/goalImpact';
+import { momentFor } from './play/moment';
+import { mobileBudget } from './mobileBudget';
 
 export interface ProjectedPoint {
   x: number;
@@ -65,7 +67,11 @@ export class CourtCamera {
 
   ultimateFocus(state: MatchState, index: number, ageSeconds: number, counterAt?:number) {
     const active = !this.liveBroadcast && wantsUltZoom(index, ageSeconds);
-    if (!active && !this.focus) return;
+    if (!active && !this.focus) {
+      const m=momentFor(this);
+      if(m?.dunk&&m.hitAge>=0&&m.hitAge<=24&&!m.reduced)this.frameLens();
+      return;
+    }
     let from: CounterView | undefined;
     if(active && counterAt!==undefined){
       from=this.focus?.from;
@@ -91,6 +97,19 @@ export class CourtCamera {
       // Ultimate offsets are relative to the composition used to project the player.
       const v = this.lens.view!;
       this.lens.setViewOffset(width, height, crop + v.offsetX, v.offsetY, v.width, v.height);
+    }
+    // Always compose from the base lens. Repainting an Ultimate or a paused
+    // broadcast cannot accumulate shake, and the overlay stays stationary.
+    const hit=momentFor(this);
+    if(hit&&!hit.reduced&&hit.dunk&&hit.hitAge>=0&&hit.hitAge<24){
+      const v=this.lens.view!,t=hit.hitAge;
+      const strength=hit.strength*(mobileBudget()?.43:1);
+      const kick=strength*(1-t/24)**2*Math.cos(.30*t);
+      const rise=(1-t/24)**3*strength;
+      const w=v.width*(1-.021*rise),h=v.height*(1-.021*rise);
+      const side=hit.direction.x*this.lens.matrixWorld.elements[0]+hit.direction.z*this.lens.matrixWorld.elements[2];
+      this.lens.setViewOffset(width,height,v.offsetX+(v.width-w)/2+.005*v.height*side*kick,
+        v.offsetY+(v.height-h)/2-.015*v.height*kick,w,h);
     }
   }
 
@@ -297,6 +316,7 @@ export class CourtCamera {
   private possessionTeam = 0;
   private controlTime = 0;
   private previousLive = -Infinity;
+  private period = 0;
 
   private attackDirection(s: MatchState, dt: number) {
     if (!this.tracking || s.live < this.previousLive) {
@@ -325,6 +345,15 @@ export class CourtCamera {
   }
 
   update(state: MatchState, dt: number, displayDt = dt) {
+    // A period cut can put the inbound at the opposite end. Frame it
+    // immediately, just as we do on the opening possession.
+    if (state.ot !== this.period) {
+      this.period = state.ot;
+      this.tracking = false;
+      this.edge = this.focus = undefined;
+      this.edgeSpeed = 0;
+      this.resetSideline();
+    }
     this.courtLen = state.courtLen || 24;
     this.courtWid = state.courtWid || 14;
     const step = Math.max(0, Math.min(dt, .1));
@@ -485,34 +514,6 @@ export function drawArenaAndCourt(
     ctx.font = '900 24px "Big Shoulders", sans-serif';
     ctx.fillText(arenaLoading(ctx.canvas) ? 'LOADING 3D COURT...' : '3D COURT UNAVAILABLE',
       cam.width / 2, cam.height / 2);
-  }
-  ctx.restore();
-}
-
-export function drawHoop(
-  ctx: CanvasRenderingContext2D, cam: CourtCamera, side: 0 | 1, state: MatchState, netSwish: number
-) {
-  ctx.save();
-  ctx.lineJoin = ctx.lineCap = 'round';
-  if (cam.arenaVisible && netSwish > 0 && !cam.goalHits[side]?.dunk && cam.isGoalVisible(side ? -1 : 1)) {
-    // A comic flash tracing the actual 235 mm rim, expanding after a make.
-    const x = (side ? -1 : 1) * (cam.courtLen / 2 - (state.rimInset || 1.5));
-    const r = .235 + .5 * (1 - netSwish);
-    ctx.globalAlpha = netSwish;
-    ctx.strokeStyle = '#fff2a3';
-    ctx.lineWidth = 3 * cam.project(x, 0, 3.05).scale;
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const a = i * Math.PI / 20;
-      const p = cam.project(x + r * Math.cos(a), r * Math.sin(a), 3.05);
-      ctx.lineTo(p.x, p.y);
-    }
-    ctx.stroke();
-  }
-  const hit = cam.goalHits[side];
-  if (hit?.poster && (!cam.arenaVisible || cam.isGoalVisible(side ? -1 : 1))) {
-    ctx.globalAlpha = 1;
-    glassBurst(ctx, cam, side, hit.age);
   }
   ctx.restore();
 }

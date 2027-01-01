@@ -1,5 +1,7 @@
-// Warm wrapped key, sky fill, cool kicker and GGX highlights in linear light.
+// Every athlete is drawn at illustration 1: flat cel tones only. The soft
+// wrapped key, sky fill and GGX pass remains for the natural study in index.ts.
 export const studio=`{
+  if(illustration<1.){
   vec3 V=normalize(eye*mat3(viewMatrix));
   vec3 L=normalize(vec3(-.61,.78,.85));
   vec3 H=normalize(V+L);
@@ -25,6 +27,7 @@ export const studio=`{
     soft*=1.-clamp(fringe,0.,1.)*vec3(.19,.25,.28);
   #endif
   base=mix(soft,base,illustration);
+  }
   #ifndef PRINT
     // Let the hand-shaped face mask lead while cloth keeps its soft key.
     float portraitWeight=face*illustration*(1.-illustration);
@@ -34,9 +37,9 @@ export const studio=`{
     // the cheeks and confine the light accent to a small nasal plane.
     float cheek=vLocal.x*clamp(vSunLocal.x*24.,-1.,1.)+.22*sin(vLocal.y*1.2);
     float cutoff=mix(-5.4,.4,smoothstep(.21,.65,azimuth));
-    float mask=min(directFace,smoothstep(cutoff-.065,cutoff+.065,cheek));
+    float mask=min(directFace,smoothstep(cutoff-.03,cutoff+.03,cheek));
     vec3 plane=paper*mix(vec3(.82,.57,.61),vec3(1.01,.975,.99),mask);
-    plane*=1.-.22*fringe;
+    plane*=1.-.22*cut(fringe,.45,.02);
     vec2 tip=(vLocal.xy-vec2(.105*sign(vSunLocal.x),noseY))/vec2(.21,.32);
     #if defined(AMBER_EYES) && !defined(MENS_EYE_HEIGHT)
       // A small tapered accent rolls off the actual nasal ridge.

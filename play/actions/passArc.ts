@@ -68,6 +68,18 @@ export function createPassArc(){
     const side=receiver.faceY*lane.x-receiver.faceX*lane.z;
     aim.x-=lane.z*side*turning*.35*height;
     aim.z+=lane.x*side*turning*.35*height;
+    if(manual&&total>.31){
+      // A sprinting receiver brakes into the catch. Lead the throw from
+      // release, before the catch animation starts moving the wrist target.
+      const speed=Math.hypot(receiver.vx,receiver.vy);
+      const drift=Math.min(span-t,speed/14);
+      const lead=drift*(1-.5*14*drift/Math.max(.01,speed))+.16*height/Math.max(1,speed);
+      const advance=smooth((speed-2.7)/2.3)*smooth((total-.31)/.13);
+      point.set(receiver.x+receiver.vx*lead,0,receiver.y+receiver.vy*lead);
+      point.addScaledVector(lane,-height*.29);
+      point.sub(aim).clampLength(0,.65*height);
+      aim.addScaledVector(point,advance);
+    }
     if(!age)initial.copy(aim);
     return true;
   }
@@ -168,11 +180,12 @@ export function createPassArc(){
       reset();return;
     }
     let flight=span;
+    const closing=manual?smooth((2.7-Math.hypot(receiver.vx,receiver.vy))/1.85):0;
     if(manual&&receiver.actionId===A.CatchBall){
       // A manual receiver can take the pass early. The approach clock
       // already includes the runner's closing speed.
-      const grip=t+.15-receiver.actionAge;
-      flight+=clamp(grip-flight,-.065,.065)*.75*smooth(receiver.actionPhase/.27);
+      const grip=t+.15-.005*closing-receiver.actionAge;
+      flight+=clamp(grip-flight,-.065,.065)*(.75+.25*closing)*smooth(receiver.actionPhase/.27);
     }
     checkLane(s,ball,t,flight,dt);
     point.lerpVectors(initial,aim,smooth((t-begin)/.065));
@@ -182,8 +195,8 @@ export function createPassArc(){
       const eta=Math.max(0,flight-t);
       pocket.x+=receiver.vx*eta;pocket.z+=receiver.vy*eta;
       pocket.addScaledVector(lane,-height*(manual ? .018 : .10));
-      pocket.sub(point).setY(0).clampLength(0,.43*height);
-      point.addScaledVector(pocket,(manual ? .8 : .24)*smooth((receiver.actionPhase-.03)/.26));
+      pocket.sub(point).setY(0).clampLength(0,(.43+.20*closing)*height);
+      point.addScaledVector(pocket,(manual ? .80+.13*closing : .24)*smooth((receiver.actionPhase-.03)/.26));
     }
     point.lerpVectors(release,point,clamp((t-departure)/(flight-departure)));
     if(departure){

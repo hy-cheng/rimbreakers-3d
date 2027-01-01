@@ -1,5 +1,5 @@
 import { proKits } from './pro/kits';
-import { bodySize } from '../play/height';
+import { bodyMeasurements } from '../play/height';
 import { Color } from 'three';
 import clubs from '../../leagueTeams.json';
 import { profiles } from '../../playerProfiles';
@@ -63,16 +63,9 @@ type AthleteId = Hero | ProId;
 function body(id:AthleteId) {
   const pro=isPro(id) ? proKits[id] : undefined;
   const gear:Gear = isPro(id) ? proKits[id] : looks[id];
-  const {width, mens, power}=gear;
   const inches=pro?.inches ?? profiles[id][0];
-  const size=bodySize(inches);
-  // Keep a continuous difference within each of the three size ranges.
-  const height=inches*.0254;
-  const build=(size==='small' ? .965 : size==='large' ? 1.04 : 1) * width;
-  const shoulder=(mens ? 10.45 : 8.25) * build;
-  const hip=(mens ? 5.0 : 4.84) * (1+(build-1)*.53);
-  const muscle=(mens ? 1.17 : 1) * (power ? 1.115 : 1) * (1+(build-1)*.65);
-  return {...gear,id,size,height,unit:height/100,build,shoulder,hip,muscle,number:pro?.number ?? String(numbers.get(id)!),...(pro && {outfit:pro.outfit})};
+  return {...gear,id,...bodyMeasurements(inches,gear),
+    number:pro?.number ?? String(numbers.get(id)!),...(pro && {outfit:pro.outfit})};
 }
 export type Body = ReturnType<typeof body> & {outfit?:import('./wardrobe').Gear};
 const bodies = new Map([...Object.keys(looks),...Object.keys(proKits)].map(k => [k,body(k as AthleteId)]));

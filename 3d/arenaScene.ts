@@ -26,7 +26,9 @@ import { weatherCourt } from './courtWear';
 import { mountHomePaint } from './homePaint';
 import { mountCourtLines } from './courtLines';
 import { stabilizeBoundaries } from './courtBoundary';
-import { TakeoffWave } from './takeoffWave';
+import { TakeoffWave, takeoffsFor } from './takeoffWave';
+import { momentFor } from '../play/moment';
+import { createMomentFloor } from '../play/momentFloor';
 import type { mountCity } from './cityArenas';
 import { loadVenueArt, mountFans, type Artwork } from './arenaFans';
 
@@ -596,6 +598,8 @@ function selector() {
   return { label, select, caption, toggle };
 }
 
+const exposure = 1.05;
+
 class ArenaScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
@@ -603,6 +607,7 @@ class ArenaScene {
   private ink?: ReturnType<typeof createArenaInk>;
   private toonVenue?: 'rooftop' | 'streetcourt' | 'sakura' | 'boardwalk';
   private readonly takeoff = new TakeoffWave();
+  private readonly shoeMarks = createMomentFloor();
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly controls = selector();
   private readonly key = new DirectionalLight();
@@ -633,7 +638,7 @@ class ArenaScene {
     const parent = overlay.parentElement!;
     this.renderer = new WebGLRenderer({ canvas, context, antialias: !mobileBudget() });
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = exposure;
     this.key.position.set(-13, 25, 10);
     // Only the sprites move. Cache the stage shadow map between arena swaps.
     this.renderer.shadowMap.enabled = true;
@@ -648,7 +653,7 @@ class ArenaScene {
     this.key.shadow.radius = 2;
     this.fill.position.set(7, 6, -4);
     this.overhead.position.set(0, 10, 3);
-    this.scene.add(this.ambient, this.key, this.fill, this.overhead, this.takeoff.mesh);
+    this.scene.add(this.ambient, this.key, this.fill, this.overhead, this.takeoff.mesh, this.shoeMarks.mesh);
 
     canvas.id = 'arena-3d';
     canvas.setAttribute('aria-hidden', 'true');
@@ -681,6 +686,7 @@ class ArenaScene {
   private unload() {
     this.toonVenue = undefined;
     this.takeoff.reset();
+    this.shoeMarks.reset();
     if (!this.root) return;
     this.props = [];
     this.cutaways.length = 0;
@@ -837,6 +843,7 @@ class ArenaScene {
         this.ink ??= createArenaInk(this.toon !== 'print');
         paintArena(scene, this.toon !== 'print');
       }
+      this.shoeMarks.surface(id);
       this.renderer.shadowMap.needsUpdate = true;
       const lights = lighting[id] ?? standard;
       this.scene.background = new Color(lights.sky);
@@ -933,7 +940,9 @@ class ArenaScene {
       }
     }
     this.lastEye.copy(eye);
-    this.takeoff.update(state);
+    const moment = momentFor(cam);
+    this.shoeMarks.update(state, moment);
+    this.takeoff.update(state, moment, takeoffsFor(cam));
     this.renderer.render(this.scene, cam.lens);
     if (this.toonVenue) this.ink?.(this.renderer, this.toonVenue === 'sakura');
     return true;

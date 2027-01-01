@@ -965,8 +965,8 @@ export function createCrossover(b:Body){
       // on the inside of the low pocket before letting the pass go free.
       const show=quick&&first?weight*smooth((t-.39)/.115)*smooth((.722-t)/.047):0;
       if(show){
-        const pocket=ball.clone().addScaledVector(across,-side*.14/b.unit);
-        pocket.y+=.125/b.unit;
+        const pocket=ball.clone().addScaledVector(across,-side*.105/b.unit);
+        pocket.y+=(.173+.035*smooth((t-.56)/.10))/b.unit;
         goal.lerp(pocket,show);
       }
       const draw=entry&&side!==hand&&guard>0?guard*free*smooth((entry[index].distanceTo(wrist.at)*b.unit-.034)/.066):0;
@@ -1350,10 +1350,18 @@ const guardedQuick=[
   [0,-.097,.081],[1,-.136,.085],[2,-.149,.075],[3,-.110,.033],
   [4,.011,-.062],[5,.069,-.093],[6,.084,-.084],[9,.06,-.065],[11,0,0],
 ];
+export function quickLowAge(p:PlayerState){
+  const t=p.actionPhase;
+  if(t<=.01||p.crossAge<=0||p.crossAge>t||crossTrack(p.pose)!==quickCross)return;
+  const frame=t<.5?8:34;
+  return p.crossAge*60-Math.round(p.crossAge*60/t*frame/45);
+}
 function createCrossPath(b:Body){
   const display=v(),relative=v(),across=v(),front=v();
   let serial=-1,last=-Infinity,event=-1,impact=-Infinity,frames=0;
   let incoming=1,width=0,depth=0,pressure=0;
+  const previous=v(),travel=v(),prior=v();
+  let stamp=-Infinity,beatId=-1;
   return (s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,origin:Vector3,r:number,
           hand:Side,lane:number,init:boolean):Vector3=>{
     const take=crossTrack(p.pose),t=p.actionPhase;
@@ -1362,7 +1370,7 @@ function createCrossPath(b:Body){
     const double=take===doubleCross,quick=take===quickCross,first=t<.5;
     const same=quick&&first,short=take===betweenCross||take===behindCross;
     const beat=double?(first?.24074:.75926):quick?(first?.176:.753):short?.5022:.5;
-    const pace=double?.01447:quick?(first?.0058:.0084):short?.0239:.0202;
+    const pace=double?.01361:quick?(first?.0058:.0084):short?.0239:.0202;
     if(init||p.actionSerial!==serial||event!==beat||s.live-last>.045){
       frames=0;impact=-Infinity;
     }
@@ -1373,8 +1381,8 @@ function createCrossPath(b:Body){
     // movement clock. Put each low on its nearest 60 Hz sample, including
     // when a chain skips part of the approach. Older beat-driven takes
     // still time from the observed impact.
-    const linear=quick&&p.crossAge>0&&t>.01&&p.crossAge<=t;
-    const age=linear?p.crossAge*60-Math.round(p.crossAge*60/t*(first?8:34)/45):
+    const sample=quickLowAge(p),linear=sample!==undefined;
+    const age=linear?sample:
       Number.isFinite(impact)?(s.live-impact)*60:(t-beat)/pace;
     if(age< -8.3||(take!==betweenCross&&age>(linear?12:10.25)))return ball;
     relative.copy(ball).sub(origin);
@@ -1396,8 +1404,19 @@ function createCrossPath(b:Body){
         display.addScaledVector(across,(lateral-x)*close/unit)
                .addScaledVector(front,(forward-z)*close/unit);
       }
-      const heightWeight=rising?smooth((12-age)/2):close;
+      const heightWeight=rising?smooth((12-age)/2):same?close:smooth((5.7-elapsed)/3.5);
       display.y=mix(ball.y,(elapsed<.5?radius:Math.max(radius,s.ballZ))/unit,heightWeight);
+      // The animation switches sockets around the floor strike. Carry
+      // horizontal speed through it without rounding off vertical impact.
+      const dt=s.live-stamp;
+      if(!init&&dt>0&&dt<.035&&beatId===serial&&display.distanceToSquared(previous)*unit*unit<.41**2){
+        const free=same?1-smooth((elapsed-3)/3):age>=0?1-smooth((age-3)/3):1-smooth((elapsed-5)/2);
+        prior.copy(previous).addScaledVector(travel,dt);
+        prior.sub(display).setY(0).clampLength(0,.13/unit);
+        display.addScaledVector(prior,.56*free);
+        travel.subVectors(display,previous).multiplyScalar(1/dt);
+      }else travel.set(0,0,0);
+      previous.copy(display);stamp=s.live;beatId=serial;
       return display;
     }
     // Between crosses inside the split. The grip solver holds the leather
@@ -1546,6 +1565,8 @@ function wrapBehind(b:Body,s:MatchState,p:PlayerState,pose:Pose,ball:Vector3,
 }
 
 export function createCrossFlight(b:Body){
+  const offset=v();
+  let prior=-Infinity,serial=-1;
   const path=createCrossPath(b),centre=v(),delta=v(),point=v(),edge=v(),direction=v(),out=v();
   const unit=b.unit;
   function gap(pose:Pose,ball:Vector3,origin:Vector3,r:number){
@@ -1637,8 +1658,11 @@ export function createCrossFlight(b:Body){
         crossTrack(p.pose)===quickCross&&p.crossAge>0&&p.crossAge<=p.actionPhase)return route;
     if(!crossTrack(p.pose)||p.down||p.stun||p.air||p.z>.005||s.freeze||s.paused||hand*lane<.06)return route;
     for(const other of s.players)if(other.index!==p.index&&Math.hypot(other.x-p.x,other.y-p.y)<.99)return route;
-    const space=gap(pose,ball,origin,r)-.04,free=smooth(space/.03);
-    if(!free)return ball;
+    const dt=s.live-prior;
+    if(init||dt<=0||dt>.025||serial!==p.actionSerial)offset.set(0,0,0);
+    prior=s.live;serial=p.actionSerial;
+    const space=gap(pose,ball,origin,r)-.04,free=smooth(space/.075);
+    if(!free){offset.set(0,0,0);return ball;}
     centre.subVectors(route,origin);
     // Follow a single forward lane at shin height. Higher up, let the
     // leather curl out toward its own pocket around the flexed knee.
@@ -1681,8 +1705,14 @@ export function createCrossFlight(b:Body){
       }
     }
     if(shift)out.addScaledVector(direction,free*shift);
-    if(out.equals(route))return route;
-    return gap(pose,out,origin,r)>.04?out:route;
+    // Put the ball on a continuous route around the shin. The closest
+    // leg and finger can both change while the ball is leaving the hand.
+    out.sub(route).sub(offset).clampLength(0,.056/unit);
+    offset.add(out);
+    out.copy(route).add(offset);
+    if(gap(pose,out,origin,r)>.04)return out;
+    offset.set(0,0,0);
+    return route;
   };
 }
 

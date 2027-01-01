@@ -45,8 +45,6 @@ function curls(k:Kit,h:Hair,size:number,top:number,shave:number) {
       });
       head.oval(p,[r*.79,r*.81,r*.76],dye(h.base,h.return,.45),[.28,0,.073],9,6);
       head.tube(path,i%3?h.base:h.light,[.27,0,.15],axis,2,8);
-      head.tube(path.slice(2,6).map(([x,y,z],j)=>[x+.475*r*axis[0],y+.475*r*axis[1],z+.475*r*axis[2],r*[.01,.103,.063,.005][j]]),
-        dye(h.light,h.glint,.175),[.28,0,.14],axis,2,6);
     }
   }
 }

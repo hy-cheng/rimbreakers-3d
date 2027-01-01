@@ -7,9 +7,10 @@ import type { Side } from '../../toon/roster';
 import { ScoreStyle, scoringStyle } from './scoringStyle';
 
 export function runningHook(s:MatchState,p:PlayerState,unit=0) {
+  const post=p.ultName==='Skyhook'&&p.actionSpan>1;
   if(p.actionId!==A.HookShot||scoringStyle(p)!==ScoreStyle.RunningHook||
-     !p.actionSide||s.owner!==p.index||s.stop||s.blocked||s.ultimate||s.oop||
-     p.down||p.stun||(p.actionFlags&F.Ultimate))return;
+     !p.actionSide||s.owner!==p.index||s.stop||s.blocked||s.oop||
+     p.down||p.stun||((s.ultimate||p.actionFlags&F.Ultimate)&&!post&&p.ultName!=='Running Skyhook'))return;
   const held=s.phase===P.Carry;
   const released=!!(p.actionFlags&F.ReleasePassed);
   if(held?released:s.phase!==P.Shot||!released)return;
@@ -51,6 +52,15 @@ export function runningHook(s:MatchState,p:PlayerState,unit=0) {
     // The guide shoulder leads. Let the hips unwind before the chest
     // without steering the planted shoe or the driver's next stride.
     orient(hips:Quaternion,chest:Quaternion,gaze:Quaternion){
+      if(post){
+        // Present the guide shoulder to the rim. The shooting side stays
+        // behind the torso until the wrist rolls over the top.
+        const blade=beat(0,.35)-beat(.67,.97);
+        hips.slerp(yawPitch(rim+side*1.07,.12*load),blade);
+        chest.slerp(yawPitch(rim+side*1.52,.16*load,side*.09*drive),blade);
+        gaze.slerp(yawPitch(rim+side*.16,-.25-.12*drive),beat(0,.24)-beat(.78,1));
+        return;
+      }
       hips.premultiply(yawPitch(side*.26*wind));
       chest.premultiply(yawPitch(side*.55*shield));
       gaze.slerp(yawPitch(rim+side*.065*shield,-.26-.12*drive),beat(0,.32)-beat(.79,1));
@@ -164,6 +174,11 @@ export function runningHook(s:MatchState,p:PlayerState,unit=0) {
       }
       if(!init)q.copy(last.clone().rotateTowards(q,dt*16));
       if(socket)target.add(socket).sub(v(0,-3.74,r+1.15).applyQuaternion(q));
+      if(post&&held&&contact&&t<.2){
+        // Pick up the actual post grip before swinging the ball to the far side.
+        const incoming=ball.clone().sub(origin).sub(v(0,-3.74,r+1.15).applyQuaternion(q));
+        target.lerp(incoming,1-beat(0,.2));
+      }
       const pole=local(.66*(1-open),-.84*(1-open),-.68-.32*open)
         .lerp(pose[j+1].at.clone().sub(shoulder).normalize(),beat(.66,.94));
       // Let the extended arm descend through the space in front of the
@@ -202,6 +217,7 @@ export function runningHook(s:MatchState,p:PlayerState,unit=0) {
       hold.slerp(guide.rotation.clone().slerp(hand(local(.1,-.14,1),local(1,-1.15,0)),.48),1-turnIn);
       const goal=seat.lerp(local(-7-6*guard,-12+10*guard,14-7*guard).add(root),peel)
         .lerp(guide.at,rest);
+      if(post&&t<.14)goal.lerp(guide.at,1-beat(0,.14));
       const elbow=local(-.66,-.84,-.68-.65*guard).lerp(pose[g+1].at.clone().sub(root).normalize(),rest);
       const support=reach(pose,g,root,goal,elbow,armLength,foreLength,lat);
       const fore=support.clone().sub(pose[g+1].at);

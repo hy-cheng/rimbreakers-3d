@@ -415,7 +415,8 @@ function verifyPenthouse(room, update) {
   room.updateMatrixWorld(true);
   assert.ok(room.getObjectByName('Sky glazing'));
   assert.equal(room.getObjectsByProperty('name', 'Bronze elevator doors').length, 2);
-  assert.equal(room.getObjectByName('Spectators lounge'), undefined);
+  assert.ok(room.getObjectByName('Spectators silhouettes'), 'Penthouse has seated guests');
+  assert.ok(room.getObjectByName('Spectators park-crowd'), 'Penthouse has standing guests');
 
   // Cast down through the former chair, table and sofa positions on both sidelines.
   const floor = room.getObjectByName('Penthouse surround');
@@ -430,7 +431,7 @@ function verifyPenthouse(room, update) {
     assert.ok(ray.intersectObject(room)[0]?.object === floor, 'obstructed Penthouse floor at ' + [x, z]);
   }
 
-  // The wall cutaways must still run without a spectator row.
+  // The gallery walls must still cut away independently of the guests.
   const lens = new PerspectiveCamera();
   for (const z of [-14, 0, 14]) {
     lens.position.set(0, 6.35, z);
@@ -467,7 +468,7 @@ try {
     assert.ok(art.has(key));
     assert.ok([...art.keys()].every(name => !name.endsWith('-backdrop')));
     if (id === 'penthouse') {
-      assert.deepEqual(new Set(art.keys()), new Set(['uptown', 'east-river', 'park-west']));
+      assert.deepEqual(new Set(art.keys()), new Set(['uptown', 'east-river', 'park-west', 'park-crowd', 'block-crowd']));
       const room = new Group();
       verifyPenthouse(room, mountCity(room, id, art));
     }

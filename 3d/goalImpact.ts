@@ -1,12 +1,13 @@
-import { BackSide, Color, CylinderGeometry, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { BackSide, BufferAttribute, Color, CylinderGeometry, Float32BufferAttribute, MathUtils, Matrix3, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CourtCamera } from '../court';
 import type { MatchState } from '../../sim/types';
 import { trackGoalMesh } from './goalDepth';
-import { rimHeight as top, rimHinge as hinge, rimRadius as radius, rimPoint, rimPull } from './rimPull';
+import { mountBackboardGlass } from './backboardGlass';
+import { defaultRimHold, rimHeight as top, rimHinge as hinge, rimRadius as radius, rimPoint, rimPull } from './rimPull';
 
 export interface GoalHit {
-  age: number; dunk: boolean; poster: boolean; finish?: MatchState; landingDir?: number;
+  age: number; dunk: boolean; poster: boolean; broken?: boolean; finish?: MatchState; landingDir?: number;
   action?: number; holdTicks?: number; atHorn?: boolean;
 }
 
@@ -20,6 +21,77 @@ export function rimTilt(hit?: GoalHit) {
   if (!hit?.dunk) return 0;
   const action = hit.action ?? hit.finish?.players[hit.finish.owner]?.actionId ?? 42;
   return rimPull(hit.age, action, hit.holdTicks, hit.poster);
+}
+
+const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
+
+function goalPeak(hit: GoalHit) {
+  const action = hit.action ?? hit.finish?.players[hit.finish.owner]?.actionId ?? 42;
+  const hold = Math.max(2, Math.min(18, hit.holdTicks ?? defaultRimHold(action)));
+  return rimPull(hold / 60, action, hold, hit.poster);
+}
+
+// The upright rings like one struck post. Every swing is smaller than the
+// last, and it stands still for the final ticks of the 1.05 s goal hit.
+const ring = 22, damping = 3.2, still = .95;
+const crest = Math.atan(ring / damping) / ring;
+const unit = 1 / (Math.sin(ring * crest) * Math.exp(-damping * crest));
+
+// The breakaway iron takes ordinary dunks. Only a power finish or
+// poster also loads the upright. Return vertical displacement in metres.
+// The first pull is the deepest, just under six inches on a poster.
+export function goalShudder(hit: GoalHit | undefined) {
+  if (!hit?.dunk || hit.age <= 0) return 0;
+  const s = hit.finish;
+  // The finish clip distinguishes a forceful pull from a finesse exchange.
+  // Neither a full meter nor a long hang alone should rock the support.
+  const special = s?.dunkClip === 'PartnerMonsterDunk' ||
+    s?.dunkClip === 'ProtectedDunk' && s.players[s.owner]?.ultName === 'Dunk of Death';
+  const hammer = s?.dunkClip === 'Power_Crowd_Hammer' || s?.dunkClip === 'Power_Drop_Step';
+  if (!hit.poster && !special && !hammer) return 0;
+  if (hit.age >= still) return 0;
+  const load = hit.poster ? .15 : special ? .132 : .093;
+  const fade = 1 - MathUtils.smoothstep(hit.age, .5, still);
+  return -load * unit * fade * Math.sin(ring * hit.age) * Math.exp(-damping * hit.age) *
+    (reducedMotion?.matches ? .3 : 1);
+}
+
+// Keep the footplate bolted down. The top of the post and the board move
+// together while the short bracket hinges between the gripped iron and glass.
+function mountShudder(node: Mesh, side: number) {
+  const source = node.geometry.getAttribute('position'), count = source.count;
+  const rest = new Float32Array(count * 3), bend = new Float32Array(count * 3);
+  const p = new Vector3(), inverse = new Matrix3().setFromMatrix4(node.matrix).invert();
+  const up = new Vector3(0,1,0).applyMatrix3(inverse);
+  let flexible = false;
+  for (let i = 0; i < count; i++) {
+    p.fromBufferAttribute(source, i).toArray(rest, i * 3);
+    p.applyMatrix4(node.matrix);
+    const arm = MathUtils.smoothstep(p.y, .55, 2.5);
+    // Only the narrow plate from the pin to the board may lag. The pads,
+    // trim and glass beside it must travel as one piece.
+    const plate = Math.abs(p.z) < .1 && Math.abs(p.y-top) < .05;
+    const flex = arm * (plate ? MathUtils.clamp((p.x-.226) / .158, 0, 1) : 1);
+    bend[3*i] = up.x * flex;
+    bend[3*i+1] = up.y * flex;
+    bend[3*i+2] = up.z * flex;
+    flexible ||= flex > 0;
+  }
+  if (!flexible) return;
+  const geometry = node.geometry = node.geometry.clone();
+  const pos = new BufferAttribute(rest.slice(), 3);
+  geometry.setAttribute('position', pos);
+  // Keep the moving parts from being culled at the edge of the frame.
+  geometry.computeBoundingSphere();
+  geometry.boundingSphere!.radius += .16;
+  let previous = 0;
+  return (cam: CourtCamera) => {
+    const y = goalShudder(cam.goalHits[side]);
+    if (previous === y) return;
+    previous = y;
+    for (let i = 0; i < rest.length; i++) pos.array[i] = rest[i] + y * bend[i];
+    pos.needsUpdate = true;
+  };
 }
 
 const drop = .575;
@@ -85,11 +157,9 @@ export function mountGoals(root: Object3D) {
   root.traverse(node => {
     if (!(node instanceof Mesh)) return;
     const side = node.matrixWorld.elements[12] < 0 ? 1 : 0;
-    if (node.name.startsWith('Goal') && node.material.name === 'SA_Glass') {
-      parts.push(cam => {
-        const hit = cam.goalHits[side];
-        node.visible = !(hit?.poster && hit.age < .88);
-      });
+    if (node.parent?.name.startsWith('Goal_placed')) {
+      const shudder = mountShudder(node, side);
+      if (shudder) parts.push(shudder);
     }
     if (!node.name.startsWith('RimNet')) return;
     const net = node.material.name !== 'RimOrange';
@@ -130,6 +200,10 @@ export function mountGoals(root: Object3D) {
       const snap = Math.sin(18*t) * Math.exp(-5*t);
       const sway = Math.sin(14*t) * Math.exp(-4*t);
       const spread = .46 * snap + .32 * Math.max(0, sin);
+      // Once the ball is through, a slam throws the hem toward the board.
+      // It whips back below the knots, kicks up and settles before the hit ends.
+      const whip = net && hit?.dunk ? MathUtils.smoothstep(t, .09, .22) * (1 - MathUtils.smoothstep(t, .8, 1)) *
+        Math.exp(-3.4*t) * Math.min(1.25, .55 + .9 * goalPeak(hit)) * (reducedMotion?.matches ? .4 : 1) : 0;
       // On ordinary makes the ball drifts toward the board. Keep the lower
       // diamonds open around its actual descent, even on a late TV frame.
       let wrap = 0, across = 0, along = 0;
@@ -165,9 +239,12 @@ export function mountGoals(root: Object3D) {
           // Let the middle open around a centred ball, even when the
           // loaded front lip has swung back towards the board.
           const flare = 1 + hang * spread;
-          pos.setXYZ(i, x * flare + follow * follow * ((hinge - x) * (1 - cos) - lift * sin),
-            y - (hinge - x * follow) * sin + follow * lift * (cos - 1) - hang * snap * .19,
-            z * flare);
+          const phase = 15.5*t - 2.2*hang, loose = hang * hang * whip;
+          const swing = .22 * loose * Math.sin(phase), turn = .55 * loose * Math.sin(phase - .7);
+          const kick = .13 * loose * Math.max(0, Math.sin(phase - 1.1));
+          pos.setXYZ(i, x * flare + swing - z * turn + follow * follow * ((hinge - x) * (1 - cos) - lift * sin),
+            y - (hinge - x * follow) * sin + follow * lift * (cos - 1) - hang * snap * .19 + kick,
+            z * flare + x * turn + .3 * swing);
           continue;
         }
         const depth = Math.max(0,(top-y)/drop);
@@ -180,52 +257,10 @@ export function mountGoals(root: Object3D) {
       moving = !!hit || !!flex;
     });
   });
-  return (cam: CourtCamera, state?: MatchState) => { for (const update of parts) update(cam, state); };
-}
-
-// Break a board-sized grid into triangular panes. Project each tumbling
-// shard in court coordinates so the burst follows both cameras.
-export function glassBurst(c: CanvasRenderingContext2D, cam: CourtCamera, side: number, age: number) {
-  const sign = side ? -1 : 1, board = sign * (cam.courtLen/2 - 1.09);
-  const inset = cam.goalHits[side]?.finish?.rimInset ?? 1.5;
-  const rim = cam.project(sign * (cam.courtLen/2 - inset), 0, top);
-  const metre = 42 * rim.scale;
-  const t = Math.max(0,age-.045);
-  const fade = Math.min(1, (1.05-age)*3);
-  c.save();
-  c.lineWidth = Math.max(1,cam.project(board,0,3.5).scale*1.25);
-  c.strokeStyle = '#edffff';
-  for (let i=0;i<48;i++) {
-    const col = (i>>1)%6, row = Math.floor(i/12);
-    const dir = i%2 ? -1 : 1;
-    const u = (col-2.5)*.3, v = (row-1.5)*.2625;
-    const spin = t*(6 + i%11)*dir;
-    // Break outward past the post and to both sides of the backboard.
-    // The old courtward spray swept across the release in Broadcast.
-    const x = board + sign*t*(.7 + (i*17%13)*.16);
-    const y = u*(1+2.7*t) + Math.sign(u)*t*(.95 + Math.sin(i*13)*.6);
-    const z = 3.475 + v + t*(1.2 + v*4 + Math.cos(i*7)*1.75) - 6*t*t;
-    if (z <= 0) continue;
-    // Action Cam can project the far board right behind the shooter.
-    // Fade whole panes near the rim and down the ball's exit path. A soft
-    // margin leaves room for the spinning corners without a cutout edge.
-    const pane = cam.project(x,y,z);
-    const below = (pane.y-rim.y)/metre;
-    const gap = Math.hypot((pane.x-rim.x)/metre, Math.min(0,below));
-    // Widen below the rim for the face and the peeling hand.
-    const margin = .56 + Math.min(.42, Math.max(0,below/3));
-    const clear = Math.min(1,(gap-margin)/.21);
-    if (clear <= 0) continue;
-    c.globalAlpha = fade*clear*clear*(3-2*clear);
-    c.fillStyle = ['#a9eeffac','#f4ffffd9','#649fd9a8','#d4f8ff94','#87cce6ce'][i%5];
-    c.beginPath();
-    for (let j=0;j<3;j++) {
-      const a = (j===1 ? .15 : -.15)*dir, b = (j===2 ? .13125 : -.13125)*dir;
-      const p = cam.project(x+a*Math.sin(spin),y+a*Math.cos(spin)-b*Math.sin(spin),
-        z+b*Math.cos(spin)+a*Math.sin(spin));
-      c.lineTo(p.x,p.y);
-    }
-    c.closePath(); c.fill(); c.stroke();
-  }
-  c.restore();
+  // Mount after traversal so each goal has its own writable trim and pane.
+  const glass = mountBackboardGlass(root);
+  return (cam: CourtCamera, state?: MatchState) => {
+    for (const update of parts) update(cam, state);
+    glass(cam, state, !!reducedMotion?.matches);
+  };
 }

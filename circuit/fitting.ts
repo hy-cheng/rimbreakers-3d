@@ -1,4 +1,4 @@
-import { bodySize } from '../play/height';
+import { bodyMeasurements } from '../play/height';
 import { identity, type Hero } from '../toon/heads/cast';
 import { athlete, type Body } from '../toon/roster';
 import type { Uniform } from '../2d/teamUniform';
@@ -46,15 +46,9 @@ export function circuitPattern(id:OpponentId,club?:Uniform):Pattern {
 // Like athlete() and recruitBody(), return the listed height in metres.
 export function opponentBody(visual:OpponentId, player:string, inches=patterns[visual].inches):Body {
   const {cut,width,number,skin,power,accent,tight,sleeves}=patterns[visual];
-  const shape=athlete(cut), mens=shape.mens;
-  const size=bodySize(inches);
-  const height=inches*.0254;
-  const build=width*(size==='small'?.965:size==='large'?1.04:1);
-  const shoulder=(mens?10.45:8.25)*build;
-  const hip=(mens?5:4.84)*(1+(build-1)*.53);
-  const muscle=(mens?1.17:1)*(power?1.115:1)*(1+(build-1)*.65);
+  const {mens}=athlete(cut);
   // No inherited sleeves, club markings or asymmetric pads.
-  return {id:identity(player),height,unit:height/100,number,skin,size,width,build,
-    shoulder,hip,muscle,mens,power,accent,gear:accent,shortSleeve:sleeves,
+  return {id:identity(player),...bodyMeasurements(inches,{width,mens,power}),
+    number,skin,width,mens,power,accent,gear:accent,shortSleeve:sleeves,
     tight:tight?'both':undefined,sleeve:sleeves?'both':undefined};
 }

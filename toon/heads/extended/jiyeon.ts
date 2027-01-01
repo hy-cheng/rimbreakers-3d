@@ -20,8 +20,8 @@ function panel(m:Sculpt,path:Knot[],axis:Point,streak=1.3) {
     const c=dye(fold,rose,smooth(stroke-.018,stroke+.047,t)*(.27+.73*face));
     const y=p[1]-2.97-.056*p[0]**2+.18*h;
     const split=.46+.11*Math.cos(h*4)+.41*smooth(.16,.04,Math.abs(h-.43));
-    const band=smooth(split+.15,split-.08,Math.abs(y))*face*smooth(.95,.73,Math.abs(h));
-    const wash=dye(c,pink,band*(.68+.21*Math.cos(4*h)));
+    const band=smooth(split+.05,split,Math.abs(y))*smooth(.2,.3,d)*smooth(.95,.87,Math.abs(h));
+    const wash=dye(c,pink,band*.78);
     return {p,c:dye(wash,midnight.edge,.84*edge),art:[.21+.38*edge,0,.16]};
   },true);
 }

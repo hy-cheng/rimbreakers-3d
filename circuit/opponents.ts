@@ -1,3 +1,5 @@
+import { createGearEffects } from './gearEffects';
+import type { GearView } from './gearTypes';
 import {surfKit} from './surfKit';
 import {Color,type BufferGeometry} from 'three';
 import cuts from '../toon/cuts.json';
@@ -61,11 +63,12 @@ function undergroundKit(model:ReturnType<typeof makeModel>,slot:number,shoulder:
 // A separate entry point for the Circuit client. The plan has the six
 // court slots in match order. Rebuild the view when changing the plan.
 export function createCircuitPlayers(visualIds:readonly (OpponentId|AdditionalLook|'ellis'|'darius'|null)[],
-  {underground=false}:{underground?:boolean}={}):CourtPlayers {
+  {underground=false,gear}:{underground?:boolean;gear?:GearView}={}):CourtPlayers {
   if(visualIds.length!==6)throw Error('Expected six Circuit player slots');
   const ids=Array.from(visualIds);
   for(const id of ids)if(id!==null&&id!=='ellis'&&id!=='darius'&&!additionalLook(id)&&!opponentIds.includes(id))throw Error('Unknown Circuit appearance '+id);
   return new CourtPlayers({
+    gear:gear?scene=>createGearEffects(scene,gear):undefined,
     clearance,
     fit(player){
       const id=ids[player.index];

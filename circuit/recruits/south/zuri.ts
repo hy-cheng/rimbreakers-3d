@@ -94,7 +94,6 @@ function roll(part:Sculpt,sweep:Knot[],axis:Point,up:Point,hair:Hair,seed:number
     const red=dye(hair.base,hair.tip,key);
     const c=dye(stem,red,leaf*(dark?.611:1));
     const cut=smooth(-.321,-.862,facing)*.667;
-    const flash=smooth(.809,.98,lift)*smooth(.138,.561,t)*smooth(.817,.581,t)*.247;
-    return {p:pointOn(f,a),c:dye(dye(c,hair.edge,cut),hair.glint,flash),art:[.251,0,.16]};
+    return {p:pointOn(f,a),c:dye(c,hair.edge,cut),art:[.251,0,.16]};
   },true);
 }

@@ -39,9 +39,8 @@ function plait(shape:Sculpt,path:Knot[],turns:number,axis:Point,colour:Hair,phas
       return {p:pointOn(f,a),c,art:[.22+.29*under,0,colour.gloss*(1-.74*under)]};
     },true);
 
-    // Catch each exposed turn on its own face. The cuts and split glints
+    // Cut each exposed turn on its own face. The drawn lines
     // follow that strand under the next lock, including on the reverse.
-    const glint=[0,.34,.62,1,.48,.75,.39,.18,0];
     for(let j=6;j<rows-6;j++){
       const a=angles[j],crest=Math.abs(depthWave[j]);
       if(crest<Math.abs(depthWave[j-1])||crest<=Math.abs(depthWave[j+1]))continue;
@@ -49,19 +48,16 @@ function plait(shape:Sculpt,path:Knot[],turns:number,axis:Point,colour:Hair,phas
       const f=frames[j],side=Math.sign(depthWave[j]);
       const face=add(scale(core[j].n,side),scale(core[j].w,.44*Math.sin(a)));
       const center=Math.atan2(dot(face,f.w),dot(face,f.n));
-      const mark=(start:number,length:number,offset:number,width:number,ink:Tint,profile?:number[])=>{
+      const mark=(start:number,length:number,offset:number,width:number,ink:Tint)=>{
         shape.grid(1,length,(u,v,_i,q)=>{
           const row=frames[j+start+q],arc=Math.sin(Math.PI*v);
           const bend=offset+.34*(v-.5)+.107*arc*swing;
-          const taper=profile?profile[swing>0?q:length-q]:arc;
-          const angle=center+hand*bend+(2*u-1)*width*taper;
+          const angle=center+hand*bend+(2*u-1)*width*arc;
           const lift=add(scale(row.w,Math.sin(angle)),scale(row.n,Math.cos(angle)));
           return {p:add(pointOn(row,angle),scale(lift,.009)),n:lift,c:ink,art:[.81,0,.084]};
         });
       };
       mark(-5,11,.731+.112*swing,.063,recess);
-      mark(-4,8,-.184+.143*swing,.124+.034*swing,dye(colour.light,colour.glint,.62+.27*swing),glint);
-      if(swing>-.44)mark(-3,4,.047+.143*swing,.058,colour.glint);
       if(swing<.46)mark(-5,7,-.674+.11*swing,.039,colour.return);
     }
   }
@@ -85,11 +81,9 @@ export function weave(shape:Sculpt,path:Knot[],turns:number,axis:Point,colour:Ha
       const arch=.5+.5*Math.sin(2*bend)*d;
       const lit=dye(warm,colour.light,.078+.493*arch);
       const c=dye(dark,lit,smooth(.046,.678,Math.abs(ridge))*(.427+.596*arch));
-      const stripe=Math.abs(Math.cos(a+.417+.198*Math.cos(bend)))**25;
-      const shine=(.049+.826*smooth(.679,.967,arch))*stripe;
       const edge=smooth(.449,.04,Math.abs(d))*.484;
       const cut=.347*Math.abs(Math.cos(a-.739+.268*Math.sin(bend)))**47;
-      return {p,c:dye(dye(c,colour.glint,shine),colour.edge,edge+cut),art};
+      return {p,c:dye(c,colour.edge,edge+cut),art};
     },true);
   }
 }

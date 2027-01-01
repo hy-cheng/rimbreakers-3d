@@ -240,7 +240,7 @@ export function createSlowCut(b:Body){
         if(!active&&!prepare)return;
         const side=active?from:Math.sign(lane);
         const u=active&&phase<.34?phase:phase-1;
-        const w=active?1:smooth(age/.09)*(1-smooth((phase-.70)/.10));
+        const w=active?smooth(blend*1.6):smooth(age/.09)*(1-smooth((phase-.70)/.10));
         const take=w*smooth((u+.70)/.16)*(1-smooth((u-.20)/.13));
         if(!take)return;
         const x=u<0?.36*(1-smooth((u+.70)/.65)):-.45*smooth(u/.24);

@@ -141,6 +141,9 @@ function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
     if(id==='bly'||id==='indy')twill(c,'#30204730',.22);
     sleeveArt(c,id,s,back,base);
     c.restore();
+  }else if(id==='della'){
+    // Her bare arms get their definition from the sculpt and cel lighting.
+    return;
   }else if(!numberless(id)&&back){
     fill(c,'#81213240','M-2.39 76.2L1.41 74.86L-.24 74.9L1.11 73.81ZM-1.69 70.54L.74 65.72L-.93 67.47L-1.83 68.25Z');
   }else if(!numberless(id)){

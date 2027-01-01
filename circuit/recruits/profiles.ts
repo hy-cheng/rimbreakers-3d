@@ -1,4 +1,4 @@
-import { bodySize } from '../../play/height';
+import { bodyMeasurements } from '../../play/height';
 import type { Body } from '../../toon/roster';
 
 // Width moves the shoulder sockets. Arm girth sets the sleeve and muscle
@@ -128,15 +128,9 @@ export function isRecruit(id:string):id is Recruit {
 }
 
 // Circuit registers its own IDs on the shared rig at bundle time. Return
-// metres here so the game and contacts apply the size scale exactly once.
+// metres here so the game and contacts apply the court scale exactly once.
 export function recruitBody(id:Recruit, inches:number):Body {
   const {width,mens,skin,number,arm}=profiles[id];
-  const size=bodySize(inches);
-  const height=inches*.0254;
-  const build=width*(size==='small'?.965:size==='large'?1.04:1);
-  const shoulder=(mens?10.45:8.25)*build;
-  const hip=(mens?5:4.84)*(1+(build-1)*.53);
-  const muscle=arm*(size==='small'?.982:size==='large'?1.022:1);
-  return {id:id as Body['id'],height,unit:height/100,width,build,number,skin,
-    shoulder,hip,muscle,size,mens,power:arm>(mens?1.32:1.12),accent:'#FDD102'};
+  return {id:id as Body['id'],...bodyMeasurements(inches,profiles[id]),
+    width,number,skin,mens,power:arm>(mens?1.32:1.12),accent:'#FDD102'};
 }

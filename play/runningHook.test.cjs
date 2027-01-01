@@ -21,6 +21,18 @@ test('running hook keeps the shooting wrist continuous through release',async()=
     assert(!runningHook({...s,phase:4,...interruption},{...release,actionFlags:2}));
   for(const interruption of [{down:1},{stun:1},{actionSide:0},{scoreStyle:0}])
     assert(!runningHook(s,{...release,...interruption}));
+  // The post Ultimate shields the outside hand on either block, at both rims.
+  for(const team of [0,1])for(const side of [-1,1])for(const y of [-2,2]){
+    const x=team?-11:11,axis=v((team?-1:1)*12.5-x,0,-y).normalize();
+    for(const actionPhase of [.375,.5,.61,.627]){
+      const hook=runningHook(s,{...release,x,y,team,actionPhase,actionSide:-side,
+        actionSpan:1.3,ultName:'Skyhook'});
+      const chest=yawPitch();
+      hook.orient(yawPitch(),chest,yawPitch());
+      assert.ok(v(side,0,0).applyQuaternion(chest).dot(axis)<-.97,'far shooting shoulder');
+      assert.ok(Math.abs(v(0,0,1).applyQuaternion(chest).dot(axis))<.1,'side-on chest');
+    }
+  }
   for(const hz of [60])for(const side of [-1,1])for(const yaw of [0,Math.PI]){
     const landing=t=>runningHook({...s,phase:4},{...release,actionSide:-side,actionPhase:t,actionFlags:2});
     const strike=landing(.85),loaded=landing(.91);
