@@ -85,7 +85,7 @@ for(const id of people){
   test(id+' gains stature by tier and holds every contact through the post',()=>{
     const scene=stage(id),growth=createGearGrowth();
     try{
-      for(const [i,inches] of [6,9,12].entries()){
+      for(const [i,inches] of [12,15,18].entries()){
         const range=[Infinity,-Infinity];
         for(let t=0;t<=108;t++){
           const frame=scene.sample(t);
@@ -127,13 +127,13 @@ for(const id of people){
       };
       const run=reduced=>Array.from({length:61},(_,t)=>show(cue(t),reduced));
       const live=run(false);
-      assert.ok(live[8].gain>.1&&live[16].gain>.24);
+      assert.ok(live[8].gain>.16&&live[16].gain>.38);
       const peak=Math.max(...live.map(x=>x.width));
       assert.ok(peak>live[50].width*1.005&&Math.abs(live[40].width-live[60].width)<1e-9);
-      for(let i=1;i<61;i++)assert.ok(live[i].gain>=live[i-1].gain-1e-9&&live[i].gain-live[i-1].gain<.035);
+      for(let i=1;i<61;i++)assert.ok(live[i].gain>=live[i-1].gain-1e-9&&live[i].gain-live[i-1].gain<.05);
       const out=Array.from({length:13},(_,k)=>show(k<12?cue(60+k,{duration:72}):undefined));
       assert.ok(Math.abs(out[0].gain-live[60].gain)<1e-9);
-      for(let i=1;i<13;i++)assert.ok(out[i].gain<=out[i-1].gain&&out[i-1].gain-out[i].gain<.045);
+      for(let i=1;i<13;i++)assert.ok(out[i].gain<=out[i-1].gain&&out[i-1].gain-out[i].gain<.06);
       assert.deepEqual(palette(scene.model),before);
       assert.equal(headTop(scene.model),top);
       assert.equal(scene.model.body.skeleton.update,update);
@@ -145,6 +145,39 @@ for(const id of people){
     }finally{growth.dispose();scene.dispose();}
   });
 }
+
+test('width levels off by tier while the elbows stay clear and never pop',()=>{
+  for(const id of people)for(const side of [1,-1]){
+    const spans=[];
+    for(const tier of [1,2,3]){
+      // The driver carries support history, so every run starts from its own tip.
+      const scene=stage(id),growth=createGearGrowth();
+      scene.actor.floor.actionSide=side;
+      try{
+        let prior,drawn=0,plain=0,span;
+        for(let t=0;t<=108;t++){
+          const frame=scene.sample(t),shown=growth.paint(scene.actor,[cue(t,{tier})],false)??frame;
+          const elbows=[shown,frame].map(f=>[-1,1].map(arm=>f.pose[armJoint(arm)+1].at.clone()));
+          const chest=shown.pose[Joint.Chest],inv=chest.rotation.clone().invert();
+          // Outside the ribs, or in front of them on the folded guard arm.
+          if(t>=30)for(const [i,arm] of [-1,1].entries()){
+            const p=elbows[0][i].clone().sub(chest.at).applyQuaternion(inv);
+            assert.ok(arm*p.x>scene.b.shoulder||p.z>5.6*scene.b.build,[id,side,tier,t,arm,p.x,p.z].join(' '));
+          }
+          const step=k=>Math.max(...elbows[k].map((p,i)=>p.distanceTo(prior[k][i])*scene.b.unit));
+          if(prior){drawn=Math.max(drawn,step(0));plain=Math.max(plain,step(1));}
+          prior=elbows;span=width(shown)/width(frame);
+        }
+        // A longer arm travels a little further per tick. A flipped elbow jumps 30 cm.
+        assert.ok(drawn-plain<.04,id+' elbow step '+drawn+' from '+plain);
+        spans.push(span);
+      }finally{growth.dispose();scene.dispose();}
+    }
+    console.log(id,'side',side,'shoulder width',spans.map(x=>'x'+x.toFixed(2)).join(' '));
+    assert.ok(spans[0]<spans[1]&&spans[1]<spans[2]&&spans[2]<1.52);
+    assert.ok(spans[2]-spans[1]<spans[1]-spans[0]);
+  }
+});
 
 test('repaints, early exits and re-entry keep one continuous size',()=>{
   const scene=stage('malik'),growth=createGearGrowth();
@@ -159,7 +192,7 @@ test('repaints, early exits and re-entry keep one continuous size',()=>{
     // A second post starts from the exhale instead of snapping to rest.
     assert.ok(Math.abs(gain(cue(0,{serial:2}))-prior)<1e-9);
     assert.equal(gain(cue(0,{serial:2})),gain(cue(0,{serial:2})));
-    assert.ok(gain(cue(30,{serial:2}))>.24);
+    assert.ok(gain(cue(30,{serial:2}))>.38);
     for(const other of [cue(30,{slot:1}),cue(30,{id:'bigPost'}),cue(30,{phase:'shot'}),cue(30,{duration:30})])
       assert.equal(gain(other),0);
     gain(cue(30));growth.reset();scene.draw();
@@ -198,9 +231,9 @@ test('the surface stays closed, grounded and wider through the chest',()=>{
       const f=scene.actor.frame,u=scene.b.unit,waist=(f.origin.y+f.pose[Joint.Spine].at.y)*u;
       const across=list=>{let lo=9e9,hi=-9e9;for(let i=0;i<a.length;i++)if(a[i].y>waist){lo=Math.min(lo,list[i].z);hi=Math.max(hi,list[i].z);}return hi-lo;};
       const wider=across(z)/across(a);
-      assert.ok(wider>1.1,id+' width '+wider);
+      assert.ok(wider>1.1&&wider<1.6,id+' width '+wider);
       const taller=(hi(z)-hi(a))/.0254;
-      assert.ok(taller>9&&taller<14.5,id+' silhouette '+taller);
+      assert.ok(taller>15&&taller<20.5,id+' silhouette '+taller);
       // Vertices sewn to the same place must still meet after growing.
       const seams=new Map();let open=0;
       for(let i=0;i<a.length;i++){

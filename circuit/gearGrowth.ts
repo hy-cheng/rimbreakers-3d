@@ -10,7 +10,7 @@ import {airStrength, createGrowthAir} from './gearGrowthAir';
 // skinning matrices of the finished drawing change. Pose, bones, legs, feet,
 // hands and the ball keep their sampled transforms, so the next ordinary
 // frame needs no correction and no contact has to be solved again.
-export const growthInches=[6,9,12] as const;
+export const growthInches=[12,15,18] as const;
 export const releaseTicks=12;
 const surge=16,calm=24;
 // Upright distances from belt to neck, neck to head joint and on to the crown.
@@ -128,6 +128,9 @@ function aim(p:Part,rotation:Quaternion,end:Vector3,newEnd:Vector3){
   p.turn.copy(rotation).premultiply(delta.setFromUnitVectors(before,after));
 }
 
+// Width follows height at first, then levels off. Tier III is as broad as an
+// athlete of that stature, not inflated in proportion to the stretched trunk.
+const girth=(amount:number)=>amount/(1+.9*amount);
 // amount is the added fraction of trunk length, pump the matching width.
 function build(rig:Rig,{b}:GearActor,frame:Frame,amount:number,pump:number) {
   const {pose}=frame,{parts}=rig,length=1+amount,small=1+amount*headShare;
@@ -174,8 +177,9 @@ function build(rig:Rig,{b}:GearActor,frame:Frame,amount:number,pump:number) {
     // the raised shoulder and bend at the same side of the arm.
     const reach=Math.max(1+.62*amount,d/(.999*(a+c)));
     const A=a*reach,C=c*reach,run=clamp((A*A-C*C+d*d)/(2*d),-A,A);
-    pole.copy(hinge).sub(upper.at).addScaledVector(local.set(side*.6,-.3,-.7)
-      .applyQuaternion(chest.from),amount*2);
+    // Lead the elbow out and forward, clear of the broader chest.
+    pole.copy(hinge).sub(upper.at).addScaledVector(local.set(side,-.3,.3)
+      .applyQuaternion(chest.from),amount*14);
     pole.addScaledVector(line,-pole.dot(line));
     if(pole.lengthSq()<1e-7)pole.set(0,-1,0).addScaledVector(line,line.y);
     elbow.copy(upper.to).addScaledVector(line,run)
@@ -232,7 +236,7 @@ export function createGearGrowth() {
     let rig=rigs.get(model);
     if(amount<1e-6){rig?.hide();air.hide(model);return;}
     if(!rig)rigs.set(model,rig=createRig(model));
-    build(rig,actor,frame,amount,amount*(1+.24*hold.flex));
+    build(rig,actor,frame,amount,girth(amount)*(1+.24*hold.flex));
     rig.show();
     const shown=display(frame,rig.parts);
     air.show(actor,shown,cue.tier,cue.age,airStrength(cue.age,cue.duration-cue.age,hold.from,cue.tier,reduced));
