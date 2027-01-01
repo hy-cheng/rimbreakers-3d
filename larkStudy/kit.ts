@@ -1,65 +1,58 @@
 import * as T from 'three';
 import {paint} from './surface';
+import sections from './sections.json';
 
-// Figure supplies the cut and graphic landmarks. Listening supplies the neckline;
-// Rare shows the plain back. Depth is fitted to the standing body in model pixels.
-const torso=[
-  // y, body half-width, front, back, ease
-  [575,58,37,36,4],[594,57,36,35,4],[604,58,37,35,9],
-  [617,59,38,36,11],[641,63,41,37,6],[655,66,45,37,6],
-  [668,70,50,38,6],[686,74,57,39,5],[701,73,54,40,5],
-  [713,70,48,40,5],[730,76,45,38,5],[750,79,42,35,5],
-  [768,70,36,32,6],[777,65,31,29,6]
-];
-const pi=Math.PI, sin=Math.sin, cos=Math.cos, v=(x:number,y:number,z:number)=>new T.Vector3(x,y,z);
+const pi=Math.PI,sin=Math.sin,cos=Math.cos,v=(x:number,y:number,z:number)=>new T.Vector3(x,y,z);
 const mix=(a:number,b:number,u:number)=>a+(b-a)*u;
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const ease=(x:number)=>clamp(x)**2*(3-2*clamp(x));
 const hill=(x:number,w:number)=>Math.exp(-((x/w)**2));
-function fit(y:number){
-  let i=1;
-  while(i<torso.length-1&&torso[i][0]<y)i++;
-  const a=torso[i-1],b=torso[i],u=clamp((y-a[0])/(b[0]-a[0]));
-  return [1,2,3,4].map(j=>mix(a[j],b[j],u));
+
+function cubic(values:number[],t:number){
+ const [a,b,c,d]=values;
+ return b+.5*t*((c-a)+t*((2*a-5*b+4*c-d)+t*(3*(b-c)+d-a)));
+}
+// Interpolate the fabric envelope. Only the garment receives ease and fold offsets.
+function cloth(t:number,y:number,d:number){
+ const u=Math.abs(t)*48/pi,r=(y-390)/5,i=Math.floor(u),j=Math.floor(r);
+ const sample=(axis:number)=>cubic([-1,0,1,2].map(k=>{
+  const row=sections[Math.max(0,Math.min(78,j+k))];
+  return cubic([-1,0,1,2].map(n=>{
+   const q=i+n;
+   return row[q<0?-q:q>48?96-q:q][axis]*(axis===0&&(q<0||q>48)?-1:1);
+  }),u-i);
+ }),r-j);
+ return v(Math.sign(t)*sample(0)+sin(t)*d,y,sample(1)+cos(t)*d);
 }
 function shirt(t:number,y:number,lift=0){
-  const [w,front,back,e]=fit(y),x=sin(t),z=cos(t);
-  // Bias-cut gathers fan from the tucked side across the lower ribs.
-  const q=y-612-13*x-7*sin(t*2);
-  const d=e+lift+hill(y-617,29)*(sin(9*t+y*.042)*1.45+
-    3.6*hill(q,4)-2.8*hill(q+6,3)+2.7*hill(q-16+11*x,6))+
-    1.2*sin(11*t+.07*y)*hill(y-643,21)+
-    1.7*hill(y-668-8*x,5)*Math.abs(x)+
-    2.6*hill(y-597-5*x,4)-1.2*hill(y-602-5*x,2.4);
-  return v((w+d)*x,y,((z>0?front:back)+d)*z);
+ const x=sin(t),q=y-609-12*x-4*sin(2*t);
+ const gather=hill(y-615,27)*(.65*sin(9*t+.044*y)+
+  2.1*hill(q,4)-.8*hill(q+5,3)+1.6*hill(q-13+9*x,5));
+ const d=3.8+lift+1.34*gather+1.8*hill(y-599-5*x,4)+1.6*hill(y-661,17)+3.6*hill(y-677,12)*Math.max(0,cos(t));
+ const p=cloth(t,y,d);
+ p.x=mix(p.x,94*sin(t),ease((y-742)/31));
+ return p;
 }
-const neck=.555, strap=.995;
+const neck=.49,strap=.995;
 function rim(t:number,back:boolean){
-  if(t<neck)return back?759+15*(t/neck)**2:728+46*(t/neck)**1.23;
-  if(t<strap)return 774-6*(t-neck)/(strap-neck);
-  return 768-74*Math.sqrt(Math.max(0,1-((pi/2-t)/(pi/2-strap))**1.65));
+ if(t<neck)return back?757+17*(t/neck)**2:722+52*(t/neck)**1.23;
+ if(t<strap)return 774-6*(t-neck)/(strap-neck);
+ return 768-74*Math.sqrt(Math.max(0,1-((pi/2-t)/(pi/2-strap))**1.65));
 }
 function leg(side:number,back:boolean,u:number,y:number,raise=0){
-  // A shared fly and rise above a separate fitted opening for each thigh.
-  const a=u*pi/2,b=pi*u,waist=ease((y-532)/58),join=ease((y-474)/64);
-  const w=107-waist*40+2*hill(y-511,22);
-  const center=69-(y-441)*.097;
-  const inner=0*ease((482-y)/34);
-  const lowerX=inner+(center+46-inner)*(.5-.5*cos(b));
-  const x=mix(lowerX,w*sin(a),join);
-  const topZ=(back?69:78)-waist*15;
-  const z=mix(mix((back?64:55)*sin(b),(back?84:66)*Math.pow(cos(a),.86),ease((y-426)/36)),topZ*cos(a),join);
-  const crease=hill(y-548,30)*sin(u*27+side*1.6+(y-538)*.047)*1.5+
-    hill(y-571,19)*(1.9*sin(43*u+.052*y)+.85*sin(31*u-.09*y))+
-    hill(y-493,25)*(3*hill(y-480-64*u,6)-2.7*hill(y-489-64*u,4))+
-    2.3*hill(y-449,22)*sin(13*u+.042*y+side);
-  const edge=(crease+raise)*sin(a);
-  return v(side*(x+edge*sin(a)),y,(back?-1:1)*(z+(crease+raise)*mix(sin(b),cos(a),join))+3*(1-join));
+ const a=u*pi/2,b=pi*u,join=ease((y-404)/29);
+ const tension=hill(y-469,42)*hill(u-.18,.25)*
+   (3.1*hill(y-461-64*u,6)-1.7*hill(y-454-64*u,4)+2.3*hill(y-448+36*u,5));
+ const wrinkle=(back?.28:1)*tension+hill(y-566,22)*sin(u*29+side+.04*y)*.95+
+   hill(y-471,31)*(1.6*hill(y-449-59*u,5)-.7*hill(y-456-59*u,4));
+ const theta=mix(Math.asin(.5-.5*cos(b)),a,ease((y-418)/62));
+ const p=cloth(side*(back?pi-theta:theta),y,4.5+wrinkle+raise);
+ const hem=v(side*(56-(55.8+raise)*cos(b)),y,24+(back?-1:1)*((back?68:55)+raise)*sin(b));
+ return hem.lerp(p,join);
 }
 function bottom(u:number,back:boolean){
-  return 429+8*u+(back?21:24)*Math.max(0,1-Math.abs(u-.75)/.145);
+ return 397+27*u+(back?21:27)*Math.max(0,1-Math.abs(u-.75)/.145);
 }
-
 type UV=(s:number,t:number)=>T.Vector3;
 export function makeKit():T.Group{
   const root=new T.Group();root.name='Lark | feather uniform';
@@ -74,12 +67,6 @@ export function makeKit():T.Group{
     const xyz:number[]=[],index:number[]=[];
     for(let j=0;j<=h;j++)for(let i=0;i<=n;i++){
       const pt=p(i/n,j/h);
-      const up=ease((pt.y-586)/174);
-      const belt=ease((pt.y-510)/64)*(1-ease((pt.y-598)/90));
-      pt.y-=4*ease((pt.y-756)/19)*ease(pt.z/20);
-      pt.x*=1+.21*belt-.09*hill(pt.y-537,25)+.235*ease((pt.y-600)/45);
-      pt.z=pt.z*(1.1+.26*belt+.52*ease((pt.y-600)/55)-.16*up)
-        +16+12*belt-6*up+9*hill(pt.y-691,36)+18*hill(pt.y-591,20)*ease(pt.z/30)-22*hill(pt.y-552,33)*ease(pt.z/48);
       xyz.push(pt.x,pt.y,pt.z);
       if(i===n||j===h)continue;
       const a=j*(n+1)+i,b=a+n+1;
@@ -118,10 +105,10 @@ export function makeKit():T.Group{
       sheet('waist gathers',scarlet,62,7,(s,t)=>{
         const a=s*pi/2;
         const r=1.2*sin(30*a)*sin(pi*t);
-        return v(side*(66+r)*sin(a),573+20*t-3*cos(a),(back?-1:1)*(51+r)*cos(a));
+        return cloth(angle(a),572+23*t-3*cos(a),5.1+.42*r);
       },flip);
       sheet('waist piping',seam,45,2,(s,t)=>{
-        const a=s*pi/2;return v(side*66*sin(a),572+2*t-3*cos(a),(back?-1:1)*46*cos(a));
+        const a=s*pi/2;return cloth(angle(a),572+2*t-3*cos(a),5.9);
       },flip);
       sheet('hem stitch',seam,48,1,(s,t)=>leg(side,back,s,bottom(s,back)+16+t*.82,1.05),flip);
     }
@@ -129,10 +116,21 @@ export function makeKit():T.Group{
       sheet('shoulder',m,12,20,(s,t)=>{
         const a=mix(lo,hi,s),y=rim(a,false),p=shirt(side*a,y),q=shirt(side*(pi-a),y);
         const pt=p.lerp(q,(1-cos(t*pi))*.5);
-        pt.y+=sin(t*pi)*(8-2*smoothSlope(a));
+        pt.y+=sin(t*pi)*(5-2*smoothSlope(a));
         return pt;
       },side<0);
     }
+  }
+  // Flatlock rise and hip seams follow the stretched panels.
+  for(const back of [false,true]){
+   sheet('rise',seam,3,56,(s,t)=>{
+    const p=leg(1,back,0,mix(416,571,t),1.05);
+    p.x=(s-.5)*(back?1.1:1.65);
+    return p;
+   },back);
+  }
+  for(const side of [-1,1]){
+   sheet('hip seam',seam,3,40,(s,t)=>leg(side,false,.965+.013*s,435+135*t,.84),side<0);
   }
   function smoothSlope(a:number){return clamp((a-neck)/(strap-neck))}
   // Labels follow the finished curved fabric, including the waist folds.
@@ -151,8 +149,8 @@ export function makeKit():T.Group{
     for(const [i,j,k] of T.ShapeUtils.triangulateShape(contour,[]))sheet('two',m,14,16,(s,t)=>{
       const p=contour[i].clone().lerp(contour[j],s).lerp(contour[k],t);
       const y=680-(p.y-31)*.93,x=(p.x-21)*.94;
-      const [w,,,e]=fit(y);
-      return shirt(Math.asin(x/(w+e)),y,lift);
+      const w=shirt(pi/2,y).x;
+      return shirt(Math.asin(x/w),y,lift);
     },true);
   }
   function feather(map:(s:number,w:number,h:number)=>T.Vector3){
@@ -172,7 +170,7 @@ export function makeKit():T.Group{
     sheet('rachis',cream,2,48,(s,t)=>map(t,(s-.5)*.027*(1-t),2.95));
   }
   feather((t,w,h)=>shirt(-1.39+.96*t-w*1.43,599+94*t+w*50,h));
-  feather((t,w,h)=>leg(-1,false,.971-.60*t+w*.79,462+105*t+w*70,h));
-  feather((t,w,h)=>leg(-1,true,.31+.54*t-w*1.23,456+102*t+w*104,h));
+  feather((t,w,h)=>leg(-1,false,.953-.69*t+w*.79,457+106*t+w*70,h));
+  feather((t,w,h)=>leg(-1,true,.31+.54*t-w*1.23,438+119*t+w*104,h));
   return root;
 }
