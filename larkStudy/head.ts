@@ -27,12 +27,11 @@ function feature(x:number,y:number){
  .7*g(x/10,(y-21)/5)-.75*g((Math.abs(x)-17)/12,(y-46)/6);
 }
 function skinZ(x:number,y:number){
- const [w,f,r]=section(face,y);
+ if(y>=39)return 40.13-.011*x*x;const [w,f,r]=section(face,y);
  return (f+r)/2+(f-r)/2*Math.pow(Math.max(0,1-(x/w)**2),.36)+feature(x,y);
 }
 export function makeHead(){
  const head=new T.Group();head.name='Lark portrait';
- const skin=paint('#ffc6a6','#dc896e',.64,'#ffe0c6');
  const bone=paint('#fffbf8','#d4bebe',.48,'#ffffff');
  const silk=paint('#f3e3de','#b39496',.52,'#fffdfa');
  const satin=paint('#e7ceca','#997d82',.56,'#fff9ef');
@@ -68,7 +67,7 @@ export function makeHead(){
      return V(x,y,z+(rows===face&&c>0?feature(x,y):0));
    });
  }
- shell(face,'Cheek to jaw',skin);
+
  function stripe(name:string,m:T.Material,z:number,points:P[]){
    const c=new T.CatmullRomCurve3(points.map(p=>V(...p)));
    surface(name,m,Math.max(20,points.length*6),2,(t,v)=>{
@@ -116,19 +115,9 @@ export function makeHead(){
    draw(blush,.18,[[18,40,.01],[23,40.5,.63],[26.8,42,.02]]);
    draw(ink,.23,[[6,56.9,.01],[10,59.45,2.71],[19,61.03,3.14],[25.5,60.76,2.08],[32,58.25,.05]],'Brow silhouette');
    draw(flat('#735f5f'),.36,[[6.3,57,.01],[10,59.39,2.15],[19,60.86,2.47],[25.5,60.62,1.59],[31,58.5,.01]]);
-   draw(soft,.48,[[2.1,31.6,.01],[2.93,31.75,.55],[3.8,31.76,.04]],'Nostril');
-   oval('Ear',skin,s*40,28,1,6.8,10,4.72).rotation.z=-s*.30;
-   oval('Concha',paint('#e6997b','#af563d',.25),s*41.6,29,4.1,4.1,6.48,1.9).rotation.z=-s*.30;
-   oval('Ear fold',skin,s*40,27.1,5.2,2.2,4.63,1.4);
    const ring=mesh(new T.TorusGeometry(4.6,.82,12,48),paint('#ece8e8','#75677d',.47,'#ffffff'),'Silver hoop');
-   ring.position.set(s*41.8,14.5,2);ring.rotation.y=s*.86;ring.scale.y=1.31;
+   ring.position.set(s*41,19.8,1);ring.rotation.y=s*.86;ring.scale.y=1.31;
  }
- stripe('Nose plane',fold,.47,[[.2,37.4,.01],[1.66,35.2,.55],[1.58,33.4,.61],[.86,31.73,.03]]);
- dot('Nose glint',flat('#ffebd4'),-1.3,35.3,.91,.65,.47);
- stripe('Lower lip',blush,.28,[[-5,19.4,.01],[.2,18.64,1.35],[5.5,18.99,.04]]);
- stripe('Lip light',flat('#ffebdb'),.43,[[-3.8,20,.01],[-1,20,.74],[2.4,20.1,.01]]);
- stripe('Smile',liner,.48,[[-10.8,25.28,.11],[-9.34,24.82,1.02],[-5.7,23.24,.79],[-.79,22.58,.32],[3,22.78,.68],[7,22.44,.73],[9.4,22.39,.01]]);
- dot('Dimple',liner,-10.3,25.12,.83,.63,.51);
  // Elliptical tapered locks, with two accent ribbons on the actual surface.
  function lock(mat:T.Material,points:Row[],guide:P=[0,0,1],depth=.68,shine=false){
    const curve=new T.CatmullRomCurve3(points.map(([x,y,z])=>V(x,y,z)));

@@ -4,14 +4,18 @@ A standalone Three.js model following the [Honey Greenhouse prompts](https://git
 
 The 955 px figure sets the scale. The sole sits near 0, ankle at 70, knee near 278, waistband near 580 and chin at 824. Ring rows hold center, lateral radius and separate front and rear radii. Body, head, garment and footwear builders are independent of camera and shaders. The outline shell shares geometry with its source. Both poses are static and have no runtime dependencies on player or match state.
 
+## Anatomical base
+
+Study 02 uses the connected MakeHuman female head and body. Source assets are [CC0](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md). From [the pinned data tree](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data) place 3dobjs/base.obj and targets/macrodetails/caucasian-female-young.target in a scratch directory. Run fit.py there with Python and NumPy. Copy anatomy.json back here. The output packs x, y, z and signed arm influence in hundredths. Hidden garment areas and feet are omitted. The projected eyes, hair, kit and footwear are separate.
+
 ## Reproduce the viewer
 
 From Web with dependencies installed, bundle src/render/larkStudy/viewer.ts using esbuild with bundle enabled and global name Lark. Load the bundle in a WebGL2 page. Call these once per view, saving each canvas as PNG immediately.
 
 ```js
 const s = Lark.studio()
-s.draw(24,205,843,760,790,true).toDataURL() // face.png
-s.draw(26,1000,469,510,1200,true).toDataURL() // hero.png
+s.draw(20,205,843,660,690,true).toDataURL() // face.png
+s.draw(26,1000,469,560,1200,true).toDataURL() // hero.png
 for (const degrees of [0,45,90,180]) {
   s.draw(degrees,1000,469,410,1100).toDataURL()
 }

@@ -18,7 +18,9 @@ for(const hero of [false,true])test(hero?'Hand on hip':'Neutral stance',()=>{
   low=Math.min(low,b.min.y);high=Math.max(high,b.max.y);
  });
  console.log({low,high,faces});
- assert.equal(names.filter(n=>n==='Finger').length,8);
- assert.equal(names.filter(n=>n==='Leg').length,2);
+ const anatomy=model.getObjectByName('Anatomy').geometry;
+ assert.ok(anatomy.attributes.position.count>5000);
+ assert.equal(anatomy.attributes.rest.count,anatomy.attributes.position.count);
+ assert.ok(anatomy.index.array.every(i=>i<anatomy.attributes.position.count));
  assert.ok(Math.abs(low)<5&&high>920&&high<965);
 });
