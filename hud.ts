@@ -8,6 +8,7 @@ import { faceFolder } from '../ultPortrait';
 import { drawRosterBreakdown } from './rosterBreakdown';
 import { drawWinProbChart, type LivePick } from './2d/winProb';
 import { paintFaceBackdrop } from './portraitBackdrop';
+import { beginCardBurn } from './cardFire';
 import { cardCharges, tabHeight, ultimateTabPath, type Charge } from './ultimateBurn';
 import { Ctx, clamp, clockPanel, dots, gold, ink, lime, liveCard, meterTrack, paper, shape, standaloneCard, teamColor } from './2d/ink';
 
@@ -224,12 +225,7 @@ function moveName(c: Ctx, p: PlayerState, x: number, y: number, width: number, c
 }
 const portraitWidth = 138;
 
-function ultimateTab(c: Ctx, p: PlayerState, width: number, age: number, extra: number, activated: boolean, face: HudFace) {
-  const inverted = activated && Math.floor(age * 4) % 2 === 0;
-  const reveal = activated ? 1 : 1 - (1 - clamp(age / .2)) ** 3;
-  // A club can deal a different move to this athlete.
-  const type = face === 'broadcast' ? undefined : ultimateType[p.id];
-  const text = activated ? (face === 'broadcast' ? 'ULTIMATE ACTIVATED' : p.ultName?.trim().toUpperCase() || 'ULTIMATE ACTIVATED') : (width < 116 ? 'Ult' : 'Ultimate') + (type ? ' ' + type : '') + ' Ready!';
+function tabBacking(c: Ctx, width: number, extra: number, reveal: number, inverted: boolean) {
   c.save();
   c.translate(-cardSlant*extra/50, 50+extra);
   // Cover the card's partially painted bottom pixel at fractional HUD scales.
@@ -241,9 +237,15 @@ function ultimateTab(c: Ctx, p: PlayerState, width: number, age: number, extra: 
   const center = ultimateTabPath(c, width, cardSlant, overlap);
   c.fillStyle = inverted ? '#000' : gold;
   c.fill();
-  label(c, text, center, tabHeight / 2 + .5, width - 14, 16, inverted ? gold : '#000', 'center', face);
   c.restore();
-  return tabHeight * reveal;
+  return center;
+}
+
+function tabText(p: PlayerState, width: number, activated: boolean, face: HudFace) {
+  // A club can deal a different move to this athlete.
+  const type = face === 'broadcast' ? undefined : ultimateType[p.id];
+  if (activated) return face === 'broadcast' ? 'ULTIMATE ACTIVATED' : p.ultName?.trim().toUpperCase() || 'ULTIMATE ACTIVATED';
+  return (width < 116 ? 'Ult' : 'Ultimate') + (type ? ' ' + type : '') + ' Ready!';
 }
 
 function athlete(c: Ctx, p: PlayerState, s: MatchState, width: number, stackScale: number, charge: Charge, face: HudFace) {
@@ -258,22 +260,39 @@ function athlete(c: Ctx, p: PlayerState, s: MatchState, width: number, stackScal
   const stats = row?.text ? statRowHeight : 0;
   const extra = stats + (face === 'broadcast' ? moveHeight : 0);
   const offset = cardSlant*extra/50;
+  const age = s.live - (activated ? charge.started : charge.readySince);
+  const inverted = activated && Math.floor(age * 4) % 2 === 0;
+  const tab = (activated || charge.ready) && s.phase !== PlayPhase.Final;
+  const reveal = !tab ? 0 : activated ? 1 : 1 - (1 - clamp(age / .2)) ** 3;
+  charge.paintedHeight = 50 + extra + tabHeight * reveal;
+  const finishBurn = beginCardBurn(c, charge, p, s.live, width, cardSlant);
   cachedTile(c, plates, color + selected + '/' + activated + '/' + extra + '/' + !!row, width + 2, 52+extra, Math.ceil(offset)+2, (target) => {
     // One continuous silhouette avoids a seam at fractional canvas scales.
     plate(target, -offset, 0, width+offset, 50+extra, activated ? gold : row ? liveCard : standaloneCard,
       cardSlant+offset, selected ? paper : '');
     if (!portrait) plate(target, 0, 0, 9, 50, color, 6);
   });
-  charge.paintedHeight = 50 + extra;
-  if ((activated || charge.ready) && s.phase !== PlayPhase.Final) {
-    charge.paintedHeight += ultimateTab(c, p, width, s.live - (activated ? charge.started : charge.readySince), extra, activated, face);
-  }
+  const center = reveal ? tabBacking(c, width, extra, reveal, inverted) : 0;
   if (portrait) {
     const mood = p.stun || p.down ? 'dizzy' : p.hot ? 'roar' : s.owner === p.index ? 'focus' : 'grin';
     c.save();
     c.translate(1, 2);
     c.scale(0.7, 0.7);
     portraitImage(c, p, mood, activated || charge.ready ? 'ready' : 'normal');
+    c.restore();
+  }
+  finishBurn?.();
+  if (reveal) {
+    // The tab burns with the paper, but the lettering stays above the flame.
+    c.save();
+    c.translate(-offset, 50 + extra);
+    if (reveal < 1) {
+      c.beginPath();
+      c.rect(-cardSlant, 0, width, tabHeight * reveal);
+      c.clip();
+    }
+    label(c, tabText(p, width, activated, face), center, tabHeight / 2 + .5,
+      width - (finishBurn ? 30 : 14), 16, inverted ? gold : '#000', 'center', face);
     c.restore();
   }
   if (face === 'broadcast') {
@@ -391,7 +410,9 @@ export function drawHud(c: Ctx, w: number, h: number, s: MatchState, rosterOpen 
     const charge = charges[p.index];
     if (compact) {
       charge.paintedHeight = height;
+      const finishBurn = beginCardBurn(c, charge, p, s.live, width, 4, true);
       plate(c, 0, 0, width, height, liveCard, 4);
+      finishBurn?.();
       label(c, shortName(p), width/2, 10, width-7, 16, teamColor(p.team), 'center', 'broadcast');
       moveName(c, p, width/2-1, (32+height)/2, width-7, gold, height===55);
       c.translate(4, 0);
