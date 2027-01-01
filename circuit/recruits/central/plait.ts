@@ -21,7 +21,8 @@ export function plait(head:Sculpt,path:Knot[],axis:Point,hair:Hair,turns:number,
       const lit=dye(hair.base,hair.light,.27+.19*d+.27*fibre);
       const dark=dye(hair.return,hair.edge,.69*smooth(.59,.05,Math.abs(c)));
       const tint=dye(dark,lit,smooth(-.08,.74,side)*(c>0?1:.72));
-      return {p:centre,c:tint,art:[.26,0,hair.gloss]};
+      // Negative ink tags the fine sage weave for court-distance filtering.
+      return {p:centre,c:tint,art:[-.26,0,hair.gloss]};
     },true);
   }
 }

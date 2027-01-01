@@ -3,8 +3,8 @@ import {fill, line, type Ctx} from './ink';
 // The muscle planes follow the anatomical outside of each arm. Clip the
 // strokes into the skin between the cuff, compression sleeve and shoulder.
 export function armPlanes(c:Ctx,id:string,back:boolean,low:number,high:number){
-  const lifter=id==='tank'||id==='della'||id==='bram';
-  const depth=id==='tank'?1:id==='bram'?.94:id==='della'?.89:id==='atlas'?.84:
+  const lifter=id==='tank'||id==='bram';
+  const depth=id==='tank'?1:id==='bram'?.94:id==='atlas'?.84:
     id==='koa'?.72:id==='mack'?.6:id==='chief'?.51:id==='caspian'||id==='shin'?.46:0;
   if(!depth||low>=high)return;
   c.save();

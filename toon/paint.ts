@@ -115,6 +115,15 @@ const vertexShader = /* glsl */`
       vSunLocal = normalize(vec3(-.50,.76,.48) * mat3(modelMatrix));
       vHead = headArt;
       vMaterial = vec4(headArt.y, 0., max(0.,headArt.z), 1.);
+      if(headArt.x < 0.) {
+        // Project one bind-space unit in outline widths. Preserve the weave
+        // close up, then merge its subpixel grooves and thin the inner ink.
+        float unit = length(modelViewMatrix[1].xyz) * projectionMatrix[1][1]
+          / (pixel.y * max(.001, isOrthographic ? 1. : -mvPosition.z));
+        float detail = smoothstep(2.5, 7., unit);
+        vHead.x = -headArt.x;
+        vMaterial.w = mix(.12, 1., detail);
+      }
     #endif
     gl_Position = projectionMatrix * mvPosition;
     #ifdef CONTOUR
@@ -229,6 +238,9 @@ const fragmentShader = /* glsl */`
         vec3 flatTone=mix(first,second,.5-.5*smoothstep(0.,spread,gap));
         flatTone=max(mix(vec3(dot(flatTone,vec3(1./3.))),flatTone,1./1.8),0.);
         paper=flatTone*flatTone*flatTone;
+        // Della's sage braid base (#D3E1C6) in linear light. The dominant
+        // palette entry can be a dark seam on the underside of the knot.
+        paper=mix(vec3(.6514,.7529,.5647),paper,vMaterial.w);
       }
     #endif
     #ifdef AMBER_EYES
