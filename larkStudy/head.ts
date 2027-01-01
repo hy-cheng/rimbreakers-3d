@@ -26,19 +26,14 @@ function feature(x:number,y:number){
  return 4.6*g(x/3.25,(y-34)/3.1)+1.9*g(x/3.1,(y-40)/9)+
  .7*g(x/10,(y-21)/5)-.75*g((Math.abs(x)-17)/12,(y-46)/6);
 }
-function skinZ(x:number,y:number){
- if(y>=39)return 40.13-.011*x*x;const [w,f,r]=section(face,y);
- return (f+r)/2+(f-r)/2*Math.pow(Math.max(0,1-(x/w)**2),.36)+feature(x,y);
-}
 export function makeHead(){
  const head=new T.Group();head.name='Lark portrait';
+ const soft=new T.MeshBasicMaterial({color:0x70464a,side:T.DoubleSide});
+ const glow=new T.MeshBasicMaterial({color:0xfffef9,side:T.DoubleSide});
  const bone=paint('#fffbf8','#d4bebe',.48,'#ffffff');
  const silk=paint('#f3e3de','#b39496',.52,'#fffdfa');
  const satin=paint('#e7ceca','#997d82',.56,'#fff9ef');
  const shadow=paint('#ba9a99','#745b62',.59,'#e0c3c1');
- const flat=(color:string)=>new T.MeshBasicMaterial({color,side:T.DoubleSide});
- const ink=flat('#25171e'),liner=flat('#351924'),fold=flat('#a24b3e');
- const soft=flat('#70464a'),glow=flat('#fffef9'),blush=flat('#df8a72');
  const mesh=(g:T.BufferGeometry,m:T.Material,name:string)=>{
    const obj=new T.Mesh(g,m);obj.name=name;head.add(obj);return obj;
  };
@@ -68,56 +63,6 @@ export function makeHead(){
    });
  }
 
- function stripe(name:string,m:T.Material,z:number,points:P[]){
-   const c=new T.CatmullRomCurve3(points.map(p=>V(...p)));
-   surface(name,m,Math.max(20,points.length*6),2,(t,v)=>{
-     const p=c.getPoint(t),dir=c.getTangent(t),w=p.z*(v-.5);
-     const x=p.x-w*dir.y,y=p.y+w*dir.x;
-     return V(x,y,skinZ(x,y)+z);
-   });
- }
- const dot=(name:string,m:T.Material,x:number,y:number,w:number,h:number,z:number)=>{
-   surface(name,m,16,12,(u,v)=>{
-     const a=x+(u*2-1)*w,b=y+(v*2-1)*h*Math.sqrt(4*u*(1-u));
-     return V(a,b,skinZ(a,b)+z);
-   });
- };
- for(const s of [-1,1]){
-   const draw=(m:T.Material,z:number,p:P[],n='Eye detail')=>stripe(n,m,z,p.map(([x,y,w])=>[s*x,y,w]));
-   const top=(t:number)=>46.2+3.3*t+2.35*Math.sin(Math.PI*t);
-   const low=(t:number)=>46.2+3.3*t-5.35*Math.sin(Math.PI*t)**.84;
-   const x=(t:number)=>6.6+23*t;
-   function eyes(name:string,m:T.Material,z:number,start=0,end=1,h=0,cy=46.9){
-     surface(name,m,36,6,(u,v)=>{
-       const t=start+u*(end-start),q=x(t)*s;
-       const y0=low(t),y1=top(t);
-       let y=y0+(y1-y0)*v;
-       if(h)y=T.MathUtils.clamp(cy+(v*2-1)*h*Math.sqrt(4*u*(1-u)),y0,y1);
-       return V(q,y,skinZ(q,y)+z);
-     },s<0);
-   }
-   eyes('Porcelain sclera',flat('#fff5ee'),.12);
-   const iris=(name:string,m:T.Material,z:number,w:number,h:number,y:number)=>{
-     const center=17.15;
-     eyes(name,m,z,(center-w-6.6)/23,(center+w-6.6)/23,h,y);
-   };
-   iris('Limbal ring',flat('#172239'),.23,4.85,5.2,47.65);
-   iris('Icy blue',flat('#5897c9'),.32,4.1,4.85,47.4);
-   iris('Iris glint',flat('#a2e1fa'),.40,3.57,2.25,44.85);
-   iris('Pupil',flat('#182844'),.48,1.98,2.95,47.48);
-   dot('Window',glow,s*17.15-1.95,48.15,1.18,1.07,.61);
-   dot('Secondary glint',glow,s*17.15+2.28,45.15,.53,.51,.61);
-   draw(ink,.72,[[6.3,46,.05],[9,47.97,.95],[15,49.92,1.8],[22,50.62,2.45],[28,50.3,3.55],[32.5,51.5,1.5],[35,53,.01]]);
-   draw(ink,.69,[[25.6,49.6,2],[29.5,49,2.8],[32,48.85,.02]]);
-   draw(ink,.69,[[27.5,50.4,1.75],[30.5,52.1,1.05],[31.25,53.65,.02]]);
-   draw(liner,.56,[[9,44.9,.01],[15.5,42.6,.42],[22,43.7,.68],[27.4,47,1.18],[29.8,49.1,1.8]]);
-   draw(fold,.24,[[8,49.5,.02],[13,52,.64],[22,53,.39],[26,52.75,.01]]);
-   draw(blush,.18,[[18,40,.01],[23,40.5,.63],[26.8,42,.02]]);
-   draw(ink,.23,[[6,56.9,.01],[10,59.45,2.71],[19,61.03,3.14],[25.5,60.76,2.08],[32,58.25,.05]],'Brow silhouette');
-   draw(flat('#735f5f'),.36,[[6.3,57,.01],[10,59.39,2.15],[19,60.86,2.47],[25.5,60.62,1.59],[31,58.5,.01]]);
-   const ring=mesh(new T.TorusGeometry(4.6,.82,12,48),paint('#ece8e8','#75677d',.47,'#ffffff'),'Silver hoop');
-   ring.position.set(s*41,19.8,1);ring.rotation.y=s*.86;ring.scale.y=1.31;
- }
  // Elliptical tapered locks, with two accent ribbons on the actual surface.
  function lock(mat:T.Material,points:Row[],guide:P=[0,0,1],depth=.68,shine=false){
    const curve=new T.CatmullRomCurve3(points.map(([x,y,z])=>V(x,y,z)));

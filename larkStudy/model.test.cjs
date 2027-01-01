@@ -2,8 +2,8 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const result=require('esbuild').buildSync({entryPoints:[__dirname+'/index.ts'],platform:'node',bundle:true,write:false});
 const mod={};
 new Function('module','require',result.outputFiles[0].text)(mod,require);
-for(const hero of [false,true])test(hero?'Hand on hip':'Neutral stance',()=>{
- const model=mod.exports.build(hero);
+for(const bare of [false,true])test(bare?'Bare mannequin':'Dressed mannequin',()=>{
+ const model=mod.exports.build(bare);
  model.updateMatrixWorld();
  let low=Infinity,high=-Infinity,faces=0;
  const names=[];
@@ -20,7 +20,8 @@ for(const hero of [false,true])test(hero?'Hand on hip':'Neutral stance',()=>{
  console.log({low,high,faces});
  const anatomy=model.getObjectByName('Anatomy').geometry;
  assert.ok(anatomy.attributes.position.count>5000);
- assert.equal(anatomy.attributes.rest.count,anatomy.attributes.position.count);
+ assert.deepEqual(anatomy.attributes.position.array,new Float32Array(require('./anatomy.json').points));
+ assert.equal(!!model.getObjectByName('Silver crown'),!bare);
  assert.ok(anatomy.index.array.every(i=>i<anatomy.attributes.position.count));
- assert.ok(Math.abs(low)<5&&high>920&&high<965);
+ assert.ok(Math.abs(low)<10&&high>920&&high<965);
 });

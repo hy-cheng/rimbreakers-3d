@@ -22,34 +22,34 @@ figure img{width:100%;position:absolute;top:0;left:0}
 nav{border-block:1px solid #bcaaa7;padding:12px 0;flex-wrap:wrap}button{font:700 13px Arial;border:0;border-radius:3px;background:transparent;color:inherit;padding:9px 12px;cursor:pointer}
 button:hover{background:#ebdfd8}button[aria-pressed=true]{background:#361927;color:white}
 footer{color:#745d62;letter-spacing:.8px;font-size:10px}
-@media(max-width:650px){header,footer{font-size:9px;letter-spacing:0}header strong{font-size:15px}button{padding:8px;font-size:12px}nav{justify-content:center}#stage{aspect-ratio:.54}figure{aspect-ratio:.96}}
+@media(max-width:650px){header,footer{font-size:9px;letter-spacing:0}header strong{font-size:15px}button{padding:8px;font-size:12px}nav{justify-content:center}#stage{aspect-ratio:.68}figure{aspect-ratio:.96}}
 </style>
 <main>
-<header><strong>RIMBREAKERS</strong><span>Character study &nbsp; / &nbsp; 02</span></header>
+<header><strong>RIMBREAKERS</strong><span>Character study &nbsp; / &nbsp; 03</span></header>
 <section>
 <article><h1>LARK<span>#02</span></h1><figure><img src="@@face@@" alt="Close view of Lark’s sculpted face"></figure></article>
 <div id="stage" aria-label="Drag horizontally to turn Lark"><img src="@@hero@@" alt="Lark in her number two uniform"></div>
 </section>
 <nav><div id="angles"><button data-angle="26">Hero</button><button data-angle="0">Front</button><button data-angle="45">¾</button><button data-angle="90">Side</button><button data-angle="180">Back</button></div>
-<div><button id="pose">Hand on hip</button><button id="zoom">Portrait</button><button id="light">Flat color</button></div></nav>
+<div><button id="pose">Bare mannequin</button><button id="zoom">Portrait</button><button id="light">Flat color</button></div></nav>
 <footer><span id="help">Drag to rotate</span><span>Orthographic &nbsp; / &nbsp; 3D</span></footer>
 </main>
 <script>/*bundle*/</script>
 <script>
 const el=id=>document.getElementById(id),stage=el('stage');
-let angle=26,hero=true,flat=false,closeup=false,start=null,frame;
+let angle=26,hero=false,flat=false,closeup=false,start=null,frame;
 try{
  const studio=Lark.studio();
  function draw(){
   const scale=Math.min(2.5,Math.max(1.5,devicePixelRatio)),w=Math.round(stage.clientWidth*scale),h=Math.round(stage.clientHeight*scale);
-  studio.draw(angle,closeup?Math.max(275,185*h/w):1000,closeup?812:469,w,h,hero,flat);
+  studio.draw(angle,closeup?Math.max(275,250*h/w):Math.max(1000,690*h/w),closeup?812:469,w,h,hero,flat);
   const mark=(btn,state)=>btn.setAttribute('aria-pressed',String(state));
   mark(el('pose'),hero);mark(el('zoom'),closeup);mark(el('light'),flat);
   for(const btn of el('angles').children)mark(btn,Number(btn.dataset.angle)===angle);
  }
  draw();stage.replaceChildren(studio.canvas);
  function queue(){cancelAnimationFrame(frame);frame=requestAnimationFrame(draw)}
- for(const btn of el('angles').children)btn.onclick=()=>{angle=Number(btn.dataset.angle);hero=angle===26;queue()};
+ for(const btn of el('angles').children)btn.onclick=()=>{angle=Number(btn.dataset.angle);queue()};
  el('pose').onclick=()=>{hero=!hero;queue()};
  el('light').onclick=()=>{flat=!flat;queue()};
  el('zoom').onclick=()=>{closeup=!closeup;queue()};

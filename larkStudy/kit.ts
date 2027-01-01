@@ -42,13 +42,13 @@ function rim(t:number,back:boolean){
 function leg(side:number,back:boolean,u:number,y:number,raise=0){
   // A shared fly and rise above a separate fitted opening for each thigh.
   const a=u*pi/2,b=pi*u,waist=ease((y-532)/58),join=ease((y-474)/64);
-  const w=91-waist*28+2*hill(y-511,22);
-  const center=49-(y-441)*.097;
-  const inner=3*ease((482-y)/34);
+  const w=107-waist*40+2*hill(y-511,22);
+  const center=69-(y-441)*.097;
+  const inner=0*ease((482-y)/34);
   const lowerX=inner+(center+46-inner)*(.5-.5*cos(b));
   const x=mix(lowerX,w*sin(a),join);
-  const topZ=(back?61:55)-waist*15;
-  const z=mix(51*sin(b),topZ*cos(a),join);
+  const topZ=(back?69:78)-waist*15;
+  const z=mix(mix((back?64:55)*sin(b),(back?84:66)*Math.pow(cos(a),.86),ease((y-426)/36)),topZ*cos(a),join);
   const crease=hill(y-548,30)*sin(u*27+side*1.6+(y-538)*.047)*1.5+
     hill(y-571,19)*(1.9*sin(43*u+.052*y)+.85*sin(31*u-.09*y))+
     hill(y-493,25)*(3*hill(y-480-64*u,6)-2.7*hill(y-489-64*u,4))+
@@ -73,7 +73,14 @@ export function makeKit():T.Group{
   function sheet(name:string,m:T.Material,n:number,h:number,p:UV,flip=false){
     const xyz:number[]=[],index:number[]=[];
     for(let j=0;j<=h;j++)for(let i=0;i<=n;i++){
-      const pt=p(i/n,j/h);xyz.push(pt.x,pt.y,pt.z);
+      const pt=p(i/n,j/h);
+      const up=ease((pt.y-586)/174);
+      const belt=ease((pt.y-510)/64)*(1-ease((pt.y-598)/90));
+      pt.y-=4*ease((pt.y-756)/19)*ease(pt.z/20);
+      pt.x*=1+.21*belt-.09*hill(pt.y-537,25)+.235*ease((pt.y-600)/45);
+      pt.z=pt.z*(1.1+.26*belt+.52*ease((pt.y-600)/55)-.16*up)
+        +16+12*belt-6*up+9*hill(pt.y-691,36)+18*hill(pt.y-591,20)*ease(pt.z/30)-22*hill(pt.y-552,33)*ease(pt.z/48);
+      xyz.push(pt.x,pt.y,pt.z);
       if(i===n||j===h)continue;
       const a=j*(n+1)+i,b=a+n+1;
       if(flip)index.push(a,b,a+1,b,b+1,a+1);
@@ -111,7 +118,7 @@ export function makeKit():T.Group{
       sheet('waist gathers',scarlet,62,7,(s,t)=>{
         const a=s*pi/2;
         const r=1.2*sin(30*a)*sin(pi*t);
-        return v(side*(66+r)*sin(a),573+20*t-3*cos(a),(back?-1:1)*(46+r)*cos(a));
+        return v(side*(66+r)*sin(a),573+20*t-3*cos(a),(back?-1:1)*(51+r)*cos(a));
       },flip);
       sheet('waist piping',seam,45,2,(s,t)=>{
         const a=s*pi/2;return v(side*66*sin(a),572+2*t-3*cos(a),(back?-1:1)*46*cos(a));
