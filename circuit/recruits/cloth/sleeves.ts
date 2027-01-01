@@ -1,4 +1,5 @@
 import {lockstitch,weave} from '../../needlework';
+import {greenhouse} from '../../../greenhouse/active';
 import {wears,type Body,type Side} from '../../../toon/roster';
 import {numberless,is,type Pattern,white,cream,plum,aqua,raspberry} from './design';
 import {bar,band,both,dot,fill,gold,line,twill,type Ctx} from './ink';
@@ -42,19 +43,21 @@ function deltoid(c:Ctx,id:string,s:Side,back:boolean,base:number){
   const shadow=power?'#68212B6A':cut?'#69203451':'#88253135';
   const reflected=power?'#F3B88167':cut?'#F7C89454':'#FFE2B13B';
   c.save();c.beginPath();c.rect(-5,base,10,82-base);c.clip();
-  if(back){
-    fill(c,shadow,'M-2.4 77.9Q-1.56 74.6 1.9 74.3Q.22 73.6-.69 71.6Q-.36 73.65-2 74.94Z');
-    fill(c,reflected,'M.43 78.84Q1.77 78.5 2.41 75.9Q1.38 77.82.43 78.84Z');
-  }else{
-    fill(c,shadow,'M-2.71 77.26C-2.8 74.27-1.59 73.66 .47 73.27C-.89 74.08-2.2 74.61-2.71 77.26Z');
-    fill(c,reflected,'M-1.15 78.53C-.28 79.73 1.39 78.88 1.95 77.49Q.7 78.67-1.15 78.53Z');
-    if(power||cut){
-      fill(c,shadow,'M2.61 76.97Q2.61 74.21 1.32 72.9Q2.33 69.78.61 67.33Q1.66 69.47.57 72.87Q2.12 74.13 2.61 76.97Z');
-      fill(c,reflected,'M-.79 71.94Q.17 70.39-.21 68.21Q.95 70.74-.79 71.94Z');
-    }
-    if(power){
-      line(c,'#51152552',.13,'M-1.57 74.61Q.39 73.25 1.65 74.22M.1 67.3Q1.56 66.46 2.1 65.04');
-      fill(c,shadow,'M-2.39 70.17C-2.1 67.66-1 66.52-.4 66L-1.37 66.43L-.52 64.25Q-2.03 65.64-2.39 70.17Z');
+  if(!greenhouse){
+    if(back){
+      fill(c,shadow,'M-2.4 77.9Q-1.56 74.6 1.9 74.3Q.22 73.6-.69 71.6Q-.36 73.65-2 74.94Z');
+      fill(c,reflected,'M.43 78.84Q1.77 78.5 2.41 75.9Q1.38 77.82.43 78.84Z');
+    }else{
+      fill(c,shadow,'M-2.71 77.26C-2.8 74.27-1.59 73.66 .47 73.27C-.89 74.08-2.2 74.61-2.71 77.26Z');
+      fill(c,reflected,'M-1.15 78.53C-.28 79.73 1.39 78.88 1.95 77.49Q.7 78.67-1.15 78.53Z');
+      if(power||cut){
+        fill(c,shadow,'M2.61 76.97Q2.61 74.21 1.32 72.9Q2.33 69.78.61 67.33Q1.66 69.47.57 72.87Q2.12 74.13 2.61 76.97Z');
+        fill(c,reflected,'M-.79 71.94Q.17 70.39-.21 68.21Q.95 70.74-.79 71.94Z');
+      }
+      if(power){
+        line(c,'#51152552',.13,'M-1.57 74.61Q.39 73.25 1.65 74.22M.1 67.3Q1.56 66.46 2.1 65.04');
+        fill(c,shadow,'M-2.39 70.17C-2.1 67.66-1 66.52-.4 66L-1.37 66.43L-.52 64.25Q-2.03 65.64-2.39 70.17Z');
+      }
     }
   }
   if(id==='drew'){
@@ -144,9 +147,9 @@ function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
   }else if(id==='della'){
     // Her bare arms get their definition from the sculpt and cel lighting.
     return;
-  }else if(!numberless(id)&&back){
+  }else if(!greenhouse&&!numberless(id)&&back){
     fill(c,'#81213240','M-2.39 76.2L1.41 74.86L-.24 74.9L1.11 73.81ZM-1.69 70.54L.74 65.72L-.93 67.47L-1.83 68.25Z');
-  }else if(!numberless(id)){
+  }else if(!greenhouse&&!numberless(id)){
     fill(c,'#93352B42','M-3.22 76L-.45 74.1L-1.23 74.23L-.91 72.75L-2.9 74.52ZM2.54 71.83Q3.1 68 1.18 66.54L1 68.29L1.8 67.86ZM-2.72 61.03L-.2 62L-1.85 59.85L-.52 55.3Z');
     fill(c,'#FFF2DB45','M-2.61 77.05Q-.46 80.28 1.97 77.81L.65 77.97L.42 76.65Z');
   }
@@ -154,7 +157,7 @@ function shoulder(c:Ctx,id:string,s:Side,back:boolean,p:Pattern){
   if(id==='sol'&&s>0){
     band(c,'#17CACC',65.14,3.37);band(c,cream,66.29,.98);
   }
-  armPlanes(c,id,back,sleeve?.[2]??54.29,covered?.[1]??80.45);
+  if(!greenhouse)armPlanes(c,id,back,sleeve?.[2]??54.29,covered?.[1]??80.45);
   grease(c,id,s);
 }
 
@@ -166,10 +169,12 @@ export function limbs(c:Ctx,id:string,back:boolean,p:Pattern){
     if(j>=2)shoulder(c,id,s,back,p);
     else{
       sock(c,id,s);
-      legPlanes(c,id,back);
-      if(!back){
-        fill(c,'#A349403A','M-2.55 42.36Q-.68 39.26-1.3 34.37L-1.93 35.86L-2.84 35.33ZM-1.7 31.28Q-.52 29.54 1.34 31.28L.4 30.87L.02 31.34ZM-2.3 28.55L-1.03 26.46L-1.85 23.42Z');
-        fill(c,'#FFEDD739','M-.64 33.59Q.52 34.46 1.53 33.02L-.23 32.59Z');
+      if(!greenhouse){
+        legPlanes(c,id,back);
+        if(!back){
+          fill(c,'#A349403A','M-2.55 42.36Q-.68 39.26-1.3 34.37L-1.93 35.86L-2.84 35.33ZM-1.7 31.28Q-.52 29.54 1.34 31.28L.4 30.87L.02 31.34ZM-2.3 28.55L-1.03 26.46L-1.85 23.42Z');
+          fill(c,'#FFEDD739','M-.64 33.59Q.52 34.46 1.53 33.02L-.23 32.59Z');
+        }
       }
     }
     c.restore();

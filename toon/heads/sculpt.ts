@@ -1,9 +1,13 @@
-import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Mesh, type Material } from 'three';
+import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Mesh, Uint8BufferAttribute, type Material } from 'three';
 import type { Patch } from '../courtDetail';
 import { add, clamp, cross, dot, front, lerp, mix, scale, sub, tau, unit, up,
   type Knot, type Point } from './mesh';
 
 export type Tint = string | Point;
+type Sweep = {
+  first:number; cols:number; rows:number; phase:number; dye?:Point;
+  light?:[at:number,length:number,lean?:number];
+};
 export type Brush = [x:number,y:number,radius:number];
 export interface Expression {
   focus?:number;
@@ -111,6 +115,14 @@ export class Sculpt {
   private normals:number[]=[];
   private colors:number[]=[];
   private materials:number[]=[];
+  private ribbons?:Sweep[];
+
+  // Remember the next wrapped sweep in the same bind space as the skin.
+  // The seam runs under the lock, never through its painted upper face.
+  ribbon(cols:number,rows:number,seed:number,base?:Tint,light?:Sweep['light']){
+    const phase=.5+.5*Math.sin(seed+2.4*(this.ribbons?.length??0));
+    (this.ribbons??=[]).push({first:this.positions.length/3,cols,rows,phase,dye:base?rgb(base):undefined,light});
+  }
   private faces:number[]=[];
   private patches:Patch[]=[];
   private moving:{index:number;vertex:Sample;size:number}[]=[];
@@ -202,6 +214,36 @@ export class Sculpt {
     geometry.setAttribute('normal',new Float32BufferAttribute(this.normals,3));
     geometry.setAttribute('color',color);
     geometry.setAttribute('headArt',new Float32BufferAttribute(this.materials,3));
+    if(this.ribbons){
+      const flow=new Uint8Array(4*pos.count);
+      for(const {first,cols,rows,phase,dye,light} of this.ribbons){
+        // Tight plaits can be several colours on the same mesh. Store their
+        // distant pigment in sqrt space to preserve the darkest dyes.
+        if(dye){
+          const bytes=dye.map(channel=>Math.round(255*Math.sqrt(clamp(channel))));
+          for(let i=first;i<first+cols*(rows+1);i++)flow.set(bytes,i*4);
+          continue;
+        }
+        for(let i=0;i<cols;i++){
+          const a=tau*i/cols;
+          const width=Math.round(127.5*(1+Math.sin(a)));
+          // The low half of the byte measures the lock's facing. Use the
+          // high half for the artist's tilted, tapered highlight boundary.
+          const front=Math.max(0,Math.cos(a));
+          const centre=light?light[0]+(light[2]??0)*Math.sin(a):0;
+          const radius=light?Math.max(1.1/rows,light[1]*(.78+.38*Math.sin(5*a+phase*tau))):1;
+          for(let j=0;j<=rows;j++){
+            const k=(first+j*cols+i)*4;
+            flow[k]=width;
+            flow[k+1]=Math.round(255*j/rows);
+            const gleam=light?smooth(1.28,.12,Math.abs(j/rows-centre)/radius):0;
+            flow[k+2]=Math.round(front*121+134*gleam*smooth(.2,.76,front));
+            flow[k+3]=1+Math.round(254*phase);
+          }
+        }
+      }
+      geometry.setAttribute('lockFlow',new Uint8BufferAttribute(flow,4,true));
+    }
     geometry.setIndex(this.faces);
     // Expressions and lids must retain their exact topology at every distance.
     if(!this.moving.length&&!label.endsWith(' • face'))geometry.userData.patches=this.patches;

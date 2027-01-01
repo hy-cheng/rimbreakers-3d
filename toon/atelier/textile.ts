@@ -61,12 +61,26 @@ export const textile = /* glsl */`
         grain*=.82+.18*cos(vLocal.y*13.);
       }
     #elif TEXTILE == 3
-      // Rib knit: rounded vertical wales over finer crosswise stitches.
-      if(detail>0.){
-        vec2 wale=cos(vLocal.xz*10.9);
-        float rib=mix(wale.x,wale.y,vSideWeave);
-        grain=.132*rib-.058*rib*rib+fine*.06*cos(vLocal.y*23.+rib);
-      }
+      #if defined(GREENHOUSE) && defined(BELT)
+        // One continuous elastic knit around the waist. Differentiate
+        // the angle analytically so the back seam wraps with no blank rib.
+        vec2 at = vLocal.xz;
+        vec2 tangent = vec2(at.y, -at.x) * (96. / (2. * PI * max(.01, dot(at, at))));
+        vec2 pitch = vec2(dot(tangent, dFdx(at)), dot(tangent, dFdy(at)));
+        detail = 1. - smoothstep(1. / 8., 1. / 3., length(pitch));
+        if (detail > 0.) {
+          float phase = 96. * atan(at.x, at.y);
+          float rib = cos(phase);
+          grain = .18 * rib - .073 * rib * rib + .061 * sin(phase) * illumination;
+        }
+      #else
+        // Rib knit: rounded vertical wales over finer crosswise stitches.
+        if(detail>0.){
+          vec2 wale=cos(vLocal.xz*10.9);
+          float rib=mix(wale.x,wale.y,vSideWeave);
+          grain=.132*rib-.058*rib*rib+fine*.06*cos(vLocal.y*23.+rib);
+        }
+      #endif
     #else
       // Stretch shell: low relief with a rolling satin highlight.
       if(detail>0.){
@@ -82,6 +96,13 @@ export const textile = /* glsl */`
       finish*=1.-smoothstep(.94,1.,mark.a);
     #endif
     base+=finish*(base+.014)*detail*grain*.45;
+    #ifdef SOFT_KIT
+      // Folded tape is sewn with a .16 contour and a raised .235 crest.
+      // A narrow contour alone can also be a whole trouser leg.
+      float tape = 1. - smoothstep(.001, .005, abs(vMaterial.w - .16));
+      float crest = smoothstep(.114, .225, gloss) * (1. - smoothstep(.031, .135, occ));
+      base += (paper + .032) * yarn * tape * crest * detail * (.135 + .23 * illumination);
+    #endif
     base=max(base,vec3(0.));
   }
   #endif

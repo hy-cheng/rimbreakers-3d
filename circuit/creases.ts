@@ -1,4 +1,5 @@
 import type { OpponentId } from './lineup';
+import { greenhouse } from '../greenhouse/active';
 import type { Panel } from './prints';
 
 // Shapes are painted in the cut's bind coordinates. A pinch below a belt
@@ -65,7 +66,7 @@ export function drapery(id:OpponentId,panel:Panel,c:Ctx){
       shade(c,'#9DC8F02F','M-6.8 75 L-1.9 76.9 L-3.12 74.3 L-6 73 Z M2 73 L5 77.2 L3.87 74.23 Z M-5 62.7 L-1 65.6 L5 64.06 L.88 64 Z');
     }
   }else if(panel==='shorts')folds(c,id);
-  else if(panel==='belt'&&retro){
+  else if(!greenhouse&&panel==='belt'&&retro){
     for(let x=-11;x<11;x+=.42){
       c.fillStyle='#39152655';c.fillRect(x,58,.12,6);
       c.fillStyle='#FFF4CF36';c.fillRect(x+.13,58,.056,6);
@@ -84,7 +85,7 @@ export function blockIn(c:Ctx,id:OpponentId,back=false){
     c.beginPath();c.rect(-6.94,14,13.87,67);c.clip();fn();c.restore();
   };
   for(const hand of [0,1]){
-    if(id!=='landlord'&&id!=='blackout'&&id!=='mimic')side(hand,()=>{
+    if(!greenhouse&&id!=='landlord'&&id!=='blackout'&&id!=='mimic')side(hand,()=>{
       if(back){
         shade(c,warm,'M-3.75 42 L-2.96 39.6 L-.26 33.83 L-.78 34.49 L-2.74 37.38 M-.88 33.72 Q.44 31.98 1.89 32 L.68 31.39 L.32 30.7 L-.1 31.76 Z M-1.88 24.91 Q-.46 22.98 .77 23.69 Q-.07 22.33 -.87 20.66 Q-.83 22.11 -1.88 24.91');
         if(strong||veteran)shade(c,bounce,'M1.47 29.51 Q2.77 26.87 1.32 24.79 L.56 23.99 L.71 26.74 Z M-.73 29.52 Q-2.78 27.77 -1.38 25.72 L-1.01 28.09 Z');
@@ -115,20 +116,22 @@ export function blockIn(c:Ctx,id:OpponentId,back=false){
         if(id==='mimic')return;
       }
       c.globalAlpha*=back?.32:strong||wire||id==='blackout'?.58:.8;
-      if(back){
-        shade(c,warm,'M-2.36 77.22 L1.67 74.83 L-.23 75.53 L.34 74.65 Z M-2.12 70.34 Q-2.16 67.5 .35 65.11 L-.58 67.77 Z M-.85 64 L1.56 64.3 L.38 62.31 Z');
-        return;
-      }
-      shade(c,warm,'M-2.96 78.52 Q-.32 77 1.31 74.05 Q-1.01 75.68 -2.3 75.74 L-1.1 73.67 L-2.38 73 Z M2.28 76.29 Q1.18 73 .53 72.49 L1.88 73 Z');
-      shade(c,bounce,'M-1.21 78.48 L.9 79.37 L2.06 77.4 Q1.38 77.98 1.37 77.1 Z');
-      if(sleeve)return;
-      if(veteran||strong){
-        shade(c,warm,'M-2.74 71.44 Q-1.97 68.66 -.26 67.3 L-1.8 68 L-1.35 65.78 L-.23 64.28 L-2.46 65.87 Z M.42 66.87 Q2.19 69.2 2.47 72.36 L2.68 69.18 L1.19 66.75 Z M-1.74 63.15 L1.11 64.61 L-.85 63.08 L-.34 62.23 Z M-1.83 61.69 L-.23 59.94 L-.86 55.48 L-1.17 58.34 Z M1.89 60.15 L1.38 59.12 L.49 54.47 L1.84 58.31 Z');
-        shade(c,bounce,'M-1.53 70 Q.1 72.18 .89 71.66 L.18 67.54 Z M-.48 60 L.63 61 L.28 56.45 Z');
-        if(id==='unc-brace')for(let i=0;i<19;i++){
-          c.fillStyle='#95432888';c.beginPath();
-          c.arc(1.64*Math.cos(34.24*i),67+12*((i*.409)%1),.058+(i%4)*.021,0,Math.PI*2);c.fill();
+      if(!greenhouse){
+        if(back){
+          shade(c,warm,'M-2.36 77.22 L1.67 74.83 L-.23 75.53 L.34 74.65 Z M-2.12 70.34 Q-2.16 67.5 .35 65.11 L-.58 67.77 Z M-.85 64 L1.56 64.3 L.38 62.31 Z');
+          return;
         }
+        shade(c,warm,'M-2.96 78.52 Q-.32 77 1.31 74.05 Q-1.01 75.68 -2.3 75.74 L-1.1 73.67 L-2.38 73 Z M2.28 76.29 Q1.18 73 .53 72.49 L1.88 73 Z');
+        shade(c,bounce,'M-1.21 78.48 L.9 79.37 L2.06 77.4 Q1.38 77.98 1.37 77.1 Z');
+        if(sleeve)return;
+        if(veteran||strong){
+          shade(c,warm,'M-2.74 71.44 Q-1.97 68.66 -.26 67.3 L-1.8 68 L-1.35 65.78 L-.23 64.28 L-2.46 65.87 Z M.42 66.87 Q2.19 69.2 2.47 72.36 L2.68 69.18 L1.19 66.75 Z M-1.74 63.15 L1.11 64.61 L-.85 63.08 L-.34 62.23 Z M-1.83 61.69 L-.23 59.94 L-.86 55.48 L-1.17 58.34 Z M1.89 60.15 L1.38 59.12 L.49 54.47 L1.84 58.31 Z');
+          shade(c,bounce,'M-1.53 70 Q.1 72.18 .89 71.66 L.18 67.54 Z M-.48 60 L.63 61 L.28 56.45 Z');
+        }
+      }
+      if(!back&&id==='unc-brace')for(let i=0;i<19;i++){
+        c.fillStyle='#95432888';c.beginPath();
+        c.arc(1.64*Math.cos(34.24*i),67+12*((i*.409)%1),.058+(i%4)*.021,0,Math.PI*2);c.fill();
       }
     });
   }

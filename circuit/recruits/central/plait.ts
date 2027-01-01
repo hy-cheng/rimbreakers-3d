@@ -9,6 +9,7 @@ export function plait(head:Sculpt,path:Knot[],axis:Point,hair:Hair,turns:number,
   const rows=Math.max((path.length-1)*5,Math.ceil(Math.abs(turns)*(fine?14:22)));
   const frames=loft(path,axis,rows);
   for(let k=0;k<3;k++){
+    head.ribbon(fine?8:12,rows,phase,hair.base);
     head.grid(fine?8:12,rows,(u,v,_i,j)=>{
       const {p,w,n,width,depth}=frames[j];
       const a=phase+tau*(v*turns+k/3),b=tau*u;
@@ -21,7 +22,7 @@ export function plait(head:Sculpt,path:Knot[],axis:Point,hair:Hair,turns:number,
       const lit=dye(hair.base,hair.light,.27+.19*d+.27*fibre);
       const dark=dye(hair.return,hair.edge,.69*smooth(.59,.05,Math.abs(c)));
       const tint=dye(dark,lit,smooth(-.08,.74,side)*(c>0?1:.72));
-      // Negative ink tags the fine sage weave for court-distance filtering.
+      // Negative ink selects this braid's own dye at court distance.
       return {p:centre,c:tint,art:[-.26,0,hair.gloss]};
     },true);
   }

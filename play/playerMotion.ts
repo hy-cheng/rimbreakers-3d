@@ -1,11 +1,12 @@
 import {
   Light, Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, ShaderMaterial,
-  Vector2, Vector4, WebGLRenderTarget, type Object3D, type Scene, type WebGLRenderer,
+  Vector2, Vector4, WebGLRenderTarget, type Object3D, type Scene, type Vector3, type WebGLRenderer,
 } from 'three';
 import {mobileBudget} from '../mobileBudget';
 import {Joint as J, smooth, v} from '../toon/mesh';
 import type {Frame} from './performance';
 import type {Moment} from './moment';
+import {greenhouse,makeImpacts} from '../greenhouse/active';
 import {PlayPhase as P,type MatchState} from '../../sim/types';
 
 type Actor={b:{unit:number};frame?:Frame;model:{group:Object3D}};
@@ -53,6 +54,7 @@ const exposed=(q:Vector4,sx:number,sy:number,reach:number)=>
 // The reprojection uses one camera for past and present joints. A camera
 // pan, a change of basket or the impact kick cannot generate a false trail.
 export function createPlayerMotion(scene:Scene,reduced=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+  const impacts=reduced?undefined:makeImpacts?.(scene);
   const mobile=mobileBudget();
   const target=new WebGLRenderTarget(mobile?112:176,mobile?128:208);
   const lens=new PerspectiveCamera(),crop=new Matrix4();
@@ -123,7 +125,7 @@ export function createPlayerMotion(scene:Scene,reduced=!!globalThis.matchMedia?.
     runner=-1;
     quad.visible=false;
   }
-  function reset(){resetMoment();endBlowBy();tick=-1;}
+  function reset(){resetMoment();endBlowBy();tick=-1;impacts?.reset();}
   // Call once for each successful Blow-By. The trail starts with the next tick.
   function blowBy(player:number){
     if(reduced)return;
@@ -157,8 +159,9 @@ export function createPlayerMotion(scene:Scene,reduced=!!globalThis.matchMedia?.
     if(age>=burstLife||!record(dash,actors[runner],burst.samples))endBlowBy();
   }
   // Pass the match state to time a Blow-By, including when no moment is active.
-  function sample(m:Moment|undefined,actors:readonly Actor[],s?:MatchState){
+  function sample(m:Moment|undefined,actors:readonly Actor[],s?:MatchState,leather?:Vector3){
     sampleMoment(m,actors);
+    if(s)impacts?.sample(m,s,leather);
     if(s)sampleBlowBy(m,actors,s);
   }
   function prepare(renderer:WebGLRenderer,camera:PerspectiveCamera,m:Moment|undefined,actors:readonly Actor[]){
@@ -226,6 +229,13 @@ export function createPlayerMotion(scene:Scene,reduced=!!globalThis.matchMedia?.
         if(!item.visible||item===actor.model.group||item instanceof Light)continue;
         hidden.push(item);item.visible=false;
       }
+      // A postage-stamp trail needs the filled silhouette, not all the
+      // interior contour shells. Restore only the meshes we hid here.
+      if(greenhouse)actor.model.group.traverseVisible(mesh=>{
+        if(mesh instanceof Mesh && mesh.material?.defines?.CONTOUR){
+          hidden.push(mesh);mesh.visible=false;
+        }
+      });
       renderer.setRenderTarget(target);
       renderer.render(scene,lens);
     }finally{
@@ -236,6 +246,7 @@ export function createPlayerMotion(scene:Scene,reduced=!!globalThis.matchMedia?.
     quad.visible=true;
   }
   function dispose(){
+    impacts?.dispose();
     quad.removeFromParent();quad.geometry.dispose();quad.material.dispose();
     target.dispose();reset();
   }

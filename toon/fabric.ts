@@ -1,6 +1,7 @@
 import { proInset } from './pro/kits/inset';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { mobileBudget } from '../mobileBudget';
+import { greenhouse } from '../greenhouse/active';
 import { gold } from '../2d/ink';
 import { type Body,type Colors, isExpansion, isMens, isPro, sides, starter, tint } from './roster';
 import { type Print,tau,clamp } from './mesh';
@@ -256,7 +257,7 @@ export function wardrobe(b:Body,c:Colors) {
       for(const k of sides)for(const y of [58.37,59.75]){
         g.beginPath();g.arc(k*.65,y,.118,0,tau);g.fillStyle=gold;g.fill();
       }
-    }else{
+    }else if(!greenhouse){
       for(let j=0;j<144;j++){
         const x=-s+j*back/72;
         bar(x,bottom,.07,top-bottom,dye('#AB4310',shorts.shadow));
@@ -461,21 +462,23 @@ export function wardrobe(b:Body,c:Colors) {
     });
   });
   panel('calf',(back,s)=>{
-    // Heel and patellar tendon marks taper to a point. The light and
-    // shadow panels occupy the lateral and medial sides respectively.
-    paint('M-4.17 47.18Q-2.04 43.08 -1.31 38.56L-1.46 40.35L-2.64 35.73L-3.48 32.57L-4.3 35.97Z','#C0685749');
-    paint('M-5.4 47.63L-2.12 46.03L-1.36 46.96L-.63 46.31L2.64 48.36L3.71 51.14H-6.47Z','#AC554955');
-    paint('M-2.24 35.13Q-1.06 32.21 -.36 32.47L.43 33.09L-.23 31.61L-.54 30.86L-.56 31.72L-1.57 31.4Z','#DC84656E');
-    paint('M-1.38 31.63L-.16 31.06L.27 31.24L-.47 30.61Z','#B3564850');
-    paint('M-2.42 30.03Q-1.23 28 -2.23 20.53L-1.02 25.73L-.93 28.24L-1.54 27.62Z','#B35E5C39');
-    paint('M1.47 31.91Q2.73 29.25 2.14 24.36L1.49 26.27L1.97 29.21Z','#FDF1DF8C');
-    line('M-.65 32.37L.37 32.92M-1.84 24.08L-1.41 25.49','#E784644D',.083);
-    mirror(back,1,()=>{
-      paint('M-2.07 34.04Q-.37 32.31 1.87 32.54L1.04 32.82L2.59 31.82L-.07 32.13L-2.15 30.99L-1.08 32.51Z','#BD644C50');
-      paint('M-.52 30.52L.17 26.88L.02 23.61L-.41 25.54L-.18 27.11Z','#BD604739');
-      line('M1.24 23.12Q.62 20.12 .17 16.37','#D27B5A52',.094);
-    });
-    bar(-s-.52,48.73,back*2+1,4.22,'#D9827055');
+    if(!greenhouse){
+      // Heel and patellar tendon marks taper to a point. The light and
+      // shadow panels occupy the lateral and medial sides respectively.
+      paint('M-4.17 47.18Q-2.04 43.08 -1.31 38.56L-1.46 40.35L-2.64 35.73L-3.48 32.57L-4.3 35.97Z','#C0685749');
+      paint('M-5.4 47.63L-2.12 46.03L-1.36 46.96L-.63 46.31L2.64 48.36L3.71 51.14H-6.47Z','#AC554955');
+      paint('M-2.24 35.13Q-1.06 32.21 -.36 32.47L.43 33.09L-.23 31.61L-.54 30.86L-.56 31.72L-1.57 31.4Z','#DC84656E');
+      paint('M-1.38 31.63L-.16 31.06L.27 31.24L-.47 30.61Z','#B3564850');
+      paint('M-2.42 30.03Q-1.23 28 -2.23 20.53L-1.02 25.73L-.93 28.24L-1.54 27.62Z','#B35E5C39');
+      paint('M1.47 31.91Q2.73 29.25 2.14 24.36L1.49 26.27L1.97 29.21Z','#FDF1DF8C');
+      line('M-.65 32.37L.37 32.92M-1.84 24.08L-1.41 25.49','#E784644D',.083);
+      mirror(back,1,()=>{
+        paint('M-2.07 34.04Q-.37 32.31 1.87 32.54L1.04 32.82L2.59 31.82L-.07 32.13L-2.15 30.99L-1.08 32.51Z','#BD644C50');
+        paint('M-.52 30.52L.17 26.88L.02 23.61L-.41 25.54L-.18 27.11Z','#BD604739');
+        line('M1.24 23.12Q.62 20.12 .17 16.37','#D27B5A52',.094);
+      });
+      bar(-s-.52,48.73,back*2+1,4.22,'#D9827055');
+    }
     if(kit?.roll){
       // Extend the knit across the original sock join. Body UVs are
       // measured in bind units, so the top follows each loaded calf.
@@ -500,12 +503,14 @@ export function wardrobe(b:Body,c:Colors) {
       paint('M.33 61.7L1.57 59.86L1.95 56.91L1.4 59.17Z','#FAFAFF1C');
       return;
     }
-    paint('M-2.87 64.67L-1.38 63.39L.28 63.02L-.79 62.89L.14 62.49L-1.04 62.68L-1.47 61.32Z','#C9634C55');
-    paint('M.23 62.48L.97 60.73L.71 57.24L1.76 58.96L1.32 61.55Z','#FFEBD568');
-    mirror(back,1,()=>{
-      paint('M-1.83 64.02L-.76 62.42L.04 62.92L.46 64.67L1.57 66.22L.29 62.57L.48 61.76L-.67 62.24Z','#AC57463D');
-      line('M-.51 62.42L-.16 62.34L.26 62.69','#BA645449',.071);
-    });
+    if(!greenhouse){
+      paint('M-2.87 64.67L-1.38 63.39L.28 63.02L-.79 62.89L.14 62.49L-1.04 62.68L-1.47 61.32Z','#C9634C55');
+      paint('M.23 62.48L.97 60.73L.71 57.24L1.76 58.96L1.32 61.55Z','#FFEBD568');
+      mirror(back,1,()=>{
+        paint('M-1.83 64.02L-.76 62.42L.04 62.92L.46 64.67L1.57 66.22L.29 62.57L.48 61.76L-.67 62.24Z','#AC57463D');
+        line('M-.51 62.42L-.16 62.34L.26 62.69','#BA645449',.071);
+      });
+    }
     if(!val)bar(-s-.51,49.49,back*2+1,1.46,'#C76B532A');
   });
   panel('sock',(back,s)=>{

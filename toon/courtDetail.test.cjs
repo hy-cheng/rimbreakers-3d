@@ -2,14 +2,14 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({stdin:{resolveDir:__dirname,contents:`
-  export {Mesh,MeshBasicMaterial} from 'three';
+  export {Mesh,MeshBasicMaterial,Uint8BufferAttribute} from 'three';
   export {Tailor,v} from './mesh';
   export {Sculpt} from './heads/sculpt';
   export {courtDetail} from './courtDetail';
 `},bundle:true,write:false,platform:'node',format:'cjs'});
 const mod={};
 new Function('module',outputFiles[0].text)(mod);
-const {courtDetail,Tailor,v,Sculpt,Mesh,MeshBasicMaterial}=mod.exports;
+const {courtDetail,Tailor,v,Sculpt,Mesh,MeshBasicMaterial,Uint8BufferAttribute}=mod.exports;
 
 const active=g=>g.index.array.subarray(g.drawRange.start,g.drawRange.start+g.drawRange.count);
 function sheet(g,sign=1){
@@ -51,6 +51,27 @@ test('court and portrait share the same skin, contour, winding and complete silh
     assert.equal(g.index,index);
     g.dispose();mesh.material.dispose();
   }
+});
+
+test('a thin painted lock boundary survives the court index reduction',()=>{
+  const sculpt=new Sculpt();
+  sculpt.grid(16,16,(u,t)=>({p:[u,t,0],c:'#9c405b'}));
+  const {mesh}=sculpt.finish(new MeshBasicMaterial(),'Swept lock');
+  const g=mesh.geometry;
+  const flow=new Uint8BufferAttribute(new Uint8Array(17*17*4),4,true);
+  const crest=7*17;
+  for(let i=0;i<17;i++)flow.setZ(crest+i,1);
+  g.setAttribute('lockFlow',flow);
+  const select=courtDetail(mesh);
+  const source=active(g).slice();
+  select(170);
+  const retained=new Set(active(g));
+  assert.ok(retained.size<17*17);
+  assert.ok([...retained].some(i=>i>crest&&i<crest+16),'lost the lock crest');
+  sheet(g);
+  select(600);
+  assert.deepEqual(active(g),source);
+  g.dispose();mesh.material.dispose();
 });
 
 function garment(name,build){

@@ -1,4 +1,5 @@
 import type { Hair } from '../../heads/styles';
+import { greenhouse } from '../../../greenhouse/active';
 import { add, dot, scale, sub, tau, unit, type Knot, type Point } from '../../../toon/heads/mesh';
 import { dye, loft, pointOn, smooth, type Sculpt, type Tint } from '../../../toon/heads/sculpt';
 
@@ -25,6 +26,7 @@ function plait(shape:Sculpt,path:Knot[],turns:number,axis:Point,colour:Hair,phas
     const frames=loft(strand,axis,rows);
     const outward=frames.map(({p},j)=>unit(sub(p,core[j].p),core[j].n));
     const warm=dye(colour.base,colour.light,[.26,.04,.155][k]);
+    if(greenhouse)shape.ribbon(20,rows,phase+k);
     shape.grid(20,rows,(u,_t,_i,j)=>{
       const f=frames[j],a=u*tau;
       const normal=add(scale(f.w,Math.sin(a)),scale(f.n,Math.cos(a)));
@@ -71,6 +73,7 @@ export function weave(shape:Sculpt,path:Knot[],turns:number,axis:Point,colour:Ha
   for(let k=0;k<3;k++){
     const warm=dye(colour.base,colour.light,[.439,.011,.237][k]);
     const dark=dye(colour.edge,colour.return,.423);
+    if(greenhouse)shape.ribbon(10,rows,phase+k);
     shape.grid(10,rows,(u,t,_i,j)=>{
       const a=tau*u,f=frames[j],h=Math.sin(a),d=Math.cos(a);
       const bend=tau*(turns*t*(.841+.159*t)+k/3)+phase;

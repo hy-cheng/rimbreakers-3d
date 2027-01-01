@@ -1,4 +1,5 @@
 import type { SkinnedMesh } from 'three';
+import { greenhouse } from '../../greenhouse/active';
 import type { athleteKit } from '../../toon/kit';
 import type { Body } from '../../toon/roster';
 import { bell, smooth } from '../../toon/mesh';
@@ -11,6 +12,7 @@ const slope=(x:number)=>x>0&&x<1?6*x*(1-x):0;
 // rest pose. Cross sections for the trunk and the arms are independent.
 export function sculptBuild(id:Recruit,b:Body,k:ReturnType<typeof athleteKit>) {
   const {waist,abdomen,ribs,thigh}=profiles[id];
+  const powerFit=greenhouse&&id==='della';
   // Dynamic sleeves include the name of the limb they follow. A shoulder
   // sweep must never pick up the extra volume of a barrel chest.
   const arm=k.joints.map(j=>/upperarm|lowerarm|finger|metacarpal|wrist|^shoulder sweep/i.test(j.name));
@@ -54,7 +56,7 @@ export function sculptBuild(id:Recruit,b:Body,k:ReturnType<typeof athleteKit>) {
       const tuck=body*(stocky?smooth((y-45)/11):smooth((y-49)/8.8))*smooth((83.8-y)/6.6);
       const mid=tuck*bell(y-highWaist,lowRise);
       const chest=tuck*bell(y-74.52,5.59);
-      const hip=id==='della'?.067*bell(y-55.44,3.57)*body:0;
+      const hip=id==='della'?(powerFit?.088*bell(y-55.35,3.4):.067*bell(y-55.44,3.57))*body:0;
       const breadth=mid*girth+chest*barrel*.47+hip;
       const front=(z+4.45)/8.65;
       dx+=x*breadth;
@@ -62,6 +64,17 @@ export function sculptBuild(id:Recruit,b:Body,k:ReturnType<typeof athleteKit>) {
       dz+=chest*barrel*(z+.61);
       width+=breadth;
       depth+=mid*(abdomen*.92*slope(front)/8.65+.22*girth)+chest*barrel;
+      // Only the neck column grows. Blend the trapezius into the collar
+      // and tuck the upper ring inside the existing jaw.
+      if(powerFit&&y>80&&y<88&&Math.abs(x)<6){
+        const lift=.275*body*smooth((y-80)/3.9)*smooth((88-y)/1.8);
+        const centre=(6-Math.abs(x))/2.7;
+        const gain=lift*smooth(centre);
+        dx+=gain*x;
+        dz+=gain*(z+.42);
+        width+=gain-lift*Math.abs(x)*slope(centre)/2.7;
+        depth+=gain;
+      }
     }
     if(body<.999&&y<48.4){
       // Widen the palm over the knuckles. Keep the wrist loop free for
@@ -96,7 +109,7 @@ export function sculptBuild(id:Recruit,b:Body,k:ReturnType<typeof athleteKit>) {
     const {position:p,normal:n,skinWeight:w,skinIndex:index}=g.attributes;
     for(let j=0;j<p.count;j++){
       const y=p.getY(j);
-      if(y<14||y>83.8)continue;
+      if(y<14||y>(powerFit?88:83.8))continue;
       let body=1;
       if(y>39)for(let i=0;i<4;i++)if(arm[index.getComponent(j,i)])body-=w.getComponent(j,i);
       if(body<.001&&(y>=48.4||!palm))continue;

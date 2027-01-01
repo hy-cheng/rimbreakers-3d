@@ -157,7 +157,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     gear?.sample(s,actors,ball.position,cam);
     const carrier=actors[s.owner];
     exposure.sample(cam,s,ball.position,carrier?.frame,carrier?.b.unit??1);
-    motionFX.sample(m,actors,s);
+    motionFX.sample(m,actors,s,ball.position);
     dust.sample(s,actors);
   }
   const floor:CourtCast['floor']=(c,cam,s,time,names)=>{

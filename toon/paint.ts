@@ -4,6 +4,9 @@ import {clothFinish,textile} from './atelier/textile';
 import { gouache } from './looks';
 import { hairDepth } from './hairDepth';
 import { hairPalette } from './hairPalette';
+import { greenhouse } from '../greenhouse/active';
+import { lockPaint } from '../greenhouse/locks';
+import { greenhouseFabric } from './atelier/greenhouseFabric';
 import { bakeFaceLight } from './faceLight';
 import { BackSide, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, Vector2, type Texture } from 'three';
 
@@ -40,6 +43,7 @@ const surfaceFinish = /* glsl */`
       float reflection=smoothstep(.025,.40,peak);
       vec3 glint=paper*mix(1.9,.6,reflection)+vec3(.13,.115,.15)*mix(.1,1.,reflection);
       fibre+=glint*max(ribbon*plane*(1.-gap),.22*rim*plane);
+      ${greenhouse ? lockPaint : ''}
       base=mix(base,fibre,locks);
       base+=metal*(vec3(.38,.34,.26)*cut(sheen,.913,.008)+rim*paper*.4);
       float skinArea=skin;
@@ -78,6 +82,8 @@ const vertexShader = /* glsl */`
     #endif
   #else
     attribute vec3 headArt;
+    attribute vec4 lockFlow;
+    varying vec4 vFlow;
     varying vec3 vSunLocal;
     varying float vForward;
     varying float vSide;
@@ -114,6 +120,7 @@ const vertexShader = /* glsl */`
       vSide = dot(normalize(modelViewMatrix[0].xyz),atHead);
       vSunLocal = normalize(vec3(-.50,.76,.48) * mat3(modelMatrix));
       vHead = headArt;
+      vFlow = lockFlow;
       vMaterial = vec4(headArt.y, 0., max(0.,headArt.z), 1.);
       if(headArt.x < 0.) {
         // Project one bind-space unit in outline widths. Preserve the weave
@@ -135,6 +142,13 @@ const vertexShader = /* glsl */`
       float strength = vMaterial.w * (1. - .76*vHead.x);
       #ifdef PRINT
         strength *= 1.12 + .17 * vMaterial.x;
+      #elif defined(GREENHOUSE)
+        if(lockFlow.w>0.) {
+          float tip=smoothstep(0.,.065,lockFlow.y)*(1.-smoothstep(.83,1.,lockFlow.y));
+          float projected=length(modelViewMatrix[1].xyz)*projectionMatrix[1][1]
+                         /(pixel.y*max(.001,isOrthographic ? 1. : -mvPosition.z));
+          strength*=mix(.32,1.,tip)*mix(.44,1.,smoothstep(2.5,7.,projected));
+        }
       #endif
       gl_Position.xy += axis * pixel * ink * strength * gl_Position.w;
       gl_Position.z += (isOrthographic ? .000094 : .000009) * gl_Position.w;
@@ -150,6 +164,7 @@ const fragmentShader = /* glsl */`
   uniform float illustration;
   #ifndef PRINT
     uniform float portraitMask,noseY;
+    varying vec4 vFlow;
     uniform vec3 palette[8];
   #endif
   #ifndef CONTOUR
@@ -218,7 +233,11 @@ const fragmentShader = /* glsl */`
         paper = mix(vec3(.038,.009,.018),paper,enamel);
       }
     #endif
-    #ifndef PRINT
+    #if defined(GREENHOUSE) && defined(CONTOUR) && !defined(PRINT)
+      // Ink uses just a trace of the dye. Skip the eight palette searches
+      // on this second, back-facing pass.
+      paper=mix(vFlow.rgb*vFlow.rgb,paper,vMaterial.w);
+    #elif !defined(PRINT)
       // Hair and headwear carry hand-painted ramps. Snap every pixel to the
       // nearest flat pigment chosen for this head, so no ramp survives.
       // The same weighted cube root space as hairPalette.ts.
@@ -238,9 +257,7 @@ const fragmentShader = /* glsl */`
         vec3 flatTone=mix(first,second,.5-.5*smoothstep(0.,spread,gap));
         flatTone=max(mix(vec3(dot(flatTone,vec3(1./3.))),flatTone,1./1.8),0.);
         paper=flatTone*flatTone*flatTone;
-        // Della's sage braid base (#D3E1C6) in linear light. The dominant
-        // palette entry can be a dark seam on the underside of the knot.
-        paper=mix(vec3(.6514,.7529,.5647),paper,vMaterial.w);
+        paper=mix(vFlow.rgb*vFlow.rgb,paper,vMaterial.w);
       }
     #endif
     #ifdef AMBER_EYES
@@ -365,6 +382,7 @@ const fragmentShader = /* glsl */`
       float footprint=max(length(dFdx(vLocal)),length(dFdy(vLocal)));
       float closeUp=1.-smoothstep(.065,.39,footprint);
       float ribbon=0.,teeth=0.;
+      float band=0.;
       #ifdef PRINT
         float muscle = (cut(sheen,.928,.009) - .47*cut(sheen,.973,.014));
         base += skin * (.068*muscle + .086*fleck)*lit*vec3(.88,.64,.58);
@@ -374,7 +392,7 @@ const fragmentShader = /* glsl */`
         // Sweep across the crown in head space. Strand normals break
         // the reflection locally without sliding it as the camera orbits.
         float phase=vLocal.x*.91+vLocal.z*.54;
-        float band=vLocal.y+.064*vLocal.x*vLocal.x+.24*sin(phase)-4.1
+        band=vLocal.y+.064*vLocal.x*vLocal.x+.24*sin(phase)-4.1
           +.038*vLocal.z*(vLocal.z-4.);
         // One halo with a zigzag edge, broken into a few long shards. The
         // teeth follow the head, never the profile of an individual tube.
@@ -394,6 +412,7 @@ const fragmentShader = /* glsl */`
       #endif
       ${studio}
       ${textile}
+      ${greenhouse ? greenhouseFabric : ''}
       #ifdef HARDWARE
         // Split the reflection into gold, a dark return and a white glint.
         float brass=smoothstep(.36,.68,gloss)*smoothstep(.09,.38,paper.r-paper.b);
@@ -411,14 +430,15 @@ const fragmentShader = /* glsl */`
 
 export function createPaint() {
   const pixel = new Vector2(1.7/1600,1.7/900);
-  const base = {vertexShader,fragmentShader,vertexColors:true,toneMapped:false};
+  const mode=greenhouse?'#define GREENHOUSE 1\n':'';
+  const base = {vertexShader:mode+vertexShader,fragmentShader:mode+fragmentShader,vertexColors:true,toneMapped:false};
   const mask = bakeFaceLight();
   function portrait() {
     const material = new ShaderMaterial({...base,lights:true,side:DoubleSide,
       uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
         illustration:{value:1},portraitMask:{value:.93},noseY:{value:-3.79},palette:{value:hairPalette()},
         faceMask:{value:mask},fringeDepth:{value:null}}});
-    Object.assign(material.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1]});
+    Object.assign(material.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1],lockFlow:[0,0,0,0]});
     return material;
   }
   function fitHair(material:ShaderMaterial,root:Parameters<typeof hairDepth>[0]){
@@ -437,6 +457,7 @@ export function createPaint() {
     if(body)defines.BODY=1;
     if(label==='zip'||label==='loops'||label==='strap'||label==='Costume hardware')defines.HARDWARE=1;
     if(label==='vest')defines.JERSEY=1;
+    if(greenhouse&&label==='belt')defines.BELT=1;
     if(label==='inset')defines.GUSSET=1;
     if(label==='shorts')defines.SHORTS=1;
     if(label==='torso')defines.TORSO=1;
@@ -451,7 +472,7 @@ export function createPaint() {
   }
   const fill = portrait();
   const ink = new ShaderMaterial({...base,side:BackSide,defines:{CONTOUR:1},uniforms:{pixel:{value:pixel}}});
-  for (const mat of [fill,ink]) Object.assign(mat.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1]});
+  for (const mat of [fill,ink]) Object.assign(mat.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1],lockFlow:[0,0,0,0]});
   function resize(w:number,h:number) {
     const width = Math.min(3.15,Math.max(1.24,h/438));
     pixel.set(width/w,width/h);
