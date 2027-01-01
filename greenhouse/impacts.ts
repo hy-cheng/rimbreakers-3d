@@ -188,6 +188,10 @@ export function impacts(scene:Scene){
     if(dt===0&&(m?.age??-1)===beat)return;
     const prev=last;
     last=s;previous=tick;beat=m?.age??-1;
+    if(scene.userData.greenhouse?.preview?.waveOnly){
+      show?.sample(m,s,leather??point.set(s.ballX,s.ballZ,s.ballY));
+      return;
+    }
     for(let i=1;i<dt&&i<7&&prev;i++){floor.step();hit.step();}
     const seed=1+((tick*31+17*s.owner)>>>0)%65535;
     const owner=s.players[s.owner];

@@ -135,6 +135,23 @@ function frame(t,values={},player={}){
   }],phase:Phase.Carry,blocked:false,ballX:4,ballY:12,ballZ:1.32,...values};
 }
 
+test('isolated wave keeps the lit floor, suppresses rim sparks and restores Storm on replay',()=>{
+  const scene=new Scene(),paint=createPaint(),ball=new Vector3(4,3,5);
+  const preview={style:'storm',slot:0,fire:true,waveOnly:true};
+  scene.userData.greenhouse={light:paint.flare,preview};
+  const fx=makeImpacts(scene),[floor,hit,,ult]=scene.children;
+  const dunk={age:1,launchAge:-1,hitAge:0,dunk:true,rim:ball};
+  fx.sample(dunk,frame(1),ball);
+  assert.ok(!floor.visible&&!hit.visible&&ult.visible&&ult.children[0].visible&&!ult.children[1].visible);
+  for(let i=2;i<=18;i++)fx.sample(undefined,frame(i),ball);
+  assert.ok(paint.flare.waveRadius.value>0);
+  fx.reset();
+  preview.fire=true;preview.waveOnly=false;
+  fx.sample(dunk,frame(1),ball);
+  assert.ok(hit.visible&&ult.children[1].visible);
+  fx.dispose();paint.dispose();
+});
+
 test('gear activations select eight distinct court shapes and recycle their geometry',()=>{
   const scene=new Scene(),paint=createPaint(),gear={cues:[],reduced:false};
   scene.userData.greenhouse={light:paint.flare,gear};

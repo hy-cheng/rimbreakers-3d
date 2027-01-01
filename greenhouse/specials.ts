@@ -39,8 +39,8 @@ export function ultimateStyle(m:Moment):Style{
   return 'strike';
 }
 type Lamp=ReturnType<typeof createPaint>['flare'];
-type Cue={style:Style;slot:number;at:Vector3;scale:number;follow?:boolean};
-export type ShowControls={light:Lamp;gear?:GearView;preview?:{style:Style;fire:boolean;slot:number}};
+type Cue={style:Style;slot:number;at:Vector3;scale:number;follow?:boolean;waveOnly?:boolean};
+export type ShowControls={light:Lamp;gear?:GearView;preview?:{style:Style;fire:boolean;slot:number;waveOnly?:boolean}};
 const tau=2*Math.PI, {sin,cos,PI}=Math;
 const clamp=(x:number)=>Math.min(1,Math.max(0,x));
 const ease=(u:number)=>1-(1-clamp(u))**3;
@@ -170,6 +170,7 @@ function layer(scene:Scene){
     heading=Math.atan2(ball.z-origin.z,ball.x-origin.x);
     age=head=0;life=style==='storm'?68:style==='sweep'||style==='claw'?37:51;
     for(const v of trail)v.copy(ball);
+    ribbons.visible=!c.waveOnly;
     root.name='Greenhouse / '+style;root.visible=true;
   }
   function draw(s:MatchState,ball:Vector3){
@@ -194,6 +195,7 @@ function layer(scene:Scene){
       uniforms.waveOrigin.value.set(x,-z,(reach+2)*u*(1.36-.36*u));
       uniforms.power.value=clamp((1-t)*10);
       uniforms.age.value=t;
+      if(!ribbons.visible)return opacity*(1-.7*t)*scale;
     }
     n=0;
     const arc=(a:number,r:number,h:number,p:Vector3)=>p.set(x+R*cos(a)*r,h,z+R*sin(a)*r);
@@ -305,7 +307,7 @@ export function specials(scene:Scene,controls:ShowControls){
         const {style,slot}=demo,p=s.players[slot];
         const ground=style==='sweep'||style==='bloom'||style==='sunwheel';
         const at=ground&&p?point.set(p.x,.94+p.z,p.y):ball;
-        signature.start({style,slot,at,scale:1.12,follow:ground},ball);
+        signature.start({style,slot,at,scale:1.12,follow:ground,waveOnly:demo.waveOnly},ball);
         demo.fire=false;
       }
     }else{
