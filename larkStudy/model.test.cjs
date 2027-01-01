@@ -20,7 +20,16 @@ for(const bare of [false,true])test(bare?'Bare mannequin':'Dressed mannequin',()
  console.log({low,high,faces});
  const anatomy=model.getObjectByName('Anatomy').geometry;
  assert.ok(anatomy.attributes.position.count>5000);
- assert.deepEqual(anatomy.attributes.position.array,new Float32Array(require('./anatomy.json').points));
+ const source=new Float32Array(require('./anatomy.json').points);
+ const vertices=anatomy.attributes.position.array;
+ if(bare)assert.deepEqual(vertices,source);
+ else{
+  for(let i=0;i<source.length;i+=3)if(source[i+1]<=780)
+   assert.ok(vertices[i]===source[i]&&vertices[i+1]===source[i+1]&&vertices[i+2]===source[i+2]);
+  const face=model.getObjectByName('Portrait').geometry;
+  assert.ok(face.attributes.position.count>30000);
+  assert.ok(model.getObjectByName('Lark eyes'));
+ }
  assert.equal(!!model.getObjectByName('Silver crown'),!bare);
  assert.ok(anatomy.index.array.every(i=>i<anatomy.attributes.position.count));
  assert.ok(Math.abs(low)<10&&high>920&&high<965);
@@ -28,7 +37,7 @@ for(const bare of [false,true])test(bare?'Bare mannequin':'Dressed mannequin',()
 test('Tall version keeps the head, hands and feet at source scale',()=>{
  const model=mod.exports.build(false,true);
  const p=model.getObjectByName('Anatomy').geometry.attributes.position;
- const src=require('./anatomy.json').points;
+ const src=mod.exports.build().getObjectByName('Anatomy').geometry.attributes.position.array;
  for(let i=0;i<p.count;i++){
   const [x,y,z]=src.slice(3*i,3*i+3);
   if(y>571||Math.abs(x)>166||y<88){

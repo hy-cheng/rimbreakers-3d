@@ -1,4 +1,4 @@
-import {complexion,eyes} from './portrait';
+import {complexion} from './portrait';
 import * as T from 'three';
 import data from './anatomy.json';
 import {ball,add,loft} from './shape';
@@ -13,7 +13,24 @@ export function body(bare=false){
  const clay=new T.MeshStandardMaterial({color:0x8298b0,roughness:1});
  // Socks and shoes cover the feet. Keep their geometry intact for comparison.
  geo.setAttribute('rest',geo.attributes.position.clone());
- if(!bare)g.add(eyes());
+ if(!bare){
+  // Keep the original source buffer for the base-mesh comparison.
+  const faces=data.indices,visible=[];
+  for(let i=0;i<faces.length;i+=3){
+   if(Math.max(...faces.slice(i,i+3).map(k=>data.points[3*k+1]))<808)visible.push(faces[i],faces[i+1],faces[i+2]);
+  }
+  geo.setIndex(visible);
+  // Continue the existing neck rings up into the new jaw, with a single surface.
+  const p=geo.attributes.position;
+  for(let i=0;i<p.count;i++){
+   const y=p.getY(i);
+   if(y<780||y>808)continue;
+   const t=T.MathUtils.smoothstep(y,780,806);
+   p.setXYZ(i,p.getX(i)*(1-.12*t),y+43*t,p.getZ(i)+3*t);
+  }
+  geo.computeVertexNormals();
+  geo.setAttribute('rest',p.clone());
+ }
  add(g,geo,bare?clay:complexion(),'Anatomy');
  for(const s of [-1,1]){
   if(bare)ball(g,clay,[16.7*s,868,65.5],[7.6,7.6,7.6]);

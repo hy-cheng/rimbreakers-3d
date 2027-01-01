@@ -1,4 +1,5 @@
 
+import {likeness} from './sculpt';
 import {makeHead} from './head';
 import {makeKit} from './kit';
 import {body} from './body';
@@ -13,9 +14,10 @@ export function build(bare=false,tall=false){
   return root;
  }
  const hair=makeHead();
- hair.position.set(0,807,32);
- hair.scale.set(1.025,1.195,1.24);
- root.add(hair,makeKit());
+ hair.position.set(0,808,28);
+ hair.scale.set(1.005,1.09,1.205);
+ root.add(makeKit());
+ likeness(root,hair);
  if(tall)lengthen(root);
  outline(root);return root;
 }
