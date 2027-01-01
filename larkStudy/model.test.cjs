@@ -25,3 +25,18 @@ for(const bare of [false,true])test(bare?'Bare mannequin':'Dressed mannequin',()
  assert.ok(anatomy.index.array.every(i=>i<anatomy.attributes.position.count));
  assert.ok(Math.abs(low)<10&&high>920&&high<965);
 });
+test('Tall version keeps the head, hands and feet at source scale',()=>{
+ const model=mod.exports.build(false,true);
+ const p=model.getObjectByName('Anatomy').geometry.attributes.position;
+ const src=require('./anatomy.json').points;
+ for(let i=0;i<p.count;i++){
+  const [x,y,z]=src.slice(3*i,3*i+3);
+  if(y>571||Math.abs(x)>166||y<88){
+   assert.ok(Math.abs(p.getX(i)-x)<.001&&Math.abs(p.getZ(i)-z)<.001);
+   assert.ok(Math.abs(p.getY(i)-y-(y<88?0:110))<.001);
+  }
+ }
+ const original=mod.exports.build();
+ const shoes=o=>o.children.filter(c=>c.name==='Footwear').map(c=>c.toJSON().object.matrix);
+ assert.deepEqual(shoes(model),shoes(original));
+});
