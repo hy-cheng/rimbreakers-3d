@@ -183,7 +183,7 @@ test('redraw and pause give one pose and a rewind gives none',()=>{
 });
 
 // Recorded AI games: a rattled winner, a tie into overtime, and a dunk.
-for(const [name,seed,ticks,tie] of [['three for the win',56,1234],['tie into overtime',64,1200,true],['dunk for the win',1648,1243]])
+for(const [name,seed,ticks,tie] of [['three for the win',56,1234],['tie into overtime',64,1200,true],['dunk for the win',1648,1249]])
   test('real '+name+' holds supports, bones and head speed',async()=>{
     const sim=new WasmSimClient();
     sim.mod=await (await import('../../../public/sim/rimbreakers_sim.mjs')).default();

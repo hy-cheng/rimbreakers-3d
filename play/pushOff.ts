@@ -109,6 +109,11 @@ export function createPushOff(){
       if(!plant)continue;
       const t=(s.live-plant.time)*60;
       if(t<=0||t>=13){plants.delete(i);continue;}
+      // A running gather already owns the braking step. The small hop
+      // on its approach clock is not the jump that sends the shot.
+      if(f.runningGather&&p.actionAge<.15){
+        plants.delete(i);continue;
+      }
       const defense=a===A.Block||a===A.ReboundGrab||a===A.Contest;
       if(s.blocked&&a!==A.Block){plants.delete(i);continue;}
       const shot=a>=A.Spin_CW&&a<=A.Spin_CCW||a>=A.ShotGather&&a<=A.Dunk_AlleyOop||a===A.JumpPass||
@@ -158,7 +163,11 @@ export function createPushOff(){
         const retain=settle&&k===post&&recent;
         const pitch=retain?pin.basePitch:pin.pitch;
         const rotation=retain?pin.baseTurn:pin.rotation;
-        const toe=Math.max(pitch*(1-roll),.73*roll);
+        // Mirror the early heel with the fitted shooting hand. The action
+        // side alone does not tell us which arm received the last dribble.
+        const lift=f.driveHand&&p.hold>=.6*p.actionSpan;
+        const lead=k===(f.driveHand<0?0:1);
+        const toe=lift?Math.max(pitch,1.04-.25*smooth((t-1)/5)-(lead?.61*(1-smooth((t-1)/2)):0)):Math.max(pitch*(1-roll),.73*roll);
         const target=rotation.clone().multiply(new Quaternion().setFromAxisAngle(up,toe-pitch));
         foot.rotation.slerp(target,pinWeight);
         foot.rotation.multiply(new Quaternion().setFromAxisAngle(up,(toe-tread(foot.rotation))*weight));
@@ -172,6 +181,10 @@ export function createPushOff(){
         anchor.y=floor+Math.max(0,pin.gap)*(1-(settle?smooth(t):roll));
         const goal=foot.at.lerp(anchor,pinWeight);
         const length=f.pose[j].at.distanceTo(f.pose[j+1].at)+f.pose[j+1].at.distanceTo(f.pose[j+2].at);
+        if(lift&&lead&&t<1.5){
+          const reach=Math.sqrt(Math.max(0,(.98*length)**2-(goal.x-hip.x)**2-(goal.z-hip.z)**2));
+          goal.y=Math.max(hip.y-reach,floor+.044/u);
+        }
         const span=Math.sqrt(Math.max(0,(length-.54)**2-(goal.x-hip.x)**2-(goal.z-hip.z)**2));
         const drive=weight*smooth((t-1)/3);
         // Lowering the pelvis must not drag a recovering shoe back

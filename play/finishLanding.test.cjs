@@ -135,7 +135,8 @@ test('performance runs both steps',()=>{
   assert.match(wired,/finishLanding\.settle\(s,actors\)/);
 });
 
-for(const [seed,tie,score] of [[454,true,'2,2'],[100,true,'6,6'],[491,false,'2,0'],[1648,false,'2,0']])
+// Re-recorded on the 57-tick Quick clock. Seed 454 now goes to overtime on a miss.
+for(const [seed,tie,score] of [[1894,true,'2,2'],[100,true,'6,6'],[491,false,'2,0'],[1648,false,'2,0']])
   test('real dunk '+seed+(tie?' into overtime':' for the win')+' lands before anyone celebrates',async()=>{
     const end=await ending(seed),slot=end.before.owner;
     assert.equal(end.tie,tie);assert.equal(end.final.score.join(),score);
@@ -162,7 +163,8 @@ for(const [seed,tie,score] of [[454,true,'2,2'],[100,true,'6,6'],[491,false,'2,0
     }
   });
 
-for(const [seed,slots] of [[193,[1]],[290,[2,5]],[80,[2,5]],[92,[1,5]]])
+// Seed 193 now goes to overtime. This horn still catches slot 1 airborne.
+for(const [seed,slots] of [[73,[1]],[290,[2,5]],[80,[2,5]],[92,[1,5]]])
   test('real horn '+seed+' brings its jumpers down',async()=>{
     const end=await ending(seed),hold=film(end).filter(r=>r.tick>=0);
     assert.equal(end.tie,false);

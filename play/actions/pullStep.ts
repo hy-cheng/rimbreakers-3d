@@ -148,7 +148,7 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
     const duration=load?(receiving?.347:.337):.36;
     if(seconds>=duration){active=false;return;}
     const weight=load
-      ?receiving?1-smooth((seconds-.204)/.143):1-smooth((seconds-.16)/.177)
+      ?receiving?1-smooth((seconds-.204)/.143):1-smooth((seconds-.14)/.15)
       :1-smooth((seconds-.257)/.103);
     // Carry the belt into the stop instead of playing the high catch's
     // preliminary hop. Preserve the hand-to-pocket path and let the
@@ -184,7 +184,7 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
     if(!receiving&&seconds<.123)for(const side of sides){
       const j=armJoint(side),arm=hands[side>0?1:0],on=handle===side;
       const shoulder=pose[j].at,w=pose[j+2];
-      const t=clamp(seconds/(on?.073:.123)),q=smooth(t);
+      const t=clamp(seconds/(on?.073:.123)),q=on?smooth(t):t*(1.15+t*(.7-.85*t));
       if(q>=1||on&&arm.rim.length()*unit>=.305)continue;
       if(on){
         axis.copy(w.at).add(origin).sub(ball);
@@ -288,7 +288,7 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
           gap=Math.min(gap,axis.copy(w.at).add(origin).distanceTo(ball)*unit);
         }
         if(gap>.35){
-          toss.subVectors(ball,drop).setY(0).multiplyScalar(1/dt).clampLength(0,4/unit);
+          toss.subVectors(ball,drop).setY(0).multiplyScalar(1/dt).clampLength(0,7/unit);
           down=speed;
         }
       }
@@ -296,19 +296,19 @@ export function createPullStep(b:Body,carryPalm:(pose:Pose,side:Side,to:Vector3,
       return;
     }
     const pick=p.actionId===A.ShotGather&&p.shotCue===1&&!p.lay&&p.actionSpan>.35;
-    if(dribbling&&down&&pick&&ball.y>drop.y){
+    if(dribbling&&down&&pick){
       const travel=(drop.y*unit-radius)/Math.max(4.1,down);
       fall=dt*Math.max(1,Math.round(Math.min(.104,travel)/dt));
       air=0;
       // Even a quick release needs the last return back in the pocket.
-      up=clamp((pose[Joint.Hip].at.y*unit+.34)/11,.108,.116);
+      up=clamp((pose[Joint.Hip].at.y*unit+.34)/9.7,.121,.136);
     }
     dribbling=false;
     if(air<0)return;
     air+=dt;
     if(!pick&&p.actionId!==A.PumpFake||air>=fall+up){air=-1;return;}
     const u=clamp((air-fall)/up),q=clamp(air/fall);
-    const rise=1-(1-u)*(1-u*.195);
+    const rise=u*(1.19+u*(.62-.81*u));
     at.copy(drop).addScaledVector(toss,fall*q);
     at.y=mix(drop.y,radius/unit,q);
     const height=mix(at.y,ball.y,rise);

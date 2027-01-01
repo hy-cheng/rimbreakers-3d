@@ -1,3 +1,4 @@
+import {createActionBlend,createGripTransfer,createCatchCushion} from './actionBlend';
 import {createDreamShake} from './actions/dreamShake';
 import {createLanding,createPushOff} from './pushOff';
 import {applyContestedFinish,createFinishGaze,createShieldFinish} from './contestedFinish';
@@ -366,6 +367,8 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     const driver=createDriver(b,bodies);
     return {id:p.id,...view(b,p),b,driver,secondary:liveInertia(),frame:undefined as Frame|undefined,floor:p};
   });
+  const transfer=createGripTransfer(),cushion=createCatchCushion();
+  const transitions=bodies.map(createActionBlend);
   let sampled=-Infinity,paused=false;
   const shown=v();
   const press=createSplitPress();
@@ -440,12 +443,10 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     // The driver reuses its frame. Keep the press pose on the display side.
     if(carrier?.frame&&s.players[s.owner]?.pose==='Carry_Split')carrier.frame={...carrier.frame};
     press.apply(s,carrier?.frame,leatherWorld,carrier?.b.unit??1,radius);
-    for(const actor of actors){
-      const frame=actor.frame!;
-      frame.inertia=actor.secondary.sample(frame.pose,frame.origin,s.live,frame.speed);
-    }
     runGather.remember(s,actors);
+    transfer.apply(s,actors,leatherWorld);
     passArc.apply(s,actors,leatherWorld);
+    const receiver=cushion.apply(s,actors,leatherWorld);
     finishLoad.apply(s,actors);
     landing.apply(s,actors);
     pushOff.apply(s,actors);
@@ -456,6 +457,14 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     finishLanding.settle(s,actors);
     dreamShake.apply(s,actors,leatherWorld,radius);
     expiry.apply(state,actors,leatherWorld);
+    for(const p of s.players){
+      const actor=actors[p.index];
+      actor.frame=transitions[p.index].sample(s,p,actor.frame!,leatherWorld,p.index===s.owner?transfer:p.index===receiver?cushion.hand:undefined);
+    }
+    for(const actor of actors){
+      const frame=actor.frame!;
+      frame.inertia=actor.secondary.sample(frame.pose,frame.origin,s.live,frame.speed);
+    }
     sampled=state.live;paused=!!state.paused;shown.copy(leatherWorld);
   }
   function reset(){
@@ -468,10 +477,12 @@ export function createPerformance<T extends object>(state:MatchState,view:(b:Bod
     exitArms.reset();
     passArrival.reset();
     passArc.reset();
+    transfer.reset();cushion.reset();
     blockedLanding.reset();lobRoom.reset();challengeRise.reset();passBlock.reset();denyRoom.reset();contestLaunch.reset();
     setPick.reset();catchLane.reset();resetDelivery(actors);
     flight.reset();swat.reset();runGather.reset();pressure.reset();turnGuard.reset();descent.reset();launch.reset();redirect.reset();reload.reset();grounded.reset();postSpace.reset();emptyHand.reset();receiveLow.reset();
     for(const track of screenFalls)track.reset();
+    for(const transition of transitions)transition.reset();
     pickStun.reset();
     for(const a of actors){a.driver.reset();a.secondary.reset();}
   }

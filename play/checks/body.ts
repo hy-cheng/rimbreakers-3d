@@ -3,6 +3,7 @@ import {EWebAction as A,PlayPhase as P,type MatchState,type PlayerState} from '.
 import {ankleY,armJoint,armLength,foreLength,hipY,Joint,kneeY,legJoint,v,wrap} from '../../../../src/render/toon/mesh';
 import {sides,type Body} from '../../../../src/render/toon/roster';
 import type {Finding,Frame} from './types';
+import {kneeStep} from './launch';
 
 const deg=180/Math.PI;
 const windowLength=24;
@@ -11,7 +12,7 @@ function sample(){
   return {arms:[swing(),swing()],twist:0,x:0,z:0,direction:0};
 }
 const history=(j:number,bone:'arm'|'leg')=>({
-  j,bone,prevTop:v(),prevLow:v(),reversed:0,locked:0,
+  j,bone,prevTop:v(),prevLow:v(),reversed:0,locked:0,flex:NaN,
   a:bone==='arm'?armLength:hipY-kneeY,b:bone==='arm'?foreLength:kneeY-ankleY
 });
 
@@ -81,7 +82,13 @@ export function createBodyRules(b:Body){
         const jump=Math.max(top.angleTo(c.prevTop),low.angleTo(c.prevLow))*deg/(dt*60);
         const limit=arm?48:36;
         if(jump>limit)flag('limb-snap',key,jump,limit,'°/frame','Limb changes direction abruptly relative to the body.',jump>74,2);
+        // Two moderate swings in opposite directions can hide a large
+        // change of the included angle at the knee.
+        const opening=(c.flex-angle)/(dt*60);
+        if(!arm&&opening>kneeStep.review)flag('knee-snap',key,opening,kneeStep.review,
+          '°/frame','Knee straightens abruptly. Check the plant and toe-off.',opening>kneeStep.error,2);
       }
+      c.flex=active?angle:NaN;
       c.prevTop.copy(top);c.prevLow.copy(low);
       cross.crossVectors(top,low);
       // Only classify a clear sagittal hinge. A raised shooting arm,

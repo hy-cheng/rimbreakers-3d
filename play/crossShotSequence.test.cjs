@@ -29,7 +29,7 @@ async function replay(first,shot,side=1){
   cam.setCameraMode('broadcast');
   cam.resize(960,540);
   let held=0,cast;
-  for(let t=1;t<=220;t++){
+  for(let t=1;t<=224;t++){
     const next=shot?(t>=166&&t<190?1:0):t===166?8:t>178?16:0;
     const s=sim.stepRaw({
       moveX:t<=120?0:t<166?.56:shot?0:.8,moveY:shot||t<166?0:.6*side,
@@ -51,7 +51,7 @@ async function replay(first,shot,side=1){
     const chest=pose[Joint.Chest].at.clone().add(origin).multiplyScalar(unit);
     const wrist=pose[Joint.RFore].rotation.clone().invert().multiply(pose[Joint.RPalm].rotation);
     const pad=Math.min(...pose.slice(19,38).map(j=>j.at.clone().add(origin).multiplyScalar(unit).distanceTo(ball)));
-    rows[t]={action:p.actionId,hip:(pose[Joint.Hip].at.y+origin.y)*unit,
+    rows[t]={action:p.actionId,ball:ball.y,hip:(pose[Joint.Hip].at.y+origin.y)*unit,
       wrist,pad,held:cast.actors[0].frame.contact,
       side:(chest.x-p.x)*p.faceY-(chest.z-p.y)*p.faceX,
       right:foot(Joint.RFoot),left:foot(Joint.LFoot),
@@ -64,14 +64,20 @@ test('Quick transfers support from the inside shoe to the outside before the dri
   for(const first of [8,50,10])for(const side of [-1,1]){
     const r=await replay(first,false,side);
     assert.equal(r[166].action,side>0?A.Crossover_R:A.Crossover_L);
-    assert.equal(r[220].action,A.Dribble);
-    for(let t=185;t<=199;t++){
+    assert.equal(r[222].action,r[166].action);
+    assert.equal(r[223].action,A.Dribble);
+    // Sample the same source frames on the 57-tick Quick clock.
+    for(const t of [176,209]){
+      assert.ok(Math.abs(r[t].ball-.149)<.002&&r[t-1].ball>.22&&r[t+1].ball>.22,
+        `#${first} T${t} single floor contact`);
+    }
+    for(let t=186;t<=201;t++){
       assert.ok(Math.min(r[t].left,r[t].right)<.02,`#${first} T${t} both shoes clear in the sell`);
     }
     const [lead,trail]=side>0?['left','right']:['right','left'];
-    assert.ok(r[187][lead]>.035&&r[187][trail]<.02);
-    assert.ok(r[194][trail]>.035&&r[194][lead]<.02);
-    assert.ok(r[202].side*side>.18&&r[215].side*side<-.15,'chest crosses the stance');
+    assert.ok(r[188][lead]>.035&&r[188][trail]<.02);
+    assert.ok(r[196][trail]>.035&&r[196][lead]<.02);
+    assert.ok(r[204].side*side>.18&&r[218].side*side<-.15,'chest crosses the stance');
   }
 });
 

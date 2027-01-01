@@ -17,6 +17,7 @@ import {armJoint,Joint,legJoint,v,tau as TAU} from '../../../src/render/toon/mes
 import fit from '../../../src/render/toon/cuts.json';
 import {paintedBall} from './leather';
 import {createBallSpin} from './ballSpin';
+import {createBallSmear} from './ballSmear';
 import {gameBallRadius as radius} from './size';
 import {createPerformance,type Frame} from './performance';
 import {createRimRattle} from './rimRattle';
@@ -131,6 +132,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
   const finishReaction=createFinishReaction(),stride=createFinishStride(),follow=createFinishFollow();
   const moments=createMomentClock(),acting=createMomentActing(),clearance=createSoloClearance();
   const motionFX=createPlayerMotion(scene),dust=createFootDust(scene);
+  const exposure=createBallSmear(scene);
   let last:MatchState|undefined;
   let view:CourtCamera|undefined;
   // Advance support and secondary motion at 60 Hz, even when the display
@@ -152,10 +154,9 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     acting.apply(s,actors,m);
     stride.apply(s,actors);
     finishReaction.apply(s,actors,ball.position);
-    if(gear){
-      gear.sample(s,actors,ball.position,cam);
-      ball.edgeOpacity.value=1-gear.shroud;
-    }
+    gear?.sample(s,actors,ball.position,cam);
+    const carrier=actors[s.owner];
+    exposure.sample(cam,s,ball.position,carrier?.frame,carrier?.b.unit??1);
     motionFX.sample(m,actors,s);
     dust.sample(s,actors);
   }
@@ -194,12 +195,13 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     trackAlertBall(cam.project(ball.position.x,ball.position.z,ball.position.y));
     const m=momentFor(cam);
     goalDepth.update(cam);
+    ball.edgeOpacity.value=exposure.prepare(cam,1-(gear?.shroud??0),ball.shutter);
     motionFX.prepare(renderer,cam.lens,m,actors);
     renderer.render(scene,cam.lens);
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
   };
   function resetEffects(){
-    gear?.reset();ball.edgeOpacity.value=1;
+    gear?.reset();exposure.reset();ball.edgeOpacity.value=1;ball.shutter?.set(0,0);
     moments.reset();acting.reset();finishReaction.reset();stride.reset();follow.reset();clearance.reset();motionFX.reset();dust.reset();
     view=undefined;
   }
@@ -211,7 +213,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     motion.reset();
   }
   function dispose(){
-    resetEffects();gear?.dispose();motionFX.dispose();dust.dispose();
+    resetEffects();gear?.dispose();exposure.dispose();motionFX.dispose();dust.dispose();
     goalDepth.dispose();
     rim.reset();rattle.reset();
     for(const a of actors)a.model.dispose();
