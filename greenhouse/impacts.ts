@@ -6,6 +6,7 @@ import {
 import { EWebAction as A, PlayPhase as Phase, type MatchState } from '../../sim/types';
 import type { Moment } from '../play/moment';
 import { installImpacts } from './active';
+import { specials } from './specials';
 
 // Original basketball effects. Use Nixie's seeded simulation and one batched
 // ink brush, rather than loading a film atlas or running a second scene.
@@ -172,10 +173,11 @@ function burst(scene:Scene,count:number){
 
 export function impacts(scene:Scene){
   const floor=burst(scene,12),hit=burst(scene,capacity);
+  const show=scene.userData.greenhouse?specials(scene,scene.userData.greenhouse):undefined;
   const point=new Vector3();
   let last:MatchState|undefined,previous=-1,beat=-1;
   function reset(){
-    last=undefined;previous=beat=-1;floor.reset();hit.reset();
+    last=undefined;previous=beat=-1;floor.reset();hit.reset();show?.reset();
   }
   function sample(m:Moment|undefined,s:MatchState,leather?:Vector3){
     if(s.paused||s===last)return;
@@ -206,9 +208,10 @@ export function impacts(scene:Scene){
         &&owner.shotGradeAge<.034&&(prev.players[s.owner].shotGradeAge<0||prev.players[s.owner].shotGradeAge>owner.shotGradeAge)){
       hit.start('clean',leather??point.set(s.ballX,s.ballZ,s.ballY),.63,.82,seed);
     }
+    show?.sample(m,s,leather??point.set(s.ballX,s.ballZ,s.ballY));
     floor.step();hit.step();
   }
-  return {sample,reset,dispose(){floor.dispose();hit.dispose();}};
+  return {sample,reset,dispose(){floor.dispose();hit.dispose();show?.dispose();}};
 }
 
 installImpacts(impacts);

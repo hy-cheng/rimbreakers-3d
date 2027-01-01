@@ -135,6 +135,64 @@ function frame(t,values={},player={}){
   }],phase:Phase.Carry,blocked:false,ballX:4,ballY:12,ballZ:1.32,...values};
 }
 
+test('gear activations select eight distinct court shapes and recycle their geometry',()=>{
+  const scene=new Scene(),paint=createPaint(),gear={cues:[],reduced:false};
+  scene.userData.greenhouse={light:paint.flare,gear};
+  const fx=makeImpacts(scene),item=scene.children[2],ball=new Vector3(1,2,3);
+  const mesh=item.children[1],buffer=mesh.geometry.attributes.position;
+  let t=1;
+  const seen=new Set();
+  for(const [id,style] of Object.entries({happyFeet:'sweep',airMail:'strike',frequentFlyer:'burst',
+    noFly:'claw',mobileWall:'bell',highRise:'bloom',spinCycle:'sunwheel',overdrive:'storm'})){
+    const cue={id,slot:0,age:0,serial:t,tier:3,phase:id==='airMail'?'pass':'trigger',duration:90};
+    gear.cues=[cue];
+    for(;cue.age<72;cue.age++){
+      ball.y=2+.01*cue.age;
+      fx.sample(undefined,frame(t++,{},{x:1,y:3,z:0}),ball);
+      if(cue.age===10){
+        assert.equal(item.name,'Greenhouse / '+style);
+        assert.ok(item.visible&&paint.flare.flareTint.value.some(x=>x>0));
+        assert.equal(mesh.geometry.attributes.position,buffer);
+        const count=mesh.geometry.drawRange.count;
+        assert.ok(count>0&&count<=mesh.geometry.index.count);
+        const xyz=buffer.array.slice(0,count+6);
+        assert.ok(xyz.every(Number.isFinite));
+        seen.add(JSON.stringify(xyz.slice(0,24)));
+      }
+    }
+    assert.equal(item.visible,false);
+  }
+  assert.equal(seen.size,8);
+  fx.dispose();paint.dispose();
+  assert.equal(scene.children.length,0);
+});
+
+test('a shot waits for release, and an Ultimate only slams on a confirmed hit',()=>{
+  const scene=new Scene(),paint=createPaint(),gear={cues:[],reduced:false};
+  scene.userData.greenhouse={light:paint.flare,gear};
+  const fx=makeImpacts(scene),[,,item,ult]=scene.children,ball=new Vector3(1,2,3);
+  const cue={id:'fadeOnly',slot:0,age:0,serial:1,tier:2,phase:'shot',duration:Infinity};
+  gear.cues=[cue];
+  fx.sample(undefined,frame(1),ball);
+  assert.equal(item.visible,false);
+  cue.age=40;
+  fx.sample(undefined,frame(2,{phase:Phase.Shot}),ball);
+  assert.equal(item.name,'Greenhouse / strike');
+  const m={id:3,name:'Dunk of Death',kind:'death',owner:0,hitAge:-1,launchAge:-1,
+    age:0,dunk:true,launch:new Vector3(2,0,3),rim:new Vector3(4,3,5)};
+  const sample=t=>fx.sample(m,frame(t,{},{x:1,y:2,z:0}),ball);
+  sample(3);
+  assert.match(ult.name,/bloom$/);
+  m.launchAge=0;m.age++;sample(4);
+  assert.match(ult.name,/sunwheel$/);
+  m.launchAge++;m.hitAge=0;m.age++;sample(5);
+  assert.match(ult.name,/storm$/);
+  assert.equal(ult.children[0].position.x,m.rim.x);
+  gear.reduced=true;m.age++;sample(6);
+  assert.ok(!item.visible&&!ult.visible&&paint.flare.flareTint.value.every(x=>x===0));
+  fx.dispose();paint.dispose();
+});
+
 test('the perfect release follows the rendered ball, does not run twice and recycles the same two batches',()=>{
   const scene=new Scene(),fx=makeImpacts(scene),[floor,hit]=scene.children;
   const leather=new Vector3(.11,2.54,-.99);

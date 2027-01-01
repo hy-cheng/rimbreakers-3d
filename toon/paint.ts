@@ -162,6 +162,9 @@ const vertexShader = /* glsl */`
 const fragmentShader = /* glsl */`
   #include <common>
   uniform float illustration;
+  #if defined(GREENHOUSE) && !defined(CONTOUR)
+    uniform vec3 flarePosition, flareTint;
+  #endif
   #ifndef PRINT
     uniform float portraitMask,noseY;
     varying vec4 vFlow;
@@ -422,6 +425,13 @@ const fragmentShader = /* glsl */`
         metal+=vec3(.88,.71,.46)*(flash*.72+.47*cut(facing,.96,.018));
         base=mix(base,metal,brass*.88);
       #endif
+      #ifdef GREENHOUSE
+        vec3 toLight=(viewMatrix*vec4(flarePosition,1.)).xyz+vEye;
+        float d2=dot(toLight,toLight);
+        float glow=max(0.,1.-d2*.105);
+        float turn=max(0.,dot(n,toLight)*inversesqrt(.002+d2));
+        base+=flareTint*glow*glow*(.13+.58*turn+.29*(1.-facing))*(1.-.78*face)*(1.-base*.63);
+      #endif
       gl_FragColor = vec4(mix(base,paper,protectedInk),1.);
     #endif
     #include <colorspace_fragment>
@@ -429,13 +439,14 @@ const fragmentShader = /* glsl */`
 `;
 
 export function createPaint() {
+  const flare={flarePosition:{value:new Float32Array(3)},flareTint:{value:new Float32Array(3)}};
   const pixel = new Vector2(1.7/1600,1.7/900);
   const mode=greenhouse?'#define GREENHOUSE 1\n':'';
   const base = {vertexShader:mode+vertexShader,fragmentShader:mode+fragmentShader,vertexColors:true,toneMapped:false};
   const mask = bakeFaceLight();
   function portrait() {
     const material = new ShaderMaterial({...base,lights:true,side:DoubleSide,
-      uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
+      uniforms:{...UniformsUtils.clone(UniformsLib.lights),...flare,pixel:{value:pixel},
         illustration:{value:1},portraitMask:{value:.93},noseY:{value:-3.79},palette:{value:hairPalette()},
         faceMask:{value:mask},fringeDepth:{value:null}}});
     Object.assign(material.defaultAttributeValues,{headArt:[0,0,0],tailoring:[0,0,0,1],lockFlow:[0,0,0,0]});
@@ -465,7 +476,7 @@ export function createPaint() {
     const finish=clothFinish(label,texture?.name);
     if(finish)defines.TEXTILE=finish;
     const mat=new ShaderMaterial({...base,lights:true,side:DoubleSide,defines,
-      uniforms:{...UniformsUtils.clone(UniformsLib.lights),pixel:{value:pixel},
+      uniforms:{...UniformsUtils.clone(UniformsLib.lights),...flare,pixel:{value:pixel},
         illustration:{value:1},lettering:{value:texture},armPaint:{value:arms},sockets:{value:offset}}});
     mat.name=label;
     return mat;
@@ -479,5 +490,5 @@ export function createPaint() {
   }
   const bodyInk=new ShaderMaterial({...base,side:BackSide,defines:{PRINT:1,CONTOUR:1},uniforms:{pixel:{value:pixel}}});
   const dispose=()=>{fill.dispose();ink.dispose();bodyInk.dispose();mask.dispose();};
-  return {fill,portrait,fitHair,cloth,ink,bodyInk,resize,dispose};
+  return {fill,portrait,fitHair,cloth,ink,bodyInk,resize,dispose,flare};
 }

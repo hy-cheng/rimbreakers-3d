@@ -68,6 +68,7 @@ export function createCircuitPlayers(visualIds:readonly (OpponentId|AdditionalLo
   const ids=Array.from(visualIds);
   for(const id of ids)if(id!==null&&id!=='ellis'&&id!=='darius'&&!additionalLook(id)&&!opponentIds.includes(id))throw Error('Unknown Circuit appearance '+id);
   return new CourtPlayers({
+    gearView:gear,
     gear:gear?scene=>createGearEffects(scene,gear):undefined,
     clearance,
     fit(player){
