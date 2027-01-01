@@ -152,7 +152,10 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     acting.apply(s,actors,m);
     stride.apply(s,actors);
     finishReaction.apply(s,actors,ball.position);
-    gear?.sample(s,actors,ball.position);
+    if(gear){
+      gear.sample(s,actors,ball.position,cam);
+      ball.edgeOpacity.value=1-gear.shroud;
+    }
     motionFX.sample(m,actors,s);
     dust.sample(s,actors);
   }
@@ -196,7 +199,7 @@ export function createCast(state:MatchState,appearance?:CastAppearance) {
     c.drawImage(renderer.domElement,0,0,cam.width,cam.height);
   };
   function resetEffects(){
-    gear?.reset();
+    gear?.reset();ball.edgeOpacity.value=1;
     moments.reset();acting.reset();finishReaction.reset();stride.reset();follow.reset();clearance.reset();motionFX.reset();dust.reset();
     view=undefined;
   }

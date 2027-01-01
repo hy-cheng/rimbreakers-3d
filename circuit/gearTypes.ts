@@ -1,4 +1,5 @@
 import type { Scene, Vector3 } from 'three';
+import type { CourtCamera } from '../court';
 import type { MatchState, PlayerState } from '../../sim/types';
 import type { Frame } from '../play/performance';
 import type { makeModel } from '../toon/rig';
@@ -23,9 +24,10 @@ export type GearCue = {
   serial: number;
 };
 
-export type GearView = { cues: readonly GearCue[]; reduced: boolean };
+export type GearView = { cues: readonly GearCue[]; reduced: boolean; pickpockets?: readonly number[] };
 export type GearEffects = {
-  sample(state: MatchState, actors: readonly GearActor[], ball: Vector3): void;
+  sample(state: MatchState, actors: readonly GearActor[], ball: Vector3, cam: CourtCamera): void;
+  readonly shroud: number;
   paint(actor: GearActor): Frame | undefined;
   reset(): void;
   dispose(): void;

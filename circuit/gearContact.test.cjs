@@ -13,7 +13,7 @@ const mod={};
 new Function('module','require','document','Path2D',outputFiles[0].text)(mod,require,{createElement:()=>({getContext:()=>new Proxy({}, {get:()=>()=>({})})})},class {});
 const {createGearContact,rest,athlete,fitCourtHeight,Joint,A,Scene,Vector3}=mod.exports;
 
-const ids=['noFly','pickpocket','butterfingers','mobileWall','bigPost','tooSmall','happyFeet','personalSpace',
+const ids=['noFly','butterfingers','mobileWall','bigPost','tooSmall','happyFeet','personalSpace',
   'spinCycle','sideStepper','fadeOnly','cloudWalker','frontcourt','pitStop','secondServing','rollGod','heatCheck'];
 const spots=[[0,0],[3,1],[-3,2],[0,.8],[4,4],[-4,4]];
 // Six stock bodies. The activated hand sweeps and the shooter retreats.
@@ -91,7 +91,7 @@ test('other phases, another artist’s gear, missing poses and reduced motion st
   const show=(c,reduced=false)=>{s.fx.sample(f.state,f.actors,f.ball,[c],reduced);return s.mesh.visible;};
   for(const phase of ['launch','post','shot','pass'])assert.equal(show(cue('noFly',5,{phase})),false);
   for(const id of ['overdrive','afterburner','diesel','headStart','frequentFlyer','runway','oneWay','highRise',
-    'ghostPass','airMail','captainHook','glassArtist'])assert.equal(show(cue(id,5)),false,id);
+    'pickpocket','ghostPass','airMail','captainHook','glassArtist'])assert.equal(show(cue(id,5)),false,id);
   assert.equal(show(cue('mobileWall',5)),true);
   assert.equal(show(cue('mobileWall',5),true),false);
   f.actors[0].frame=undefined;
@@ -103,7 +103,7 @@ test('the physical motions keep their own direction and height',()=>{
   for(const id of ['personalSpace','sideStepper','fadeOnly'])assert.ok(mean(run(id,12),'dz')>.5,id);
   for(const id of ['mobileWall','bigPost','personalSpace','sideStepper','spinCycle'])
     assert.ok(Math.max(...run(id,10).map(o=>o.y))<.65,id);
-  for(const id of ['noFly','pickpocket','secondServing','rollGod'])assert.ok(mean(run(id,8),'y')>.5,id);
+  for(const id of ['noFly','secondServing','rollGod'])assert.ok(mean(run(id,8),'y')>.5,id);
   assert.ok(mean(run('frontcourt',20),'dy')>.9);
   assert.ok(mean(run('secondServing',8),'dy')<-.8);
 });
@@ -122,7 +122,7 @@ test('a screen bursts where the teammate hit the defender',()=>{
 });
 test('a carried ball stays clean',()=>{
   const s=stage();
-  for(const id of ['secondServing','pickpocket','butterfingers','heatCheck'])for(let t=0;t<30;t++){
+  for(const id of ['secondServing','butterfingers','heatCheck'])for(let t=0;t<30;t++){
     const f=play(t,{owner:0}),a=f.actors[0];
     f.ball.copy(a.frame.pose[Joint.RFingers].at).add(a.frame.origin).multiplyScalar(a.b.unit);
     s.fx.sample(f.state,f.actors,f.ball,[cue(id,t)],false);

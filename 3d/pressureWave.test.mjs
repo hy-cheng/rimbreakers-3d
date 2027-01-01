@@ -272,4 +272,66 @@ for (const live of [3, 9]) { // Seeks back and forward.
   assert.ok(phone.geometry.instanceCount < desktop.geometry.instanceCount);
   mobile=false;
 }
+{ // Gear takeoffs reuse the signature front without touching the rim.
+  const front = (age, more = {}) => ({ slot: 4, at: new Vector3(3, 0, 2), age, reduced: false, ...more });
+  const gear = (live, ...fronts) => ({ live, fronts });
+  const extra = wave => ({ lens: wave.mesh.getObjectByName('Gear pressure lens'), dust: wave.mesh.getObjectByName('Gear takeoff dust') });
+  const lenses = wave => wave.mesh.children.filter(m => m.visible && /lens/.test(m.name)).length;
+  const dusts = wave => wave.mesh.children.filter(m => m.visible && /dust/.test(m.name)).length;
+  const run = state(4, { phase: P.Carry });
+  const wave = new TakeoffWave();
+  wave.update(run, undefined, undefined);
+  wave.update(run, undefined, gear(4));
+  assert.equal(wave.mesh.children.length, 3, 'games without the gear build nothing');
+  for (let age = 0; age < 32; age++) for (const reduced of [false, true]) {
+    const s = state(4 + age * tick, { phase: P.Carry }), sign = new TakeoffWave(), own = new TakeoffWave();
+    sign.update(s, moment({ launch: new Vector3(3, 0, 2), launchAge: age, reduced }));
+    own.update(s, undefined, gear(s.live, front(age, { reduced })));
+    const a = parts(sign).launch, b = extra(own).lens, dust = sign.mesh.getObjectByName('Takeoff dust');
+    assert.equal(b.visible, a.visible);
+    assert.equal(extra(own).dust.visible, dust.visible);
+    if (a.visible) {
+      assert.deepEqual(values(b), values(a), 'the same lens at signature strength');
+      assert.deepEqual(b.matrixWorld.elements, a.matrixWorld.elements);
+      for (const k of ['floorHalf', 'basket']) assert.deepEqual(b.material.uniforms[k].value, a.material.uniforms[k].value);
+    }
+    if (dust.visible) assert.deepEqual(extra(own).dust.material.uniforms, dust.material.uniforms);
+    assert.ok(!parts(own).slam.visible && !parts(own).launch.visible);
+  }
+  // One front on any shared jump, whichever clock saw it first.
+  for (const [mine, theirs] of [[0, -1], [3, 0], [3, 3], [2, 5]]) {
+    const both = new TakeoffWave(), s = state(5);
+    const m = moment({ owner: 4, strength: .3, launchAge: theirs, hitAge: 2 });
+    both.update(s, m, gear(5, front(mine)));
+    assert.equal(lenses(both), 2, 'one takeoff and the warranted slam');
+    assert.equal(dusts(both), 1);
+    const plain = new TakeoffWave();
+    plain.update(s, m);
+    assert.deepEqual(values(parts(both).slam), values(parts(plain).slam), 'the rim keeps its own strength');
+    if (theirs >= 0) {
+      const full = new TakeoffWave();
+      full.update(s, moment({ launchAge: Math.max(mine, theirs) }));
+      assert.deepEqual(values(parts(both).launch), values(parts(full).launch));
+    }
+  }
+  // A teammate, or the same player's next jump, keeps a separate front.
+  for (const [owner, launchAge] of [[3, 4], [4, 20]]) {
+    const two = new TakeoffWave();
+    two.update(state(5), moment({ owner, launchAge }), gear(5, front(3)));
+    assert.equal(lenses(two), 2);
+  }
+  // Legacy dunks without a cast clock do not double either.
+  const legacy = new TakeoffWave();
+  legacy.update(state(4.22, { playElapsed: .22, dunkTakeoff: .2 }), undefined, gear(4.22, front(1, { slot: 0 })));
+  assert.equal(lenses(legacy), 1);
+  const three = new TakeoffWave(), trio = [3, 4, 5].map(slot => front(slot, { slot }));
+  for (let i = 0; i < 2; i++) three.update(run, undefined, gear(4, ...trio));
+  assert.equal(lenses(three), 3);
+  assert.equal(three.mesh.children.length, 9, 'the extra fronts are reused');
+  three.update(state(2), undefined, gear(4, ...trio));
+  assert.equal(lenses(three), 0, 'a view from before a seek is ignored');
+  three.update(run, undefined, gear(4, ...trio));
+  three.reset();
+  assert.equal(lenses(three) + dusts(three), 0);
+}
 console.log('Pressure wave checks passed');

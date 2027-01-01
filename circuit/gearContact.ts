@@ -10,7 +10,7 @@ import type {GearActor,GearCue} from './gearTypes';
 
 // Another owner draws these activations.
 const elsewhere=new Set(['overdrive','afterburner','diesel','headStart','frequentFlyer','runway',
-  'oneWay','highRise','ghostPass','airMail','captainHook','glassArtist']);
+  'oneWay','highRise','pickpocket','ghostPass','airMail','captainHook','glassArtist']);
 // Every recipe is authored on a 36 tick clock and finishes inside it.
 const span=36,memory=48,stride=12;
 const dust=0,vapor=1,mist=2;
@@ -298,7 +298,6 @@ export function createGearContact(scene:Scene){
     }
     guard=held;
   };
-  const pickpocket:Recipe=(r,t)=>wake(r,t,amount(16),11,2,.068,.60,.05,0);
   const butterfingers:Recipe=(r,t)=>wake(r,t,amount(20),18,3,.078,.52,.17,.24);
 
   const mobileWall:Recipe=(r,t)=>{
@@ -508,7 +507,7 @@ export function createGearContact(scene:Scene){
       emit(p,.064+.03*k,.48*fade(k),roll(r,i,3),vapor,d,1.1);
     }
   };
-  const recipes:Readonly<Record<string,Recipe>>={noFly,pickpocket,butterfingers,mobileWall,bigPost,tooSmall,
+  const recipes:Readonly<Record<string,Recipe>>={noFly,butterfingers,mobileWall,bigPost,tooSmall,
     happyFeet,personalSpace,spinCycle,sideStepper,fadeOnly,cloudWalker,frontcourt,pitStop,secondServing,rollGod};
 
   function reset(){traces.clear();active.clear();count=0;geo.instanceCount=0;mesh.visible=false;}

@@ -5,8 +5,20 @@ import {
 import { PlayPhase, type MatchState } from '../../sim/types';
 import { orbitalShot } from '../abilities';
 import { mobileBudget } from '../mobileBudget';
+import type { CourtCamera } from '../court';
 import type { Moment } from '../play/moment';
 import { createTakeoffDust } from './takeoffDust';
+
+// Takeoffs that ask for the full signature front without a signature play.
+// The cast finds the shoe. Like a moment, the view belongs to one camera.
+export interface Takeoff { slot: number; at: Vector3; age: number; reduced: boolean }
+export interface Takeoffs { live: number; fronts: readonly Takeoff[] }
+const takeoffs = new WeakMap<CourtCamera, Takeoffs>();
+export function takeoffsFor(cam: CourtCamera) { return takeoffs.get(cam); }
+export function setTakeoffs(cam: CourtCamera, t?: Takeoffs) {
+  if (t) takeoffs.set(cam, t);
+  else takeoffs.delete(cam);
+}
 
 // Lengths are world metres and ages are 60 Hz ticks.
 interface Shell {
@@ -118,6 +130,8 @@ const fragmentShader = /* glsl */`
     gl_FragColor = vec4(look(pixelOf(near + radial * shift)), 1.);
   }`;
 
+// Two clocks this close are watching the same jump.
+const sameJump = 12;
 const ease = (t: number) => t * (2 - t);
 
 class PressureLens {
@@ -184,6 +198,9 @@ export class TakeoffWave {
   private readonly dust = createTakeoffDust(mobileBudget());
   private readonly launch: PressureLens;
   private readonly slam: PressureLens;
+  // Made on the first extra takeoff, then reused. Most games never need one.
+  private readonly extras: { lens: PressureLens; dust: ReturnType<typeof createTakeoffDust> }[] = [];
+  private readonly addExtra: () => void;
   private readonly calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   private readonly projected = new Vector3();
   private readonly launchAt = new Vector3();
@@ -205,6 +222,14 @@ export class TakeoffWave {
     this.slam.mesh.renderOrder = 10001;
     this.mesh.name = 'Pressure waves';
     this.mesh.add(this.launch.mesh, this.slam.mesh, this.dust.mesh);
+    this.addExtra = () => {
+      const lens = new PressureLens('Gear pressure lens', launchShell, geometry, capture);
+      const dust = createTakeoffDust(mobileBudget());
+      lens.mesh.renderOrder = 10000;
+      dust.mesh.name = 'Gear takeoff dust';
+      this.extras.push({ lens, dust });
+      this.mesh.add(lens.mesh, dust.mesh);
+    };
   }
 
   private capture(lens: PressureLens, renderer: WebGLRenderer, camera: Camera) {
@@ -236,8 +261,14 @@ export class TakeoffWave {
     renderer.copyFramebufferToTexture(this.texture, u.origin.value);
   }
 
+  private hide() {
+    this.dust.mesh.visible = this.launch.mesh.visible = this.slam.mesh.visible = false;
+    for (const { lens, dust } of this.extras) lens.mesh.visible = dust.mesh.visible = false;
+  }
+
   private clear() {
-    this.dust.mesh.visible = this.launch.mesh.visible = this.slam.mesh.visible = this.fired = false;
+    this.hide();
+    this.fired = false;
     this.owner = this.playTime = this.lastLive = -1;
     this.start = -Infinity;
     this.previous = this.stale = undefined;
@@ -248,10 +279,11 @@ export class TakeoffWave {
     this.texture?.dispose();
     this.texture = undefined;
     this.launch.uniforms.scenery.value = this.slam.uniforms.scenery.value = null;
+    for (const { lens } of this.extras) lens.uniforms.scenery.value = null;
   }
 
-  update(s?: MatchState, m?: Moment) {
-    this.dust.mesh.visible = this.launch.mesh.visible = this.slam.mesh.visible = false;
+  update(s?: MatchState, m?: Moment, gear?: Takeoffs) {
+    this.hide();
     if (!s?.players) return;
     // A seek can deliver either the old moment or the new cast's first
     // observation. Only suppress a moment carried across the discontinuity.
@@ -266,21 +298,46 @@ export class TakeoffWave {
     const half = this.launch.uniforms.floorHalf.value.set((s.courtLen || 24) / 2, (s.courtWid || 15) / 2);
     this.slam.uniforms.floorHalf.value.copy(half);
     this.launch.uniforms.basket.value = this.slam.uniforms.basket.value = half.x - (s.rimInset || 1.5);
-    if (this.stale) return;
+    // A view left over from before a seek is not this jump.
+    const fronts = gear && s.live >= gear.live - .0001 && s.live - gear.live <= .12 ? gear.fronts : [];
+    const shared = this.stale ? undefined : this.play(s, m, fronts);
+    let used = 0;
+    for (const f of fronts) {
+      if (f === shared) continue;
+      if (used === this.extras.length) this.addExtra();
+      const { lens, dust } = this.extras[used++];
+      lens.uniforms.floorHalf.value.copy(half);
+      lens.uniforms.basket.value = this.launch.uniforms.basket.value;
+      lens.show(f.at, f.age, 1, f.reduced);
+      dust.show(f.at, f.age, 1, f.reduced);
+    }
+  }
+
+  // Returns the gear takeoff that shares its jump with the play. One jump
+  // never draws two fronts. The earlier clock leads and gear is full strength.
+  private play(s: MatchState, m: Moment | undefined, fronts: readonly Takeoff[]) {
     if (m && (m.dunk || m.kind === 'ultimate' && (m.name === 'Orbital Three' || m.name === 'High Arc'))) {
       // A high jumper displaces air at the shoe, never at the basket.
       // Separate the physical impulse from the Ultimate's longer trail.
       const force = m.dunk ? m.strength : m.name === 'Orbital Three' ? .85 : .75;
       this.start = -Infinity;
-      this.launch.show(m.launch, m.launchAge, force, m.reduced);
-      this.dust.show(m.launch, m.launchAge, force, m.reduced);
+      const shared = m.launchAge < 0 ? undefined
+        : fronts.find(f => f.slot === m.owner && Math.abs(f.age - m.launchAge) <= sameJump);
+      const first = shared && shared.age > m.launchAge ? shared : undefined;
+      const at = first?.at ?? m.launch, age = first?.age ?? m.launchAge, push = shared ? 1 : force;
+      this.launch.show(at, age, push, m.reduced);
+      this.dust.show(at, age, push, m.reduced);
       // A board break is a maximum slam, even for a regular poster.
       // Keep the approach, takeoff, athlete and ball on their original clocks.
       if (m.dunk) this.slam.show(m.rim, m.hitAge, s.boardBreak && s.boardBreak.side === m.team ? 1 : force, m.reduced);
-    } else if (!m) {
+      return shared;
+    }
+    if (!m) {
       // Legacy snapshots without a cast clock have no reliable shoe position.
       this.watch(s);
-      this.launch.show(this.launchAt, (s.live - this.start) * 60, this.launchStrength, this.calm);
+      const age = (s.live - this.start) * 60;
+      if (!fronts.some(f => f.slot === s.owner && Math.abs(f.age - age) <= sameJump))
+        this.launch.show(this.launchAt, age, this.launchStrength, this.calm);
     }
   }
 

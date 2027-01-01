@@ -4,6 +4,7 @@ import {gameBallRadius} from '../play/height';
 import {armJoint, clamp, Joint, mix, smooth, v} from '../toon/mesh';
 import {sides, type Side} from '../toon/roster';
 import type {GearActor, GearCue} from './gearTypes';
+import {airStrength, createGrowthAir} from './gearGrowthAir';
 
 // High Rise. The athlete swells from the belt up while posting. Only the
 // skinning matrices of the finished drawing change. Pose, bones, legs, feet,
@@ -199,6 +200,7 @@ function display(frame:Frame,parts:Part[]):Frame {
 type Hold={serial:number;from:number;level:number;held:number;flex:number};
 export function createGearGrowth() {
   const rigs=new Map<GearActor['model'],Rig>(),holds=new Map<GearActor['model'],Hold>();
+  const air=createGrowthAir();
   // Call for every actor before model.apply, including without a cue. Apply
   // the original frame. The returned copy only locates the drawn head.
   function paint(actor:GearActor,cues:readonly GearCue[],reduced:boolean):Frame|undefined {
@@ -208,6 +210,7 @@ export function createGearGrowth() {
       c.age>=0&&c.duration>c.age&&(!cue||c.serial>cue.serial))cue=c;
     if(!cue||!frame){
       rigs.get(model)?.hide();
+      air.hide(model);
       holds.delete(model);
       return;
     }
@@ -227,15 +230,18 @@ export function createGearGrowth() {
     const full=inches*.0254/b.unit/(trunk+headShare*(nape+crown));
     const amount=full*hold.level;
     let rig=rigs.get(model);
-    if(amount<1e-6){rig?.hide();return;}
+    if(amount<1e-6){rig?.hide();air.hide(model);return;}
     if(!rig)rigs.set(model,rig=createRig(model));
     build(rig,actor,frame,amount,amount*(1+.24*hold.flex));
     rig.show();
-    return display(frame,rig.parts);
+    const shown=display(frame,rig.parts);
+    air.show(actor,shown,cue.tier,cue.age,airStrength(cue.age,cue.duration-cue.age,hold.from,cue.tier,reduced));
+    return shown;
   }
   function reset(){
     for(const rig of rigs.values())rig.hide();
+    air.reset();
     holds.clear();
   }
-  return {paint,reset,dispose(){reset();rigs.clear();}};
+  return {paint,reset,dispose(){reset();air.dispose();rigs.clear();}};
 }

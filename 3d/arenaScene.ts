@@ -26,7 +26,7 @@ import { weatherCourt } from './courtWear';
 import { mountHomePaint } from './homePaint';
 import { mountCourtLines } from './courtLines';
 import { stabilizeBoundaries } from './courtBoundary';
-import { TakeoffWave } from './takeoffWave';
+import { TakeoffWave, takeoffsFor } from './takeoffWave';
 import { momentFor } from '../play/moment';
 import { createMomentFloor } from '../play/momentFloor';
 import type { mountCity } from './cityArenas';
@@ -942,7 +942,7 @@ class ArenaScene {
     this.lastEye.copy(eye);
     const moment = momentFor(cam);
     this.shoeMarks.update(state, moment);
-    this.takeoff.update(state, moment);
+    this.takeoff.update(state, moment, takeoffsFor(cam));
     this.renderer.render(this.scene, cam.lens);
     if (this.toonVenue) this.ink?.(this.renderer, this.toonVenue === 'sakura');
     return true;

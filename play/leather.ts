@@ -52,17 +52,18 @@ export function paintedBall(){
   // A depth-tested back shell lets fingers, the rim-side arm and defenders
   // occlude the white stroke. No blur filter on the court or the HUD.
   const edge=new ShaderMaterial({toneMapped:false,transparent:true,depthWrite:false,
-    side:BackSide,vertexShader,fragmentShader:`
+    side:BackSide,uniforms:{strength:{value:1}},vertexShader,fragmentShader:`
+      uniform float strength;
       varying vec3 surface,eye;
       void main(){
         float view=abs(dot(normalize(surface),normalize(eye)));
         float r=1.235*sqrt(max(0.,1.-view*view));
         float a=.68*(1.-smoothstep(1.06,1.137,r))+.21*(1.-smoothstep(1.10,1.235,r));
-        gl_FragColor=vec4(1.,1.,1.,a);
+        gl_FragColor=vec4(1.,1.,1.,a*strength);
         #include <colorspace_fragment>
       }`});
   const halo=new Mesh(sphere,edge);
   halo.scale.setScalar(1.235);halo.name='White halo';
   ball.add(halo);ball.name='Basketball';
-  return ball;
+  return Object.assign(ball,{edgeOpacity:edge.uniforms.strength});
 }
