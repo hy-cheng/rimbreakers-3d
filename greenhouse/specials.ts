@@ -63,8 +63,29 @@ const fragment=`
 const ground=`
   varying vec2 p;
   uniform float age,power,mode;
+  uniform vec3 waveOrigin;
+  uniform vec2 halfCourt;
   uniform vec3 dark,bright;
   void main(){
+    if(mode==3.){
+      // Metres on the hardwood. A broken trailing crest and broad violet
+      // wake follow the hot leading edge without obscuring the players.
+      vec2 q=p*halfCourt-waveOrigin.xy;
+      float d=length(q), a=atan(q.y,q.x);
+      float curl=sin(19.*a+2.*d)+.5*sin(41.*a-d);
+      float gap=waveOrigin.z-d+.072*curl;
+      float aa=max(.018,fwidth(d));
+      float core=1.-smoothstep(.07,.16+aa,abs(gap));
+      float rim=exp(-abs(gap)*2.7);
+      float wake=exp(-abs(gap)*.44)*smoothstep(-.4,.65,gap);
+      float rays=pow(.5+.5*cos(67.*a+2.*sin(9.*a)+gap),6.);
+      float echo=exp(-abs(gap-1.24-.11*curl)*7.)*(.56+.44*sin(a*13.+age*9.));
+      float pulse=exp(-d*.52-age*8.);
+      vec3 c=dark*wake+bright*(rim+echo+.46*rays*wake)+vec3(.86,1.,1.)*(core+pulse);
+      gl_FragColor=vec4(c,power*min(1.,core+rim+.85*echo+wake*(.61+.39*rays)+pulse));
+      #include <colorspace_fragment>
+      return;
+    }
     float d=length(p),a=atan(p.y,p.x);
     float dist=1.-pow(1.-age,3.);
     float angular=sin(a*8.+age*3.);
@@ -91,7 +112,8 @@ const ground=`
 // active cue. The buffers are recycled between casts, even across replays.
 function layer(scene:Scene){
   const root=new Group();
-  const uniforms={dark:{value:new Color()},bright:{value:new Color()},age:{value:0},power:{value:0},mode:{value:0}};
+  const uniforms={dark:{value:new Color()},bright:{value:new Color()},age:{value:0},power:{value:0},mode:{value:0},
+    waveOrigin:{value:new Vector3()},halfCourt:{value:new Float32Array(2)}};
   const pool=new Mesh(new PlaneGeometry(1,1),new ShaderMaterial({...common,uniforms,
     vertexShader:'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:ground}));
@@ -144,7 +166,7 @@ function layer(scene:Scene){
   function start(c:Cue,ball:Vector3){
     style=c.style;origin.copy(c.at);scale=c.scale;slot=c.slot;follow=!!c.follow;
     const [dark,bright]=colors[style];uniforms.dark.value.set(dark);uniforms.bright.value.set(bright);
-    uniforms.mode.value=style==='bloom'?1:style==='burst'||style==='storm'?2:0;
+    uniforms.mode.value=style==='bloom'?1:style==='storm'?3:style==='burst'?2:0;
     heading=Math.atan2(ball.z-origin.z,ball.x-origin.x);
     age=head=0;life=style==='storm'?68:style==='sweep'||style==='claw'?37:51;
     for(const v of trail)v.copy(ball);
@@ -161,8 +183,18 @@ function layer(scene:Scene){
     const R=scale;
     opacity=clamp((1-t)*3.3)*Math.min(1,scale*1.4);
     const floor=style==='storm'?clamp((t-.25)*1.36):t;
-    pool.position.set(x,.032,z);pool.scale.setScalar(R*(style==='storm'?6.9:style==='strike'?2.1:4.9));
+    pool.position.set(x,.032,z);pool.scale.setScalar(R*(style==='strike'?2.1:4.9));
     uniforms.age.value=floor;uniforms.power.value=opacity*(style==='strike'?.45:1)*(.4+.6*(1-floor));
+    if(style==='storm'){
+      const w=(s.courtLen||24)/2,h=(s.courtWid||14)/2;
+      const reach=Math.hypot(w+Math.abs(x),h+Math.abs(z));
+      const u=clamp((t-.07)/.89);
+      pool.position.set(0,.032,0);pool.scale.set(2*w,2*h,1);
+      uniforms.halfCourt.value.set([w,h]);
+      uniforms.waveOrigin.value.set(x,-z,(reach+2)*u*(1.36-.36*u));
+      uniforms.power.value=clamp((1-t)*10);
+      uniforms.age.value=t;
+    }
     n=0;
     const arc=(a:number,r:number,h:number,p:Vector3)=>p.set(x+R*cos(a)*r,h,z+R*sin(a)*r);
     switch(style){
@@ -246,6 +278,7 @@ function layer(scene:Scene){
     return opacity*(1-.7*t)*scale;
   }
   function light(l:Lamp,value:number,ball:Vector3){
+    l.waveRadius.value=style==='storm'?uniforms.waveOrigin.value.z:-1;
     (style==='strike'?ball:origin).toArray(l.flarePosition.value);
     uniforms.bright.value.toArray(l.flareTint.value);
     const rgb=l.flareTint.value;

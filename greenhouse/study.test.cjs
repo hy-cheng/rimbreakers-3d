@@ -187,8 +187,19 @@ test('a shot waits for release, and an Ultimate only slams on a confirmed hit',(
   assert.match(ult.name,/sunwheel$/);
   m.launchAge++;m.hitAge=0;m.age++;sample(5);
   assert.match(ult.name,/storm$/);
-  assert.equal(ult.children[0].position.x,m.rim.x);
-  gear.reduced=true;m.age++;sample(6);
+  const floor=ult.children[0],wave=floor.material.uniforms.waveOrigin.value;
+  assert.equal(wave.x,m.rim.x);
+  assert.equal(wave.y,-m.rim.z);
+  assert.equal(wave.z,0);
+  const far=Math.hypot(floor.scale.x/2+Math.abs(wave.x),floor.scale.y/2+Math.abs(wave.y));
+  for(let i=1;i<=63;i++){
+    const previous=wave.z;
+    m.hitAge++;m.age++;sample(5+i);
+    assert.ok(wave.z>=previous);
+    assert.equal(paint.flare.waveRadius.value,wave.z);
+  }
+  assert.ok(wave.z>far);
+  gear.reduced=true;m.age++;sample(69);
   assert.ok(!item.visible&&!ult.visible&&paint.flare.flareTint.value.every(x=>x===0));
   fx.dispose();paint.dispose();
 });

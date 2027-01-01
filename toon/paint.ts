@@ -164,6 +164,7 @@ const fragmentShader = /* glsl */`
   uniform float illustration;
   #if defined(GREENHOUSE) && !defined(CONTOUR)
     uniform vec3 flarePosition, flareTint;
+    uniform float waveRadius;
   #endif
   #ifndef PRINT
     uniform float portraitMask,noseY;
@@ -429,6 +430,11 @@ const fragmentShader = /* glsl */`
         vec3 toLight=(viewMatrix*vec4(flarePosition,1.)).xyz+vEye;
         float d2=dot(toLight,toLight);
         float glow=max(0.,1.-d2*.105);
+        if(waveRadius>=0.){
+          vec3 delta=toLight*mat3(viewMatrix);
+          float edge=abs(length(delta.xz)-waveRadius);
+          glow=max(glow,1.38*(1.-smoothstep(.1,1.65,edge)));
+        }
         float turn=max(0.,dot(n,toLight)*inversesqrt(.002+d2));
         base+=flareTint*glow*glow*(.13+.58*turn+.29*(1.-facing))*(1.-.78*face)*(1.-base*.63);
       #endif
@@ -439,7 +445,7 @@ const fragmentShader = /* glsl */`
 `;
 
 export function createPaint() {
-  const flare={flarePosition:{value:new Float32Array(3)},flareTint:{value:new Float32Array(3)}};
+  const flare={flarePosition:{value:new Float32Array(3)},flareTint:{value:new Float32Array(3)},waveRadius:{value:-1}};
   const pixel = new Vector2(1.7/1600,1.7/900);
   const mode=greenhouse?'#define GREENHOUSE 1\n':'';
   const base = {vertexShader:mode+vertexShader,fragmentShader:mode+fragmentShader,vertexColors:true,toneMapped:false};
