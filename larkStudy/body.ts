@@ -1,3 +1,4 @@
+import {complexion,eyes} from './portrait';
 import * as T from 'three';
 import data from './anatomy.json';
 import {ball,add,loft} from './shape';
@@ -11,10 +12,11 @@ export function body(bare=false){
  geo.setIndex(data.indices);geo.computeVertexNormals();
  const clay=new T.MeshStandardMaterial({color:0x8298b0,roughness:1});
  // Socks and shoes cover the feet. Keep their geometry intact for comparison.
- if(!bare)clay.clippingPlanes=[new T.Plane(new T.Vector3(0,1,0),-65)];
- add(g,geo,clay,'Anatomy');
+ geo.setAttribute('rest',geo.attributes.position.clone());
+ if(!bare)g.add(eyes());
+ add(g,geo,bare?clay:complexion(),'Anatomy');
  for(const s of [-1,1]){
-  ball(g,clay,[16.7*s,868,65.5],[7.6,7.6,7.6]);
+  if(bare)ball(g,clay,[16.7*s,868,65.5],[7.6,7.6,7.6]);
   const kit=new T.Group();kit.name='Footwear';g.add(kit);
   kit.position.set(s*15,-7,32);kit.scale.set(1.25,.94,1.31);
   footwear(kit,s);

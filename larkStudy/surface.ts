@@ -37,16 +37,30 @@ export function outline(root:T.Object3D){
   for(const m of solids){
     if(Array.isArray(m.material))continue; const amount=m.material.userData.ink;
     const shell=new T.Mesh(m.geometry,new T.ShaderMaterial({
-      side:T.BackSide,uniforms:{width:{value:amount},color:{value:new T.Color(m.material.userData.base).multiplyScalar(.055).add(new T.Color('#180d19'))}},
+      side:T.BackSide,defines:m.name==='Anatomy'?{BODY_INK:1}:{},uniforms:{width:{value:amount},color:{value:new T.Color(m.material.userData.base).multiplyScalar(.055).add(new T.Color('#180d19'))}},
       vertexShader:`uniform float width;
+      #ifdef BODY_INK
+       attribute vec3 rest;
+       varying vec3 original;
+      #endif
       void main(){
+        #ifdef BODY_INK
+         original=rest;
+        #endif
         vec4 q=modelViewMatrix*vec4(position,1.);
         q.xyz+=normalize(normalMatrix*normal)*width;
         q.z-=width*1.2;
         gl_Position=projectionMatrix*q;
       }`,
       fragmentShader:`uniform vec3 color;
-      void main(){gl_FragColor=vec4(color,1.);
+      #ifdef BODY_INK
+        varying vec3 original;
+      #endif
+      void main(){
+        #ifdef BODY_INK
+          if(original.y<65. || (original.y>821. && original.z>57. && abs(original.x)<32.))discard;
+        #endif
+        gl_FragColor=vec4(color,1.);
       #include <colorspace_fragment>
       }`
     }));
